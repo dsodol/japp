@@ -1,7 +1,7 @@
 package com.sodol.japp.core;
 
-public class BaseApp {
+public class BaseApp extends BaseApp_GUI_Foundation {
     public static void main(String[] args) {
-        System.out.println("haha");
+        new BaseApp().run(args);
     }
 }

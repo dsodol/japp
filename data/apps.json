@@ -1,0 +1,33 @@
+{
+  "ds_base_app": {
+    "mainClass": "com.sodol.japp.core.BaseApp",
+    "description": "DS base GUI app",
+    "icon": "data/icons/ds_base_app.ico"
+  },
+  "headless_rider": {
+    "mainClass": "com.sodol.dscw.apps.HeadlessRiderApp",
+    "description": "Claude Code chat client",
+    "icon": "data/icons/HeadlessRider.ico"
+  },
+  "redaktor": {
+    "mainClass": "com.sodol.dscw.RedaktorApp",
+    "description": "Redaktor",
+    "icon": "data/icons/redaktor.ico"
+  },
+  "mayak_proxy": {
+    "mainClass": "com.sodol.dscw.apps.MayakApp",
+    "description": "Mayak MCP Proxy",
+    "icon": "data/icons/mayak.ico"
+  },
+  "dscw": {
+    "mainClass": "com.sodol.dscw.apps.DS_Claude_Workstation",
+    "description": "DS_Claude_Workstation",
+    "icon": "data/icons/ds_cw.ico"
+  }
+,
+  "file_viewer": {
+    "mainClass": "com.sodol.dscw.apps.DS_FileViewer",
+    "description": "DS File Viewer",
+    "icon": "data/icons/ds_fv.ico"
+  }
+}

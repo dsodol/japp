@@ -1,0 +1,319 @@
+package com.sodol.japp.core;
+
+import com.sodol.infra.AppLogger;
+import com.sodol.infra.ParentProcessTree;
+import com.sodol.infra.buildnumber.BuildNumber;
+import com.sodol.infra.windows.User32;
+import org.eclipse.swt.SWTException;
+import org.eclipse.swt.events.ShellEvent;
+import org.eclipse.swt.events.ShellListener;
+import org.eclipse.swt.graphics.Rectangle;
+import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.Composite;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.graphics.Image;
+import org.eclipse.swt.layout.*;
+import org.eclipse.swt.widgets.*;
+
+import java.lang.invoke.MethodHandles;
+
+
+public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implements ShellListener {
+
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    protected Display display;
+    protected Shell shell;
+
+    protected Composite contentArea;
+
+    protected IconCache iconCache;
+
+    protected TrayItem trayItem;
+    protected Image appIcon;
+
+    @Override
+    public void shellActivated(ShellEvent e) {
+
+    }
+
+    @Override
+    public void shellClosed(ShellEvent e) {
+
+    }
+
+    @Override
+    public void shellDeactivated(ShellEvent e) {
+
+    }
+
+    @Override
+    public void shellDeiconified(ShellEvent e) {
+
+    }
+
+    @Override
+    public void shellIconified(ShellEvent e) {
+
+    }
+
+    protected void init(String[] args) {
+
+        initPreLogging(args);
+
+        AppLogger.initializeBasic(getWorkingDirectory(), this.getClass());
+
+        // init UI
+
+        System.setProperty("swt.library.path", getWorkingDirectory()+"/data/swt_dlls");
+
+        this.display = new Display();
+
+        Rectangle r = getDefaultWindowBounds(display);
+
+/*
+        this.defaultSubappSettings = new DefaultSubappSettings(this, r.x, r.y, r.width, r.height);
+        AppSettings2.load(defaultSubappSettings);
+*/
+
+        createShell();
+
+        //shell.setBounds(defaultSubappSettings.getWindowBounds());
+        shell.setBounds(r);
+
+        // Set up the layout
+        GridLayout layout = new GridLayout(1, false);
+        layout.marginWidth = 0;
+        layout.marginHeight = 0;
+        layout.verticalSpacing = 0;
+        shell.setLayout(layout);
+
+        /// ///////////////////////////
+
+        //this.appFont = createFont(getDisplay());
+
+        shell.addShellListener(this);
+
+        this.iconCache = new IconCache(this.display, getWorkingDirectory());
+
+        //createToolbar(shell);
+
+        contentArea = new Composite(shell, SWT.BORDER);
+        contentArea.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        // Add this line - the Composite needs a layout!
+        contentArea.setLayout(new GridLayout(1, false));
+
+
+        //createStatusBar(shell);
+        //createMenu();
+
+        // Load icon from apps.json based on main class
+
+        ProjectApps projectApps = new ProjectApps(getWorkingDirectory());
+
+        String iconPath = projectApps.getIconPathForClass(this.getClass().getName());
+        Image[] appIcons = null;
+        if (iconPath != null) {
+            appIcons = iconCache.loadIcons(getDisplay(), getWorkingDirectory().resolve(iconPath));
+        }
+        if (appIcons == null || appIcons.length == 0) {
+            // Fallback to default
+            appIcons = iconCache.get(IconCache.APP);
+        }
+        if (appIcons != null && appIcons.length > 0) {
+            shell.setImages(appIcons);
+            this.appIcon = appIcons[0];
+        }
+
+        // Window state restored later in initPostUi() after settings are loaded
+
+        // Initialize global FrameManager (creates staging internally)
+        //FrameManager frameManager = new FrameManager();
+        //initFrameManager(new DSPanel(getShell(), PanelName.STAGING, this));
+        //setFrameManager(frameManager);
+
+        // Initialize toolbar controls that depend on FrameManager
+        //getToolbar().onFrameManagerReady();
+
+
+    }
+
+
+    public void run(String[] args) {
+
+        try {
+
+            // Set Per Monitor v2 DPI awareness before Display creation
+            User32.SetProcessDpiAwarenessContext(User32.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
+            init(args);
+
+/*
+            // Check start minimized setting
+            if (getDefaultSubappSettings().isStartMinimized()) {
+                // Start hidden in tray
+                hideToTray(this::restoreFromTray);
+                log.info("Started minimized to tray");
+            } else {
+                getShell().open();
+            }
+*/
+
+            getShell().open();
+
+            // Event loop
+            while (!getShell().isDisposed()) {
+                try {
+                    if (!getDisplay().readAndDispatch()) {
+                        getDisplay().sleep();
+                    }
+                } catch (IllegalArgumentException | SWTException e) {
+                    e.printStackTrace();
+                    log.error("Error in event loop: "+e.getMessage(), e);
+                }
+            }
+
+            getDisplay().dispose();
+
+            // Thread leak detection: check for lingering app threads
+            //checkForLingeringThreads();
+
+        } catch (Throwable t) {
+            // Log if logging is available
+            try {
+                log.error("App failed: {}", t.getMessage(), t);
+            } catch (Throwable ignored) {
+                // Logging not initialized yet
+            }
+
+            // Show error: dialog for GUI, stderr for console
+            if (System.console() != null) {
+                System.err.println("ERROR: " + t.getMessage());
+                t.printStackTrace();
+            } else {
+                showStartupErrorDialog(t, args);
+            }
+            System.exit(1);
+        }
+
+    }
+
+    public Display getDisplay() {
+        return display;
+    }
+
+    public Shell getShell() {
+        return shell;
+    }
+
+    /**
+     * Show error dialog for startup failures (when no console is available).
+     * Uses native Windows MessageBox instead of SWT (works even if SWT fails to initialize).
+     * Copies diagnostic text to clipboard automatically.
+     */
+    public void showStartupErrorDialog(Throwable error, String[] args) {
+        // Build diagnostic text
+        StringBuilder sb = new StringBuilder();
+        sb.append("Startup Error\n\n");
+        sb.append(error.getMessage()).append("\n\n");
+
+        // Stack trace up to first com.sodol class
+        sb.append("─────────────────────────────────────────────\n");
+        sb.append("Stack Trace (up to application code)\n");
+        sb.append("─────────────────────────────────────────────\n");
+        sb.append(error.getClass().getName()).append(": ").append(error.getMessage()).append("\n");
+        for (StackTraceElement frame : error.getStackTrace()) {
+            sb.append("    at ").append(frame).append("\n");
+            if (frame.getClassName().startsWith("com.sodol")) {
+                break;
+            }
+        }
+        sb.append("\n");
+
+        sb.append("─────────────────────────────────────────────\n");
+        sb.append("Diagnostic Information\n");
+        sb.append("─────────────────────────────────────────────\n");
+        sb.append("Executable:         ").append(System.getProperty("launcher.cmdline")).append("\n");
+        sb.append("Current directory:  ").append(System.getProperty("user.dir")).append("\n");
+        sb.append("Java version:       ").append(System.getProperty("java.version")).append("\n");
+        sb.append("Build:              ").append(BuildNumber.VALUE).append("\n");
+        sb.append("Parent process tree: "+ ParentProcessTree.getProcessTree());
+        sb.append("─────────────────────────────────────────────\n\n");
+        //sb.append("Usage: ").append(getAppName()).append(" --wd <working_directory>\n\n");
+        sb.append("(This message has been copied to clipboard)");
+
+        String diagnosticText = sb.toString();
+
+        // Copy to clipboard using AWT (no SWT dependency)
+        try {
+            java.awt.datatransfer.StringSelection selection =
+                    new java.awt.datatransfer.StringSelection(diagnosticText);
+            java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+                    .setContents(selection, null);
+        } catch (Exception e) {
+            // Clipboard failed - not critical, continue showing dialog
+        }
+
+        // Show native Windows MessageBox
+        User32.MessageBox(
+                this.getClass().getName() + " - Startup Error",
+                diagnosticText,
+                User32.MB_OK | User32.MB_ICONERROR
+        );
+    }
+
+    /**
+     * Compute default window bounds: 65% width, full height, left-aligned.
+     */
+    public static Rectangle getDefaultWindowBounds(Display display) {
+        Rectangle workArea = display.getPrimaryMonitor().getClientArea();
+        int defaultWidth = (int) (workArea.width * 0.65);
+        int defaultHeight = workArea.height;
+        int defaultX = workArea.x;
+        int defaultY = workArea.y;
+        return new Rectangle(defaultX, defaultY, defaultWidth, defaultHeight);
+    }
+
+
+    // Create the main shell.
+    public Shell createShell() {
+
+        this.shell = new Shell(display);
+        shell.setText(this.getClass().getSimpleName() + " [" + BuildNumber.VALUE + "]");
+        shell.setMinimumSize(400, 300);
+
+/*
+        // Minimize-on-close: intercept close and hide to tray instead
+        shell.addListener(SWT.Close, e -> {
+            // Check if force exit (File→Exit bypasses tray)
+            if (isForceExit()) {
+                return; // Allow close
+            }
+
+            // Check minimize-on-close setting
+            DefaultSubappSettings settings = getDefaultSubappSettings();
+            if (settings.isMinimizeOnClose()) {
+                e.doit = false; // Cancel close
+                hideToTray(this::restoreFromTray);
+                log.debug("Close intercepted, hiding to tray");
+            }
+        });
+
+        // Minimize-to-tray: intercept minimize and hide to tray instead
+        shell.addListener(SWT.Iconify, e -> {
+            DefaultSubappSettings settings = getDefaultSubappSettings();
+            if (settings != null && settings.isMinimizeToTray()) {
+                e.doit = false; // Cancel minimize
+                hideToTray(this::restoreFromTray);
+                log.debug("Minimize intercepted, hiding to tray");
+            }
+        });
+*/
+
+        return shell;
+    }
+
+}
