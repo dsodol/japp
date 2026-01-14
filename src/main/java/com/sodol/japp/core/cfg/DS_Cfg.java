@@ -16,4 +16,13 @@ public interface DS_Cfg {
     default boolean shouldFlatten(String fieldName) {
         return true;
     }
+
+    default void load() {
+        AppCfgJson.load(this);
+    }
+
+    default void save() {
+        AppCfgJson.save(this);
+    }
+
 }
