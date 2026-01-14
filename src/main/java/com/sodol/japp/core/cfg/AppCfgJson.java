@@ -333,10 +333,10 @@ public class AppCfgJson {
      * Load a collection from JSON array into Map (DS_MultiRowCollection).
      */
     private static void loadCollection(DS_Cfg pojo, JsonNode root) {
-        DS_MultiRowCollection collection = (DS_MultiRowCollection) pojo;
-        Class<?> rowClass = collection.getRowClass();
-        String collectionFieldName = collection.getCollectionField();
-        String keyFieldName = collection.getKeyField();
+        Class<?> pojoClass = pojo.getClass();
+        Class<?> rowClass = PojoReflectorCore.getRowClass(pojoClass);
+        String collectionFieldName = PojoReflectorCore.getCollectionField(pojoClass);
+        String keyFieldName = PojoReflectorCore.getKeyField(rowClass);
 
         Map<Object, Object> rowMap = new LinkedHashMap<>();
 
@@ -536,8 +536,7 @@ public class AppCfgJson {
      */
     @SuppressWarnings("unchecked")
     private static void saveCollection(DS_Cfg pojo, Path file) throws IOException {
-        DS_MultiRowCollection collection = (DS_MultiRowCollection) pojo;
-        String collectionFieldName = collection.getCollectionField();
+        String collectionFieldName = PojoReflectorCore.getCollectionField(pojo.getClass());
 
         // Get the map
         Map<?, ?> rowMap;
@@ -604,13 +603,10 @@ public class AppCfgJson {
     }
 
     /**
-     * Build a key string from a POJO's key field.
+     * Build a key string from a POJO's @DS_Key field.
      */
     private static String buildKey(DS_Cfg pojo) {
-        String keyFieldName = PojoReflectorCore.getKeyField(pojo);
-        if (keyFieldName == null) {
-            return "default";
-        }
+        String keyFieldName = PojoReflectorCore.getKeyField(pojo.getClass());
 
         Field field = PojoReflectorCore.getField(pojo.getClass(), keyFieldName);
         if (field != null) {

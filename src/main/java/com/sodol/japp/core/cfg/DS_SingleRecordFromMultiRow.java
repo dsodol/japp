@@ -1,7 +1,7 @@
 package com.sodol.japp.core.cfg;
 
 /**
- * Interface for loading/saving a single record from shared storage by key.
+ * Marker interface for single record from shared storage by key.
  *
  * <p>Use when multiple independent config objects are stored in one JSON file,
  * each identified by a unique key. Mark the key field with {@code @DS_Key}.
@@ -27,22 +27,9 @@ package com.sodol.japp.core.cfg;
  *   "secondary": { "frameId": "secondary", "width": 400, "height": 300 } }
  * </pre>
  *
- * <h2>Behavior</h2>
- * <ul>
- *   <li><b>Load:</b> Lookup by key. If not found, use POJO defaults.</li>
- *   <li><b>Save:</b> Upsert by key (merge with existing file).</li>
- * </ul>
- *
  * @see DS_Key Annotation to mark key field
  * @see DS_SingleRowCfg for single-record configs
  * @see DS_MultiRowCollection for loading entire collection
  */
 public interface DS_SingleRecordFromMultiRow extends DS_Cfg {
-
-    /**
-     * Returns the key field name from {@code @DS_Key} annotation.
-     */
-    default String getKeyField() {
-        return PojoReflectorCore.getKeyFieldFromAnnotation(this.getClass());
-    }
 }

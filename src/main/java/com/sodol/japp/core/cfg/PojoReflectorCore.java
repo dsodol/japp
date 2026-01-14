@@ -171,47 +171,7 @@ public class PojoReflectorCore {
     }
 
     // =========================================================================
-    // Key and Collection Handling
-    // =========================================================================
-
-    /**
-     * Get the key field name for DS_SingleRecordFromMultiRow or DS_MultiRowCollection.
-     * Returns null if pojo doesn't implement either interface.
-     */
-    public static String getKeyField(DS_Cfg pojo) {
-        if (pojo instanceof DS_SingleRecordFromMultiRow srfmr) {
-            return srfmr.getKeyField();
-        }
-        if (pojo instanceof DS_MultiRowCollection mrc) {
-            return mrc.getKeyField();
-        }
-        return null;
-    }
-
-    /**
-     * Get the collection field name for DS_MultiRowCollection.
-     * Returns null if pojo doesn't implement DS_MultiRowCollection.
-     */
-    public static String getCollectionField(DS_Cfg pojo) {
-        if (pojo instanceof DS_MultiRowCollection mrc) {
-            return mrc.getCollectionField();
-        }
-        return null;
-    }
-
-    /**
-     * Get the row class for DS_MultiRowCollection.
-     * Returns null if pojo doesn't implement DS_MultiRowCollection.
-     */
-    public static Class<?> getRowClass(DS_Cfg pojo) {
-        if (pojo instanceof DS_MultiRowCollection mrc) {
-            return mrc.getRowClass();
-        }
-        return null;
-    }
-
-    // =========================================================================
-    // Annotation-based Discovery
+    // Annotation-based Key and Collection Discovery
     // =========================================================================
 
     /**
@@ -222,7 +182,7 @@ public class PojoReflectorCore {
      * @return The key field name
      * @throws IllegalStateException if no @DS_Key field or multiple @DS_Key fields found
      */
-    public static String getKeyFieldFromAnnotation(Class<?> clazz) {
+    public static String getKeyField(Class<?> clazz) {
         String keyField = null;
         for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field field : c.getDeclaredFields()) {
@@ -249,7 +209,7 @@ public class PojoReflectorCore {
      * @return The collection field name
      * @throws IllegalStateException if no @DS_Rows field or multiple @DS_Rows fields found
      */
-    public static String getCollectionFieldFromAnnotation(Class<?> clazz) {
+    public static String getCollectionField(Class<?> clazz) {
         String collectionField = null;
         for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field field : c.getDeclaredFields()) {
@@ -275,7 +235,7 @@ public class PojoReflectorCore {
      * @return The row class specified in @DS_Rows annotation
      * @throws IllegalStateException if no @DS_Rows field found
      */
-    public static Class<?> getRowClassFromAnnotation(Class<?> clazz) {
+    public static Class<?> getRowClass(Class<?> clazz) {
         for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field field : c.getDeclaredFields()) {
                 DS_Rows annotation = field.getAnnotation(DS_Rows.class);
