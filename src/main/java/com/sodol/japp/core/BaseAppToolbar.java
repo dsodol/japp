@@ -37,7 +37,7 @@ public class BaseAppToolbar extends Composite {
     private Combo layoutCombo;
     //private LayoutName[] layouts;
 
-    protected Font font;
+    //protected Font font;
 
     /**
      * Create a toolbar with the specified number of sections.
@@ -57,7 +57,8 @@ public class BaseAppToolbar extends Composite {
      */
     public BaseAppToolbar(FontData fontData, Composite parent, int sectionCount, int rightAlignedCount) {
         super(parent, SWT.BORDER);
-        this.font = Global_UI_Utils.createFont(fontData);
+        Font font = Global_UI_Utils.createFont(fontData);
+        this.setFont(font);
         this.rightAlignedCount = rightAlignedCount;
         log.debug("Creating toolbar with {} sections ({} right-aligned)", sectionCount, rightAlignedCount);
 
@@ -86,6 +87,7 @@ public class BaseAppToolbar extends Composite {
 
         // Spacer - grabs excess horizontal space
         Label spacer = new Label(this, SWT.NONE);
+        spacer.setFont(this.getFont());
         spacer.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, false));
 
         // Right-aligned sections with separators between them
@@ -111,6 +113,7 @@ public class BaseAppToolbar extends Composite {
 
         // Layout switcher (selection set in onFrameManagerReady)
         layoutCombo = new Combo(sections[sectionCount - 1], SWT.DROP_DOWN | SWT.READ_ONLY);
+        layoutCombo.setFont(this.getFont());
 /*
         layouts = LayoutName.values();
         layoutCombo.setItems(Arrays.stream(layouts).map(LayoutName::displayName).toArray(String[]::new));
@@ -215,6 +218,7 @@ public class BaseAppToolbar extends Composite {
      */
     private Composite createSection(int alignment, boolean grabHorizontal) {
         Composite section = new Composite(this, SWT.NONE);
+        section.setFont(this.getFont());
         GridData gd = new GridData(alignment, SWT.FILL, grabHorizontal, false);
         section.setLayoutData(gd);
 
@@ -234,6 +238,7 @@ public class BaseAppToolbar extends Composite {
      */
     private void createSeparator() {
         Label separator = new Label(this, SWT.SEPARATOR | SWT.VERTICAL);
+        separator.setFont(this.getFont());
         GridData gd = new GridData(SWT.CENTER, SWT.FILL, false, false);
         gd.heightHint = 1;  // Don't let separator determine row height
         separator.setLayoutData(gd);

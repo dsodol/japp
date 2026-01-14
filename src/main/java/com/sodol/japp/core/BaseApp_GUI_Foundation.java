@@ -44,6 +44,8 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     @DS_ORM FontDataCfg appFontDataCfg = new FontDataCfg();
     @DS_ORM FontDataCfg appEditorFontDataCfg = new FontDataCfg();
 
+    protected BaseAppMenu appMenu;
+
     public BaseApp_GUI_Foundation() {
 
     }
@@ -173,6 +175,10 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         this.toolbar = new BaseAppToolbar(this.appFontDataCfg.toFontData(), shell, 4);
         toolbar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
 
+        Label label = new Label(toolbar.getSection(0), SWT.NONE);
+        label.setFont(toolbar.getFont());
+        label.setText("Font size test text: "+this.appFontDataCfg);
+
         contentArea = new Composite(shell, SWT.BORDER);
         contentArea.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
         // Add this line - the Composite needs a layout!
@@ -181,7 +187,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         this.statusBar = new BaseAppStatusBar(shell, 3, this.appFontDataCfg.toFontData());
 
-        //createMenu();
+        appMenu = new BaseAppMenu(shell);
 
         // Load icon from apps.json based on main class
 

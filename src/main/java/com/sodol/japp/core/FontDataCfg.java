@@ -12,7 +12,7 @@ public class FontDataCfg implements DS_Cfg {
 
     public FontDataCfg() {
         this.name = "Segoe UI";
-        this.height = 12;
+        this.height = 20;
     }
 
     public String getName() {
@@ -47,5 +47,14 @@ public class FontDataCfg implements DS_Cfg {
 
     public FontData toFontData() {
         return new FontData(name, height, style);
+    }
+
+    @Override
+    public String toString() {
+        return "FontDataCfg{" +
+                "height=" + height +
+                ", name='" + name + '\'' +
+                ", style=" + style +
+                '}';
     }
 }
