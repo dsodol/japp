@@ -1,6 +1,9 @@
 package com.sodol.japp.core;
 
 import com.sodol.infra.AppArgs;
+import com.sodol.infra.AppLogger;
+import com.sodol.japp.core.cfg.AppCfgJson;
+import com.sodol.japp.core.cfg.DS_Cfg;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -8,7 +11,7 @@ import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-public class BaseApp_Generic_Foundation {
+public class BaseApp_Generic_Foundation implements DS_Cfg {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
@@ -16,7 +19,7 @@ public class BaseApp_Generic_Foundation {
     protected boolean noDebugApiFlag;
     protected AppArgs appArgs;
 
-    public void initPreLogging(String[] args) {
+    public void initArgsAndLogging(String[] args) {
         this.appArgs = new AppArgs(args);
 
         // Consume --wd (required)
@@ -36,7 +39,12 @@ public class BaseApp_Generic_Foundation {
         // Consume --no-debug-api
         noDebugApiFlag = appArgs.consumeSwitch("--no-debug-api");
 
+        AppLogger.initializeBasic(getWorkingDirectory(), this.getClass());
+
         //this.debugSettings = new DebugSettings(workingDirectory);
+
+        AppCfgJson.init(getWorkingDirectory().resolve("data_runtime"), this.getClass());
+
     }
 
     public AppArgs getAppArgs() {
@@ -50,4 +58,5 @@ public class BaseApp_Generic_Foundation {
     public Path getWorkingDirectory() {
         return workingDirectory;
     }
+
 }

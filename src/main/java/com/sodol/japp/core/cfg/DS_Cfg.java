@@ -14,14 +14,14 @@ public interface DS_Cfg {
      *         false = not supported (throws IllegalArgumentException)
      */
     default boolean shouldFlatten(String fieldName) {
-        return true;
+        return false;
     }
 
-    default void load() {
+    default void loadCfg() {
         AppCfgJson.load(this);
     }
 
-    default void save() {
+    default void saveCfg() {
         AppCfgJson.save(this);
     }
 

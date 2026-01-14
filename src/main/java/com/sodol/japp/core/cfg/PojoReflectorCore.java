@@ -105,37 +105,21 @@ public class PojoReflectorCore {
             return new FieldInfoCore(field, fieldName, type, isEnum, isClass);
         }
 
-        // Nested POJO or DS_Cfg — return null, caller handles
-        if (isNestedPojo(type) || DS_Cfg.class.isAssignableFrom(type)) {
+        // Nested DS_Cfg — return null, caller handles
+        if (DS_Cfg.class.isAssignableFrom(type)) {
             return null;
         }
 
-        // Unsupported (arrays, collections, maps)
+        // Unsupported (arrays, collections, maps, plain POJOs)
         throw new IllegalArgumentException(
-            "Unsupported field type: " + type.getName() + " for field: " + field.getName()
+            "Unsupported field type: " + type.getName() + " for field: " + field.getName() +
+            ". Nested objects must implement DS_Cfg."
         );
     }
 
     // =========================================================================
-    // Nested POJO Detection
+    // Nested DS_Cfg Detection
     // =========================================================================
-
-    /**
-     * Check if a type is a nested POJO (not a primitive, wrapper, String, enum, or DS_Cfg).
-     * DS_Cfg fields are handled separately via getNestedSettingsFields().
-     */
-    public static boolean isNestedPojo(Class<?> type) {
-        if (type.isPrimitive()) return false;
-        if (type == String.class) return false;
-        if (type == Integer.class || type == Long.class || type == Boolean.class || type == Double.class) return false;
-        if (type.isEnum()) return false;
-        if (type.isArray()) return false;
-        if (Collection.class.isAssignableFrom(type)) return false;
-        if (Map.class.isAssignableFrom(type)) return false;
-        if (Class.class.isAssignableFrom(type)) return false;
-        if (DS_Cfg.class.isAssignableFrom(type)) return false;  // Handled separately
-        return true;
-    }
 
     /**
      * Check if a type implements DS_Cfg.
@@ -146,7 +130,6 @@ public class PojoReflectorCore {
 
     /**
      * Get all @DS_ORM annotated fields that are nested DS_Cfg.
-     * These are handled by recursive load/save, not as columns/properties.
      */
     public static List<Field> getNestedSettingsFields(Class<?> clazz) {
         List<Field> result = new ArrayList<>();
@@ -154,24 +137,6 @@ public class PojoReflectorCore {
             for (Field field : c.getDeclaredFields()) {
                 if (field.isAnnotationPresent(DS_ORM.class) && !Modifier.isStatic(field.getModifiers())) {
                     if (isNestedSettings(field.getType())) {
-                        result.add(field);
-                    }
-                }
-            }
-        }
-        return result;
-    }
-
-    /**
-     * Get all @DS_ORM annotated fields that are nested POJOs (non-DS_Cfg).
-     * These need to be handled specially by backends (flattening or nesting).
-     */
-    public static List<Field> getNestedPojoFields(Class<?> clazz) {
-        List<Field> result = new ArrayList<>();
-        for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field field : c.getDeclaredFields()) {
-                if (field.isAnnotationPresent(DS_ORM.class) && !Modifier.isStatic(field.getModifiers())) {
-                    if (isNestedPojo(field.getType())) {
                         result.add(field);
                     }
                 }
@@ -210,15 +175,15 @@ public class PojoReflectorCore {
     // =========================================================================
 
     /**
-     * Get the key field names for DS_SingleRecordFromMultiRow or DS_MultiRowCollection.
+     * Get the key field name for DS_SingleRecordFromMultiRow or DS_MultiRowCollection.
      * Returns null if pojo doesn't implement either interface.
      */
-    public static String[] getKeyFields(DS_Cfg pojo) {
+    public static String getKeyField(DS_Cfg pojo) {
         if (pojo instanceof DS_SingleRecordFromMultiRow srfmr) {
-            return srfmr.getKeyFields();
+            return srfmr.getKeyField();
         }
         if (pojo instanceof DS_MultiRowCollection mrc) {
-            return mrc.getKeyFields();
+            return mrc.getKeyField();
         }
         return null;
     }
@@ -243,6 +208,83 @@ public class PojoReflectorCore {
             return mrc.getRowClass();
         }
         return null;
+    }
+
+    // =========================================================================
+    // Annotation-based Discovery
+    // =========================================================================
+
+    /**
+     * Find the @DS_Key field name in a class.
+     * Searches the class hierarchy for exactly one field with @DS_Key.
+     *
+     * @param clazz The class to search
+     * @return The key field name
+     * @throws IllegalStateException if no @DS_Key field or multiple @DS_Key fields found
+     */
+    public static String getKeyFieldFromAnnotation(Class<?> clazz) {
+        String keyField = null;
+        for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field field : c.getDeclaredFields()) {
+                if (field.isAnnotationPresent(DS_Key.class)) {
+                    if (keyField != null) {
+                        throw new IllegalStateException(
+                            "Multiple @DS_Key fields in " + clazz.getName() + ": " + keyField + ", " + field.getName());
+                    }
+                    keyField = field.getName();
+                }
+            }
+        }
+        if (keyField == null) {
+            throw new IllegalStateException("No @DS_Key field found in " + clazz.getName());
+        }
+        return keyField;
+    }
+
+    /**
+     * Find the @DS_Rows field name in a class.
+     * Searches the class hierarchy for exactly one field with @DS_Rows.
+     *
+     * @param clazz The class to search
+     * @return The collection field name
+     * @throws IllegalStateException if no @DS_Rows field or multiple @DS_Rows fields found
+     */
+    public static String getCollectionFieldFromAnnotation(Class<?> clazz) {
+        String collectionField = null;
+        for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field field : c.getDeclaredFields()) {
+                if (field.isAnnotationPresent(DS_Rows.class)) {
+                    if (collectionField != null) {
+                        throw new IllegalStateException(
+                            "Multiple @DS_Rows fields in " + clazz.getName() + ": " + collectionField + ", " + field.getName());
+                    }
+                    collectionField = field.getName();
+                }
+            }
+        }
+        if (collectionField == null) {
+            throw new IllegalStateException("No @DS_Rows field found in " + clazz.getName());
+        }
+        return collectionField;
+    }
+
+    /**
+     * Get the row class from @DS_Rows annotation.
+     *
+     * @param clazz The class containing @DS_Rows field
+     * @return The row class specified in @DS_Rows annotation
+     * @throws IllegalStateException if no @DS_Rows field found
+     */
+    public static Class<?> getRowClassFromAnnotation(Class<?> clazz) {
+        for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field field : c.getDeclaredFields()) {
+                DS_Rows annotation = field.getAnnotation(DS_Rows.class);
+                if (annotation != null) {
+                    return annotation.value();
+                }
+            }
+        }
+        throw new IllegalStateException("No @DS_Rows field found in " + clazz.getName());
     }
 
     // =========================================================================

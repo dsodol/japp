@@ -1,54 +1,48 @@
 package com.sodol.japp.core.cfg;
 
 /**
- * Interface for loading/saving a single record from a multi-row table by composite key.
+ * Interface for loading/saving a single record from shared storage by key.
  *
- * <p>Use when multiple independent settings objects are stored in one table,
- * each identified by a composite key. The caller sets the key fields before loading.
+ * <p>Use when multiple independent config objects are stored in one JSON file,
+ * each identified by a unique key. Mark the key field with {@code @DS_Key}.
  *
  * <h2>Example</h2>
  * <pre>{@code
  * public class FrameSettings implements DS_SingleRecordFromMultiRow {
- *     protected String frameClass;  // key field
- *     protected String frameId;     // key field
- *     protected int width = 800;
- *     protected int height = 600;
- *
- *     @Override
- *     public String[] getKeyFields() {
- *         return new String[] {"frameClass", "frameId"};
- *     }
+ *     @DS_ORM @DS_Key protected String frameId;
+ *     @DS_ORM protected int width = 800;
+ *     @DS_ORM protected int height = 600;
  * }
  *
  * // Usage
  * FrameSettings fs = new FrameSettings();
- * fs.frameClass = "TerminalFrame";
  * fs.frameId = "main";
- * AppSettings2.load(fs);  // SELECT ... WHERE frameClass=? AND frameId=?
+ * AppCfgJson.load(fs);  // loads record with key "main"
  * }</pre>
  *
- * <h2>Table Schema</h2>
- * <p>Table has composite primary key on the key fields:
+ * <h2>Storage Format</h2>
+ * <p>JSON object keyed by key field value:
  * <pre>
- * PRIMARY KEY (frameClass, frameId)
+ * { "main": { "frameId": "main", "width": 800, "height": 600 },
+ *   "secondary": { "frameId": "secondary", "width": 400, "height": 300 } }
  * </pre>
  *
  * <h2>Behavior</h2>
  * <ul>
- *   <li><b>Load:</b> SELECT by key fields. If not found, insert with current values.</li>
- *   <li><b>Save:</b> INSERT OR REPLACE (upsert) by key fields.</li>
+ *   <li><b>Load:</b> Lookup by key. If not found, use POJO defaults.</li>
+ *   <li><b>Save:</b> Upsert by key (merge with existing file).</li>
  * </ul>
  *
- * @see DS_SingleRowSettings for single-row tables (id = 1)
- * @see DS_MultiRowCollection for loading entire table as collection
+ * @see DS_Key Annotation to mark key field
+ * @see DS_SingleRowCfg for single-record configs
+ * @see DS_MultiRowCollection for loading entire collection
  */
 public interface DS_SingleRecordFromMultiRow extends DS_Cfg {
 
     /**
-     * Returns the names of fields that form the composite primary key.
-     * These fields must exist as protected fields in the POJO.
-     *
-     * @return Array of field names (e.g., {"frameClass", "frameId"})
+     * Returns the key field name from {@code @DS_Key} annotation.
      */
-    String[] getKeyFields();
+    default String getKeyField() {
+        return PojoReflectorCore.getKeyFieldFromAnnotation(this.getClass());
+    }
 }

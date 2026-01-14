@@ -37,7 +37,15 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     protected TrayItem trayItem;
     protected Image appIcon;
 
-    @DS_ORM protected RectangleCfg windowBounds;
+    @DS_ORM protected RectangleCfg windowBounds = new RectangleCfg();
+
+    public BaseApp_GUI_Foundation() {
+
+    }
+
+    protected void initDefaults() {
+        windowBounds.fromRectangle(getDefaultWindowBounds(display));
+    }
 
     @Override
     public void shellActivated(ShellEvent e) {
@@ -46,6 +54,64 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
     @Override
     public void shellClosed(ShellEvent e) {
+        log.info("Application closing");
+
+        boolean maximized = shell.getMaximized();
+        //settings.setWindowMaximized(maximized);
+
+        // Only save bounds when not maximized (preserve the restore size)
+        if (!maximized) {
+            windowBounds.fromRectangle(shell.getBounds());
+        }
+
+
+
+/*
+        // Deactivate debug cursor if active
+        if (getDebugCursor() != null) {
+            getDebugCursor().deactivate();
+        }
+
+        // Dispose debug cursor image (static resource)
+        if (getDebugCursorImage() != null) {
+            getDebugCursorImage().dispose();
+        }
+
+        getDebugApiServer().stop();
+
+        // Update window position in settings before saving
+        saveWindowState();
+
+        // Save current layout weights and persist to database
+        getFrameManager().getLayout().saveWeights();
+        AppSettings2.save(getFrameManager().getLayout());
+
+        // Collect pinned frames before saving settings
+        getFrameManager().collectPinnedFrames(getDefaultSubappSettings().getPinnedFrames());
+
+        // Collect selected tabs before saving settings
+        getFrameManager().collectSelectedTabs(getDefaultSubappSettings().getSelectedTabs());
+
+        // Save all settings via DefaultSubapp cascade
+        saveSubapp();
+
+        // Save subapp frame states, then stop all subapps
+        saveFrameStates();
+        stopSubapps();
+
+        if (getTrayItem() != null) {
+            getTrayItem().dispose();
+        }
+
+
+        // Log dispose queue size at exit
+        DisposeQueue.logAndClear();
+*/
+
+        this.saveCfg();
+
+        IconCache.disposeAll();
+        AppLogger.shutdown();
 
     }
 
@@ -66,9 +132,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
     protected void init(String[] args) {
 
-        initPreLogging(args);
-
-        AppLogger.initializeBasic(getWorkingDirectory(), this.getClass());
+        initArgsAndLogging(args);
 
         // init UI
 
@@ -76,17 +140,15 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         this.display = new Display();
 
-        Rectangle r = getDefaultWindowBounds(display);
+        this.shell = new Shell(display);
+        shell.setText(this.getClass().getSimpleName() + " [" + BuildNumber.VALUE + "]");
+        shell.setMinimumSize(400, 300);
 
-/*
-        this.defaultSubappSettings = new DefaultSubappSettings(this, r.x, r.y, r.width, r.height);
-        AppSettings2.load(defaultSubappSettings);
-*/
+        initDefaults();
 
-        createShell();
+        this.loadCfg();
 
-        //shell.setBounds(defaultSubappSettings.getWindowBounds());
-        shell.setBounds(r);
+        shell.setBounds(windowBounds.toRectangle());
 
         // Set up the layout
         GridLayout layout = new GridLayout(1, false);
@@ -281,7 +343,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         return new Rectangle(defaultX, defaultY, defaultWidth, defaultHeight);
     }
 
-
+/*
     // Create the main shell.
     public Shell createShell() {
 
@@ -289,7 +351,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         shell.setText(this.getClass().getSimpleName() + " [" + BuildNumber.VALUE + "]");
         shell.setMinimumSize(400, 300);
 
-/*
+
         // Minimize-on-close: intercept close and hide to tray instead
         shell.addListener(SWT.Close, e -> {
             // Check if force exit (File→Exit bypasses tray)
@@ -315,9 +377,9 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
                 log.debug("Minimize intercepted, hiding to tray");
             }
         });
-*/
+
 
         return shell;
     }
-
+*/
 }

@@ -2,6 +2,7 @@ package com.sodol.japp.core.cfg;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,9 +12,9 @@ import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.List;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * JSON-based persistence backend for configuration POJOs.
@@ -37,7 +38,7 @@ import java.util.List;
  *   <tr><th>Interface</th><th>JSON Structure</th></tr>
  *   <tr><td>{@link DS_SingleRowCfg}</td><td>{@code { "field1": val, "nested": { "x": 1 } }}</td></tr>
  *   <tr><td>{@link DS_SingleRecordFromMultiRow}</td><td>{@code { "key1": { ... }, "key2": { ... } }}</td></tr>
- *   <tr><td>{@link DS_MultiRowCollection}</td><td>{@code { "key1": { ... }, "key2": { ... } }}</td></tr>
+ *   <tr><td>{@link DS_MultiRowCollection}</td><td>{@code [ { ... }, { ... } ]}</td></tr>
  * </table>
  *
  * <h2>Schema Evolution</h2>
@@ -68,6 +69,7 @@ public class AppCfgJson {
 
     private static final ObjectMapper mapper = new ObjectMapper();
     private static Path baseDir;
+    private static final Map<Class<?>, Path> classDirectories = new HashMap<>();
 
     // =========================================================================
     // Lifecycle
@@ -79,22 +81,25 @@ public class AppCfgJson {
      * @param directory Base directory for JSON files (e.g., data_runtime/)
      */
     public static synchronized void init(Path directory) {
+        init(directory, null);
+    }
+
+    /**
+     * Initialize the JSON settings backend with an organizing class.
+     * If organizingClass is provided, the actual directory becomes directory/{organizingClassName}/.
+     *
+     * @param directory Base directory for JSON files
+     * @param organizingClass Optional class to create subdirectory from (null = use directory directly)
+     */
+    public static synchronized void init(Path directory, Class<?> organizingClass) {
         if (baseDir != null) {
             throw new IllegalStateException("AppCfgJson already initialized. Call close() first.");
         }
 
-        baseDir = directory;
-        log.info("AppCfgJson initialized with directory: {}", directory);
+        baseDir = resolveDirectory(directory, organizingClass);
+        log.info("AppCfgJson initialized with directory: {}", baseDir);
 
-        // Ensure directory exists
-        try {
-            if (!Files.exists(directory)) {
-                Files.createDirectories(directory);
-                log.debug("Created directory: {}", directory);
-            }
-        } catch (IOException e) {
-            throw new CfgException("Failed to create settings directory", e);
-        }
+        ensureDirectoryExists(baseDir);
     }
 
     /**
@@ -102,6 +107,7 @@ public class AppCfgJson {
      */
     public static synchronized void close() {
         baseDir = null;
+        classDirectories.clear();
         log.info("AppCfgJson closed.");
     }
 
@@ -110,6 +116,30 @@ public class AppCfgJson {
      */
     public static synchronized boolean isInitialized() {
         return baseDir != null;
+    }
+
+    /**
+     * Register a custom directory for a specific config class.
+     *
+     * @param cfgClass The config class
+     * @param directory The directory to store its JSON file
+     */
+    public static synchronized void setDirectoryForClass(Class<?> cfgClass, Path directory) {
+        setDirectoryForClass(cfgClass, directory, null);
+    }
+
+    /**
+     * Register a custom directory for a specific config class with an organizing class.
+     * If organizingClass is provided, the actual directory becomes directory/{organizingClassName}/.
+     *
+     * @param cfgClass The config class
+     * @param directory Base directory
+     * @param organizingClass Optional class to create subdirectory from (null = use directory directly)
+     */
+    public static synchronized void setDirectoryForClass(Class<?> cfgClass, Path directory, Class<?> organizingClass) {
+        Path resolved = resolveDirectory(directory, organizingClass);
+        classDirectories.put(cfgClass, resolved);
+        log.debug("Registered directory for {}: {}", cfgClass.getSimpleName(), resolved);
     }
 
     // =========================================================================
@@ -152,9 +182,6 @@ public class AppCfgJson {
                 loadCollection(pojo, root);
             }
 
-            // Load nested DS_Cfg recursively
-            loadNestedSettings(pojo);
-
             log.trace("Loaded {} from {}", pojo.getClass().getSimpleName(), file.getFileName());
             return pojo;
 
@@ -187,23 +214,79 @@ public class AppCfgJson {
             }
         }
 
-        // Load nested POJOs (non-DS_Cfg)
-        for (Field nestedField : PojoReflectorCore.getNestedPojoFields(clazz)) {
-            JsonNode nestedNode = node.get(nestedField.getName());
-            if (nestedNode == null || nestedNode.isNull()) {
+        // Load nested DS_Cfg fields (must be pre-initialized by user)
+        for (Field nestedField : PojoReflectorCore.getNestedSettingsFields(clazz)) {
+            try {
+                nestedField.setAccessible(true);
+                DS_Cfg nestedCfg = (DS_Cfg) nestedField.get(pojo);
+                String fieldName = nestedField.getName();
+
+                if (nestedCfg == null) {
+                    log.warn("Nested DS_Cfg field '{}' is null, skipping", fieldName);
+                    continue;
+                }
+
+                if (settings != null && settings.shouldFlatten(fieldName)) {
+                    // Flatten: load fields with prefixed names from parent node
+                    loadFlattenedFields(nestedCfg, node, fieldName + "_");
+                } else {
+                    // Nested: load from nested JSON object
+                    JsonNode nestedNode = node.get(fieldName);
+                    if (nestedNode != null && !nestedNode.isNull()) {
+                        loadFromNode(nestedCfg, nestedNode);
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Failed to load nested DS_Cfg field '{}': {}", nestedField.getName(), e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Load fields with a prefix from a parent JSON node (flattened storage).
+     */
+    private static void loadFlattenedFields(DS_Cfg pojo, JsonNode parentNode, String prefix) {
+        Class<?> clazz = pojo.getClass();
+
+        for (PojoReflectorCore.FieldInfoCore field : PojoReflectorCore.getFields(clazz, pojo)) {
+            String prefixedName = prefix + field.fieldName;
+            JsonNode valueNode = parentNode.get(prefixedName);
+
+            if (valueNode == null || valueNode.isNull()) {
                 continue;
             }
 
             try {
-                nestedField.setAccessible(true);
-                Object nestedPojo = nestedField.get(pojo);
-                if (nestedPojo == null) {
-                    nestedPojo = nestedField.getType().getDeclaredConstructor().newInstance();
-                    nestedField.set(pojo, nestedPojo);
-                }
-                loadFromNode(nestedPojo, nestedNode);
+                Object value = nodeToValue(valueNode, field.type, field.isEnum, field.isClass);
+                field.field.setAccessible(true);
+                field.field.set(pojo, value);
             } catch (Exception e) {
-                log.warn("Failed to load nested field '{}': {}", nestedField.getName(), e.getMessage());
+                log.warn("Failed to set flattened field '{}': {}", prefixedName, e.getMessage());
+            }
+        }
+
+        // Recursively handle nested DS_Cfg within the flattened structure (must be pre-initialized)
+        for (Field nestedField : PojoReflectorCore.getNestedSettingsFields(clazz)) {
+            try {
+                nestedField.setAccessible(true);
+                DS_Cfg nestedCfg = (DS_Cfg) nestedField.get(pojo);
+                String fieldName = nestedField.getName();
+
+                if (nestedCfg == null) {
+                    log.warn("Nested DS_Cfg field '{}' is null, skipping", fieldName);
+                    continue;
+                }
+
+                if (pojo.shouldFlatten(fieldName)) {
+                    loadFlattenedFields(nestedCfg, parentNode, prefix + fieldName + "_");
+                } else {
+                    JsonNode nestedNode = parentNode.get(prefix + fieldName);
+                    if (nestedNode != null && !nestedNode.isNull()) {
+                        loadFromNode(nestedCfg, nestedNode);
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Failed to load nested flattened field '{}': {}", nestedField.getName(), e.getMessage());
             }
         }
     }
@@ -247,70 +330,51 @@ public class AppCfgJson {
     }
 
     /**
-     * Load a collection from JSON (DS_MultiRowCollection).
+     * Load a collection from JSON array into Map (DS_MultiRowCollection).
      */
-    @SuppressWarnings("unchecked")
     private static void loadCollection(DS_Cfg pojo, JsonNode root) {
         DS_MultiRowCollection collection = (DS_MultiRowCollection) pojo;
         Class<?> rowClass = collection.getRowClass();
         String collectionFieldName = collection.getCollectionField();
-        String[] keyFields = collection.getKeyFields();
+        String keyFieldName = collection.getKeyField();
 
-        List<Object> rows = new ArrayList<>();
+        Map<Object, Object> rowMap = new LinkedHashMap<>();
 
-        Iterator<String> fieldNames = root.fieldNames();
-        while (fieldNames.hasNext()) {
-            String key = fieldNames.next();
-            JsonNode rowNode = root.get(key);
+        // Expect JSON array
+        if (!root.isArray()) {
+            log.warn("Expected JSON array for collection, got: {}", root.getNodeType());
+            return;
+        }
 
+        for (JsonNode rowNode : root) {
             try {
                 Object row = rowClass.getDeclaredConstructor().newInstance();
 
-                // Set key field(s) from the JSON key
-                if (keyFields != null && keyFields.length == 1) {
-                    Field keyField = PojoReflectorCore.getField(rowClass, keyFields[0]);
-                    if (keyField != null) {
-                        keyField.setAccessible(true);
-                        Object keyValue = convertKeyValue(key, keyField.getType());
-                        keyField.set(row, keyValue);
-                    }
-                }
-
-                // Load remaining fields from JSON object
+                // Load all fields from JSON (including key field)
                 loadFromNode(row, rowNode);
-                rows.add(row);
 
+                // Extract key from the loaded row
+                Field keyField = PojoReflectorCore.getField(rowClass, keyFieldName);
+                if (keyField != null) {
+                    keyField.setAccessible(true);
+                    Object keyValue = keyField.get(row);
+                    rowMap.put(keyValue, row);
+                } else {
+                    log.warn("Key field '{}' not found in {}", keyFieldName, rowClass.getSimpleName());
+                }
             } catch (Exception e) {
-                log.warn("Failed to load row with key '{}': {}", key, e.getMessage());
+                log.warn("Failed to load collection row: {}", e.getMessage());
             }
         }
 
-        // Set the collection field
+        // Set the map to the collection field
         try {
             Field collectionField = PojoReflectorCore.findField(pojo.getClass(), collectionFieldName);
             collectionField.setAccessible(true);
-            collectionField.set(pojo, rows);
-            log.trace("Loaded {} rows into collection '{}'", rows.size(), collectionFieldName);
+            collectionField.set(pojo, rowMap);
+            log.trace("Loaded {} rows into collection '{}'", rowMap.size(), collectionFieldName);
         } catch (Exception e) {
             throw new CfgException("Failed to set collection field '" + collectionFieldName + "'", e);
-        }
-    }
-
-    /**
-     * Load nested DS_Cfg fields recursively.
-     */
-    private static void loadNestedSettings(DS_Cfg pojo) {
-        for (Field field : PojoReflectorCore.getNestedSettingsFields(pojo.getClass())) {
-            try {
-                field.setAccessible(true);
-                DS_Cfg nestedInstance = (DS_Cfg) field.get(pojo);
-                if (nestedInstance != null) {
-                    nestedInstance.load();
-                    log.trace("Loaded nested settings: {}", field.getName());
-                }
-            } catch (IllegalAccessException e) {
-                throw new CfgException("Failed to access nested field: " + field.getName(), e);
-            }
         }
     }
 
@@ -330,6 +394,7 @@ public class AppCfgJson {
 
         try {
             Path file = getFilePath(pojo.getClass());
+            ensureDirectoryExists(file.getParent());
 
             if (PojoReflectorCore.isSingleRow(pojo)) {
                 ObjectNode root = pojoToNode(pojo);
@@ -345,9 +410,6 @@ public class AppCfgJson {
             } else if (PojoReflectorCore.isMultiRowCollection(pojo)) {
                 saveCollection(pojo, file);
             }
-
-            // Save nested DS_Cfg recursively
-            saveNestedSettings(pojo);
 
             log.trace("Saved {} to {}", pojo.getClass().getSimpleName(), file.getFileName());
 
@@ -375,22 +437,71 @@ public class AppCfgJson {
             }
         }
 
-        // Add nested POJOs (non-DS_Cfg)
-        for (Field nestedField : PojoReflectorCore.getNestedPojoFields(clazz)) {
+        // Add nested DS_Cfg fields
+        for (Field nestedField : PojoReflectorCore.getNestedSettingsFields(clazz)) {
             try {
                 nestedField.setAccessible(true);
-                Object nestedPojo = nestedField.get(pojo);
-                if (nestedPojo != null) {
-                    node.set(nestedField.getName(), pojoToNode(nestedPojo));
+                DS_Cfg nestedCfg = (DS_Cfg) nestedField.get(pojo);
+                String fieldName = nestedField.getName();
+
+                if (nestedCfg == null) {
+                    log.warn("Nested DS_Cfg field '{}' is null, skipping", fieldName);
+                    continue;
+                }
+
+                if (settings != null && settings.shouldFlatten(fieldName)) {
+                    // Flatten: add fields with prefixed names to parent node
+                    addFlattenedFields(node, nestedCfg, fieldName + "_");
                 } else {
-                    node.putNull(nestedField.getName());
+                    // Nested: add as nested JSON object
+                    node.set(fieldName, pojoToNode(nestedCfg));
                 }
             } catch (IllegalAccessException e) {
-                log.warn("Failed to get nested field '{}': {}", nestedField.getName(), e.getMessage());
+                log.warn("Failed to get nested DS_Cfg field '{}': {}", nestedField.getName(), e.getMessage());
             }
         }
 
         return node;
+    }
+
+    /**
+     * Add fields with a prefix to a parent JSON node (flattened storage).
+     */
+    private static void addFlattenedFields(ObjectNode parentNode, DS_Cfg pojo, String prefix) {
+        Class<?> clazz = pojo.getClass();
+
+        for (PojoReflectorCore.FieldInfoCore field : PojoReflectorCore.getFields(clazz, pojo)) {
+            try {
+                field.field.setAccessible(true);
+                Object value = field.field.get(pojo);
+                String prefixedName = prefix + field.fieldName;
+                addValueToNode(parentNode, prefixedName, value, field.type, field.isEnum, field.isClass);
+            } catch (IllegalAccessException e) {
+                log.warn("Failed to get flattened field '{}': {}", prefix + field.fieldName, e.getMessage());
+            }
+        }
+
+        // Recursively handle nested DS_Cfg within the flattened structure
+        for (Field nestedField : PojoReflectorCore.getNestedSettingsFields(clazz)) {
+            try {
+                nestedField.setAccessible(true);
+                DS_Cfg nestedCfg = (DS_Cfg) nestedField.get(pojo);
+                String fieldName = nestedField.getName();
+
+                if (nestedCfg == null) {
+                    log.warn("Nested DS_Cfg field '{}' is null, skipping", fieldName);
+                    continue;
+                }
+
+                if (pojo.shouldFlatten(fieldName)) {
+                    addFlattenedFields(parentNode, nestedCfg, prefix + fieldName + "_");
+                } else {
+                    parentNode.set(prefix + fieldName, pojoToNode(nestedCfg));
+                }
+            } catch (IllegalAccessException e) {
+                log.warn("Failed to get nested flattened field '{}': {}", nestedField.getName(), e.getMessage());
+            }
+        }
     }
 
     /**
@@ -421,56 +532,36 @@ public class AppCfgJson {
     }
 
     /**
-     * Save a collection to JSON (DS_MultiRowCollection).
+     * Save a collection to JSON array (DS_MultiRowCollection).
      */
     @SuppressWarnings("unchecked")
     private static void saveCollection(DS_Cfg pojo, Path file) throws IOException {
         DS_MultiRowCollection collection = (DS_MultiRowCollection) pojo;
         String collectionFieldName = collection.getCollectionField();
-        String[] keyFields = collection.getKeyFields();
 
-        // Get the rows
-        List<Object> rows;
+        // Get the map
+        Map<?, ?> rowMap;
         try {
             Field collectionField = PojoReflectorCore.findField(pojo.getClass(), collectionFieldName);
             collectionField.setAccessible(true);
-            rows = (List<Object>) collectionField.get(pojo);
+            rowMap = (Map<?, ?>) collectionField.get(pojo);
         } catch (Exception e) {
             throw new CfgException("Failed to get collection field '" + collectionFieldName + "'", e);
         }
 
-        if (rows == null) {
-            rows = List.of();
+        if (rowMap == null) {
+            rowMap = Map.of();
         }
 
-        // Build keyed JSON object
-        ObjectNode root = mapper.createObjectNode();
+        // Build JSON array from map values
+        ArrayNode root = mapper.createArrayNode();
 
-        for (Object row : rows) {
-            String key = buildKeyFromRow(row, keyFields);
-            root.set(key, pojoToNode(row));
+        for (Object row : rowMap.values()) {
+            root.add(pojoToNode(row));
         }
 
-        writeJson(file, root);
-        log.trace("Saved {} rows to collection", rows.size());
-    }
-
-    /**
-     * Save nested DS_Cfg fields recursively.
-     */
-    private static void saveNestedSettings(DS_Cfg pojo) {
-        for (Field field : PojoReflectorCore.getNestedSettingsFields(pojo.getClass())) {
-            try {
-                field.setAccessible(true);
-                DS_Cfg nestedInstance = (DS_Cfg) field.get(pojo);
-                if (nestedInstance != null) {
-                    nestedInstance.save();
-                    log.trace("Saved nested settings: {}", field.getName());
-                }
-            } catch (IllegalAccessException e) {
-                throw new CfgException("Failed to access nested field: " + field.getName(), e);
-            }
-        }
+        writeJsonArray(file, root);
+        log.trace("Saved {} rows to collection", rowMap.size());
     }
 
     // =========================================================================
@@ -479,79 +570,59 @@ public class AppCfgJson {
 
     /**
      * Get the file path for a settings class.
+     * Checks per-class registration first, falls back to default baseDir.
      */
     private static Path getFilePath(Class<?> clazz) {
+        Path directory = classDirectories.getOrDefault(clazz, baseDir);
         String fileName = PojoReflectorCore.getStorageKey(clazz) + ".json";
-        return baseDir.resolve(fileName);
+        return directory.resolve(fileName);
     }
 
     /**
-     * Build a key string from a POJO's key fields.
+     * Resolve a directory path, optionally appending an organizing class subdirectory.
+     */
+    private static Path resolveDirectory(Path directory, Class<?> organizingClass) {
+        if (organizingClass == null) {
+            return directory;
+        }
+        String subdir = PojoReflectorCore.getStorageKey(organizingClass);
+        return directory.resolve(subdir);
+    }
+
+    /**
+     * Ensure a directory exists, creating it if necessary.
+     */
+    private static void ensureDirectoryExists(Path directory) {
+        try {
+            if (!Files.exists(directory)) {
+                Files.createDirectories(directory);
+                log.debug("Created directory: {}", directory);
+            }
+        } catch (IOException e) {
+            throw new CfgException("Failed to create directory: " + directory, e);
+        }
+    }
+
+    /**
+     * Build a key string from a POJO's key field.
      */
     private static String buildKey(DS_Cfg pojo) {
-        String[] keyFields = PojoReflectorCore.getKeyFields(pojo);
-        if (keyFields == null || keyFields.length == 0) {
+        String keyFieldName = PojoReflectorCore.getKeyField(pojo);
+        if (keyFieldName == null) {
             return "default";
         }
 
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < keyFields.length; i++) {
-            if (i > 0) sb.append("_");
-
-            Field field = PojoReflectorCore.getField(pojo.getClass(), keyFields[i]);
-            if (field != null) {
-                try {
-                    field.setAccessible(true);
-                    Object value = field.get(pojo);
-                    sb.append(value != null ? value.toString() : "null");
-                } catch (IllegalAccessException e) {
-                    sb.append("error");
-                }
+        Field field = PojoReflectorCore.getField(pojo.getClass(), keyFieldName);
+        if (field != null) {
+            try {
+                field.setAccessible(true);
+                Object value = field.get(pojo);
+                return value != null ? value.toString() : "null";
+            } catch (IllegalAccessException e) {
+                return "error";
             }
         }
-        return sb.toString();
-    }
-
-    /**
-     * Build a key string from a row object's key fields.
-     */
-    private static String buildKeyFromRow(Object row, String[] keyFields) {
-        if (keyFields == null || keyFields.length == 0) {
-            return String.valueOf(row.hashCode());
-        }
-
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < keyFields.length; i++) {
-            if (i > 0) sb.append("_");
-
-            Field field = PojoReflectorCore.getField(row.getClass(), keyFields[i]);
-            if (field != null) {
-                try {
-                    field.setAccessible(true);
-                    Object value = field.get(row);
-                    sb.append(value != null ? value.toString() : "null");
-                } catch (IllegalAccessException e) {
-                    sb.append("error");
-                }
-            }
-        }
-        return sb.toString();
-    }
-
-    /**
-     * Convert a key string back to the appropriate type.
-     */
-    private static Object convertKeyValue(String key, Class<?> type) {
-        if (type == String.class) {
-            return key;
-        }
-        if (type == int.class || type == Integer.class) {
-            return Integer.parseInt(key);
-        }
-        if (type == long.class || type == Long.class) {
-            return Long.parseLong(key);
-        }
-        return key;
+        return "default";
     }
 
     /**
@@ -568,9 +639,16 @@ public class AppCfgJson {
     }
 
     /**
-     * Write JSON to file with pretty-printing.
+     * Write JSON object to file with pretty-printing.
      */
     private static void writeJson(Path file, ObjectNode node) throws IOException {
+        mapper.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), node);
+    }
+
+    /**
+     * Write JSON array to file with pretty-printing.
+     */
+    private static void writeJsonArray(Path file, ArrayNode node) throws IOException {
         mapper.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), node);
     }
 }

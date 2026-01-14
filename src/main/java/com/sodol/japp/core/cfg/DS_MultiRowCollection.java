@@ -1,84 +1,67 @@
 package com.sodol.japp.core.cfg;
+
 /**
- * Interface for loading/saving an entire table as a collection.
+ * Interface for loading/saving an entire collection as a JSON array.
  *
  * <h2>Row + Collection Pattern</h2>
- * <p>Use two separate classes: a <b>Row class</b> that defines the table structure,
- * and a <b>Collection class</b> that holds the list and implements this interface.
+ * <p>Use two separate classes: a <b>Row class</b> with {@code @DS_Key} on the key field,
+ * and a <b>Collection class</b> with {@code @DS_Rows} on the Map field.
  *
  * <pre>{@code
- * // Row class — defines table structure
- * public class RecentFileRow implements DS_Settings {
- *     @DS_ORM protected String path;
+ * // Row class — @DS_Key marks the key field
+ * public class RecentFileRow implements DS_Cfg {
+ *     @DS_ORM @DS_Key protected String path;
  *     @DS_ORM protected long timestamp;
- *
- *     public String getPath() { return path; }
- *     public long getTimestamp() { return timestamp; }
  * }
  *
- * // Collection class — holds list
+ * // Collection class — @DS_Rows marks the map and specifies row class
  * public class RecentFilesSettings implements DS_MultiRowCollection {
- *     private List<RecentFileRow> rows = new ArrayList<>();
+ *     @DS_Rows(RecentFileRow.class)
+ *     private Map<String, RecentFileRow> rows = new LinkedHashMap<>();
  *
- *     @Override public Class<?> getRowClass() { return RecentFileRow.class; }
- *     @Override public String[] getKeyFields() { return new String[] {"path"}; }
- *     @Override public String getCollectionField() { return "rows"; }
- *
- *     public List<RecentFileRow> getRows() { return rows; }
- *     public void setRows(List<RecentFileRow> rows) { this.rows = rows; }
+ *     public Map<String, RecentFileRow> getRows() { return rows; }
  * }
  * }</pre>
  *
- * <h2>Composite Keys</h2>
- * <p>When a key field's type extends {@link DS_SettingsCompositeKey}, the ORM
- * automatically constructs it using the Map constructor. No manual key
- * construction is needed.
+ * <h2>Key Requirements</h2>
+ * <p>The key field type must implement {@code equals()} and {@code hashCode()}.
+ * Common key types: String, Integer, Long, or custom key objects.
+ *
+ * <h2>Storage Format</h2>
+ * <p>JSON array: {@code [{...}, {...}, {...}]}
+ * <p>Internal: {@code Map<KeyType, RowClass>} for O(1) lookup
  *
  * <h2>Behavior</h2>
  * <ul>
- *   <li><b>Load:</b> SELECT all rows; for each: create row instance,
- *       construct composite keys automatically, set fields, add to collection</li>
- *   <li><b>Save:</b> DELETE all rows, INSERT each item from collection</li>
+ *   <li><b>Load:</b> Read JSON array, create row instances, extract key, put in Map</li>
+ *   <li><b>Save:</b> Write Map values as JSON array</li>
  * </ul>
  *
- * @see DS_SettingsCompositeKey for automatic composite key construction
- * @see DS_SettingsCollectionRow Row class interface
- * @see DS_SingleRowSettings for single-row tables
- * @see DS_SingleRecordFromMultiRow for single record by composite key
+ * @see DS_Key Annotation to mark key field in row class
+ * @see DS_Rows Annotation to mark collection field
+ * @see DS_SingleRowCfg for single-record configs
+ * @see DS_SingleRecordFromMultiRow for single record from shared storage
  */
 public interface DS_MultiRowCollection extends DS_Cfg {
 
     /**
-     * Returns the row class that defines the table structure.
-     * {@code @DS_ORM} fields of this class become table columns.
-     *
-     * <p>Default returns {@code this.getClass()} for backwards compatibility,
-     * but the preferred pattern is to use a separate Row class and override this method.
-     *
-     * @return Row class (e.g., {@code RecentFileRow.class})
+     * Returns the row class from {@code @DS_Rows} annotation.
      */
     default Class<?> getRowClass() {
-        return this.getClass();
+        return PojoReflectorCore.getRowClassFromAnnotation(this.getClass());
     }
 
     /**
-     * Returns the names of fields used for ordering and uniqueness.
-     * These form the primary key of the table.
-     *
-     * <p>If a key field's type extends {@link DS_SettingsCompositeKey}, it will
-     * be flattened and constructed automatically by the ORM. For example,
-     * {@code "frameId"} expands to columns {@code frameId_subappClass},
-     * {@code frameId_frameClass}, {@code frameId_suffix}.
-     *
-     * @return Array of field names (e.g., {"frameId"} or {"path"})
+     * Returns the key field name from {@code @DS_Key} annotation in row class.
      */
-    String[] getKeyFields();
+    default String getKeyField() {
+        return PojoReflectorCore.getKeyFieldFromAnnotation(getRowClass());
+    }
 
     /**
-     * Returns the name of the private field that holds the collection.
-     * This field should be of type List and is not persisted as a column.
-     *
-     * @return Field name (e.g., "rows")
+     * Returns the collection field name from {@code @DS_Rows} annotation.
      */
-    String getCollectionField();
+    default String getCollectionField() {
+        return PojoReflectorCore.getCollectionFieldFromAnnotation(this.getClass());
+    }
 }
