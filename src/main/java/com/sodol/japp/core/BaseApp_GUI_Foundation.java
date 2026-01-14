@@ -6,7 +6,6 @@ import com.sodol.infra.buildnumber.BuildNumber;
 import com.sodol.infra.windows.User32;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_ORM;
-import com.sodol.japp.core.cfg.RectangleCfg;
 import org.eclipse.swt.SWTException;
 import org.eclipse.swt.events.ShellEvent;
 import org.eclipse.swt.events.ShellListener;
@@ -38,6 +37,12 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     protected Image appIcon;
 
     @DS_ORM protected RectangleCfg windowBounds = new RectangleCfg();
+
+    protected BaseAppToolbar toolbar;
+    protected BaseAppStatusBar statusBar;
+
+    @DS_ORM FontDataCfg appFontDataCfg = new FontDataCfg();
+    @DS_ORM FontDataCfg appEditorFontDataCfg = new FontDataCfg();
 
     public BaseApp_GUI_Foundation() {
 
@@ -139,6 +144,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         System.setProperty("swt.library.path", getWorkingDirectory()+"/data/swt_dlls");
 
         this.display = new Display();
+        Global_UI_Utils.setDISPLAY(display);
 
         this.shell = new Shell(display);
         shell.setText(this.getClass().getSimpleName() + " [" + BuildNumber.VALUE + "]");
@@ -146,6 +152,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         initDefaults();
 
+        //////////////// Cfg /////////////////
         this.loadCfg();
 
         shell.setBounds(windowBounds.toRectangle());
@@ -159,13 +166,12 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         /// ///////////////////////////
 
-        //this.appFont = createFont(getDisplay());
-
         shell.addShellListener(this);
 
         this.iconCache = new IconCache(this.display, getWorkingDirectory());
 
-        //createToolbar(shell);
+        this.toolbar = new BaseAppToolbar(this.appFontDataCfg.toFontData(), shell, 4);
+        toolbar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
 
         contentArea = new Composite(shell, SWT.BORDER);
         contentArea.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
@@ -173,7 +179,8 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         contentArea.setLayout(new GridLayout(1, false));
 
 
-        //createStatusBar(shell);
+        this.statusBar = new BaseAppStatusBar(shell, 3, this.appFontDataCfg.toFontData());
+
         //createMenu();
 
         // Load icon from apps.json based on main class
