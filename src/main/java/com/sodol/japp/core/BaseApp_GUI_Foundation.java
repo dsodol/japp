@@ -4,6 +4,9 @@ import com.sodol.infra.AppLogger;
 import com.sodol.infra.ParentProcessTree;
 import com.sodol.infra.buildnumber.BuildNumber;
 import com.sodol.infra.windows.User32;
+import com.sodol.japp.core.cfg.DS_Cfg;
+import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.core.cfg.RectangleCfg;
 import org.eclipse.swt.SWTException;
 import org.eclipse.swt.events.ShellEvent;
 import org.eclipse.swt.events.ShellListener;
@@ -20,8 +23,7 @@ import org.eclipse.swt.widgets.*;
 
 import java.lang.invoke.MethodHandles;
 
-
-public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implements ShellListener {
+public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implements ShellListener, DS_Cfg {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
@@ -34,6 +36,8 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
     protected TrayItem trayItem;
     protected Image appIcon;
+
+    @DS_ORM protected RectangleCfg windowBounds;
 
     @Override
     public void shellActivated(ShellEvent e) {
