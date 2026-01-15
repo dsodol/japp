@@ -54,7 +54,6 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
      *
      * @param parent Parent composite (the content area)
      * @param orientation SWT.HORIZONTAL or SWT.VERTICAL
-     * @param app The application
      */
     public DSLayout(Composite parent, int orientation) {
         super(parent, orientation);
