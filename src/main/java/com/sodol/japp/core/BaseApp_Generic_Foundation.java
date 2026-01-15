@@ -66,4 +66,7 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
         return workingDirectory;
     }
 
+    public String getAppName() {
+        return this.getClass().getSimpleName();
+    }
 }

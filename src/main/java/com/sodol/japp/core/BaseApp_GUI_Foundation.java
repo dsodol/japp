@@ -66,6 +66,8 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
     protected BaseAppMenu appMenu;
 
+    protected boolean forceExit;
+
     public BaseApp_GUI_Foundation() {
 
     }
@@ -170,6 +172,16 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         // Initialize toolbar controls that depend on FrameManager
         //getToolbar().onFrameManagerReady();
 
+        /////////////////////////////////////////////
+
+        if (startMinimized) {
+            // Start hidden in tray
+            hideToTray(this::restoreFromTray);
+            log.info("Started minimized to tray");
+        } else {
+            getShell().open();
+        }
+
 
     }
 
@@ -182,19 +194,6 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
             User32.SetProcessDpiAwarenessContext(User32.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
             init(args);
-
-/*
-            // Check start minimized setting
-            if (getDefaultSubappSettings().isStartMinimized()) {
-                // Start hidden in tray
-                hideToTray(this::restoreFromTray);
-                log.info("Started minimized to tray");
-            } else {
-                getShell().open();
-            }
-*/
-
-            getShell().open();
 
             // Event loop
             while (!getShell().isDisposed()) {
@@ -318,6 +317,17 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
     @Override
     public void shellClosed(ShellEvent e) {
+
+        // Check if force exit (File→Exit bypasses tray)
+        if (!forceExit) {
+            if (minimizeOnClose) {
+                e.doit = false; // Cancel close
+                hideToTray(this::restoreFromTray);
+                log.debug("Close intercepted, hiding to tray");
+                return;
+            }
+        }
+
         log.info("Application closing");
 
         windowMaximized = shell.getMaximized();
@@ -394,7 +404,11 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
     @Override
     public void shellIconified(ShellEvent e) {
-
+        if (minimizeToTray) {
+            e.doit = false; // Cancel minimize
+            hideToTray(this::restoreFromTray);
+            log.debug("Minimize intercepted, hiding to tray");
+        }
     }
 
     // =========================================================================
@@ -428,6 +442,33 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
             this.saveCfg();
             log.info("Options saved");
         }
+    }
+
+    /////////////////////////////// Tray
+
+    public void hideToTray(Runnable onRestore) {
+        this.trayItem = Global_UI_Utils.createSystemTray(display, shell, appIcon, getAppName(), onRestore, () -> { forceExit = true; shell.close(); });
+        log.debug("createSystemTray() returned trayItem={}", trayItem);
+        shell.setVisible(false);
+        log.debug("Shell hidden, final trayItem={}", trayItem);
+    }
+
+    /**
+     * Restore window from tray.
+     */
+    public void restoreFromTray() {
+        log.debug("restoreFromTray() called");
+        shell.setVisible(true);
+        shell.setMinimized(false);
+        shell.layout(true, true);
+        shell.forceActive();
+        if (this.trayItem != null) {
+            log.debug("Disposing trayItem={}", this.trayItem);
+            this.trayItem.dispose();
+            this.trayItem = null;
+            log.debug("trayItem disposed and cleared");
+        }
+        log.debug("Window restored from tray");
     }
 
 }
