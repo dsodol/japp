@@ -23,7 +23,11 @@ public class SectionedBar3 extends Composite {
     public SectionedBar3(Composite parent, FontData fontData) {
         super(parent, SWT.BORDER);
         setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-        updateFont(fontData);
+
+        // Create font first (needed for separator height calculation)
+        this.font = Global_UI_Utils.createFont(fontData);
+        setFont(font);
+
         GridLayout layout = new GridLayout(5, false);
         layout.marginWidth = 0;
         layout.marginHeight = 0;
@@ -69,6 +73,15 @@ public class SectionedBar3 extends Composite {
         requestLayout();
     }
 
+    @Override
+    public void requestLayout() {
+        if (font != null) {
+            applyFontRecursive(this, font);
+        }
+        layout(true, true);
+        super.requestLayout();
+    }
+
     public Label createSeparator() {
         Label separator = new Label(this, SWT.SEPARATOR | SWT.VERTICAL);
         separators.add(separator);
@@ -82,8 +95,35 @@ public class SectionedBar3 extends Composite {
         Font old = this.font;
         this.font = Global_UI_Utils.createFont(fontData);
         setFont(font);
+        applyFontRecursive(this, font);
+        updateSeparatorHeights();
         if (old != null && !old.isDisposed()) old.dispose();
-        requestLayout();
+        sectionLeft.layout(true, true);
+        sectionCenter.layout(true, true);
+        sectionRight.layout(true, true);
+        layout(true, true);
+        getParent().layout(true, true);
+    }
+
+    public Font getBarFont() {
+        return font;
+    }
+
+    private void updateSeparatorHeights() {
+        int height = Global_UI_Utils.calculateFontHeight(font) + 4;
+        for (Label separator : separators) {
+            GridData gd = (GridData) separator.getLayoutData();
+            gd.heightHint = height;
+        }
+    }
+
+    private void applyFontRecursive(Composite parent, Font font) {
+        for (Control child : parent.getChildren()) {
+            child.setFont(font);
+            if (child instanceof Composite) {
+                applyFontRecursive((Composite) child, font);
+            }
+        }
     }
 
     public Composite getSectionLeft() {
