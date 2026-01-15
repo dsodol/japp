@@ -46,8 +46,8 @@ public class FivePanelLayout extends DSLayout implements DS_SingleRowCfg {
     private DS_SashForm topSash;
     private DS_SashForm centerSash;
 
-    public FivePanelLayout(Composite parent, App app) {
-        super(parent, SWT.VERTICAL, app);
+    public FivePanelLayout(Composite parent) {
+        super(parent, SWT.VERTICAL);
     }
 
     @Override
@@ -56,24 +56,24 @@ public class FivePanelLayout extends DSLayout implements DS_SingleRowCfg {
         topSash = new DS_SashForm(this, SWT.HORIZONTAL);
         topSash.setSashWidth(5);
 
-        DSPanel left = new DSPanel(topSash, PanelName.LEFT_UPPER, app);
+        DSPanel left = new DSPanel(topSash, PanelName.LEFT_UPPER);
         panels.put(PanelName.LEFT_UPPER, left);
 
         // Center area (horizontal split: centerLeft | centerRight)
         centerSash = new DS_SashForm(topSash, SWT.HORIZONTAL);
         centerSash.setSashWidth(5);
 
-        DSPanel centerLeftPanel = new DSPanel(centerSash, PanelName.CENTER_LEFT, app);
+        DSPanel centerLeftPanel = new DSPanel(centerSash, PanelName.CENTER_LEFT);
         panels.put(PanelName.CENTER_LEFT, centerLeftPanel);
 
-        DSPanel centerRightPanel = new DSPanel(centerSash, PanelName.CENTER_RIGHT, app);
+        DSPanel centerRightPanel = new DSPanel(centerSash, PanelName.CENTER_RIGHT);
         panels.put(PanelName.CENTER_RIGHT, centerRightPanel);
 
-        DSPanel right = new DSPanel(topSash, PanelName.RIGHT_UPPER, app);
+        DSPanel right = new DSPanel(topSash, PanelName.RIGHT_UPPER);
         panels.put(PanelName.RIGHT_UPPER, right);
 
         // Bottom section
-        DSPanel bottomPanel = new DSPanel(this, PanelName.BOTTOM, app);
+        DSPanel bottomPanel = new DSPanel(this, PanelName.BOTTOM);
         panels.put(PanelName.BOTTOM, bottomPanel);
 
         // Apply weights from fields

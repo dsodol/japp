@@ -44,7 +44,7 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected final Map<PanelName, DSPanel> panels = new EnumMap<>(PanelName.class);
-    protected final App app;
+    //protected final App app;
 
     /**
      * Create a layout.
@@ -56,9 +56,9 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
      * @param orientation SWT.HORIZONTAL or SWT.VERTICAL
      * @param app The application
      */
-    public DSLayout(Composite parent, int orientation, App app) {
+    public DSLayout(Composite parent, int orientation) {
         super(parent, orientation);
-        this.app = app;
+        //this.app = app;
         setSashWidth(5);
         // Don't call createPanels() here - wait for initialize() after load
     }
@@ -103,9 +103,9 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
     /**
      * Get the application.
      */
-    public App getApp() {
-        return app;
-    }
+    //public App getApp() {
+    //    return app;
+    //}
 
     /**
      * Get the layout identifier.

@@ -40,25 +40,27 @@ public class DSPanel extends CTabFolder {
     private Menu contextMenu;
     private FrameId draggedFrameId;
 
-    protected final App app;
+    //protected final App app;
 
+/*
     public App getApp() {
         return app;
     }
+*/
 
     /**
      * Create a panel.
      * @param parent Parent composite (typically a SashForm)
      * @param name Panel identifier (required, use STAGING for hidden panels)
      */
-    public DSPanel(Composite parent, PanelName name, App app) {
+    public DSPanel(Composite parent, PanelName name) {
         super(parent, SWT.BORDER | SWT.CLOSE);
         this.name = name;
-        this.app = app;
+        //this.app = app;
 
         setRenderer(new DSCTabFolderRenderer(this));
 
-        setupSelectionListener();
+        //setupSelectionListener();
         setupCloseListener();
         setupContextMenu();
         setupDragSource();
@@ -266,6 +268,7 @@ public class DSPanel extends CTabFolder {
     // Selection Listener
     // =========================================================================
 
+/*
     private void setupSelectionListener() {
         addSelectionListener(new SelectionAdapter() {
             @Override
@@ -281,6 +284,7 @@ public class DSPanel extends CTabFolder {
             }
         });
     }
+*/
 
     // =========================================================================
     // Close Listener
@@ -327,6 +331,7 @@ public class DSPanel extends CTabFolder {
     // =========================================================================
 
     private void setupContextMenu() {
+/*
 
         contextMenu = new Menu(this);
         setMenu(contextMenu);
@@ -415,6 +420,7 @@ public class DSPanel extends CTabFolder {
                 }
             }
         });
+*/
     }
 
     /**
@@ -436,6 +442,7 @@ public class DSPanel extends CTabFolder {
      * Used when right-clicking on empty tab area.
      */
     private void buildHiddenFramesMenu(Menu menu) {
+/*
         DSPanel staging = (DSPanel) this.getApp().getStaging();
         List<ContentFrame> hiddenFrames = staging.getFrames();
 
@@ -454,6 +461,7 @@ public class DSPanel extends CTabFolder {
                 this.getApp().getFrameManager().route(frame.getId(), targetPanel.getName());
             });
         }
+*/
     }
 
     // =========================================================================
@@ -497,6 +505,7 @@ public class DSPanel extends CTabFolder {
     }
 
     private void setupDropTarget() {
+/*
         DropTarget target = new DropTarget(this, DND.DROP_MOVE);
         target.setTransfer(TextTransfer.getInstance());
 
@@ -551,6 +560,7 @@ public class DSPanel extends CTabFolder {
                 }
             }
         });
+*/
     }
 
     /**

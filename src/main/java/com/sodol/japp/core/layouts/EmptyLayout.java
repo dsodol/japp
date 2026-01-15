@@ -14,8 +14,8 @@ import org.eclipse.swt.widgets.Composite;
  */
 public class EmptyLayout extends DSLayout implements DS_SingleRowCfg {
 
-    public EmptyLayout(Composite parent, App app) {
-        super(parent, SWT.HORIZONTAL, app);
+    public EmptyLayout(Composite parent) {
+        super(parent, SWT.HORIZONTAL);
     }
 
     @Override

@@ -22,19 +22,19 @@ public class ThreePanelLayout extends DSLayout implements DS_SingleRowCfg {
     @DS_ORM protected int centerWeight = 60;
     @DS_ORM protected int rightWeight = 20;
 
-    public ThreePanelLayout(Composite parent, App app) {
-        super(parent, SWT.HORIZONTAL, app);
+    public ThreePanelLayout(Composite parent) {
+        super(parent, SWT.HORIZONTAL);
     }
 
     @Override
     protected void createPanels() {
-        DSPanel left = new DSPanel(this, PanelName.LEFT_UPPER, app);
+        DSPanel left = new DSPanel(this, PanelName.LEFT_UPPER);
         panels.put(PanelName.LEFT_UPPER, left);
 
-        DSPanel center = new DSPanel(this, PanelName.CENTER_LEFT, app);
+        DSPanel center = new DSPanel(this, PanelName.CENTER_LEFT);
         panels.put(PanelName.CENTER_LEFT, center);
 
-        DSPanel right = new DSPanel(this, PanelName.RIGHT_UPPER, app);
+        DSPanel right = new DSPanel(this, PanelName.RIGHT_UPPER);
         panels.put(PanelName.RIGHT_UPPER, right);
 
         // Apply weights from fields (loaded or defaults)

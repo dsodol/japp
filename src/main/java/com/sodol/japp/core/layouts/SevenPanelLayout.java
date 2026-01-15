@@ -59,8 +59,8 @@ public class SevenPanelLayout extends DSLayout implements DS_SingleRowCfg {
     private DS_SashForm rightSash;
     private DS_SashForm centerUpperSash;
 
-    public SevenPanelLayout(Composite parent, App app) {
-        super(parent, SWT.VERTICAL, app);
+    public SevenPanelLayout(Composite parent) {
+        super(parent, SWT.VERTICAL);
     }
 
     @Override
@@ -73,10 +73,10 @@ public class SevenPanelLayout extends DSLayout implements DS_SingleRowCfg {
         leftSash = new DS_SashForm(mainSash, SWT.VERTICAL);
         leftSash.setSashWidth(5);
 
-        DSPanel leftUpperPanel = new DSPanel(leftSash, PanelName.LEFT_UPPER, app);
+        DSPanel leftUpperPanel = new DSPanel(leftSash, PanelName.LEFT_UPPER);
         panels.put(PanelName.LEFT_UPPER, leftUpperPanel);
 
-        DSPanel leftLowerPanel = new DSPanel(leftSash, PanelName.LEFT_LOWER, app);
+        DSPanel leftLowerPanel = new DSPanel(leftSash, PanelName.LEFT_LOWER);
         panels.put(PanelName.LEFT_LOWER, leftLowerPanel);
 
         // Center column (vertical split: upper area | bottom)
@@ -87,23 +87,23 @@ public class SevenPanelLayout extends DSLayout implements DS_SingleRowCfg {
         centerUpperSash = new DS_SashForm(centerSash, SWT.HORIZONTAL);
         centerUpperSash.setSashWidth(5);
 
-        DSPanel centerLeftPanel = new DSPanel(centerUpperSash, PanelName.CENTER_LEFT, app);
+        DSPanel centerLeftPanel = new DSPanel(centerUpperSash, PanelName.CENTER_LEFT);
         panels.put(PanelName.CENTER_LEFT, centerLeftPanel);
 
-        DSPanel centerRightPanel = new DSPanel(centerUpperSash, PanelName.CENTER_RIGHT, app);
+        DSPanel centerRightPanel = new DSPanel(centerUpperSash, PanelName.CENTER_RIGHT);
         panels.put(PanelName.CENTER_RIGHT, centerRightPanel);
 
-        DSPanel bottomPanel = new DSPanel(centerSash, PanelName.BOTTOM, app);
+        DSPanel bottomPanel = new DSPanel(centerSash, PanelName.BOTTOM);
         panels.put(PanelName.BOTTOM, bottomPanel);
 
         // Right column (vertical split)
         rightSash = new DS_SashForm(mainSash, SWT.VERTICAL);
         rightSash.setSashWidth(5);
 
-        DSPanel rightUpperPanel = new DSPanel(rightSash, PanelName.RIGHT_UPPER, app);
+        DSPanel rightUpperPanel = new DSPanel(rightSash, PanelName.RIGHT_UPPER);
         panels.put(PanelName.RIGHT_UPPER, rightUpperPanel);
 
-        DSPanel rightLowerPanel = new DSPanel(rightSash, PanelName.RIGHT_LOWER, app);
+        DSPanel rightLowerPanel = new DSPanel(rightSash, PanelName.RIGHT_LOWER);
         panels.put(PanelName.RIGHT_LOWER, rightLowerPanel);
 
         // Apply weights from fields

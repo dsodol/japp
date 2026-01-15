@@ -20,16 +20,16 @@ public class CenterLogLayout extends DSLayout implements DS_SingleRowCfg {
     @DS_ORM protected int centerWeight = 75;
     @DS_ORM protected int bottomWeight = 25;
 
-    public CenterLogLayout(Composite parent, App app) {
-        super(parent, SWT.VERTICAL, app);
+    public CenterLogLayout(Composite parent) {
+        super(parent, SWT.VERTICAL);
     }
 
     @Override
     protected void createPanels() {
-        DSPanel center = new DSPanel(this, PanelName.CENTER_LEFT, app);
+        DSPanel center = new DSPanel(this, PanelName.CENTER_LEFT);
         panels.put(PanelName.CENTER_LEFT, center);
 
-        DSPanel bottom = new DSPanel(this, PanelName.BOTTOM, app);
+        DSPanel bottom = new DSPanel(this, PanelName.BOTTOM);
         panels.put(PanelName.BOTTOM, bottom);
 
         // Apply weights from fields
