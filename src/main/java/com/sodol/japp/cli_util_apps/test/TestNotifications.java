@@ -1,8 +1,7 @@
 package com.sodol.japp.cli_util_apps.test;
 
 import com.sodol.infra.AppLogger;
-import com.sodol.infra.windows.ToastNotification;
-import com.sodol.infra.windows.TrayNotify;
+import com.sodol.infra.windows.WindowsNotification;
 import com.sodol.infra.windows.WinRT;
 import ch.qos.logback.classic.Level;
 import org.slf4j.Logger;
@@ -62,10 +61,10 @@ public class TestNotifications {
         log.info("=== Testing Toast Notification ===");
 
         // Set AppUserModelID (normally done by BaseApp)
-        ToastNotification.setAppUserModelId("com.sodol.japp.TestNotifications");
+        WindowsNotification.setAppUserModelId("com.sodol.japp.TestNotifications");
 
         log.info("Showing INFO toast...");
-        boolean result = ToastNotification.showInfo("Test Title", "This is a test message from Java!");
+        boolean result = WindowsNotification.showInfo("Test Title", "This is a test message from Java!");
         log.info("ToastNotification.showInfo() returned: {}", result);
 
         if (result) {

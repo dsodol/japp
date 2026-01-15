@@ -16,7 +16,7 @@ import java.lang.invoke.MethodHandles;
  * Usage:
  *   ToastNotification.show("Title", "Message", ToastNotification.Type.INFO);
  */
-public final class ToastNotification {
+public final class WindowsNotification {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
@@ -94,7 +94,7 @@ public final class ToastNotification {
     private static String appIconPath;
     private static boolean aumidRegistered = false;
 
-    private ToastNotification() {}
+    private WindowsNotification() {}
 
     /**
      * Set the AppUserModelID to use for toast notifications.

@@ -4,7 +4,7 @@ import com.sodol.infra.AppLogger;
 import com.sodol.infra.ParentProcessTree;
 import com.sodol.infra.buildnumber.BuildNumber;
 import com.sodol.infra.windows.Shell32;
-import com.sodol.infra.windows.ToastNotification;
+import com.sodol.infra.windows.WindowsNotification;
 import com.sodol.infra.windows.User32;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_No_UI_Gen;
@@ -19,7 +19,6 @@ import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
-import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Monitor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -234,7 +233,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         String toastIconPath = iconPath != null
                 ? getWorkingDirectory().resolve(iconPath).toAbsolutePath().toString()
                 : null;
-        ToastNotification.setAppUserModelId(getAppUserModelID(), getAppName(), toastIconPath);
+        WindowsNotification.setAppUserModelId(getAppUserModelID(), getAppName(), toastIconPath);
 
         // Window state restored later in initPostUi() after settings are loaded
 
@@ -646,29 +645,8 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     /**
      * Show a toast notification (Windows 10+ Action Center).
      */
-    protected void showToast(String title, String message, ToastNotification.Type type) {
-        ToastNotification.show(title, message, type);
-    }
-
-    /**
-     * Show an info toast notification.
-     */
-    protected void showToastInfo(String title, String message) {
-        ToastNotification.showInfo(title, message);
-    }
-
-    /**
-     * Show a warning toast notification.
-     */
-    protected void showToastWarning(String title, String message) {
-        ToastNotification.showWarning(title, message);
-    }
-
-    /**
-     * Show an error toast notification.
-     */
-    protected void showToastError(String title, String message) {
-        ToastNotification.showError(title, message);
+    protected void showWindowsNotification(String title, String message, WindowsNotification.Type type) {
+        WindowsNotification.show(title, message, type);
     }
 
     /////////////////////////////// High-Level Notification API
@@ -678,7 +656,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
      * Simple wrapper for showing INFO-level toast notifications.
      */
     protected void showNotification(String title, String message) {
-        ToastNotification.showInfo(title, message);
+        WindowsNotification.showInfo(title, message);
     }
 
     /**
@@ -690,7 +668,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
      * The critical state auto-clears when user restores the window.
      */
     protected void showCriticalNotification(String title, String message) {
-        ToastNotification.showError(title, message);
+        WindowsNotification.showError(title, message);
         setTrayBadge(TrayIconManager.BadgeType.DOT_RED);
         setTrayForceVisible(true);
         criticalState = true;
