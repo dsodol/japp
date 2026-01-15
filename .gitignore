@@ -7,3 +7,6 @@ out/
 logs/
 data_runtime/
 
+
+# Build number (local counter)
+src/main/java/com/sodol/infra/buildnumber/BuildNumber.java
