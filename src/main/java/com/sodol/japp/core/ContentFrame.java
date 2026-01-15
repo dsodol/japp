@@ -1,0 +1,358 @@
+package com.sodol.japp.core;
+
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.CTabItem;
+import org.eclipse.swt.graphics.Font;
+import org.eclipse.swt.graphics.Image;
+import org.eclipse.swt.widgets.Composite;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.invoke.MethodHandles;
+
+/**
+ * Abstract base class for content frames that live as tabs in panels.
+ *
+ * ContentFrame extends Composite directly - the frame IS its own container.
+ * This eliminates the need for a separate mainComposite field.
+ *
+ * Frames know their parent panel and tab item, enabling them to:
+ * - Set tab icon dynamically
+ * - Change tab title (e.g., mark as dirty)
+ * - Veto close attempts (e.g., prompt to save)
+ *
+ * Lifecycle States (see FrameState enum):
+ * - STAGING: Frame hidden in staging panel
+ * - ROUTED_BACKGROUND: Routed to panel but not selected tab
+ * - ROUTED_VISIBLE: Tab selected, content visible
+ * - DISPOSED: Frame destroyed
+ *
+ * Frames receive onFrameStateChanged() callbacks on state transitions.
+ */
+public abstract class ContentFrame extends Composite {
+
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    protected DSPanel panel;
+    protected CTabItem tabItem;
+    protected Image tabIcon;  // Icon for this frame's tab (persists across re-routing)
+    protected boolean pinned;  // Pinned frames are restored on restart
+    protected final Subapp ownerSubapp;  // The subapp that owns this frame
+    protected FrameState frameState = FrameState.STAGING;  // Current lifecycle state
+
+    /**
+     * Create a content frame.
+     * Uses this.getApp().getStaging() as parent automatically.
+     *
+     * @param owner The subapp that owns this frame (required, non-null)
+     */
+
+    protected ContentFrame(Subapp owner) {
+        super(owner.getApp().getStaging(), SWT.NONE);
+        this.panel = (DSPanel) getParent();
+        this.ownerSubapp = owner;
+    }
+
+    /**
+     * Get the subapp that owns this frame.
+     */
+    public Subapp getOwnerSubapp() {
+        return ownerSubapp;
+    }
+
+    // =========================================================================
+    // Panel Movement (package-private, called by FrameManager)
+    // =========================================================================
+
+    /**
+     * Move this frame to a new panel.
+     * Called by FrameManager during routing.
+     * Subclasses can override to react to visibility changes.
+     */
+    protected void moveTo(DSPanel newPanel) {
+        //DSPanel oldPanel = panel;
+
+        this.panel = newPanel;
+        setParent(newPanel);
+
+        //oldPanel.removeFrame(this);
+        newPanel.addFrame(this);
+    }
+
+    /**
+     * Set the tab item for this frame.
+     * Called by DSPanel when adding the frame as a tab.
+     */
+    void setTabItem(CTabItem item) {
+        this.tabItem = item;
+        // Apply icon (frame may be re-routed, so always apply)
+        if (tabIcon != null) {
+            item.setImage(tabIcon);
+        }
+        // Apply pin indicator
+        updateTabText();
+    }
+
+    // =========================================================================
+    // Tab Control (public, for frames to use)
+    // =========================================================================
+
+    /**
+     * Set the tab icon.
+     * Call this to display an icon next to the tab title.
+     * Icon is stored and applied to current/future tabItems.
+     */
+    public void setTabIcon(Image icon) {
+        this.tabIcon = icon;
+        if (tabItem != null) {
+            tabItem.setImage(icon);
+        }
+    }
+
+    /**
+     * Set the tab title dynamically.
+     * Useful for marking dirty state (e.g., "*Document.txt").
+     */
+    public void setTabTitle(String title) {
+        if (tabItem != null) {
+            tabItem.setText(title);
+        }
+    }
+
+    // =========================================================================
+    // Pinning
+    // =========================================================================
+
+    /**
+     * Check if this frame is pinned.
+     * Pinned frames are restored on app restart.
+     */
+    public boolean isPinned() {
+        return pinned;
+    }
+
+    /**
+     * Set the pinned state.
+     * Pinned frames are restored on app restart.
+     * Persists the change to settings via FrameManager.
+     */
+    public void setPinned(boolean pinned) {
+        log.debug("setPinned: {} -> {} for {}", this.pinned, pinned, getId());
+        this.pinned = pinned;
+        updateTabText();
+
+    }
+
+    /**
+     * Restore pinned state from settings.
+     * Called during startup - does NOT trigger persistence.
+     * Use this instead of setPinned() when restoring saved state.
+     */
+    public void restorePinnedState(boolean pinned) {
+        this.pinned = pinned;
+        updateTabText();
+    }
+
+    /**
+     * Update tab text. Pin state is indicated by icon, not text prefix.
+     */
+    protected void updateTabText() {
+        if (tabItem != null) {
+            tabItem.setText(getTitle());
+        }
+    }
+
+    // =========================================================================
+    // Close Veto
+    // =========================================================================
+
+    /**
+     * Check if this frame can be closed.
+     * Override to prompt for unsaved changes.
+     *
+     * @return true if close is allowed, false to veto
+     */
+    public boolean canClose() {
+        return true;
+    }
+
+    /**
+     * Handle a close request.
+     * Called when user clicks X on unpinned tab (after canClose() returns true).
+     * SingletonFrame hides; subapp instances notify subapp and dispose.
+     */
+    public abstract void handleCloseRequest();
+
+    // =========================================================================
+    // Access
+    // =========================================================================
+
+    /**
+     * Get the panel this frame is currently in.
+     * May be the staging panel (hidden) or a visible layout panel.
+     */
+    public DSPanel getPanel() {
+        return panel;
+    }
+
+    /**
+     * Get the tab item for this frame.
+     * May be null if frame is in staging (hidden).
+     */
+    public CTabItem getTabItem() {
+        return tabItem;
+    }
+
+    /**
+     * Get the current lifecycle state of this frame.
+     */
+    public FrameState getFrameState() {
+        return frameState;
+    }
+
+    /**
+     * Set the frame state. Called by FrameManager on state transitions.
+     * Triggers onFrameStateChanged() callback if state actually changes.
+     */
+    void setFrameState(FrameState newState) {
+        if (frameState == newState) return;
+        FrameState oldState = frameState;
+        frameState = newState;
+        onFrameStateChanged(oldState, newState);
+    }
+
+    // =========================================================================
+    // Abstract Methods (must be implemented by subclasses)
+    // =========================================================================
+
+    /**
+     * Get the unique identifier for this frame.
+     * Returns a FrameId with subapp class, frame class, and suffix.
+     *
+     * For singleton frames: FrameId.of(DefaultSubapp.class, LogFrame.class, "singleton")
+     * For numbered instances: FrameId.of(ClaudeSubapp.class, ClaudeFrame.class, "3")
+     * For file-based: FrameId.of(TextEditorSubapp.class, TextEditorFrame.class, filePath)
+     */
+    public abstract FrameId getId();
+
+    /**
+     * Get the display title for this frame (shown in tab).
+     */
+    public abstract String getTitle();
+
+    /**
+     * Get the default panel for first-time routing.
+     * Override to make frame visible on first run.
+     */
+    public PanelName getDefaultPanel() {
+        return PanelName.STAGING;
+    }
+
+    /**
+     * Get the default pinned state for first-time creation.
+     * Override to make frame persist across restarts by default.
+     */
+    public boolean getDefaultPinned() {
+        return false;
+    }
+
+    /**
+     * Create the frame's UI content.
+     * Called after construction and configuration.
+     * Use 'this' as the parent for child controls.
+     *
+     * Example:
+     *   setLayout(new GridLayout());
+     *   new Text(this, SWT.BORDER);
+     */
+    public abstract void createContent();
+
+    // =========================================================================
+    // Lifecycle (override as needed)
+    // =========================================================================
+
+    /**
+     * Called when the frame's lifecycle state changes.
+     * Override to react to state transitions.
+     *
+     * Common pattern:
+     * <pre>
+     * if (newState == FrameState.ROUTED_VISIBLE) {
+     *     // Activate: start timers, watchers, refresh content
+     * } else if (oldState == FrameState.ROUTED_VISIBLE) {
+     *     // Deactivate: stop timers, watchers, save state
+     * }
+     * </pre>
+     *
+     * @param oldState The previous state
+     * @param newState The new state
+     */
+    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
+        // Default: no-op
+    }
+
+    /**
+     * Called when the global application font changes.
+     * Override to update controls with the new font.
+     */
+    public void onGlobalFontChanged(Font font) {
+    }
+
+    /**
+     * Called when the chat input font changes.
+     * Override in frames that contain chat input areas.
+     */
+    public void onChatInputFontChanged(Font font) {
+    }
+
+    /**
+     * Save inner UI settings (splitter weights, column widths, scroll positions, etc).
+     * Called on app exit. Override to persist frame-specific UI state.
+     */
+    public void saveInnerUISettings() {
+        // Default: no-op
+    }
+
+    // =========================================================================
+    // Defaults (override as needed)
+    // =========================================================================
+
+    /**
+     * Whether this frame's location should be persisted.
+     * Default is true. Demo frames may override to return false.
+     */
+    public boolean persistLocation() {
+        return true;
+    }
+
+    /**
+     * Whether this frame accepts snippet insertion.
+     * Default is false. Override to return true if frame has text input.
+     */
+    public boolean acceptsSnippets() {
+        return false;
+    }
+
+    /**
+     * Insert snippet text at cursor position.
+     * Only called if acceptsSnippets() returns true.
+     */
+    public void insertSnippet(String text) {
+    }
+
+    // =========================================================================
+    // SWT Override
+    // =========================================================================
+
+    /**
+     * Allow subclassing of Composite.
+     */
+    @Override
+    protected void checkSubclass() {
+        // Allow subclassing
+    }
+
+    public App getApp() {
+        return ownerSubapp.getApp();
+    }
+}
