@@ -17,6 +17,8 @@ import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.Monitor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,6 +27,7 @@ import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.layout.*;
 import org.eclipse.swt.widgets.*;
 
+import java.awt.*;
 import java.lang.invoke.MethodHandles;
 
 public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implements ShellListener, DS_Cfg, TabProducer {
@@ -56,6 +59,9 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     @DS_ORM @DS_No_UI_Gen
     protected boolean windowMaximized;
 
+    @DS_ORM @DS_No_UI_Gen
+    protected int windowMonitorIndex;
+
     @DS_ORM
     protected boolean minimizeToTray;
     @DS_ORM
@@ -67,6 +73,9 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     protected BaseAppMenu appMenu;
 
     protected boolean forceExit;
+
+    protected double dpiScaleX = 1.0;
+    protected double dpiScaleY = 1.0;
 
     public BaseApp_GUI_Foundation() {
 
@@ -94,6 +103,21 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         this.display = new Display();
         Global_UI_Utils.setDISPLAY(display);
 
+        //////////// DPI
+
+        try {
+            GraphicsConfiguration gc = GraphicsEnvironment.getLocalGraphicsEnvironment()
+                    .getDefaultScreenDevice()
+                    .getDefaultConfiguration();
+            dpiScaleX = gc.getDefaultTransform().getScaleX();
+            dpiScaleY = gc.getDefaultTransform().getScaleY();
+            log.info("DPI scaling factors: x={}, y={}", dpiScaleX, dpiScaleY);
+        } catch (Exception e) {
+            log.warn("Failed to get DPI scaling, using 1.0: {}", e.getMessage());
+        }
+
+        /////////////////////////// Shell
+
         this.shell = new Shell(display);
         shell.setText(this.getClass().getSimpleName() + " [" + BuildNumber.VALUE + "]");
         shell.setMinimumSize(400, 300);
@@ -104,10 +128,16 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         this.loadCfg();
 
         ///////////////////////////////////////////
-        shell.setBounds(windowBounds.toRectangle());
-
+        // Restore window position with validation
         if (windowMaximized) {
+            // For maximized: position on correct monitor, then maximize
+            Monitor targetMonitor = Global_UI_Utils.getMonitorByIndex(display, windowMonitorIndex);
+            shell.setBounds(targetMonitor.getClientArea());
             shell.setMaximized(true);
+        } else {
+            // For normal window: validate bounds, fallback to saved monitor if invalid
+            Rectangle bounds = Global_UI_Utils.validateWindowBounds(display, windowBounds.toRectangle(), windowMonitorIndex);
+            shell.setBounds(bounds);
         }
 
         // Set up the layout
@@ -336,6 +366,13 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         if (!windowMaximized) {
             windowBounds.fromRectangle(shell.getBounds());
         }
+
+        // Save which monitor the window is on
+        Monitor windowMonitor = Global_UI_Utils.findMonitorForBounds(display, shell.getBounds());
+        if (windowMonitor == null) {
+            windowMonitor = display.getPrimaryMonitor();
+        }
+        windowMonitorIndex = Global_UI_Utils.getMonitorIndex(display, windowMonitor);
 
         //e.doit = false;
 

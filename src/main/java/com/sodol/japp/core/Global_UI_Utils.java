@@ -4,6 +4,7 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.graphics.Image;
+import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.widgets.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -82,6 +83,73 @@ public class Global_UI_Utils {
 
         log.debug("createSystemTray() returning trayItem={}", trayItem);
         return trayItem;
+    }
+
+    /**
+     * Find which monitor contains the center of the given bounds.
+     * @return Monitor containing the bounds center, or null if none
+     */
+    public static Monitor findMonitorForBounds(Display display, Rectangle bounds) {
+        if (bounds == null) return null;
+        int centerX = bounds.x + bounds.width / 2;
+        int centerY = bounds.y + bounds.height / 2;
+        for (Monitor monitor : display.getMonitors()) {
+            if (monitor.getBounds().contains(centerX, centerY)) {
+                return monitor;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Get monitor by index, falling back to primary if index is invalid.
+     */
+    public static Monitor getMonitorByIndex(Display display, int index) {
+        Monitor[] monitors = display.getMonitors();
+        if (index >= 0 && index < monitors.length) {
+            return monitors[index];
+        }
+        return display.getPrimaryMonitor();
+    }
+
+    /**
+     * Get the index of a monitor in the display's monitor array.
+     * @return Monitor index, or 0 (primary) if not found
+     */
+    public static int getMonitorIndex(Display display, Monitor monitor) {
+        Monitor[] monitors = display.getMonitors();
+        for (int i = 0; i < monitors.length; i++) {
+            if (monitors[i].equals(monitor)) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * Validate and adjust window bounds for restoration.
+     * If bounds are on a valid monitor, returns them unchanged.
+     * If bounds are invalid, repositions to the fallback monitor.
+     * @param bounds Window bounds to validate
+     * @param fallbackMonitorIndex Monitor index to use if bounds are invalid
+     * @return Valid bounds (may be modified)
+     */
+    public static Rectangle validateWindowBounds(Display display, Rectangle bounds, int fallbackMonitorIndex) {
+        Monitor boundsMonitor = findMonitorForBounds(display, bounds);
+        if (boundsMonitor != null) {
+            return bounds;
+        }
+
+        // Bounds invalid — reposition to fallback monitor
+        Monitor fallback = getMonitorByIndex(display, fallbackMonitorIndex);
+        Rectangle monitorArea = fallback.getClientArea();
+
+        Rectangle result = new Rectangle(bounds.x, bounds.y, bounds.width, bounds.height);
+        result.x = monitorArea.x;
+        result.y = monitorArea.y;
+        result.width = Math.min(result.width, monitorArea.width);
+        result.height = Math.min(result.height, monitorArea.height);
+        return result;
     }
 
 }
