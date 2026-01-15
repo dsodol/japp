@@ -1,0 +1,232 @@
+package com.sodol.japp.ui.options;
+
+import com.sodol.japp.core.cfg.DS_Cfg;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.ScrolledComposite;
+import org.eclipse.swt.graphics.Point;
+import org.eclipse.swt.graphics.Rectangle;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.invoke.MethodHandles;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Options dialog that auto-generates UI from DS_Cfg objects.
+ * 
+ * Tab producers register via the static registry. When the dialog opens,
+ * it creates a tab for each producer and generates editors from their Cfg.
+ * Edits are buffered until OK is pressed.
+ */
+public class OptionsDialog extends Dialog {
+    
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+    
+    // Static registry for tab producers
+    private static final List<TabProducer> producers = new ArrayList<>();
+    
+    /**
+     * Register a tab producer. Call during app initialization.
+     */
+    public static void addTabProducer(TabProducer producer) {
+        producers.add(producer);
+        log.debug("Added tab producer: {}", producer.getTabName());
+    }
+    
+    /**
+     * Unregister a tab producer. Call during cleanup.
+     */
+    public static void removeTabProducer(TabProducer producer) {
+        producers.remove(producer);
+        log.debug("Removed tab producer: {}", producer.getTabName());
+    }
+    
+    /**
+     * Get the current list of producers (for testing/inspection).
+     */
+    public static List<TabProducer> getProducers() {
+        return new ArrayList<>(producers);
+    }
+    
+    // Instance fields
+    private Shell dialogShell;
+    private TabFolder tabFolder;
+    private boolean okPressed = false;
+    
+    // Maps producer -> edit info for applying edits on OK
+    private final Map<TabProducer, CfgEditInfo> editInfoMap = new LinkedHashMap<>();
+    
+    public OptionsDialog(Shell parent) {
+        super(parent, SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL | SWT.RESIZE);
+    }
+    
+    /**
+     * Open the dialog. Returns true if OK was pressed.
+     */
+    public boolean open() {
+        Shell parent = getParent();
+        
+        dialogShell = new Shell(parent, getStyle());
+        dialogShell.setText("Options");
+        dialogShell.setMinimumSize(400, 300);
+        
+        createContents();
+        
+        dialogShell.pack();
+
+        // Compute best size with constraints
+        Point packedSize = dialogShell.getSize();
+        Monitor monitor = parent.getDisplay().getPrimaryMonitor();
+        Rectangle screenArea = monitor.getClientArea();
+
+        int maxWidth = (int)(screenArea.width * 0.8);
+        int maxHeight = (int)(screenArea.height * 0.8);
+
+        int width = Math.min(Math.max(packedSize.x, 400), maxWidth);
+        int height = Math.min(Math.max(packedSize.y, 300), maxHeight);
+
+        dialogShell.setSize(width, height);
+        centerOnScreen(dialogShell, monitor);
+
+        dialogShell.open();
+        
+        Display display = parent.getDisplay();
+        while (!dialogShell.isDisposed()) {
+            if (!display.readAndDispatch()) {
+                display.sleep();
+            }
+        }
+        
+        return okPressed;
+    }
+    
+    private void createContents() {
+        GridLayout layout = new GridLayout(1, false);
+        layout.marginWidth = 10;
+        layout.marginHeight = 10;
+        dialogShell.setLayout(layout);
+        
+        // Tab folder
+        tabFolder = new TabFolder(dialogShell, SWT.NONE);
+        tabFolder.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        
+        // Create tabs from producers
+        for (TabProducer producer : producers) {
+            createTab(producer);
+        }
+        
+        // Button bar
+        Composite buttonBar = new Composite(dialogShell, SWT.NONE);
+        buttonBar.setLayoutData(new GridData(SWT.RIGHT, SWT.BOTTOM, true, false));
+        GridLayout buttonLayout = new GridLayout(2, true);
+        buttonLayout.marginWidth = 0;
+        buttonBar.setLayout(buttonLayout);
+        
+        Button okButton = new Button(buttonBar, SWT.PUSH);
+        okButton.setText("OK");
+        GridData okGd = new GridData(SWT.FILL, SWT.CENTER, false, false);
+        okGd.widthHint = 80;
+        okButton.setLayoutData(okGd);
+        okButton.addSelectionListener(new org.eclipse.swt.events.SelectionAdapter() {
+            @Override
+            public void widgetSelected(org.eclipse.swt.events.SelectionEvent e) {
+                handleOk();
+            }
+        });
+        
+        Button cancelButton = new Button(buttonBar, SWT.PUSH);
+        cancelButton.setText("Cancel");
+        GridData cancelGd = new GridData(SWT.FILL, SWT.CENTER, false, false);
+        cancelGd.widthHint = 80;
+        cancelButton.setLayoutData(cancelGd);
+        cancelButton.addSelectionListener(new org.eclipse.swt.events.SelectionAdapter() {
+            @Override
+            public void widgetSelected(org.eclipse.swt.events.SelectionEvent e) {
+                handleCancel();
+            }
+        });
+        
+        dialogShell.setDefaultButton(okButton);
+    }
+    
+    private void createTab(TabProducer producer) {
+        TabItem tabItem = new TabItem(tabFolder, SWT.NONE);
+        tabItem.setText(producer.getTabName());
+        
+        // Scrollable container for tab content
+        ScrolledComposite scrolled = new ScrolledComposite(tabFolder, SWT.V_SCROLL | SWT.H_SCROLL);
+        scrolled.setExpandHorizontal(true);
+        scrolled.setExpandVertical(true);
+        
+        Composite content = new Composite(scrolled, SWT.NONE);
+        GridLayout contentLayout = new GridLayout(2, false);
+        contentLayout.marginWidth = 10;
+        contentLayout.marginHeight = 10;
+        content.setLayout(contentLayout);
+        
+        // Build edit info from Cfg
+        DS_Cfg cfg = producer.getCfg();
+        CfgEditInfo editInfo = null;
+        
+        if (cfg != null) {
+            editInfo = CfgEditUtils.toEditInfo(cfg);
+            editInfoMap.put(producer, editInfo);
+        }
+        
+        // Create content
+        if (producer.hasCustomUI()) {
+            producer.createContent(content, editInfo);
+        } else if (editInfo != null) {
+            CfgEditUtils.createEditors(content, editInfo);
+        } else {
+            Label noContent = new Label(content, SWT.NONE);
+            noContent.setText("No configuration available.");
+            GridData gd = new GridData(SWT.LEFT, SWT.TOP, false, false);
+            gd.horizontalSpan = 2;
+            noContent.setLayoutData(gd);
+        }
+        
+        scrolled.setContent(content);
+        scrolled.setMinSize(content.computeSize(SWT.DEFAULT, SWT.DEFAULT));
+        
+        tabItem.setControl(scrolled);
+    }
+    
+    private void handleOk() {
+        // Apply all edits
+        for (Map.Entry<TabProducer, CfgEditInfo> entry : editInfoMap.entrySet()) {
+            TabProducer producer = entry.getKey();
+            CfgEditInfo editInfo = entry.getValue();
+            DS_Cfg cfg = producer.getCfg();
+            
+            if (cfg != null && editInfo != null) {
+                CfgEditUtils.applyEdits(cfg, editInfo);
+                log.debug("Applied edits for tab: {}", producer.getTabName());
+            }
+        }
+        
+        okPressed = true;
+        dialogShell.dispose();
+    }
+    
+    private void handleCancel() {
+        okPressed = false;
+        dialogShell.dispose();
+    }
+    
+    private void centerOnScreen(Shell dialog, Monitor monitor) {
+        Rectangle screenArea = monitor.getClientArea();
+        Point dialogSize = dialog.getSize();
+
+        int x = screenArea.x + (screenArea.width - dialogSize.x) / 2;
+        int y = screenArea.y + (screenArea.height - dialogSize.y) / 2;
+
+        dialog.setLocation(x, y);
+    }
+}

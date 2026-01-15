@@ -4,6 +4,7 @@ import com.sodol.infra.AppArgs;
 import com.sodol.infra.AppLogger;
 import com.sodol.japp.core.cfg.AppCfgJson;
 import com.sodol.japp.core.cfg.DS_Cfg;
+import com.sodol.japp.core.cfg.DS_ORM;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,6 +19,12 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
     protected Path workingDirectory;
     protected boolean noDebugApiFlag;
     protected AppArgs appArgs;
+
+    @DS_ORM
+    protected String cloudStoragePath = System.getProperty("user.home")+"\\OneDrive\\.japp";
+
+    @DS_ORM
+    protected String perMachineStoragePath = System.getProperty("user.home")+"\\.japp";;
 
     public void initArgsAndLogging(String[] args) {
         this.appArgs = new AppArgs(args);

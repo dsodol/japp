@@ -5,7 +5,11 @@ import com.sodol.infra.ParentProcessTree;
 import com.sodol.infra.buildnumber.BuildNumber;
 import com.sodol.infra.windows.User32;
 import com.sodol.japp.core.cfg.DS_Cfg;
+import com.sodol.japp.core.cfg.DS_Hidden;
+import com.sodol.japp.core.cfg.DS_Label;
 import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.ui.options.OptionsDialog;
+import com.sodol.japp.ui.options.TabProducer;
 import org.eclipse.swt.SWTException;
 import org.eclipse.swt.events.ShellEvent;
 import org.eclipse.swt.events.ShellListener;
@@ -22,7 +26,7 @@ import org.eclipse.swt.widgets.*;
 
 import java.lang.invoke.MethodHandles;
 
-public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implements ShellListener, DS_Cfg {
+public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implements ShellListener, DS_Cfg, TabProducer {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
@@ -36,18 +40,58 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     protected TrayItem trayItem;
     protected Image appIcon;
 
-    @DS_ORM protected RectangleCfg windowBounds = new RectangleCfg();
+    @DS_ORM @DS_Hidden
+    protected RectangleCfg windowBounds = new RectangleCfg();
+    @DS_ORM @DS_Hidden
+    protected boolean windowMaximized;
 
     protected BaseAppToolbar toolbar;
     protected BaseAppStatusBar statusBar;
 
-    @DS_ORM FontDataCfg appFontDataCfg = new FontDataCfg();
-    @DS_ORM FontDataCfg appEditorFontDataCfg = new FontDataCfg();
+    @DS_ORM @DS_Label("Application Font")
+    protected FontDataCfg appFontDataCfg = new FontDataCfg();
+
+    @DS_ORM @DS_Label("Editor Font")
+    protected FontDataCfg appEditorFontDataCfg = new FontDataCfg();
+
+    @DS_ORM
+    protected boolean minimizeToTray;
+    @DS_ORM
+    protected boolean minimizeOnClose;
+    @DS_ORM
+    protected boolean startMinimized;
+
 
     protected BaseAppMenu appMenu;
 
     public BaseApp_GUI_Foundation() {
 
+    }
+
+    // =========================================================================
+    // TabProducer implementation
+    // =========================================================================
+
+    @Override
+    public String getTabName() {
+        return "General";
+    }
+
+    @Override
+    public DS_Cfg getCfg() {
+        return this;
+    }
+
+    /**
+     * Open the Options dialog. Called from File → Options menu.
+     */
+    protected void openOptionsDialog() {
+        OptionsDialog dialog = new OptionsDialog(shell);
+        if (dialog.open()) {
+            // User pressed OK - save config
+            this.saveCfg();
+            log.info("Options saved");
+        }
     }
 
     protected void initDefaults() {
@@ -116,6 +160,9 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 */
 
         this.saveCfg();
+
+        // Unregister from OptionsDialog
+        OptionsDialog.removeTabProducer(this);
 
         IconCache.disposeAll();
         AppLogger.shutdown();
@@ -188,6 +235,10 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         this.statusBar = new BaseAppStatusBar(shell, 3, this.appFontDataCfg.toFontData());
 
         appMenu = new BaseAppMenu(shell);
+
+        // Register as tab producer and wire Options menu
+        OptionsDialog.addTabProducer(this);
+        appMenu.getOptionsItem().addListener(SWT.Selection, e -> openOptionsDialog());
 
         // Load icon from apps.json based on main class
 
