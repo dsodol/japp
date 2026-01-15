@@ -13,6 +13,7 @@ import com.sodol.japp.ui.options.TabProducer;
 import org.eclipse.swt.SWTException;
 import org.eclipse.swt.events.ShellEvent;
 import org.eclipse.swt.events.ShellListener;
+import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
@@ -82,13 +83,20 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         return this;
     }
 
+    @Override
+    public void onConfigUpdated() {
+        // Update fonts on toolbar and status bar
+        FontData appFont = appFontDataCfg.toFontData();
+        toolbar.updateFont(appFont);
+        statusBar.updateFont(appFont);
+    }
+
     /**
      * Open the Options dialog. Called from File → Options menu.
      */
     protected void openOptionsDialog() {
         OptionsDialog dialog = new OptionsDialog(shell);
         if (dialog.open()) {
-            // User pressed OK - save config
             this.saveCfg();
             log.info("Options saved");
         }

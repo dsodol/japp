@@ -207,6 +207,7 @@ public class OptionsDialog extends Dialog {
             
             if (cfg != null && editInfo != null) {
                 CfgEditUtils.applyEdits(cfg, editInfo);
+                producer.onConfigUpdated();
                 log.debug("Applied edits for tab: {}", producer.getTabName());
             }
         }

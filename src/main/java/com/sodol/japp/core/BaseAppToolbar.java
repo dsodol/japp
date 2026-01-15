@@ -10,6 +10,7 @@ import org.eclipse.swt.layout.RowLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Combo;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Label;
 import org.slf4j.Logger;
@@ -262,6 +263,32 @@ public class BaseAppToolbar extends Composite {
      */
     public int getSectionCount() {
         return sections.length;
+    }
+
+    /**
+     * Update the toolbar font. Disposes the old font and creates a new one.
+     */
+    public void updateFont(FontData fontData) {
+        Font oldFont = this.getFont();
+        Font newFont = Global_UI_Utils.createFont(fontData);
+
+        this.setFont(newFont);
+
+        // Propagate to all children recursively
+        for (Control child : this.getChildren()) {
+            child.setFont(newFont);
+            if (child instanceof Composite comp) {
+                for (Control grandchild : comp.getChildren()) {
+                    grandchild.setFont(newFont);
+                }
+            }
+        }
+
+        if (oldFont != null && !oldFont.isDisposed()) {
+            oldFont.dispose();
+        }
+
+        this.layout(true);
     }
 
     /**

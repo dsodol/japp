@@ -46,4 +46,12 @@ public interface TabProducer {
     default boolean hasCustomUI() {
         return false;
     }
+
+    /**
+     * Called after edits are applied to the config.
+     * Implementers should update their UI to reflect new config values.
+     */
+    default void onConfigUpdated() {
+        // Default: no action
+    }
 }

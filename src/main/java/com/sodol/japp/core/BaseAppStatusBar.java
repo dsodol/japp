@@ -8,6 +8,7 @@ import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Label;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -205,6 +206,34 @@ public class BaseAppStatusBar extends Composite {
         this.layout(true);
 
         return widget;
+    }
+
+    /**
+     * Update the status bar font. Disposes the old font and creates a new one.
+     */
+    public void updateFont(FontData fontData) {
+        Font oldFont = this.font;
+        this.font = Global_UI_Utils.createFont(fontData);
+
+        // Update height hint based on new font
+        GridData sbData = (GridData) this.getLayoutData();
+        sbData.heightHint = font.getFontData()[0].getHeight() + 4;
+
+        // Propagate to all children
+        for (Control child : this.getChildren()) {
+            child.setFont(this.font);
+            if (child instanceof Composite comp) {
+                for (Control grandchild : comp.getChildren()) {
+                    grandchild.setFont(this.font);
+                }
+            }
+        }
+
+        if (oldFont != null && !oldFont.isDisposed()) {
+            oldFont.dispose();
+        }
+
+        this.getParent().layout(true);
     }
 
     /**

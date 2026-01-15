@@ -474,20 +474,26 @@ public class CfgEditUtils {
         if (cfg == null || editInfo == null) {
             return;
         }
-        
+
         for (FieldEditInfo fieldInfo : editInfo.values()) {
             try {
                 Field field = fieldInfo.getField();
                 field.setAccessible(true);
-                
-                if (fieldInfo.isNested() && fieldInfo.getNestedInfo() != null) {
-                    // Recursively apply to nested object
+                Class<?> type = fieldInfo.getType();
+
+                // Special types use editedValue directly (same order as createEditor)
+                if (FontDataCfg.class.isAssignableFrom(type) ||
+                    RectangleCfg.class.isAssignableFrom(type)) {
+                    Object editedValue = fieldInfo.getEditedValue();
+                    field.set(cfg, editedValue);
+                } else if (fieldInfo.isNested() && fieldInfo.getNestedInfo() != null) {
+                    // Generic nested: recursively apply
                     Object nestedObj = field.get(cfg);
                     if (nestedObj instanceof DS_Cfg nestedCfg) {
                         applyEdits(nestedCfg, fieldInfo.getNestedInfo());
                     }
                 } else {
-                    // Apply edited value directly
+                    // Standard types: apply edited value directly
                     Object editedValue = fieldInfo.getEditedValue();
                     field.set(cfg, editedValue);
                 }
