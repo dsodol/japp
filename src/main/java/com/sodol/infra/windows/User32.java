@@ -1,5 +1,8 @@
 package com.sodol.infra.windows;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -14,6 +17,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * Used for single-instance window activation.
  */
 public final class User32 {
+
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private static final Linker LINKER = Linker.nativeLinker();
     private static final SymbolLookup USER32;
@@ -322,21 +327,27 @@ public final class User32 {
     private static int enumWindowsCallbackAppId(MemorySegment hwnd, long lParam,
             String targetAppId, AtomicReference<MemorySegment> result) {
         try {
-            // Skip invisible windows
-            int visible = (int) isWindowVisible.invokeExact(hwnd);
-            if (visible == 0) {
-                return 1;  // Continue
-            }
+            // Note: Do NOT skip invisible windows - we want to find windows minimized to tray
+            // The caller will restore/show them after finding
 
             // Get window's AppUserModelID via Shell32 COM
             String windowAppId = Shell32.GetWindowAppUserModelID(hwnd);
+
+            // Log every window that has an AppUserModelID
+            if (windowAppId != null) {
+                log.trace("enumWindowsCallbackAppId: hwnd=0x{}, appId={}, target={}, match={}",
+                        Long.toHexString(hwnd.address()), windowAppId, targetAppId, windowAppId.equals(targetAppId));
+            }
+
             if (windowAppId != null && windowAppId.equals(targetAppId)) {
+                log.trace("enumWindowsCallbackAppId: FOUND match hwnd=0x{}", Long.toHexString(hwnd.address()));
                 result.set(hwnd);
                 return 0;  // Stop enumeration - found it
             }
 
             return 1;  // Continue enumeration
         } catch (Throwable t) {
+            log.trace("enumWindowsCallbackAppId: exception for hwnd=0x{}: {}", Long.toHexString(hwnd.address()), t.getMessage());
             return 1;  // Continue on error
         }
     }

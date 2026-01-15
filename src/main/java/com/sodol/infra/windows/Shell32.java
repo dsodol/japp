@@ -102,6 +102,7 @@ public final class Shell32 {
 
     private static final MethodHandle shFileOperationW;
     private static final MethodHandle shGetPropertyStoreForWindow;
+    private static final MethodHandle coTaskMemAlloc;
 
     // IPropertyStore vtable method descriptors
     // vtable layout: QueryInterface(0), AddRef(1), Release(2), GetCount(3), GetAt(4), GetValue(5), SetValue(6), Commit(7)
@@ -110,6 +111,16 @@ public final class Shell32 {
         ValueLayout.ADDRESS,     // this (IPropertyStore*)
         ValueLayout.ADDRESS,     // REFPROPERTYKEY key
         ValueLayout.ADDRESS      // PROPVARIANT* pv
+    );
+    private static final FunctionDescriptor IPROPERTYSTORE_SETVALUE_DESC = FunctionDescriptor.of(
+        ValueLayout.JAVA_INT,    // HRESULT return
+        ValueLayout.ADDRESS,     // this (IPropertyStore*)
+        ValueLayout.ADDRESS,     // REFPROPERTYKEY key
+        ValueLayout.ADDRESS      // const PROPVARIANT* propvar
+    );
+    private static final FunctionDescriptor IPROPERTYSTORE_COMMIT_DESC = FunctionDescriptor.of(
+        ValueLayout.JAVA_INT,    // HRESULT return
+        ValueLayout.ADDRESS      // this (IPropertyStore*)
     );
     private static final FunctionDescriptor IPROPERTYSTORE_RELEASE_DESC = FunctionDescriptor.of(
         ValueLayout.JAVA_INT,    // ULONG return
@@ -136,6 +147,16 @@ public final class Shell32 {
                 ValueLayout.ADDRESS,    // HWND hwnd
                 ValueLayout.ADDRESS,    // REFIID riid
                 ValueLayout.ADDRESS     // void** ppv
+            )
+        );
+
+        // LPVOID CoTaskMemAlloc(SIZE_T cb) - from ole32.dll
+        SymbolLookup ole32 = SymbolLookup.libraryLookup("ole32", Arena.global());
+        coTaskMemAlloc = LINKER.downcallHandle(
+            ole32.find("CoTaskMemAlloc").orElseThrow(),
+            FunctionDescriptor.of(
+                ValueLayout.ADDRESS,    // LPVOID return
+                ValueLayout.JAVA_LONG   // SIZE_T cb
             )
         );
     }
@@ -208,6 +229,8 @@ public final class Shell32 {
             if (pPropertyStore.address() == 0) {
                 return null;
             }
+            // Reinterpret to give segment a size (COM object, need at least vtable pointer)
+            pPropertyStore = pPropertyStore.reinterpret(8);
 
             try {
                 // Allocate PROPERTYKEY for PKEY_AppUserModel_ID
@@ -268,12 +291,123 @@ public final class Shell32 {
                         .reinterpret(8 * 8);
                 MemorySegment releasePtr = vtable.get(ValueLayout.ADDRESS, 2 * 8);  // Release is at index 2
                 MethodHandle release = LINKER.downcallHandle(releasePtr, IPROPERTYSTORE_RELEASE_DESC);
-                release.invokeExact(pPropertyStore);
+                int ignored = (int) release.invokeExact(pPropertyStore);
             }
 
         } catch (Throwable t) {
             // Silently fail - window may not have AppUserModelID
             return null;
+        }
+    }
+
+    // HRESULT codes for SetWindowAppUserModelID
+    public static final int S_OK = 0;
+    public static final int E_INVALIDARG = 0x80070057;
+    public static final int E_FAIL = 0x80004005;
+
+    // Custom error codes (positive values to distinguish from HRESULT)
+    public static final int ERR_NULL_HWND = 1;
+    public static final int ERR_NULL_APPID = 2;
+    public static final int ERR_NULL_PROPERTYSTORE = 3;
+    public static final int ERR_EXCEPTION = 4;
+
+    /**
+     * Set the AppUserModelID on a window's property store.
+     * This is required for FindWindowByAppUserModelID to work, because
+     * SetCurrentProcessExplicitAppUserModelID (called by SWT's Display.setAppName)
+     * only sets the process-level ID, not the window-level property.
+     *
+     * @param hwnd Window handle
+     * @param appUserModelID The AppUserModelID to set
+     * @return S_OK (0) on success, negative HRESULT on COM failure, positive code on other errors
+     */
+    public static int SetWindowAppUserModelID(MemorySegment hwnd, String appUserModelID) {
+        if (hwnd == null || hwnd.address() == 0) {
+            return ERR_NULL_HWND;
+        }
+        if (appUserModelID == null) {
+            return ERR_NULL_APPID;
+        }
+
+        try (Arena arena = Arena.ofConfined()) {
+            // Allocate IID_IPropertyStore GUID
+            MemorySegment iid = arena.allocate(GUID_LAYOUT);
+            iid.set(ValueLayout.JAVA_INT, 0, IID_PROPERTYSTORE_DATA1);
+            iid.set(ValueLayout.JAVA_SHORT, 4, IID_PROPERTYSTORE_DATA2);
+            iid.set(ValueLayout.JAVA_SHORT, 6, IID_PROPERTYSTORE_DATA3);
+            for (int i = 0; i < 8; i++) {
+                iid.set(ValueLayout.JAVA_BYTE, 8 + i, IID_PROPERTYSTORE_DATA4[i]);
+            }
+
+            // Allocate pointer to receive IPropertyStore*
+            MemorySegment ppv = arena.allocate(ValueLayout.ADDRESS);
+
+            // Call SHGetPropertyStoreForWindow
+            int hr = (int) shGetPropertyStoreForWindow.invokeExact(hwnd, iid, ppv);
+            if (hr < 0) {
+                return hr;  // Return actual HRESULT
+            }
+
+            MemorySegment pPropertyStore = ppv.get(ValueLayout.ADDRESS, 0);
+            if (pPropertyStore.address() == 0) {
+                return ERR_NULL_PROPERTYSTORE;
+            }
+            // Reinterpret to give segment a size (COM object, need at least vtable pointer)
+            pPropertyStore = pPropertyStore.reinterpret(8);
+
+            try {
+                // Allocate PROPERTYKEY for PKEY_AppUserModel_ID
+                MemorySegment pkey = arena.allocate(PROPERTYKEY_LAYOUT);
+                pkey.set(ValueLayout.JAVA_INT, 0, PKEY_APPUSERMODEL_DATA1);
+                pkey.set(ValueLayout.JAVA_SHORT, 4, PKEY_APPUSERMODEL_DATA2);
+                pkey.set(ValueLayout.JAVA_SHORT, 6, PKEY_APPUSERMODEL_DATA3);
+                for (int i = 0; i < 8; i++) {
+                    pkey.set(ValueLayout.JAVA_BYTE, 8 + i, PKEY_APPUSERMODEL_DATA4[i]);
+                }
+                pkey.set(ValueLayout.JAVA_INT, 16, PKEY_APPUSERMODEL_PID);
+
+                // Allocate the string with CoTaskMemAlloc (matches InitPropVariantFromString behavior)
+                // IPropertyStore::SetValue takes ownership of this memory
+                byte[] strBytes = appUserModelID.getBytes(StandardCharsets.UTF_16LE);
+                long strSize = strBytes.length + 2;  // +2 for null terminator
+                MemorySegment strSegment = (MemorySegment) coTaskMemAlloc.invokeExact(strSize);
+                if (strSegment.address() == 0) {
+                    return E_FAIL;  // CoTaskMemAlloc failed
+                }
+                strSegment = strSegment.reinterpret(strSize);
+                strSegment.copyFrom(MemorySegment.ofArray(strBytes));
+                // null terminator is already zero (CoTaskMemAlloc zero-initializes)
+
+                // Allocate PROPVARIANT with VT_LPWSTR
+                MemorySegment propVar = arena.allocate(PROPVARIANT_LAYOUT);
+                propVar.set(ValueLayout.JAVA_SHORT, 0, VT_LPWSTR);  // vt
+                propVar.set(ValueLayout.ADDRESS, 8, strSegment);    // pwszVal
+
+                // Get vtable pointer
+                MemorySegment vtable = pPropertyStore.get(ValueLayout.ADDRESS, 0)
+                        .reinterpret(8 * 8);
+
+                // SetValue is at index 6 in vtable
+                MemorySegment setValuePtr = vtable.get(ValueLayout.ADDRESS, 6 * 8);
+                MethodHandle setValue = LINKER.downcallHandle(setValuePtr, IPROPERTYSTORE_SETVALUE_DESC);
+
+                // Call IPropertyStore::SetValue
+                // Note: SetValue takes ownership of the CoTaskMemAlloc'd string - do NOT free it
+                // Note: No Commit() needed - shell manages persistence automatically
+                hr = (int) setValue.invokeExact(pPropertyStore, pkey, propVar);
+                return hr;  // Return HRESULT from SetValue (0 = S_OK)
+
+            } finally {
+                // Release IPropertyStore
+                MemorySegment vtable = pPropertyStore.get(ValueLayout.ADDRESS, 0)
+                        .reinterpret(8 * 8);
+                MemorySegment releasePtr = vtable.get(ValueLayout.ADDRESS, 2 * 8);
+                MethodHandle release = LINKER.downcallHandle(releasePtr, IPROPERTYSTORE_RELEASE_DESC);
+                int ignored = (int) release.invokeExact(pPropertyStore);
+            }
+
+        } catch (Throwable t) {
+            throw new RuntimeException("SetWindowAppUserModelID failed", t);
         }
     }
 }

@@ -2,6 +2,7 @@ package com.sodol.japp.core;
 
 import com.sodol.infra.AppArgs;
 import com.sodol.infra.AppLogger;
+import com.sodol.infra.buildnumber.BuildNumber;
 import com.sodol.infra.windows.Kernel32;
 import com.sodol.infra.windows.User32;
 import com.sodol.japp.core.cfg.AppCfgJson;
@@ -56,6 +57,8 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
 
         AppLogger.initializeBasic(getWorkingDirectory(), this.getClass());
 
+        log.info("Starting {} [{}], PID={}", this.getClass().getSimpleName(), BuildNumber.VALUE, ProcessHandle.current().pid());
+
         //this.debugSettings = new DebugSettings(workingDirectory);
 
         AppCfgJson.init(getWorkingDirectory().resolve("data_runtime"), this.getClass());
@@ -107,7 +110,7 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
      * @param useAppUserModelID If true, use AppUserModelID to find window; if false, use title prefix
      */
     protected void checkSingleInstance(String mutexName, String windowIdentifier, boolean useAppUserModelID) {
-        log.info("Single-instance check: mutex={}, pid={}", mutexName, ProcessHandle.current().pid());
+        log.info("Single-instance check: mutex={}, pid={}, windowIdentifier={}", mutexName, ProcessHandle.current().pid(), windowIdentifier);
 
         mutexArena = Arena.ofAuto();
         mutexHandle = Kernel32.TryAcquireMutex(mutexArena, mutexName);
@@ -122,8 +125,10 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
             // Try to find and activate existing window
             MemorySegment hwnd = null;
             if (useAppUserModelID) {
+                log.trace("Using AppUserModelID");
                 hwnd = User32.FindWindowByAppUserModelID(windowIdentifier);
             } else {
+                log.trace("Using window prefix");
                 hwnd = User32.FindWindowByPrefix(windowIdentifier);
             }
 

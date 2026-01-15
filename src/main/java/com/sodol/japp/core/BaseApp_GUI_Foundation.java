@@ -3,6 +3,7 @@ package com.sodol.japp.core;
 import com.sodol.infra.AppLogger;
 import com.sodol.infra.ParentProcessTree;
 import com.sodol.infra.buildnumber.BuildNumber;
+import com.sodol.infra.windows.Shell32;
 import com.sodol.infra.windows.User32;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_No_UI_Gen;
@@ -28,6 +29,7 @@ import org.eclipse.swt.layout.*;
 import org.eclipse.swt.widgets.*;
 
 import java.awt.*;
+import java.lang.foreign.MemorySegment;
 import java.lang.invoke.MethodHandles;
 
 public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implements ShellListener, DS_Cfg, TabProducer {
@@ -128,6 +130,25 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         this.shell = new Shell(display);
         shell.setText(this.getClass().getSimpleName() + " [" + BuildNumber.VALUE + "]");
         shell.setMinimumSize(400, 300);
+
+        // Set window-level AppUserModelID for single-instance window detection
+        MemorySegment shellHwnd = MemorySegment.ofAddress(shell.handle);
+        try {
+            int appIdResult = Shell32.SetWindowAppUserModelID(shellHwnd, getAppUserModelID());
+            if (appIdResult == 0) {
+                log.trace("SetWindowAppUserModelID: hwnd=0x{}, appId={}, result=S_OK",
+                        Long.toHexString(shell.handle), getAppUserModelID());
+            } else if (appIdResult < 0) {
+                log.warn("SetWindowAppUserModelID failed: hwnd=0x{}, appId={}, HRESULT=0x{}",
+                        Long.toHexString(shell.handle), getAppUserModelID(), Integer.toHexString(appIdResult));
+            } else {
+                log.warn("SetWindowAppUserModelID failed: hwnd=0x{}, appId={}, errorCode={}",
+                        Long.toHexString(shell.handle), getAppUserModelID(), appIdResult);
+            }
+        } catch (Exception e) {
+            log.warn("SetWindowAppUserModelID exception: hwnd=0x{}, appId={}",
+                    Long.toHexString(shell.handle), getAppUserModelID(), e);
+        }
 
         initDefaults();
 
