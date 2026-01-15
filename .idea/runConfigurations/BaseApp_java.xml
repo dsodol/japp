@@ -1,5 +1,5 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="BaseApp java" type="Application" factoryName="Application">
+  <configuration default="false" name="BaseApp java" type="Application" factoryName="Application" singleton="false">
     <option name="MAIN_CLASS_NAME" value="com.sodol.japp.core.BaseApp" />
     <module name="japp" />
     <option name="PROGRAM_PARAMETERS" value="--wd C:\Users\dsodo\project\2026\japp" />

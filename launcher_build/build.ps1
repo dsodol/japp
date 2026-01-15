@@ -75,6 +75,26 @@ if (-not $cl) {
     exit 1
 }
 
+# === DETECT JDK FROM PATH ===
+$DetectedJdkPath = ""
+$javaExe = Get-Command java.exe -ErrorAction SilentlyContinue
+if ($javaExe) {
+    $jdkBin = Split-Path $javaExe.Source
+    $DetectedJdkPath = Split-Path $jdkBin  # go up from bin to jdk root
+
+    # Validate jli.dll exists
+    $jliPath = Join-Path $jdkBin "jli.dll"
+    if (-not (Test-Path $jliPath)) {
+        Write-Host "WARNING: jli.dll not found at $jliPath" -ForegroundColor Yellow
+        Write-Host "         The generated launchers may not work." -ForegroundColor Yellow
+    } else {
+        Write-Host "Detected JDK: $DetectedJdkPath" -ForegroundColor Green
+    }
+} else {
+    Write-Host "WARNING: java.exe not in PATH, jdk= will be empty in INI files" -ForegroundColor Yellow
+    Write-Host "         You will need to edit INI files manually or add JDK to PATH." -ForegroundColor Yellow
+}
+
 # === SETUP ===
 if (Test-Path $BuildDir) {
     Write-Host "Cleaning build directory..."
@@ -246,23 +266,28 @@ foreach ($prop in $apps.PSObject.Properties) {
     }
 }
 
-# Create ini files
+# Create ini files (new key=value format)
 foreach ($exeName in $successful) {
     $info = $appInfo[$exeName]
     $mainClass = $info.MainClass
     $extraArgs = $info.Args
-    
+
     # Build args with absolute paths
     $cpPath = "$OutDir\lib\*;$OutDir\out"
-    
-    $args = "--enable-native-access=ALL-UNNAMED -cp `"$cpPath`" $mainClass --wd `"$OutDir`""
+
+    $argsLine = "--enable-native-access=ALL-UNNAMED -cp `"$cpPath`" $mainClass --wd `"$OutDir`""
     if ($extraArgs) {
-        $args += " $extraArgs"
+        $argsLine += " $extraArgs"
     }
-    
-    # Create ini file
+
+    # Create ini file with key=value format
+    $iniContent = @"
+jdk=$DetectedJdkPath
+args=$argsLine
+"@
+
     $iniPath = Join-Path $OutDir "$exeName.ini"
-    Set-Content -Path $iniPath -Value $args -Encoding ASCII
+    Set-Content -Path $iniPath -Value $iniContent -Encoding UTF8
     Write-Host "  Config: $exeName.ini" -ForegroundColor Gray
 }
 

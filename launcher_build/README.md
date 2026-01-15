@@ -57,16 +57,32 @@ Note: JSON doesn't support comments. Use `"_comment": "..."` fields if needed.
 
 For each app:
 - `<n>.exe` - the launcher executable
-- `<n>.ini` - args file (read by exe automatically)
+- `<n>.ini` - configuration file with JDK path and args
 
-Command line format in ini:
+### INI File Format
+
+The INI file uses a simple key=value format:
+
+```ini
+jdk=C:\Program Files\Java\jdk-25
+args=--enable-native-access=ALL-UNNAMED -cp "..." com.example.Main --wd "..."
 ```
---enable-native-access=ALL-UNNAMED -cp "<path>\lib\*;<path>\out" <mainClass> --wd "<path>" [args]
+
+**Keys:**
+- `jdk` - Path to JDK installation (auto-populated from PATH during build)
+- `args` - Command line arguments for the Java application
+
+**Relative JDK paths:** You can use relative paths starting with `.\` which resolve relative to the exe location:
+```ini
+jdk=.\jdk-25
+args=...
 ```
+
+**Backward compatibility:** If the first line doesn't contain `=`, the entire file is treated as args (old format).
 
 **Args merging:** ini args + command line args are merged. Command line is appended after ini.
 
-**Taskbar pinning:** Pin the exe directly. It reads args from the .ini file.
+**Taskbar pinning:** Pin the exe directly. It reads configuration from the .ini file.
 
 ## --console Flag
 
@@ -90,7 +106,34 @@ Useful when external tools (like IDE debuggers) provide the full command line.
 
 ## How It Works
 
-The launcher finds jli.dll by checking JAVA_HOME first, then PATH.
+### JDK Search Order
+
+The launcher finds jli.dll in this order:
+
+1. **INI file** - Uses the `jdk=` path if specified
+2. **PATH** - Searches for `java.exe` in PATH and uses its parent JDK
+
+Note: JAVA_HOME is **not** checked.
+
+### Build-Time JDK Detection
+
+When running `build.ps1`, the script:
+1. Finds `java.exe` in PATH
+2. Validates that `jli.dll` exists in the JDK's bin directory
+3. Writes the JDK path to each INI file
+
+If `java.exe` is not in PATH, the INI files will have an empty `jdk=` line and you'll need to edit them manually.
+
+### Error Handling
+
+If the launcher fails to find or load jli.dll:
+1. Creates `_jli_error.txt` next to the exe with detailed diagnostic information
+2. Shows a MessageBox with a summary and the error file path
+
+The error file contains:
+- Search log (all locations tried)
+- Detailed error messages
+- Instructions for fixing the issue
 
 **System properties set by launcher:**
 - `launcher.exe` - full path to the exe
