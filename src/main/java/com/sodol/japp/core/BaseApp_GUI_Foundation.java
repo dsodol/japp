@@ -5,7 +5,7 @@ import com.sodol.infra.ParentProcessTree;
 import com.sodol.infra.buildnumber.BuildNumber;
 import com.sodol.infra.windows.User32;
 import com.sodol.japp.core.cfg.DS_Cfg;
-import com.sodol.japp.core.cfg.DS_Hidden;
+import com.sodol.japp.core.cfg.DS_No_UI_Gen;
 import com.sodol.japp.core.cfg.DS_Label;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.ui.options.OptionsDialog;
@@ -41,11 +41,6 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     protected TrayItem trayItem;
     protected Image appIcon;
 
-    @DS_ORM @DS_Hidden
-    protected RectangleCfg windowBounds = new RectangleCfg();
-    @DS_ORM @DS_Hidden
-    protected boolean windowMaximized;
-
     protected BaseAppToolbar toolbar;
     protected BaseAppStatusBar statusBar;
 
@@ -54,6 +49,12 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
     @DS_ORM @DS_Label("Editor Font")
     protected FontDataCfg appEditorFontDataCfg = new FontDataCfg();
+
+    @DS_ORM @DS_No_UI_Gen
+    protected RectangleCfg windowBounds = new RectangleCfg();
+
+    @DS_ORM @DS_No_UI_Gen
+    protected boolean windowMaximized;
 
     @DS_ORM
     protected boolean minimizeToTray;
@@ -69,127 +70,15 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
     }
 
-    // =========================================================================
-    // TabProducer implementation
-    // =========================================================================
-
-    @Override
-    public String getTabName() {
-        return "General";
-    }
-
-    @Override
-    public DS_Cfg getCfg() {
-        return this;
-    }
-
-    @Override
-    public void onConfigUpdated() {
-        // Update fonts on toolbar and status bar
-        FontData appFont = appFontDataCfg.toFontData();
-        toolbar.updateFont(appFont);
-        statusBar.updateFont(appFont);
-    }
-
-    /**
-     * Open the Options dialog. Called from File → Options menu.
-     */
-    protected void openOptionsDialog() {
-        OptionsDialog dialog = new OptionsDialog(shell);
-        if (dialog.open()) {
-            this.saveCfg();
-            log.info("Options saved");
-        }
-    }
-
     protected void initDefaults() {
         windowBounds.fromRectangle(getDefaultWindowBounds(display));
     }
 
     @Override
-    public void shellActivated(ShellEvent e) {
-
-    }
-
-    @Override
-    public void shellClosed(ShellEvent e) {
-        log.info("Application closing");
-
-        boolean maximized = shell.getMaximized();
-        //settings.setWindowMaximized(maximized);
-
-        // Only save bounds when not maximized (preserve the restore size)
-        if (!maximized) {
-            windowBounds.fromRectangle(shell.getBounds());
-        }
-
-
-
-/*
-        // Deactivate debug cursor if active
-        if (getDebugCursor() != null) {
-            getDebugCursor().deactivate();
-        }
-
-        // Dispose debug cursor image (static resource)
-        if (getDebugCursorImage() != null) {
-            getDebugCursorImage().dispose();
-        }
-
-        getDebugApiServer().stop();
-
-        // Update window position in settings before saving
-        saveWindowState();
-
-        // Save current layout weights and persist to database
-        getFrameManager().getLayout().saveWeights();
-        AppSettings2.save(getFrameManager().getLayout());
-
-        // Collect pinned frames before saving settings
-        getFrameManager().collectPinnedFrames(getDefaultSubappSettings().getPinnedFrames());
-
-        // Collect selected tabs before saving settings
-        getFrameManager().collectSelectedTabs(getDefaultSubappSettings().getSelectedTabs());
-
-        // Save all settings via DefaultSubapp cascade
-        saveSubapp();
-
-        // Save subapp frame states, then stop all subapps
-        saveFrameStates();
-        stopSubapps();
-
-        if (getTrayItem() != null) {
-            getTrayItem().dispose();
-        }
-
-
-        // Log dispose queue size at exit
-        DisposeQueue.logAndClear();
-*/
-
-        this.saveCfg();
-
-        // Unregister from OptionsDialog
-        OptionsDialog.removeTabProducer(this);
-
-        IconCache.disposeAll();
-        AppLogger.shutdown();
-
-    }
-
-    @Override
-    public void shellDeactivated(ShellEvent e) {
-
-    }
-
-    @Override
-    public void shellDeiconified(ShellEvent e) {
-
-    }
-
-    @Override
-    public void shellIconified(ShellEvent e) {
-
+    public void initArgsAndLogging(String[] args) {
+        // from BaseApp_Generic_Foundation
+        // parses cmd args, sets working dir, inits AppLogger
+        super.initArgsAndLogging(args);
     }
 
     protected void init(String[] args) {
@@ -212,7 +101,12 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         //////////////// Cfg /////////////////
         this.loadCfg();
 
+        ///////////////////////////////////////////
         shell.setBounds(windowBounds.toRectangle());
+
+        if (windowMaximized) {
+            shell.setMaximized(true);
+        }
 
         // Set up the layout
         GridLayout layout = new GridLayout(1, false);
@@ -415,43 +309,125 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         return new Rectangle(defaultX, defaultY, defaultWidth, defaultHeight);
     }
 
-/*
-    // Create the main shell.
-    public Shell createShell() {
+    ////////////// Shell Listener
 
-        this.shell = new Shell(display);
-        shell.setText(this.getClass().getSimpleName() + " [" + BuildNumber.VALUE + "]");
-        shell.setMinimumSize(400, 300);
+    @Override
+    public void shellActivated(ShellEvent e) {
 
-
-        // Minimize-on-close: intercept close and hide to tray instead
-        shell.addListener(SWT.Close, e -> {
-            // Check if force exit (File→Exit bypasses tray)
-            if (isForceExit()) {
-                return; // Allow close
-            }
-
-            // Check minimize-on-close setting
-            DefaultSubappSettings settings = getDefaultSubappSettings();
-            if (settings.isMinimizeOnClose()) {
-                e.doit = false; // Cancel close
-                hideToTray(this::restoreFromTray);
-                log.debug("Close intercepted, hiding to tray");
-            }
-        });
-
-        // Minimize-to-tray: intercept minimize and hide to tray instead
-        shell.addListener(SWT.Iconify, e -> {
-            DefaultSubappSettings settings = getDefaultSubappSettings();
-            if (settings != null && settings.isMinimizeToTray()) {
-                e.doit = false; // Cancel minimize
-                hideToTray(this::restoreFromTray);
-                log.debug("Minimize intercepted, hiding to tray");
-            }
-        });
-
-
-        return shell;
     }
+
+    @Override
+    public void shellClosed(ShellEvent e) {
+        log.info("Application closing");
+
+        windowMaximized = shell.getMaximized();
+
+        // Only save bounds when not maximized (preserve the restore size)
+        if (!windowMaximized) {
+            windowBounds.fromRectangle(shell.getBounds());
+        }
+
+        //e.doit = false;
+
+
+/*
+        // Deactivate debug cursor if active
+        if (getDebugCursor() != null) {
+            getDebugCursor().deactivate();
+        }
+
+        // Dispose debug cursor image (static resource)
+        if (getDebugCursorImage() != null) {
+            getDebugCursorImage().dispose();
+        }
+
+        getDebugApiServer().stop();
+
+        // Update window position in settings before saving
+        saveWindowState();
+
+        // Save current layout weights and persist to database
+        getFrameManager().getLayout().saveWeights();
+        AppSettings2.save(getFrameManager().getLayout());
+
+        // Collect pinned frames before saving settings
+        getFrameManager().collectPinnedFrames(getDefaultSubappSettings().getPinnedFrames());
+
+        // Collect selected tabs before saving settings
+        getFrameManager().collectSelectedTabs(getDefaultSubappSettings().getSelectedTabs());
+
+        // Save all settings via DefaultSubapp cascade
+        saveSubapp();
+
+        // Save subapp frame states, then stop all subapps
+        saveFrameStates();
+        stopSubapps();
+
+        if (getTrayItem() != null) {
+            getTrayItem().dispose();
+        }
+
+
+        // Log dispose queue size at exit
+        DisposeQueue.logAndClear();
 */
+
+        this.saveCfg();
+
+        // Unregister from OptionsDialog
+        OptionsDialog.removeTabProducer(this);
+
+        IconCache.disposeAll();
+        AppLogger.shutdown();
+
+    }
+
+    @Override
+    public void shellDeactivated(ShellEvent e) {
+
+    }
+
+    @Override
+    public void shellDeiconified(ShellEvent e) {
+
+    }
+
+    @Override
+    public void shellIconified(ShellEvent e) {
+
+    }
+
+    // =========================================================================
+    // TabProducer implementation
+    // =========================================================================
+
+    @Override
+    public String getTabName() {
+        return "General";
+    }
+
+    @Override
+    public DS_Cfg getCfg() {
+        return this;
+    }
+
+    @Override
+    public void onConfigUpdated() {
+        // Update fonts on toolbar and status bar
+        FontData appFont = appFontDataCfg.toFontData();
+        toolbar.updateFont(appFont);
+        statusBar.updateFont(appFont);
+    }
+
+    /**
+     * Open the Options dialog. Called from File → Options menu.
+     */
+    protected void openOptionsDialog() {
+        OptionsDialog dialog = new OptionsDialog(shell);
+        if (dialog.open()) {
+            this.saveCfg();
+            log.info("Options saved");
+        }
+    }
+
 }

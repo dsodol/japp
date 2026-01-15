@@ -3,7 +3,7 @@ package com.sodol.japp.ui.options;
 import com.sodol.japp.core.FontDataCfg;
 import com.sodol.japp.core.RectangleCfg;
 import com.sodol.japp.core.cfg.DS_Cfg;
-import com.sodol.japp.core.cfg.DS_Hidden;
+import com.sodol.japp.core.cfg.DS_No_UI_Gen;
 import com.sodol.japp.core.cfg.DS_Label;
 import com.sodol.japp.core.cfg.DS_ORM;
 import org.eclipse.swt.SWT;
@@ -42,7 +42,7 @@ public class CfgEditUtils {
         
         for (Field field : fields) {
             // Skip hidden fields
-            if (field.isAnnotationPresent(DS_Hidden.class)) {
+            if (field.isAnnotationPresent(DS_No_UI_Gen.class)) {
                 continue;
             }
 
