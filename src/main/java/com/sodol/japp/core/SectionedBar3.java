@@ -8,7 +8,9 @@ import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.layout.RowLayout;
 import org.eclipse.swt.widgets.*;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 public class SectionedBar3 extends Composite {
@@ -18,6 +20,8 @@ public class SectionedBar3 extends Composite {
     protected Composite sectionCenter;
     protected Composite sectionRight;
 
+    protected List<Composite> leftSections = new ArrayList<>();
+    protected List<Composite> rightSections = new ArrayList<>();
     protected Set<Label> separators = new HashSet<>();
 
     public SectionedBar3(Composite parent, FontData fontData) {
@@ -86,9 +90,71 @@ public class SectionedBar3 extends Composite {
         Label separator = new Label(this, SWT.SEPARATOR | SWT.VERTICAL);
         separators.add(separator);
         GridData gd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
-        gd.heightHint = Global_UI_Utils.calculateFontHeight(separator.getFont()) + 4;
+        gd.heightHint = Global_UI_Utils.calculateFontHeight(font) + 4;
         separator.setLayoutData(gd);
         return separator;
+    }
+
+    /**
+     * Adds a new section to the right of existing left sections.
+     * The section is owned by the caller.
+     */
+    public Composite addLeftSection() {
+        // Create the new section
+        Composite section = createSectionComposite(SWT.LEFT);
+        leftSections.add(section);
+
+        // Create separator after section
+        Label sep = createSeparator();
+
+        // Position: section then separator before sectionCenter
+        section.moveAbove(sectionCenter);
+        sep.moveAbove(sectionCenter);
+
+        updateColumnCount();
+        requestLayout();
+        return section;
+    }
+
+    /**
+     * Adds a new section to the left of existing right sections.
+     * The section is owned by the caller.
+     */
+    public Composite addRightSection() {
+        // Create the new section
+        Composite section = createSectionComposite(SWT.RIGHT);
+        rightSections.add(0, section); // Insert at beginning of list
+
+        // Create separator after section
+        Label sep = createSeparator();
+
+        // Position: section then separator before sectionRight
+        section.moveAbove(sectionRight);
+        sep.moveAbove(sectionRight);
+
+        updateColumnCount();
+        requestLayout();
+        return section;
+    }
+
+    private Composite createSectionComposite(int alignment) {
+        Composite section = new Composite(this, SWT.NONE);
+        section.setLayoutData(new GridData(alignment, SWT.CENTER, false, false));
+        RowLayout rl = new RowLayout(SWT.HORIZONTAL);
+        rl.center = true;
+        rl.marginTop = 0;
+        rl.marginBottom = 0;
+        rl.marginLeft = 0;
+        rl.marginRight = 0;
+        section.setLayout(rl);
+        return section;
+    }
+
+    private void updateColumnCount() {
+        // Base: 3 sections + 2 separators = 5
+        // Each added left/right section adds 2 (section + separator)
+        int columns = 5 + (leftSections.size() * 2) + (rightSections.size() * 2);
+        ((GridLayout) getLayout()).numColumns = columns;
     }
 
     public void updateFont(FontData fontData) {
@@ -101,6 +167,12 @@ public class SectionedBar3 extends Composite {
         sectionLeft.layout(true, true);
         sectionCenter.layout(true, true);
         sectionRight.layout(true, true);
+        for (Composite section : leftSections) {
+            section.layout(true, true);
+        }
+        for (Composite section : rightSections) {
+            section.layout(true, true);
+        }
         layout(true, true);
         getParent().layout(true, true);
     }
@@ -136,5 +208,58 @@ public class SectionedBar3 extends Composite {
 
     public Composite getSectionRight() {
         return sectionRight;
+    }
+
+    /**
+     * Demo method showing how to use sections and dynamic section insertion.
+     */
+    public void populateDemo() {
+        // Left section content
+        Label leftLabel = new Label(getSectionLeft(), SWT.NONE);
+        leftLabel.setText("Left");
+        Button leftBtn = new Button(getSectionLeft(), SWT.PUSH);
+        leftBtn.setText("Btn");
+        Combo leftCombo = new Combo(getSectionLeft(), SWT.DROP_DOWN | SWT.READ_ONLY);
+        leftCombo.add("Option 1");
+        leftCombo.select(0);
+
+        // Center section content
+        Label centerLabel = new Label(getSectionCenter(), SWT.NONE);
+        centerLabel.setText("Center");
+        Button centerBtn = new Button(getSectionCenter(), SWT.PUSH);
+        centerBtn.setText("Btn");
+        Combo centerCombo = new Combo(getSectionCenter(), SWT.DROP_DOWN | SWT.READ_ONLY);
+        centerCombo.add("Option 1");
+        centerCombo.select(0);
+
+        // Right section content
+        Label rightLabel = new Label(getSectionRight(), SWT.NONE);
+        rightLabel.setText("Right");
+        Button rightBtn = new Button(getSectionRight(), SWT.PUSH);
+        rightBtn.setText("Btn");
+        Combo rightCombo = new Combo(getSectionRight(), SWT.DROP_DOWN | SWT.READ_ONLY);
+        rightCombo.add("Option 1");
+        rightCombo.select(0);
+
+        // Add a left section (appears after the original left section)
+        Composite extraLeft = addLeftSection();
+        Label extraLeftLabel = new Label(extraLeft, SWT.NONE);
+        extraLeftLabel.setText("L2");
+        Button extraLeftBtn = new Button(extraLeft, SWT.PUSH);
+        extraLeftBtn.setText("L2Btn");
+
+        // Add another left section (appears after L2)
+        Composite extraLeft2 = addLeftSection();
+        Label extraLeft2Label = new Label(extraLeft2, SWT.NONE);
+        extraLeft2Label.setText("L3");
+
+        // Add a right section (appears before the original right section)
+        Composite extraRight = addRightSection();
+        Label extraRightLabel = new Label(extraRight, SWT.NONE);
+        extraRightLabel.setText("R2");
+        Button extraRightBtn = new Button(extraRight, SWT.PUSH);
+        extraRightBtn.setText("R2Btn");
+
+        requestLayout();
     }
 }
