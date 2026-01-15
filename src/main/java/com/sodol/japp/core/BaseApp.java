@@ -1,6 +1,7 @@
 package com.sodol.japp.core;
 
 import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.core.cfg.DS_ORM_POLY;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.core.layouts.*;
 import org.eclipse.swt.SWT;
@@ -21,6 +22,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     @DS_ORM
+    @DS_ORM_POLY(args = {"contentArea"})
     protected DSLayout layout;
 
     private Combo layoutCombo;
@@ -54,9 +56,11 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg {
         staging.setVisible(false);
         staging.setLayoutData(new GridData(0, 0));
 
-        layout = new ThreePanelLayout(contentArea);
-        layout.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-        layout.initialize();
+        if (layout==null) {
+            layout = new ThreePanelLayout(contentArea);
+            layout.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+            layout.initialize();
+        }
 
         //statusBar.populateDemo();
         //toolbar.populateDemo();
