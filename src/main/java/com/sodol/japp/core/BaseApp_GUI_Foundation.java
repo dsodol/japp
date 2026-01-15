@@ -186,20 +186,19 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         this.iconCache = new IconCache(this.display, getWorkingDirectory());
 
-        this.toolbar = new BaseAppToolbar(this.appFontDataCfg.toFontData(), shell, 4);
-        toolbar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+        this.toolbar = new BaseAppToolbar(this.appFontDataCfg.toFontData(), shell);
 
         //Label label = new Label(toolbar.getSection(0), SWT.NONE);
         //label.setFont(toolbar.getFont());
         //label.setText("Font size test text: "+this.appFontDataCfg);
 
-        contentArea = new Composite(shell, SWT.BORDER);
+        contentArea = new Composite(shell, SWT.NONE);
         contentArea.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
         // Add this line - the Composite needs a layout!
         contentArea.setLayout(new GridLayout(1, false));
 
 
-        this.statusBar = new BaseAppStatusBar(shell, 3, this.appFontDataCfg.toFontData());
+        this.statusBar = new BaseAppStatusBar(shell, this.appFontDataCfg.toFontData());
 
         appMenu = new BaseAppMenu(shell);
 

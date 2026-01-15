@@ -1,10 +1,7 @@
 package com.sodol.japp.core;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.graphics.Font;
-import org.eclipse.swt.graphics.FontData;
-import org.eclipse.swt.graphics.Image;
-import org.eclipse.swt.graphics.Rectangle;
+import org.eclipse.swt.graphics.*;
 import org.eclipse.swt.widgets.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -163,6 +160,15 @@ public class Global_UI_Utils {
         }
 
         return result;
+    }
+
+    protected static int calculateFontHeight(Font font) {
+
+        GC gc = new GC(getDISPLAY());  // or new GC(display)                                                                                            gc.setFont(font);
+        FontMetrics fm = gc.getFontMetrics();                                                                                                      int height = fm.getHeight();  // total line height
+        gc.dispose();
+
+        return fm.getHeight();
     }
 
 }

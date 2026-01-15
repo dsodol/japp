@@ -240,6 +240,23 @@ public class AppCfgJson {
                 log.warn("Failed to load nested DS_Cfg field '{}': {}", nestedField.getName(), e.getMessage());
             }
         }
+
+        // Load separate DS_Cfg fields (own file, cascade)
+        for (Field sepField : PojoReflectorCore.getSeparateSettingsFields(clazz)) {
+            try {
+                sepField.setAccessible(true);
+                DS_Cfg separateCfg = (DS_Cfg) sepField.get(pojo);
+
+                if (separateCfg == null) {
+                    log.warn("Separate DS_Cfg field '{}' is null, skipping", sepField.getName());
+                    continue;
+                }
+
+                load(separateCfg);  // Recursive: loads from its own file
+            } catch (Exception e) {
+                log.warn("Failed to load separate DS_Cfg field '{}': {}", sepField.getName(), e.getMessage());
+            }
+        }
     }
 
     /**
@@ -415,6 +432,23 @@ public class AppCfgJson {
 
         } catch (IOException e) {
             throw new CfgException("Failed to save " + pojo.getClass().getSimpleName(), e);
+        }
+
+        // Cascade save separate DS_Cfg fields (outside try-catch, each saves to own file)
+        for (Field sepField : PojoReflectorCore.getSeparateSettingsFields(pojo.getClass())) {
+            try {
+                sepField.setAccessible(true);
+                DS_Cfg separateCfg = (DS_Cfg) sepField.get(pojo);
+
+                if (separateCfg == null) {
+                    log.warn("Separate DS_Cfg field '{}' is null, skipping save", sepField.getName());
+                    continue;
+                }
+
+                save(separateCfg);  // Recursive: saves to its own file
+            } catch (Exception e) {
+                log.warn("Failed to save separate DS_Cfg field '{}': {}", sepField.getName(), e.getMessage());
+            }
         }
     }
 

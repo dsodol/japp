@@ -130,12 +130,33 @@ public class PojoReflectorCore {
 
     /**
      * Get all @DS_ORM annotated fields that are nested DS_Cfg.
+     * Excludes fields with @DS_ORM_SEPARATE (those are handled separately).
      */
     public static List<Field> getNestedSettingsFields(Class<?> clazz) {
         List<Field> result = new ArrayList<>();
         for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field field : c.getDeclaredFields()) {
                 if (field.isAnnotationPresent(DS_ORM.class) && !Modifier.isStatic(field.getModifiers())) {
+                    if (isNestedSettings(field.getType()) && !field.isAnnotationPresent(DS_ORM_SEPARATE.class)) {
+                        result.add(field);
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Get all @DS_ORM @DS_ORM_SEPARATE annotated fields that are DS_Cfg.
+     * These fields are stored in their own files, not embedded in parent JSON.
+     */
+    public static List<Field> getSeparateSettingsFields(Class<?> clazz) {
+        List<Field> result = new ArrayList<>();
+        for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field field : c.getDeclaredFields()) {
+                if (field.isAnnotationPresent(DS_ORM.class) &&
+                    field.isAnnotationPresent(DS_ORM_SEPARATE.class) &&
+                    !Modifier.isStatic(field.getModifiers())) {
                     if (isNestedSettings(field.getType())) {
                         result.add(field);
                     }
