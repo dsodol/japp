@@ -17,9 +17,6 @@ public class SectionedBar3 extends Composite {
     protected Composite sectionLeft;
     protected Composite sectionCenter;
     protected Composite sectionRight;
-    protected Label labelLeft;
-    protected Label labelCenter;
-    protected Label labelRight;
 
     protected Set<Label> separators = new HashSet<>();
 
@@ -43,14 +40,6 @@ public class SectionedBar3 extends Composite {
         rlLeft.marginRight = 0;
         sectionLeft.setLayout(rlLeft);
 
-        labelLeft = new Label(sectionLeft, SWT.NONE);
-        labelLeft.setText("Left");
-        Button btnLeft = new Button(sectionLeft, SWT.PUSH);
-        btnLeft.setText("Btn");
-        Combo comboLeft = new Combo(sectionLeft, SWT.DROP_DOWN | SWT.READ_ONLY);
-        comboLeft.add("Option 1");
-        comboLeft.select(0);
-
         createSeparator();
 
         // Center section - left aligned, grabs space
@@ -64,14 +53,6 @@ public class SectionedBar3 extends Composite {
         rlCenter.marginRight = 0;
         sectionCenter.setLayout(rlCenter);
 
-        labelCenter = new Label(sectionCenter, SWT.NONE);
-        labelCenter.setText("Center");
-        Button btnCenter = new Button(sectionCenter, SWT.PUSH);
-        btnCenter.setText("Btn");
-        Combo comboCenter = new Combo(sectionCenter, SWT.DROP_DOWN | SWT.READ_ONLY);
-        comboCenter.add("Option 1");
-        comboCenter.select(0);
-
         createSeparator();
 
         // Right section
@@ -84,14 +65,6 @@ public class SectionedBar3 extends Composite {
         rlRight.marginLeft = 0;
         rlRight.marginRight = 0;
         sectionRight.setLayout(rlRight);
-
-        labelRight = new Label(sectionRight, SWT.NONE);
-        labelRight.setText("Right");
-        Button btnRight = new Button(sectionRight, SWT.PUSH);
-        btnRight.setText("Btn");
-        Combo comboRight = new Combo(sectionRight, SWT.DROP_DOWN | SWT.READ_ONLY);
-        comboRight.add("Option 1");
-        comboRight.select(0);
 
         requestLayout();
     }
@@ -110,26 +83,6 @@ public class SectionedBar3 extends Composite {
         this.font = Global_UI_Utils.createFont(fontData);
         setFont(font);
         if (old != null && !old.isDisposed()) old.dispose();
-        requestLayout();
-    }
-
-    public void setText(String text) {
-        labelLeft.setText(text);
-        requestLayout();
-    }
-
-    public void setTextLeft(String text) {
-        labelLeft.setText(text);
-        requestLayout();
-    }
-
-    public void setTextCenter(String text) {
-        labelCenter.setText(text);
-        requestLayout();
-    }
-
-    public void setTextRight(String text) {
-        labelRight.setText(text);
         requestLayout();
     }
 

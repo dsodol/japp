@@ -27,33 +27,36 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg {
     protected void init(String[] args) {
         super.init(args);
 
-        toolbar.setText("Toolbar");
         statusBar.setText("Status");
 
-/*
-        // Label "A" in toolbar left section
-        Label toolbarLabel = new Label(toolbar.getLeftSection(), SWT.NONE);
-        toolbarLabel.setText("A");
-        toolbarLabel.setFont(toolbar.font);
+        // Left section content
+        Label leftLabel = new Label(toolbar.getSectionLeft(), SWT.NONE);
+        leftLabel.setText("Left");
+        Button leftBtn = new Button(toolbar.getSectionLeft(), SWT.PUSH);
+        leftBtn.setText("Btn");
+        Combo leftCombo = new Combo(toolbar.getSectionLeft(), SWT.DROP_DOWN | SWT.READ_ONLY);
+        leftCombo.add("Option 1");
+        leftCombo.select(0);
 
-        // Label "A" in status bar left section
-        Label statusLabel = new Label(statusBar.getLeftSection(), SWT.NONE);
-        statusLabel.setText("A");
-        statusLabel.setFont(statusBar.font);
+        // Center section content
+        Label centerLabel = new Label(toolbar.getSectionCenter(), SWT.NONE);
+        centerLabel.setText("Center");
+        Button centerBtn = new Button(toolbar.getSectionCenter(), SWT.PUSH);
+        centerBtn.setText("Btn");
+        Combo centerCombo = new Combo(toolbar.getSectionCenter(), SWT.DROP_DOWN | SWT.READ_ONLY);
+        centerCombo.add("Option 1");
+        centerCombo.select(0);
 
-        Composite rightSection = toolbar.getRightSection();
-        layoutCombo = new Combo(rightSection, SWT.DROP_DOWN | SWT.READ_ONLY);
-        layoutCombo.setFont(toolbar.font);
-        layoutCombo.add("Test Item");
-        layoutCombo.select(0);
+        // Right section content
+        Label rightLabel = new Label(toolbar.getSectionRight(), SWT.NONE);
+        rightLabel.setText("Right");
+        Button rightBtn = new Button(toolbar.getSectionRight(), SWT.PUSH);
+        rightBtn.setText("Btn");
+        Combo rightCombo = new Combo(toolbar.getSectionRight(), SWT.DROP_DOWN | SWT.READ_ONLY);
+        rightCombo.add("Option 1");
+        rightCombo.select(0);
 
-        Button testBtn = new Button(rightSection, SWT.PUSH);
-        testBtn.setText("Test");
-        testBtn.setFont(toolbar.font);
-
-        toolbar.layout(true, true);
-        statusBar.layout(true, true);
-*/
+        toolbar.requestLayout();
     }
 
 }
