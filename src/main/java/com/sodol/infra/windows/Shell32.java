@@ -9,12 +9,60 @@ import java.nio.file.Path;
  * FFM bindings to Windows shell32.dll.
  * Requires Java 22+ (FFM API is stable).
  *
- * Provides SHFileOperation for fast recursive directory deletion.
+ * Provides:
+ * - SHFileOperation for fast recursive directory deletion
+ * - SHGetPropertyStoreForWindow for reading window properties (AppUserModelID)
  */
 public final class Shell32 {
 
     private static final Linker LINKER = Linker.nativeLinker();
     private static final SymbolLookup SHELL32;
+
+    // IID_IPropertyStore: {886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99}
+    private static final int IID_PROPERTYSTORE_DATA1 = 0x886D8EEB;
+    private static final short IID_PROPERTYSTORE_DATA2 = (short) 0x8CF2;
+    private static final short IID_PROPERTYSTORE_DATA3 = (short) 0x4446;
+    private static final byte[] IID_PROPERTYSTORE_DATA4 = {
+        (byte) 0x8D, (byte) 0x02, (byte) 0xCD, (byte) 0xBA,
+        (byte) 0x1D, (byte) 0xBD, (byte) 0xCF, (byte) 0x99
+    };
+
+    // PKEY_AppUserModel_ID: {9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}, pid=5
+    private static final int PKEY_APPUSERMODEL_DATA1 = 0x9F4C2855;
+    private static final short PKEY_APPUSERMODEL_DATA2 = (short) 0x9F79;
+    private static final short PKEY_APPUSERMODEL_DATA3 = (short) 0x4B39;
+    private static final byte[] PKEY_APPUSERMODEL_DATA4 = {
+        (byte) 0xA8, (byte) 0xD0, (byte) 0xE1, (byte) 0xD4,
+        (byte) 0x2D, (byte) 0xE1, (byte) 0xD5, (byte) 0xF3
+    };
+    private static final int PKEY_APPUSERMODEL_PID = 5;
+
+    // VARTYPE for PROPVARIANT
+    private static final short VT_EMPTY = 0;
+    private static final short VT_LPWSTR = 31;
+
+    // GUID layout: Data1(4) + Data2(2) + Data3(2) + Data4(8) = 16 bytes
+    private static final StructLayout GUID_LAYOUT = MemoryLayout.structLayout(
+        ValueLayout.JAVA_INT.withName("Data1"),
+        ValueLayout.JAVA_SHORT.withName("Data2"),
+        ValueLayout.JAVA_SHORT.withName("Data3"),
+        MemoryLayout.sequenceLayout(8, ValueLayout.JAVA_BYTE).withName("Data4")
+    );
+
+    // PROPERTYKEY layout: GUID(16) + pid(4) = 20 bytes
+    private static final StructLayout PROPERTYKEY_LAYOUT = MemoryLayout.structLayout(
+        GUID_LAYOUT.withName("fmtid"),
+        ValueLayout.JAVA_INT.withName("pid")
+    );
+
+    // PROPVARIANT layout (simplified for VT_LPWSTR): vt(2) + reserved(6) + pwszVal(8) = 16 bytes
+    private static final StructLayout PROPVARIANT_LAYOUT = MemoryLayout.structLayout(
+        ValueLayout.JAVA_SHORT.withName("vt"),
+        ValueLayout.JAVA_SHORT.withName("wReserved1"),
+        ValueLayout.JAVA_SHORT.withName("wReserved2"),
+        ValueLayout.JAVA_SHORT.withName("wReserved3"),
+        ValueLayout.ADDRESS.withName("pwszVal")
+    );
 
     // File operation types
     public static final int FO_MOVE = 0x0001;
@@ -53,6 +101,20 @@ public final class Shell32 {
     private static final long OFFSET_FFLAGS = 32;
 
     private static final MethodHandle shFileOperationW;
+    private static final MethodHandle shGetPropertyStoreForWindow;
+
+    // IPropertyStore vtable method descriptors
+    // vtable layout: QueryInterface(0), AddRef(1), Release(2), GetCount(3), GetAt(4), GetValue(5), SetValue(6), Commit(7)
+    private static final FunctionDescriptor IPROPERTYSTORE_GETVALUE_DESC = FunctionDescriptor.of(
+        ValueLayout.JAVA_INT,    // HRESULT return
+        ValueLayout.ADDRESS,     // this (IPropertyStore*)
+        ValueLayout.ADDRESS,     // REFPROPERTYKEY key
+        ValueLayout.ADDRESS      // PROPVARIANT* pv
+    );
+    private static final FunctionDescriptor IPROPERTYSTORE_RELEASE_DESC = FunctionDescriptor.of(
+        ValueLayout.JAVA_INT,    // ULONG return
+        ValueLayout.ADDRESS      // this (IPropertyStore*)
+    );
 
     static {
         SHELL32 = SymbolLookup.libraryLookup("shell32", Arena.global());
@@ -63,6 +125,17 @@ public final class Shell32 {
             FunctionDescriptor.of(
                 ValueLayout.JAVA_INT,   // int return
                 ValueLayout.ADDRESS     // LPSHFILEOPSTRUCTW
+            )
+        );
+
+        // HRESULT SHGetPropertyStoreForWindow(HWND hwnd, REFIID riid, void** ppv)
+        shGetPropertyStoreForWindow = LINKER.downcallHandle(
+            SHELL32.find("SHGetPropertyStoreForWindow").orElseThrow(),
+            FunctionDescriptor.of(
+                ValueLayout.JAVA_INT,   // HRESULT return
+                ValueLayout.ADDRESS,    // HWND hwnd
+                ValueLayout.ADDRESS,    // REFIID riid
+                ValueLayout.ADDRESS     // void** ppv
             )
         );
     }
@@ -97,6 +170,110 @@ public final class Shell32 {
             return (int) shFileOperationW.invokeExact(fileOp);
         } catch (Throwable t) {
             throw new RuntimeException("SHFileOperationW failed", t);
+        }
+    }
+
+    /**
+     * Get the AppUserModelID for a window.
+     * Uses SHGetPropertyStoreForWindow + IPropertyStore COM interface.
+     *
+     * @param hwnd Window handle
+     * @return AppUserModelID string, or null if not set or on error
+     */
+    public static String GetWindowAppUserModelID(MemorySegment hwnd) {
+        if (hwnd == null || hwnd.address() == 0) {
+            return null;
+        }
+
+        try (Arena arena = Arena.ofConfined()) {
+            // Allocate IID_IPropertyStore GUID
+            MemorySegment iid = arena.allocate(GUID_LAYOUT);
+            iid.set(ValueLayout.JAVA_INT, 0, IID_PROPERTYSTORE_DATA1);
+            iid.set(ValueLayout.JAVA_SHORT, 4, IID_PROPERTYSTORE_DATA2);
+            iid.set(ValueLayout.JAVA_SHORT, 6, IID_PROPERTYSTORE_DATA3);
+            for (int i = 0; i < 8; i++) {
+                iid.set(ValueLayout.JAVA_BYTE, 8 + i, IID_PROPERTYSTORE_DATA4[i]);
+            }
+
+            // Allocate pointer to receive IPropertyStore*
+            MemorySegment ppv = arena.allocate(ValueLayout.ADDRESS);
+
+            // Call SHGetPropertyStoreForWindow
+            int hr = (int) shGetPropertyStoreForWindow.invokeExact(hwnd, iid, ppv);
+            if (hr < 0) {
+                return null;  // Failed (HRESULT is negative for errors)
+            }
+
+            MemorySegment pPropertyStore = ppv.get(ValueLayout.ADDRESS, 0);
+            if (pPropertyStore.address() == 0) {
+                return null;
+            }
+
+            try {
+                // Allocate PROPERTYKEY for PKEY_AppUserModel_ID
+                MemorySegment pkey = arena.allocate(PROPERTYKEY_LAYOUT);
+                pkey.set(ValueLayout.JAVA_INT, 0, PKEY_APPUSERMODEL_DATA1);
+                pkey.set(ValueLayout.JAVA_SHORT, 4, PKEY_APPUSERMODEL_DATA2);
+                pkey.set(ValueLayout.JAVA_SHORT, 6, PKEY_APPUSERMODEL_DATA3);
+                for (int i = 0; i < 8; i++) {
+                    pkey.set(ValueLayout.JAVA_BYTE, 8 + i, PKEY_APPUSERMODEL_DATA4[i]);
+                }
+                pkey.set(ValueLayout.JAVA_INT, 16, PKEY_APPUSERMODEL_PID);
+
+                // Allocate PROPVARIANT
+                MemorySegment propVar = arena.allocate(PROPVARIANT_LAYOUT);
+
+                // Get vtable pointer (first field of COM object is vtable pointer)
+                MemorySegment vtable = pPropertyStore.get(ValueLayout.ADDRESS, 0)
+                        .reinterpret(8 * 8);  // 8 methods * 8 bytes per pointer
+
+                // GetValue is at index 5 in vtable
+                MemorySegment getValuePtr = vtable.get(ValueLayout.ADDRESS, 5 * 8);
+
+                // Create downcall handle for GetValue
+                MethodHandle getValue = LINKER.downcallHandle(getValuePtr, IPROPERTYSTORE_GETVALUE_DESC);
+
+                // Call IPropertyStore::GetValue
+                hr = (int) getValue.invokeExact(pPropertyStore, pkey, propVar);
+                if (hr < 0) {
+                    return null;
+                }
+
+                // Check VARTYPE
+                short vt = propVar.get(ValueLayout.JAVA_SHORT, 0);
+                if (vt != VT_LPWSTR) {
+                    return null;  // Not a string
+                }
+
+                // Get string pointer
+                MemorySegment pwszVal = propVar.get(ValueLayout.ADDRESS, 8);
+                if (pwszVal.address() == 0) {
+                    return null;
+                }
+
+                // Read the wide string (find null terminator)
+                pwszVal = pwszVal.reinterpret(512 * 2);  // Max 512 chars
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < 512; i++) {
+                    char c = (char) pwszVal.get(ValueLayout.JAVA_SHORT, i * 2L);
+                    if (c == 0) break;
+                    sb.append(c);
+                }
+
+                return sb.toString();
+
+            } finally {
+                // Release IPropertyStore
+                MemorySegment vtable = pPropertyStore.get(ValueLayout.ADDRESS, 0)
+                        .reinterpret(8 * 8);
+                MemorySegment releasePtr = vtable.get(ValueLayout.ADDRESS, 2 * 8);  // Release is at index 2
+                MethodHandle release = LINKER.downcallHandle(releasePtr, IPROPERTYSTORE_RELEASE_DESC);
+                release.invokeExact(pPropertyStore);
+            }
+
+        } catch (Throwable t) {
+            // Silently fail - window may not have AppUserModelID
+            return null;
         }
     }
 }

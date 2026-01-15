@@ -275,6 +275,73 @@ public final class User32 {
     }
 
     /**
+     * Find a window by AppUserModelID using EnumWindows + Shell32 COM.
+     * Enumerates all windows and checks their AppUserModelID property.
+     *
+     * @param appUserModelID The AppUserModelID to search for (e.g., "com.sodol.japp.core.BaseApp")
+     * @return Window handle if found, NULL segment if not found
+     */
+    public static MemorySegment FindWindowByAppUserModelID(String appUserModelID) {
+        AtomicReference<MemorySegment> result = new AtomicReference<>(MemorySegment.NULL);
+
+        try (Arena arena = Arena.ofConfined()) {
+            // Create callback that checks each window's AppUserModelID
+            MethodHandle callback = MethodHandles.lookup().findStatic(
+                    User32.class,
+                    "enumWindowsCallbackAppId",
+                    MethodType.methodType(int.class, MemorySegment.class, long.class,
+                            String.class, AtomicReference.class)
+            );
+
+            // Bind the appUserModelID and result to the callback
+            MethodHandle boundCallback = MethodHandles.insertArguments(callback, 2,
+                    appUserModelID, result);
+
+            // Create upcall stub
+            MemorySegment callbackStub = LINKER.upcallStub(
+                    boundCallback,
+                    ENUM_WINDOWS_CALLBACK,
+                    arena
+            );
+
+            // Call EnumWindows
+            int ignored = (int) enumWindows.invokeExact(callbackStub, 0L);
+
+        } catch (Throwable t) {
+            throw new RuntimeException("FindWindowByAppUserModelID failed", t);
+        }
+
+        return result.get();
+    }
+
+    /**
+     * Callback for EnumWindows - checks if window has matching AppUserModelID.
+     * Returns 0 to stop enumeration when found, 1 to continue.
+     */
+    @SuppressWarnings("unused")  // Called via reflection from upcall
+    private static int enumWindowsCallbackAppId(MemorySegment hwnd, long lParam,
+            String targetAppId, AtomicReference<MemorySegment> result) {
+        try {
+            // Skip invisible windows
+            int visible = (int) isWindowVisible.invokeExact(hwnd);
+            if (visible == 0) {
+                return 1;  // Continue
+            }
+
+            // Get window's AppUserModelID via Shell32 COM
+            String windowAppId = Shell32.GetWindowAppUserModelID(hwnd);
+            if (windowAppId != null && windowAppId.equals(targetAppId)) {
+                result.set(hwnd);
+                return 0;  // Stop enumeration - found it
+            }
+
+            return 1;  // Continue enumeration
+        } catch (Throwable t) {
+            return 1;  // Continue on error
+        }
+    }
+
+    /**
      * Find a window by title prefix using EnumWindows.
      * Useful when window title includes build number (e.g., "Freeway [build]").
      *

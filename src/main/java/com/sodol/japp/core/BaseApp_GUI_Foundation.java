@@ -100,8 +100,15 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         System.setProperty("swt.library.path", getWorkingDirectory()+"/data/swt_dlls");
 
+        // Set AppUserModelID before Display creation (required by SWT)
+        Display.setAppName(getAppUserModelID());
+
         this.display = new Display();
         Global_UI_Utils.setDISPLAY(display);
+
+        //////////////////////////
+
+        enforceSingleInstance();
 
         //////////// DPI
 
@@ -506,6 +513,23 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
             log.debug("trayItem disposed and cleared");
         }
         log.debug("Window restored from tray");
+    }
+
+    /////////////////////////////// Single Instance
+
+    /**
+     * Enforce single instance for GUI apps using AppUserModelID for window finding.
+     * Overrides the CLI version which uses title prefix matching.
+     */
+    @Override
+    protected void enforceSingleInstance() {
+        String className = this.getClass().getName();
+        String wdSanitized = sanitizePathForMutex(getWorkingDirectory());
+
+        String mutexName = "Global\\" + className.replace('.', '_') + "_" + wdSanitized;
+
+        // GUI apps use AppUserModelID for reliable window finding
+        checkSingleInstance(mutexName, getAppUserModelID(), true);
     }
 
 }

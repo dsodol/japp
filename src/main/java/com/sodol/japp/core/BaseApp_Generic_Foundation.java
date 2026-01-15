@@ -2,12 +2,16 @@ package com.sodol.japp.core;
 
 import com.sodol.infra.AppArgs;
 import com.sodol.infra.AppLogger;
+import com.sodol.infra.windows.Kernel32;
+import com.sodol.infra.windows.User32;
 import com.sodol.japp.core.cfg.AppCfgJson;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_ORM;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,6 +29,10 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
 
     @DS_ORM
     protected String perMachineStoragePath = System.getProperty("user.home")+"\\.japp";;
+
+    // Single-instance enforcement (held for process lifetime)
+    private static Arena mutexArena;
+    private static MemorySegment mutexHandle;
 
     public void initArgsAndLogging(String[] args) {
         this.appArgs = new AppArgs(args);
@@ -69,4 +77,104 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
     public String getAppName() {
         return this.getClass().getSimpleName();
     }
+
+    /**
+     * Returns the AppUserModelID for this application.
+     * Used by Windows for taskbar grouping, jump lists, and toast notifications.
+     * GUI apps should call Display.setAppName(getAppUserModelID()) before creating Display.
+     */
+    protected String getAppUserModelID() {
+        return this.getClass().getName();
+    }
+
+    /**
+     * Sanitize a path for use in a mutex name.
+     * Replaces characters that are invalid in mutex names.
+     */
+    protected String sanitizePathForMutex(Path path) {
+        return path.toAbsolutePath().toString()
+                .replace(':', '_')
+                .replace('\\', '_')
+                .replace('/', '_');
+    }
+
+    /**
+     * Check for single instance using Windows mutex.
+     * If another instance is running, optionally activates its window and exits.
+     *
+     * @param mutexName Global mutex name (e.g., "Global\\com_sodol_japp_core_BaseApp_C_Users_...")
+     * @param windowIdentifier Window identifier (title prefix or AppUserModelID)
+     * @param useAppUserModelID If true, use AppUserModelID to find window; if false, use title prefix
+     */
+    protected void checkSingleInstance(String mutexName, String windowIdentifier, boolean useAppUserModelID) {
+        log.info("Single-instance check: mutex={}, pid={}", mutexName, ProcessHandle.current().pid());
+
+        mutexArena = Arena.ofAuto();
+        mutexHandle = Kernel32.TryAcquireMutex(mutexArena, mutexName);
+
+        log.info("TryAcquireMutex result: {}",
+                mutexHandle == null ? "NULL (another instance running)" :
+                        "handle=0x" + Long.toHexString(mutexHandle.address()));
+
+        if (mutexHandle == null) {
+            log.info("Another instance detected");
+
+            // Try to find and activate existing window
+            MemorySegment hwnd = null;
+            if (useAppUserModelID) {
+                hwnd = User32.FindWindowByAppUserModelID(windowIdentifier);
+            } else {
+                hwnd = User32.FindWindowByPrefix(windowIdentifier);
+            }
+
+            if (hwnd != null && hwnd.address() != 0) {
+                log.info("Found existing window, activating");
+                User32.ActivateWindow(hwnd);
+            } else {
+                log.info("No window found to activate (may be CLI app or hidden)");
+            }
+
+            log.info("Exiting (single-instance enforcement)");
+            System.exit(0);
+        }
+
+        log.info("Mutex acquired, proceeding with startup");
+    }
+
+    /**
+     * Enforce single instance using Windows mutex based on app class and working directory.
+     *
+     * <h3>CLI App Flow:</h3>
+     * <ol>
+     *   <li>Attempt to acquire mutex: {@code Global\{className}_{sanitizedWorkingDir}}</li>
+     *   <li>If mutex acquired — proceed with startup</li>
+     *   <li>If mutex fails (another instance running):
+     *     <ul>
+     *       <li>Search for existing window using title prefix (class simple name)</li>
+     *       <li>If window found — activate it (restore, bring to foreground)</li>
+     *       <li>If no window — log and continue to exit</li>
+     *     </ul>
+     *   </li>
+     *   <li>Exit process</li>
+     * </ol>
+     *
+     * <p>CLI apps may or may not have a window (console window, spawned GUI, etc.).
+     * Title prefix matching is used because CLI apps don't set AppUserModelID.</p>
+     *
+     * <p>GUI apps override this method to use AppUserModelID-based window finding,
+     * which is more reliable than title matching.</p>
+     *
+     * <p>Subclasses override with empty body to allow multiple instances.</p>
+     */
+    protected void enforceSingleInstance() {
+        String className = this.getClass().getName();
+        String simpleName = this.getClass().getSimpleName();
+        String wdSanitized = sanitizePathForMutex(workingDirectory);
+
+        String mutexName = "Global\\" + className.replace('.', '_') + "_" + wdSanitized;
+
+        // CLI apps use title prefix (usually won't find a window)
+        checkSingleInstance(mutexName, simpleName, false);
+    }
+
 }
