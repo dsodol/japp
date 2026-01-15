@@ -4,6 +4,7 @@ import com.sodol.infra.AppLogger;
 import com.sodol.infra.ParentProcessTree;
 import com.sodol.infra.buildnumber.BuildNumber;
 import com.sodol.infra.windows.Shell32;
+import com.sodol.infra.windows.ToastNotification;
 import com.sodol.infra.windows.User32;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_No_UI_Gen;
@@ -44,6 +45,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     protected IconCache iconCache;
 
     protected TrayItem trayItem;
+    protected TrayIconManager trayIconManager;
     protected Image appIcon;
 
     protected BaseAppToolbar toolbar;
@@ -70,11 +72,15 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     protected boolean minimizeOnClose;
     @DS_ORM
     protected boolean startMinimized;
+    @DS_ORM @DS_Label("Always show tray icon")
+    protected boolean alwaysShowTrayIcon=true;
 
 
     protected BaseAppMenu appMenu;
 
     protected boolean forceExit;
+
+    private boolean criticalState = false;
 
     protected double dpiScaleX = 1.0;
     protected double dpiScaleY = 1.0;
@@ -184,9 +190,9 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         this.toolbar = new BaseAppToolbar(this.appFontDataCfg.toFontData(), shell, 4);
         toolbar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
 
-        Label label = new Label(toolbar.getSection(0), SWT.NONE);
-        label.setFont(toolbar.getFont());
-        label.setText("Font size test text: "+this.appFontDataCfg);
+        //Label label = new Label(toolbar.getSection(0), SWT.NONE);
+        //label.setFont(toolbar.getFont());
+        //label.setText("Font size test text: "+this.appFontDataCfg);
 
         contentArea = new Composite(shell, SWT.BORDER);
         contentArea.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
@@ -201,6 +207,10 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         // Register as tab producer and wire Options menu
         OptionsDialog.addTabProducer(this);
         appMenu.getOptionsItem().addListener(SWT.Selection, e -> openOptionsDialog());
+        appMenu.getExitItem().addListener(SWT.Selection, e -> {
+            forceExit = true;
+            shell.close();
+        });
 
         // Load icon from apps.json based on main class
 
@@ -220,6 +230,12 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
             this.appIcon = appIcons[0];
         }
 
+        // Register AUMID for toast notifications with proper display name and icon
+        String toastIconPath = iconPath != null
+                ? getWorkingDirectory().resolve(iconPath).toAbsolutePath().toString()
+                : null;
+        ToastNotification.setAppUserModelId(getAppUserModelID(), getAppName(), toastIconPath);
+
         // Window state restored later in initPostUi() after settings are loaded
 
         // Initialize global FrameManager (creates staging internally)
@@ -238,6 +254,10 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
             log.info("Started minimized to tray");
         } else {
             getShell().open();
+            // Show persistent tray icon if configured
+            if (alwaysShowTrayIcon) {
+                showPersistentTrayIcon();
+            }
         }
 
 
@@ -511,11 +531,55 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
     /////////////////////////////// Tray
 
+    /**
+     * Show persistent tray icon (always visible, even when window is shown).
+     */
+    protected void showPersistentTrayIcon() {
+        if (trayIconManager == null) {
+            trayIconManager = new TrayIconManager(display, shell, appIcon, getAppName(),
+                this::bringToFront, () -> { forceExit = true; shell.close(); });
+        }
+        trayIconManager.show();
+        this.trayItem = trayIconManager.getTrayItem();
+        log.debug("Persistent tray icon shown");
+    }
+
+    /**
+     * Hide persistent tray icon.
+     */
+    protected void hidePersistentTrayIcon() {
+        if (trayIconManager != null && shell.isVisible()) {
+            trayIconManager.hide();
+            trayIconManager = null;
+            trayItem = null;
+            log.debug("Persistent tray icon hidden");
+        }
+    }
+
+    /**
+     * Bring window to front (for persistent tray icon click).
+     */
+    private void bringToFront() {
+        if (!shell.isVisible()) {
+            restoreFromTray();
+        } else {
+            shell.forceActive();
+        }
+        clearCriticalState();
+    }
+
     public void hideToTray(Runnable onRestore) {
-        this.trayItem = Global_UI_Utils.createSystemTray(display, shell, appIcon, getAppName(), onRestore, () -> { forceExit = true; shell.close(); });
-        log.debug("createSystemTray() returned trayItem={}", trayItem);
+        // Use TrayIconManager for enhanced functionality (badge, force-visible)
+        if (trayIconManager == null) {
+            trayIconManager = new TrayIconManager(display, shell, appIcon, getAppName(),
+                onRestore, () -> { forceExit = true; shell.close(); });
+            trayIconManager.show();
+        }
+        // If already showing (persistent mode), just hide the window
+        this.trayItem = trayIconManager.getTrayItem();
+        log.debug("TrayIconManager trayItem={}", trayItem);
         shell.setVisible(false);
-        log.debug("Shell hidden, final trayItem={}", trayItem);
+        log.debug("Shell hidden");
     }
 
     /**
@@ -527,13 +591,122 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         shell.setMinimized(false);
         shell.layout(true, true);
         shell.forceActive();
-        if (this.trayItem != null) {
-            log.debug("Disposing trayItem={}", this.trayItem);
-            this.trayItem.dispose();
-            this.trayItem = null;
-            log.debug("trayItem disposed and cleared");
+
+        // Only dispose tray icon if NOT in persistent mode
+        if (!alwaysShowTrayIcon) {
+            if (trayIconManager != null) {
+                log.debug("Hiding TrayIconManager");
+                trayIconManager.hide();
+                trayIconManager = null;
+                trayItem = null;
+                log.debug("TrayIconManager hidden and cleared");
+            } else if (this.trayItem != null) {
+                log.debug("Disposing trayItem={}", this.trayItem);
+                this.trayItem.dispose();
+                this.trayItem = null;
+                log.debug("trayItem disposed and cleared");
+            }
         }
         log.debug("Window restored from tray");
+    }
+
+    /////////////////////////////// Tray Badge and Force-Visible
+
+    /**
+     * Set a badge overlay on the tray icon.
+     * Only works when window is minimized to tray.
+     */
+    protected void setTrayBadge(TrayIconManager.BadgeType badge) {
+        if (trayIconManager != null) {
+            trayIconManager.setBadge(badge);
+        }
+    }
+
+    /**
+     * Clear any badge from the tray icon.
+     */
+    protected void clearTrayBadge() {
+        if (trayIconManager != null) {
+            trayIconManager.clearBadge();
+        }
+    }
+
+    /**
+     * Force the tray icon to be visible in the notification area.
+     * Uses ITrayNotify::SetPreference (undocumented Windows API).
+     */
+    protected void setTrayForceVisible(boolean visible) {
+        if (trayIconManager != null) {
+            trayIconManager.setForceVisible(visible);
+        }
+    }
+
+    /////////////////////////////// Toast Notifications
+
+    /**
+     * Show a toast notification (Windows 10+ Action Center).
+     */
+    protected void showToast(String title, String message, ToastNotification.Type type) {
+        ToastNotification.show(title, message, type);
+    }
+
+    /**
+     * Show an info toast notification.
+     */
+    protected void showToastInfo(String title, String message) {
+        ToastNotification.showInfo(title, message);
+    }
+
+    /**
+     * Show a warning toast notification.
+     */
+    protected void showToastWarning(String title, String message) {
+        ToastNotification.showWarning(title, message);
+    }
+
+    /**
+     * Show an error toast notification.
+     */
+    protected void showToastError(String title, String message) {
+        ToastNotification.showError(title, message);
+    }
+
+    /////////////////////////////// High-Level Notification API
+
+    /**
+     * Show a Windows notification (toast).
+     * Simple wrapper for showing INFO-level toast notifications.
+     */
+    protected void showNotification(String title, String message) {
+        ToastNotification.showInfo(title, message);
+    }
+
+    /**
+     * Show a critical notification with full attention-grabbing behavior:
+     * - Shows ERROR toast notification
+     * - Sets red badge on tray icon
+     * - Forces tray icon visible
+     *
+     * The critical state auto-clears when user restores the window.
+     */
+    protected void showCriticalNotification(String title, String message) {
+        ToastNotification.showError(title, message);
+        setTrayBadge(TrayIconManager.BadgeType.DOT_RED);
+        setTrayForceVisible(true);
+        criticalState = true;
+    }
+
+    /**
+     * Clear critical notification state (badge, force-visible).
+     * Called automatically when window is restored.
+     */
+    private void clearCriticalState() {
+        if (criticalState) {
+            clearTrayBadge();
+            setTrayForceVisible(false);
+            criticalState = false;
+            log.debug("Critical state cleared");
+        }
     }
 
     /////////////////////////////// Single Instance

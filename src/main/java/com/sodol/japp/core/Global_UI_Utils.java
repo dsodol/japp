@@ -128,27 +128,40 @@ public class Global_UI_Utils {
 
     /**
      * Validate and adjust window bounds for restoration.
-     * If bounds are on a valid monitor, returns them unchanged.
-     * If bounds are invalid, repositions to the fallback monitor.
+     * Ensures window fits within the target monitor's client area.
      * @param bounds Window bounds to validate
-     * @param fallbackMonitorIndex Monitor index to use if bounds are invalid
-     * @return Valid bounds (may be modified)
+     * @param fallbackMonitorIndex Monitor index to use if bounds center is not on any monitor
+     * @return Valid bounds constrained to fit on screen
      */
     public static Rectangle validateWindowBounds(Display display, Rectangle bounds, int fallbackMonitorIndex) {
         Monitor boundsMonitor = findMonitorForBounds(display, bounds);
-        if (boundsMonitor != null) {
-            return bounds;
-        }
 
-        // Bounds invalid — reposition to fallback monitor
-        Monitor fallback = getMonitorByIndex(display, fallbackMonitorIndex);
-        Rectangle monitorArea = fallback.getClientArea();
+        // Use found monitor or fallback
+        Monitor targetMonitor = (boundsMonitor != null)
+            ? boundsMonitor
+            : getMonitorByIndex(display, fallbackMonitorIndex);
+        Rectangle monitorArea = targetMonitor.getClientArea();
 
         Rectangle result = new Rectangle(bounds.x, bounds.y, bounds.width, bounds.height);
-        result.x = monitorArea.x;
-        result.y = monitorArea.y;
+
+        // Constrain size to fit monitor
         result.width = Math.min(result.width, monitorArea.width);
         result.height = Math.min(result.height, monitorArea.height);
+
+        // Adjust position if window extends beyond monitor edges
+        if (result.x < monitorArea.x) {
+            result.x = monitorArea.x;
+        }
+        if (result.y < monitorArea.y) {
+            result.y = monitorArea.y;
+        }
+        if (result.x + result.width > monitorArea.x + monitorArea.width) {
+            result.x = monitorArea.x + monitorArea.width - result.width;
+        }
+        if (result.y + result.height > monitorArea.y + monitorArea.height) {
+            result.y = monitorArea.y + monitorArea.height - result.height;
+        }
+
         return result;
     }
 

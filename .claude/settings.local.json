@@ -2,7 +2,11 @@
   "permissions": {
     "allow": [
       "WebSearch",
-      "WebFetch(domain:github.com)"
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:blog.marcocantu.com)",
+      "WebFetch(domain:gist.github.com)",
+      "WebFetch(domain:www.autohotkey.com)",
+      "WebFetch(domain:alediaferia.com)"
     ]
   }
 }

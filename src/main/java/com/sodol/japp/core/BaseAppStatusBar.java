@@ -1,156 +1,174 @@
 package com.sodol.japp.core;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.graphics.GC;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
-import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Label;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
- * Status bar component for DSBaseApp.
- * Self-contained: manages its own sections and visibility.
+ * Status bar component for BaseApp.
+ * Extends SectionedBar for standard LEFT/CENTER/RIGHT layout.
  *
- * Layout: Section 0 (left), Section 1 (fill), Section 2 (right).
- * Middle section(s) grab excess horizontal space.
+ * Each section contains a Label for text display.
+ * Override createSectionComposite() to use GridLayout with centered labels.
  */
-public class BaseAppStatusBar extends Composite {
+public class BaseAppStatusBar extends SectionedBar {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    private final Composite[] sections;
-    private final Label[] labels;
+    // Track labels per section for setText/getText
+    // Lazy init required: superclass constructor calls createSectionComposite() before subclass fields initialize
+    private Map<Composite, Label> sectionLabels;
 
-    protected Font font;
+    // Track section count for backward compat indexing
+    private int leftCount;
+    private int rightCount;
 
     /**
      * Create a status bar with the specified number of sections.
      * First section is left-aligned, last is right-aligned, middle fills.
      * @param parent Parent composite (typically the shell)
      * @param sectionCount Number of sections (minimum 2)
+     * @param fontData Font to use
      */
     public BaseAppStatusBar(Composite parent, int sectionCount, FontData fontData) {
-        super(parent, SWT.BORDER);
-        this.font = Global_UI_Utils.createFont(fontData);
+        super(parent, SWT.BORDER, fontData);
 
         log.debug("Creating status bar with {} sections", sectionCount);
 
-        // Columns: sections + separators between them
-        int separatorCount = Math.max(0, sectionCount - 1);
-        int columnCount = sectionCount + separatorCount;
+        // First section = LEFT, last section = RIGHT, middle sections = CENTER label
+        // With SectionedBar: we have 1 LEFT, CENTER (built-in), 1 RIGHT
+        // For sectionCount > 3, we'd add more LEFT or RIGHT sections
+        // But typical usage is 3 sections: LEFT, CENTER, RIGHT
 
-        GridLayout layout = new GridLayout(columnCount, false);
-        layout.marginHeight = 0;
-        layout.marginWidth = 2;
-        layout.horizontalSpacing = 2;
-        setLayout(layout);
-
-        sections = new Composite[sectionCount];
-        labels = new Label[sectionCount];
-
-        for (int i = 0; i < sectionCount; i++) {
-            // Add separator before section (except first)
-            if (i > 0) {
-                Label separator = new Label(this, SWT.SEPARATOR | SWT.VERTICAL);
-                GridData sepGd = new GridData(SWT.CENTER, SWT.FILL, false, true);
-                separator.setLayoutData(sepGd);
-            }
-
-            // Determine alignment and grab behavior
-            int alignment;
-            boolean grabHorizontal;
-
-            if (i == 0) {
-                // First section: left-aligned, no grab
-                alignment = SWT.LEFT;
-                grabHorizontal = false;
-            } else if (i == sectionCount - 1) {
-                // Last section: right-aligned, no grab
-                alignment = SWT.RIGHT;
-                grabHorizontal = false;
-            } else {
-                // Middle section(s): fill, grab horizontal
-                alignment = SWT.FILL;
-                grabHorizontal = true;
-            }
-
-            sections[i] = new Composite(this, SWT.NONE);
-            GridData sectionGd = new GridData(alignment, SWT.FILL, grabHorizontal, true);
-            sections[i].setLayoutData(sectionGd);
-
-            // Use GridLayout for label so it respects alignment
-            GridLayout sectionLayout = new GridLayout(1, false);
-            sectionLayout.marginWidth = 2;
-            sectionLayout.marginHeight = 0;
-            sections[i].setLayout(sectionLayout);
-
-            // Label alignment within section
-            int labelStyle;
-            int labelAlignment;
-            if (i == 0) {
-                labelStyle = SWT.LEFT;
-                labelAlignment = SWT.LEFT;
-            } else if (i == sectionCount - 1) {
-                labelStyle = SWT.RIGHT;
-                labelAlignment = SWT.RIGHT;
-            } else {
-                labelStyle = SWT.CENTER;
-                labelAlignment = SWT.CENTER;
-            }
-
-            labels[i] = new Label(sections[i], labelStyle);
-            GridData labelGd = new GridData(labelAlignment, SWT.CENTER, true, true);
-            labels[i].setLayoutData(labelGd);
+        // Add LEFT section (section 0)
+        if (sectionCount >= 1) {
+            addSection(SectionAlignment.LEFT);
+            leftCount = 1;
         }
 
+        // Add RIGHT section (last section)
+        if (sectionCount >= 2) {
+            addSection(SectionAlignment.RIGHT);
+            rightCount = 1;
+        }
 
+        // CENTER section already has a label from createSectionComposite
+
+        // Set height hint based on font
         GridData sbData = new GridData(SWT.FILL, SWT.BOTTOM, true, false);
         sbData.heightHint = font.getFontData()[0].getHeight() + 4;
         this.setLayoutData(sbData);
-
     }
 
     /**
-     * Set text in a section.
+     * Override to create sections with GridLayout and Label (instead of RowLayout).
+     */
+    @Override
+    protected Composite createSectionComposite(Composite parent, SectionAlignment alignment) {
+        // Lazy init: superclass constructor calls this before subclass fields are initialized
+        if (sectionLabels == null) {
+            sectionLabels = new HashMap<>();
+        }
+
+        Composite section = new Composite(parent, SWT.NONE);
+        section.setFont(this.font);
+
+        // GridLayout for label alignment
+        GridLayout sectionLayout = new GridLayout(1, false);
+        sectionLayout.marginWidth = 2;
+        sectionLayout.marginHeight = 0;
+        section.setLayout(sectionLayout);
+
+        // Determine label style based on alignment
+        int labelStyle = switch (alignment) {
+            case LEFT -> SWT.LEFT;
+            case CENTER -> SWT.CENTER;
+            case RIGHT -> SWT.RIGHT;
+        };
+
+        // Create label
+        Label label = new Label(section, labelStyle);
+        label.setFont(this.font);
+
+        int labelAlignment = switch (alignment) {
+            case LEFT -> SWT.LEFT;
+            case CENTER -> SWT.CENTER;
+            case RIGHT -> SWT.RIGHT;
+        };
+        GridData labelGd = new GridData(labelAlignment, SWT.CENTER, true, true);
+        label.setLayoutData(labelGd);
+
+        // Track label for setText/getText
+        sectionLabels.put(section, label);
+
+        return section;
+    }
+
+    /**
+     * Set text in a section (backward compatibility with flat index).
+     * Index 0 = LEFT section, index 1 = CENTER, index 2 = RIGHT
      * @param sectionIndex Index of the section (0-based)
      * @param text Text to display
      */
     public void setText(int sectionIndex, String text) {
-        if (sectionIndex < 0 || sectionIndex >= labels.length) {
-            throw new IndexOutOfBoundsException("Section index " + sectionIndex +
-                " out of bounds (0-" + (labels.length - 1) + ")");
+        Composite section = getSectionByFlatIndex(sectionIndex);
+        Label label = sectionLabels.get(section);
+        if (label != null && !label.isDisposed()) {
+            label.setText(text != null ? text : "");
+            section.layout(true);
+            this.layout(true);
         }
-        labels[sectionIndex].setText(text != null ? text : "");
-        // Request layout to adjust to new text size
-        sections[sectionIndex].layout(true);
-        this.layout(true);
     }
 
     /**
-     * Get text from a section.
+     * Get text from a section (backward compatibility with flat index).
      * @param sectionIndex Index of the section (0-based)
      * @return Current text
      */
     public String getText(int sectionIndex) {
-        if (sectionIndex < 0 || sectionIndex >= labels.length) {
-            throw new IndexOutOfBoundsException("Section index " + sectionIndex +
-                " out of bounds (0-" + (labels.length - 1) + ")");
-        }
-        return labels[sectionIndex].getText();
+        Composite section = getSectionByFlatIndex(sectionIndex);
+        Label label = sectionLabels.get(section);
+        return (label != null && !label.isDisposed()) ? label.getText() : "";
     }
 
     /**
-     * Get the number of sections.
+     * Map flat index to section: 0=LEFT, 1=CENTER, 2=RIGHT
+     */
+    private Composite getSectionByFlatIndex(int index) {
+        // Standard 3-section layout: 0=LEFT, 1=CENTER, 2=RIGHT
+        return switch (index) {
+            case 0 -> {
+                if (leftCount > 0) {
+                    yield getSection(SectionAlignment.LEFT, 0);
+                }
+                yield getCenterSection();
+            }
+            case 1 -> getCenterSection();
+            case 2 -> {
+                if (rightCount > 0) {
+                    yield getSection(SectionAlignment.RIGHT, 0);
+                }
+                yield getCenterSection();
+            }
+            default -> throw new IndexOutOfBoundsException("Section index " + index + " out of bounds");
+        };
+    }
+
+    /**
+     * Get the number of sections (LEFT + CENTER + RIGHT).
      */
     public int getSectionCount() {
-        return sections.length;
+        return leftCount + 1 + rightCount;
     }
 
     /**
@@ -174,16 +192,17 @@ public class BaseAppStatusBar extends Composite {
     }
 
     /**
-     * Add a custom widget composite to a section.
+     * Add a custom widget composite to the LEFT section.
      * Returns a composite that the caller can populate with their own controls.
-     * The widget is added to the left of the section's label.
      *
      * @param id Unique identifier for the widget (for later removal)
      * @return Composite to populate with controls
      */
     public Composite addWidget(String id) {
-        // Add to section 0 (left)
-        Composite section = sections[0];
+        // Add to LEFT section
+        Composite section = leftCount > 0
+            ? getSection(SectionAlignment.LEFT, 0)
+            : getCenterSection();
 
         // Change section layout to accommodate multiple children
         GridLayout sectionLayout = (GridLayout) section.getLayout();
@@ -209,50 +228,25 @@ public class BaseAppStatusBar extends Composite {
     }
 
     /**
-     * Update the status bar font. Disposes the old font and creates a new one.
+     * Update font and height hint.
      */
+    @Override
     public void updateFont(FontData fontData) {
-        Font oldFont = this.font;
-        this.font = Global_UI_Utils.createFont(fontData);
+        super.updateFont(fontData);
 
         // Update height hint based on new font
         GridData sbData = (GridData) this.getLayoutData();
-        sbData.heightHint = font.getFontData()[0].getHeight() + 4;
+        if (sbData != null) {
+            sbData.heightHint = font.getFontData()[0].getHeight() + 4;
+        }
 
-        // Propagate to all children
-        for (Control child : this.getChildren()) {
-            child.setFont(this.font);
-            if (child instanceof Composite comp) {
-                for (Control grandchild : comp.getChildren()) {
-                    grandchild.setFont(this.font);
-                }
+        // Also update labels
+        for (Label label : sectionLabels.values()) {
+            if (!label.isDisposed()) {
+                label.setFont(this.font);
             }
         }
 
-        if (oldFont != null && !oldFont.isDisposed()) {
-            oldFont.dispose();
-        }
-
         this.getParent().layout(true);
-    }
-
-    /**
-     * Set status bar visibility. Handles layout update.
-     * @param visible True to show, false to hide
-     */
-    @Override
-    public void setVisible(boolean visible) {
-        log.debug("Status bar visibility: {}", visible);
-
-        GridData gd = (GridData) getLayoutData();
-        if (gd != null) {
-            gd.exclude = !visible;
-        }
-        super.setVisible(visible);
-
-        // Update layout
-        if (getShell() != null && !getShell().isDisposed()) {
-            getShell().layout(true);
-        }
     }
 }
