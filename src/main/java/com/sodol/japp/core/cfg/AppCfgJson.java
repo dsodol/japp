@@ -239,7 +239,7 @@ public class AppCfgJson {
             return;
         }
 
-        if (settings != null && settings.shouldFlatten(fieldInfo.fieldName)) {
+        if (settings != null && settings.shouldFlattenORMFiled(fieldInfo.fieldName)) {
             loadFlattenedFields(nestedCfg, node, fieldInfo.fieldName + "_");
         } else {
             JsonNode nestedNode = node.get(fieldInfo.fieldName);
@@ -328,7 +328,7 @@ public class AppCfgJson {
                         DS_Cfg nestedCfg = (DS_Cfg) fieldInfo.field.get(pojo);
                         if (nestedCfg == null) continue;
 
-                        if (pojo.shouldFlatten(fieldInfo.fieldName)) {
+                        if (pojo.shouldFlattenORMFiled(fieldInfo.fieldName)) {
                             loadFlattenedFields(nestedCfg, parentNode, prefix + fieldInfo.fieldName + "_");
                         } else {
                             JsonNode nestedNode = parentNode.get(prefix + fieldInfo.fieldName);
@@ -539,7 +539,7 @@ public class AppCfgJson {
             return;
         }
 
-        if (settings != null && settings.shouldFlatten(fieldInfo.fieldName)) {
+        if (settings != null && settings.shouldFlattenORMFiled(fieldInfo.fieldName)) {
             addFlattenedFields(node, nestedCfg, fieldInfo.fieldName + "_");
         } else {
             node.set(fieldInfo.fieldName, nestedCfg.saveToNode());  // Via interface
@@ -582,7 +582,7 @@ public class AppCfgJson {
                         DS_Cfg nestedCfg = (DS_Cfg) fieldInfo.field.get(pojo);
                         if (nestedCfg == null) continue;
 
-                        if (pojo.shouldFlatten(fieldInfo.fieldName)) {
+                        if (pojo.shouldFlattenORMFiled(fieldInfo.fieldName)) {
                             addFlattenedFields(parentNode, nestedCfg, prefix + fieldInfo.fieldName + "_");
                         } else {
                             parentNode.set(prefix + fieldInfo.fieldName, nestedCfg.saveToNode());  // Via interface

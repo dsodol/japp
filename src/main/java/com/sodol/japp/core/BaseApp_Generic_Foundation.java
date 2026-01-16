@@ -11,11 +11,18 @@ import com.sodol.japp.core.cfg.DS_ORM;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.File;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+import java.util.stream.Collectors;
 
 public class BaseApp_Generic_Foundation implements DS_Cfg {
 
@@ -35,7 +42,17 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
     private static Arena mutexArena;
     private static MemorySegment mutexHandle;
 
+    protected List<String> appClasses;
+    protected List<String> subappClasses;
+
+    protected LoggingCfg loggingCfg = new LoggingCfg();
+
+    protected LoggingClassLevelsCfg loggingClassLevelsCfg = new LoggingClassLevelsCfg();
+
     public void initArgsAndLogging(String[] args) {
+
+        AppLogger.initializeInMemoryOnly();
+
         this.appArgs = new AppArgs(args);
 
         // Consume --wd (required)
@@ -55,13 +72,28 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
         // Consume --no-debug-api
         noDebugApiFlag = appArgs.consumeSwitch("--no-debug-api");
 
+        // ------------------ AppCfg
+
+        AppCfgJson.init(getWorkingDirectory().resolve("data_runtime"), this.getClass());
+
+        ///////////////////////// Logging levels
+
+        scanClasses();
+
+        subappClasses = appClasses.stream().filter(s -> s.startsWith("com.sodol.japp.subapps.")).collect(Collectors.toUnmodifiableList());
+
+        loggingCfg.loadCfg();
+
+        loggingClassLevelsCfg.loadCfg();
+
+        ///////////////////////// File logging
+
         AppLogger.initializeBasic(getWorkingDirectory(), this.getClass());
 
         log.info("Starting {} [{}], PID={}", this.getClass().getSimpleName(), BuildNumber.VALUE, ProcessHandle.current().pid());
 
         //this.debugSettings = new DebugSettings(workingDirectory);
 
-        AppCfgJson.init(getWorkingDirectory().resolve("data_runtime"), this.getClass());
 
     }
 
@@ -189,4 +221,84 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
     public String getPerMachineStoragePath() {
         return perMachineStoragePath;
     }
+
+    /**
+     * Scan classpath for com.sodol.* classes.
+     * Called once at startup, result cached in sodolClasses.
+     */
+    protected void scanClasses() {
+        List<String>  classes = new ArrayList<>();
+
+        String classpath = System.getProperty("java.class.path");
+        if (classpath == null || classpath.isEmpty()) {
+            log.warn("java.class.path is empty");
+            return;
+        }
+
+        String[] entries = classpath.split(File.pathSeparator);
+        for (String entry : entries) {
+            File file = new File(entry);
+            if (!file.exists()) continue;
+
+            if (file.isDirectory()) {
+                scanDirectory(file, "", classes);
+            } else if (entry.endsWith(".jar")) {
+                // Skip third-party JARs in lib/ folder
+                if (entry.contains(File.separator + "lib" + File.separator)) {
+                    continue;
+                }
+                scanJar(file, classes);
+            }
+        }
+
+        classes.sort(String::compareTo);
+        appClasses = classes;
+        // logging is not ready yet
+        //log.debug("Found {} com.sodol.* classes", classes.size());
+    }
+    private static void scanDirectory(File dir, String packagePrefix, List<String> classes) {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+
+        for (File file : files) {
+            if (file.isDirectory()) {
+                String newPrefix = packagePrefix.isEmpty() ? file.getName() : packagePrefix + "." + file.getName();
+                scanDirectory(file, newPrefix, classes);
+            } else if (file.getName().endsWith(".class") && !file.getName().contains("$")) {
+                String className;
+                if (packagePrefix.isEmpty()) {
+                    className = file.getName().replace(".class", "");
+                } else {
+                    className = packagePrefix + "." + file.getName().replace(".class", "");
+                }
+                if (className.startsWith("com.sodol.")) {
+                    classes.add(className);
+                }
+            }
+        }
+    }
+
+    private static void scanJar(File jarFile, List<String> classes) {
+        try (JarFile jar = new JarFile(jarFile)) {
+            Enumeration<JarEntry> entries = jar.entries();
+            while (entries.hasMoreElements()) {
+                JarEntry entry = entries.nextElement();
+                String name = entry.getName();
+                if (name.endsWith(".class") && name.startsWith("com/sodol/") && !name.contains("$")) {
+                    String className = name.replace("/", ".").replace(".class", "");
+                    if (!classes.contains(className)) {
+                        classes.add(className);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.error("Failed to scan JAR {}: {}", jarFile.getName(), e.getMessage());
+            throw new RuntimeException("\"Failed to scan JAR", e);
+        }
+    }
+
+    protected void onAppExit() {
+        loggingCfg.saveCfg();
+    }
+
 }

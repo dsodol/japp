@@ -16,7 +16,7 @@ public interface DS_Cfg {
      * @return true = flatten into parent table with prefixed columns (default);
      *         false = not supported (throws IllegalArgumentException)
      */
-    default boolean shouldFlatten(String fieldName) {
+    default boolean shouldFlattenORMFiled(String fieldName) {
         return false;
     }
 
