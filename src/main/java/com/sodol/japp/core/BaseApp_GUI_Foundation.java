@@ -407,6 +407,10 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
     }
 
+    protected void onAppClose() {
+
+    }
+
     @Override
     public void shellClosed(ShellEvent e) {
 
@@ -421,6 +425,8 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         }
 
         log.info("Application closing");
+
+        onAppClose();
 
         windowMaximized = shell.getMaximized();
 

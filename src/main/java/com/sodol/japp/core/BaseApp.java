@@ -10,6 +10,7 @@ import com.sodol.japp.ui.options.OptionsDialog;
 import com.sodol.japp.ui.options.SubappsTabProducer;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.CTabItem;
+import org.eclipse.swt.events.ShellEvent;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.layout.GridData;
@@ -41,7 +42,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
     @DS_ORM
     @DS_ORM_SEPARATE
-    protected SubappInfoCfg subappInfoCfg;
+    protected SubappInfoCfg subappInfoCfg = new SubappInfoCfg();
 
     protected SubappsTabProducer subappsTabProducer;
 
@@ -572,4 +573,24 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         return staging.getFrames();
     }
 
+    @Override
+    protected void onAppClose() {
+        super.onAppClose();
+
+        pinnedFramesCfg.getRows().clear();
+        List<ContentFrame> frames = getAllFrames();
+        for (ContentFrame frame: frames) {
+            if (frame.isPinned()) {
+                FrameIdCfg frameIdCfg = FrameIdCfg.createFromFrameId(frame.getId());
+                PinnedFrameRowCfg pinnedFrameRowCfg = new PinnedFrameRowCfg();
+                pinnedFrameRowCfg.frameId = frameIdCfg;
+                pinnedFrameRowCfg.panel = frame.panel.getName();
+                pinnedFrameRowCfg.tabIndex = frame.getTabIndex();
+                pinnedFramesCfg.getRows().put(frameIdCfg, pinnedFrameRowCfg);
+            }
+        }
+
+        pinnedFramesCfg.saveCfg();
+
+    }
 }

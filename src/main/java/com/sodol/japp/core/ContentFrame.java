@@ -357,4 +357,21 @@ public abstract class ContentFrame extends Composite {
     public App getApp() {
         return ownerSubapp.getApp();
     }
+
+    public int getTabIndex() {
+        if (panel == ownerSubapp.getApp().getStaging()) {
+            return 0;
+        }
+
+        CTabItem tabItem = this.getTabItem();
+        CTabItem[] items = panel.getItems();
+        for (int i = 0; i < items.length; i++) {
+            if (items[i] == tabItem) {
+                return i;
+            }
+        }
+
+        return 0;
+    }
+
 }

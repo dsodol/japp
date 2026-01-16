@@ -75,4 +75,13 @@ public class FrameIdCfg implements DS_Cfg {
     public String toString() {
         return subappClass + "/" + frameClass + ":" + suffix;
     }
+
+    public static FrameIdCfg createFromFrameId(FrameId frameId) {
+        FrameIdCfg frameIdCfg = new FrameIdCfg();
+        frameIdCfg.subappClass = frameId.subappClass.getName();
+        frameIdCfg.frameClass = frameId.frameClass.getName();
+        frameIdCfg.suffix = frameId.suffix;
+        return frameIdCfg;
+    }
+
 }
