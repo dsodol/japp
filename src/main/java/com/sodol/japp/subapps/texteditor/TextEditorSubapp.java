@@ -92,7 +92,7 @@ public class TextEditorSubapp implements Subapp {
         // Check for existing frame
         TextEditorFrame existing = openFrames.get(path);
         if (existing != null) {
-            this.getApp().showAndActivateFrame(existing.getId());
+            this.getApp().showAndActivateFrame(existing);
             return existing;
         }
 
@@ -108,7 +108,7 @@ public class TextEditorSubapp implements Subapp {
             openFrames.put(path, frame);
         }
 
-        this.getApp().route(frame.getId(), frame.getDefaultPanel());
+        this.getApp().route(frame, frame.getDefaultPanel());
 
         log.info("Created TextEditor frame: {}", frame.getId());
         return frame;
@@ -131,15 +131,18 @@ public class TextEditorSubapp implements Subapp {
     // =========================================================================
 
     @Override
-    public ContentFrame getOrCreateFrameFromId(FrameId frameId) {
-        String suffix = frameId.getSuffix();
+    public ContentFrame getOrCreateFrame(String frameClassName, String id) {
+        // Only handle TextEditorFrame
+        if (!frameClassName.endsWith("TextEditorFrame")) {
+            return null;
+        }
 
-        if (suffix.startsWith("new:")) {
+        if (id == null || id.startsWith("new:")) {
             // Untitled file - can't restore
             return null;
         }
 
-        Path path = Path.of(suffix);
+        Path path = Path.of(id);
         if (!java.nio.file.Files.exists(path)) {
             log.warn("Cannot restore TextEditor frame - file not found: {}", path);
             return null;
@@ -149,9 +152,21 @@ public class TextEditorSubapp implements Subapp {
     }
 
     @Override
-    public ContentFrame findExistingFrame(FrameId frameId) {
+    public ContentFrame findExistingFrame(Class<? extends ContentFrame> frameClass, String id) {
+        if (frameClass != TextEditorFrame.class) {
+            return null;
+        }
+        if (id == null) {
+            return null;  // TextEditorFrame always has an id
+        }
+        // For file-based frames, check by path
+        if (!id.startsWith("new:")) {
+            Path path = Path.of(id);
+            return openFrames.get(path);
+        }
+        // For untitled frames, search by id
         for (TextEditorFrame frame : openFrames.values()) {
-            if (frame.getId().equals(frameId)) {
+            if (id.equals(frame.getId())) {
                 return frame;
             }
         }

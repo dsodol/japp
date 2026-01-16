@@ -201,7 +201,6 @@ public class AppCfgJson {
      */
     static void loadObjectFromNode(Object pojo, JsonNode node, Object parentPojo) {
         Class<?> clazz = pojo.getClass();
-        DS_Cfg settings = (pojo instanceof DS_Cfg) ? (DS_Cfg) pojo : null;
         log.trace("loadFromNode: {} ({} fields)", clazz.getSimpleName(),
             PojoReflectorCore.getAllORMFields(clazz).size());
 
@@ -209,7 +208,7 @@ public class AppCfgJson {
             try {
                 switch (fieldInfo.category) {
                     case SIMPLE -> loadSimpleField(pojo, node, fieldInfo);
-                    case NESTED -> loadNestedField(pojo, node, fieldInfo, settings);
+                    case NESTED -> loadNestedField(pojo, node, fieldInfo);
                     case SEPARATE -> loadSeparateField(pojo, fieldInfo);
                     case POLYMORPHIC -> loadPolymorphicField(pojo, node, fieldInfo, parentPojo);
                 }
@@ -230,7 +229,7 @@ public class AppCfgJson {
         fieldInfo.field.set(pojo, value);
     }
 
-    private static void loadNestedField(Object pojo, JsonNode node, PojoReflectorCore.ORMFieldInfo fieldInfo, DS_Cfg settings) throws Exception {
+    private static void loadNestedField(Object pojo, JsonNode node, PojoReflectorCore.ORMFieldInfo fieldInfo) throws Exception {
         fieldInfo.field.setAccessible(true);
         DS_Cfg nestedCfg = (DS_Cfg) fieldInfo.field.get(pojo);
 
@@ -239,13 +238,9 @@ public class AppCfgJson {
             return;
         }
 
-        if (settings != null && settings.shouldFlattenORMFiled(fieldInfo.fieldName)) {
-            loadFlattenedFields(nestedCfg, node, fieldInfo.fieldName + "_");
-        } else {
-            JsonNode nestedNode = node.get(fieldInfo.fieldName);
-            if (nestedNode != null && !nestedNode.isNull()) {
-                nestedCfg.loadFromNode(nestedNode, pojo);  // Via interface
-            }
+        JsonNode nestedNode = node.get(fieldInfo.fieldName);
+        if (nestedNode != null && !nestedNode.isNull()) {
+            nestedCfg.loadFromNode(nestedNode, pojo);  // Via interface
         }
     }
 
@@ -304,47 +299,6 @@ public class AppCfgJson {
         fieldInfo.field.set(pojo, instance);
 
         log.trace("Polymorphic field '{}' loaded as {}", fieldInfo.fieldName, concreteClass.getSimpleName());
-    }
-
-    /**
-     * Load fields with a prefix from a parent JSON node (flattened storage).
-     * Single-pass traversal.
-     */
-    private static void loadFlattenedFields(DS_Cfg pojo, JsonNode parentNode, String prefix) {
-        for (PojoReflectorCore.ORMFieldInfo fieldInfo : PojoReflectorCore.getAllORMFields(pojo.getClass())) {
-            try {
-                switch (fieldInfo.category) {
-                    case SIMPLE -> {
-                        String prefixedName = prefix + fieldInfo.fieldName;
-                        JsonNode valueNode = parentNode.get(prefixedName);
-                        if (valueNode != null && !valueNode.isNull()) {
-                            Object value = nodeToValue(valueNode, fieldInfo.type, fieldInfo.isEnum, fieldInfo.isClass);
-                            fieldInfo.field.setAccessible(true);
-                            fieldInfo.field.set(pojo, value);
-                        }
-                    }
-                    case NESTED -> {
-                        fieldInfo.field.setAccessible(true);
-                        DS_Cfg nestedCfg = (DS_Cfg) fieldInfo.field.get(pojo);
-                        if (nestedCfg == null) continue;
-
-                        if (pojo.shouldFlattenORMFiled(fieldInfo.fieldName)) {
-                            loadFlattenedFields(nestedCfg, parentNode, prefix + fieldInfo.fieldName + "_");
-                        } else {
-                            JsonNode nestedNode = parentNode.get(prefix + fieldInfo.fieldName);
-                            if (nestedNode != null && !nestedNode.isNull()) {
-                                nestedCfg.loadFromNode(nestedNode, pojo);  // Via interface
-                            }
-                        }
-                    }
-                    case SEPARATE, POLYMORPHIC -> {
-                        // Not supported in flattened mode
-                    }
-                }
-            } catch (Exception e) {
-                log.warn("Failed to load flattened field '{}': {}", fieldInfo.fieldName, e.getMessage());
-            }
-        }
     }
 
     /**
@@ -506,13 +460,12 @@ public class AppCfgJson {
     static ObjectNode objectToNode(Object pojo) {
         ObjectNode node = mapper.createObjectNode();
         Class<?> clazz = pojo.getClass();
-        DS_Cfg settings = (pojo instanceof DS_Cfg) ? (DS_Cfg) pojo : null;
 
         for (PojoReflectorCore.ORMFieldInfo fieldInfo : PojoReflectorCore.getAllORMFields(clazz)) {
             try {
                 switch (fieldInfo.category) {
                     case SIMPLE -> saveSimpleField(pojo, node, fieldInfo);
-                    case NESTED -> saveNestedField(pojo, node, fieldInfo, settings);
+                    case NESTED -> saveNestedField(pojo, node, fieldInfo);
                     case SEPARATE -> { /* Separate fields saved via cascade in save() */ }
                     case POLYMORPHIC -> savePolymorphicField(pojo, node, fieldInfo);
                 }
@@ -530,7 +483,7 @@ public class AppCfgJson {
         addValueToNode(node, fieldInfo.fieldName, value, fieldInfo.type, fieldInfo.isEnum, fieldInfo.isClass);
     }
 
-    private static void saveNestedField(Object pojo, ObjectNode node, PojoReflectorCore.ORMFieldInfo fieldInfo, DS_Cfg settings) throws Exception {
+    private static void saveNestedField(Object pojo, ObjectNode node, PojoReflectorCore.ORMFieldInfo fieldInfo) throws Exception {
         fieldInfo.field.setAccessible(true);
         DS_Cfg nestedCfg = (DS_Cfg) fieldInfo.field.get(pojo);
 
@@ -539,11 +492,7 @@ public class AppCfgJson {
             return;
         }
 
-        if (settings != null && settings.shouldFlattenORMFiled(fieldInfo.fieldName)) {
-            addFlattenedFields(node, nestedCfg, fieldInfo.fieldName + "_");
-        } else {
-            node.set(fieldInfo.fieldName, nestedCfg.saveToNode());  // Via interface
-        }
+        node.set(fieldInfo.fieldName, nestedCfg.saveToNode());  // Via interface
     }
 
     private static void savePolymorphicField(Object pojo, ObjectNode node, PojoReflectorCore.ORMFieldInfo fieldInfo) throws Exception {
@@ -561,41 +510,6 @@ public class AppCfgJson {
         node.set(fieldInfo.fieldName, polyNode);
 
         log.trace("Saved polymorphic '{}' as {}", fieldInfo.fieldName, polyValue.getClass().getSimpleName());
-    }
-
-    /**
-     * Add fields with a prefix to a parent JSON node (flattened storage).
-     * Single-pass traversal.
-     */
-    private static void addFlattenedFields(ObjectNode parentNode, DS_Cfg pojo, String prefix) {
-        for (PojoReflectorCore.ORMFieldInfo fieldInfo : PojoReflectorCore.getAllORMFields(pojo.getClass())) {
-            try {
-                switch (fieldInfo.category) {
-                    case SIMPLE -> {
-                        fieldInfo.field.setAccessible(true);
-                        Object value = fieldInfo.field.get(pojo);
-                        String prefixedName = prefix + fieldInfo.fieldName;
-                        addValueToNode(parentNode, prefixedName, value, fieldInfo.type, fieldInfo.isEnum, fieldInfo.isClass);
-                    }
-                    case NESTED -> {
-                        fieldInfo.field.setAccessible(true);
-                        DS_Cfg nestedCfg = (DS_Cfg) fieldInfo.field.get(pojo);
-                        if (nestedCfg == null) continue;
-
-                        if (pojo.shouldFlattenORMFiled(fieldInfo.fieldName)) {
-                            addFlattenedFields(parentNode, nestedCfg, prefix + fieldInfo.fieldName + "_");
-                        } else {
-                            parentNode.set(prefix + fieldInfo.fieldName, nestedCfg.saveToNode());  // Via interface
-                        }
-                    }
-                    case SEPARATE, POLYMORPHIC -> {
-                        // Not supported in flattened mode
-                    }
-                }
-            } catch (Exception e) {
-                log.warn("Failed to save flattened field '{}': {}", fieldInfo.fieldName, e.getMessage());
-            }
-        }
     }
 
     /**

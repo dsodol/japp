@@ -50,11 +50,11 @@ public class TextEditorFrame extends ContentFrame {
     // =========================================================================
 
     @Override
-    public FrameId getId() {
+    public String getId() {
         if (filePath != null) {
-            return FrameId.of(TextEditorSubapp.class, TextEditorFrame.class, filePath.toString());
+            return filePath.toString();
         } else {
-            return FrameId.of(TextEditorSubapp.class, TextEditorFrame.class, "new:" + untitledNumber);
+            return "new:" + untitledNumber;
         }
     }
 

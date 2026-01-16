@@ -9,22 +9,24 @@ public interface Subapp {
     // =========================================================================
 
     /**
-     * Recreate a frame from a persisted frame ID.
+     * Recreate a frame from persisted identity.
      * Called during startup restoration.
      *
-     * @param frameId The frame identifier (subappClass, frameClass, suffix)
+     * @param frameClassName The frame class name (e.g., "TextEditorFrame")
+     * @param id The distinguishing id (null for singletons, file path for file-based, etc.)
      * @return The created frame, or null if invalid (e.g., file deleted)
      */
-    ContentFrame getOrCreateFrameFromId(FrameId frameId);
+    ContentFrame getOrCreateFrame(String frameClassName, String id);
 
     /**
-     * Check if a frame with this ID is already open.
+     * Check if a frame with this identity is already open.
      * Used for deduplication.
      *
-     * @param frameId The frame identifier to check
+     * @param frameClass The frame class
+     * @param id The distinguishing id (null for singletons)
      * @return Existing frame, or null if not open
      */
-    ContentFrame findExistingFrame(FrameId frameId);
+    ContentFrame findExistingFrame(Class<? extends ContentFrame> frameClass, String id);
 
     // =========================================================================
     // Lifecycle

@@ -49,7 +49,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     private Map<String, MenuItem> subappMenuItems = new HashMap<>();
 
     // Currently active frame (null if none)
-    protected FrameId activeFrameId = null;
+    protected ContentFrame activeFrame = null;
 
     protected PinnedFramesCfg pinnedFramesCfg = new PinnedFramesCfg();
 
@@ -166,18 +166,26 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         for (PinnedFrameRowCfg pinnedFrameRowCfg: sorted) {
             try {
-                FrameId frameId = pinnedFrameRowCfg.getFrameId().toFrameId();
+                FrameIdCfg cfg = pinnedFrameRowCfg.getFrameId();
 
-                Subapp subapp = subapps.get(frameId.subappClass.getName());
+                Subapp subapp = subapps.get(cfg.getSubappClass());
+                if (subapp == null) {
+                    log.warn("Subapp not found for pinned frame: {}", cfg.getSubappClass());
+                    continue;
+                }
 
-                ContentFrame frame = subapp.getOrCreateFrameFromId(frameId);
+                ContentFrame frame = subapp.getOrCreateFrame(cfg.getFrameClass(), cfg.getId());
+                if (frame == null) {
+                    log.warn("Could not create frame from: {}", cfg);
+                    continue;
+                }
 
                 frame.setPinned(true);
 
                 route(frame, pinnedFrameRowCfg.panel);
 
             } catch (Exception e) {
-                log.error("Cannot create frameId from "+pinnedFrameRowCfg.getFrameId());
+                log.error("Cannot restore pinned frame: {}", pinnedFrameRowCfg.getFrameId(), e);
             }
         }
 
@@ -213,7 +221,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
                 f.moveTo(staging);
             }
         }
-        //activeFrameId = null;
+        //activeFrame = null;
 
         GridData gd = (GridData) oldLayout.getLayoutData();
         if (gd != null) gd.exclude = true;
@@ -231,7 +239,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             PanelName target = newLayout.refit(e.getKey());
             if (target == PanelName.STAGING) continue;
             for (var f : e.getValue()) {
-                //route(f.getId(), target);
+                //route(f, target);
             }
         }
 
@@ -304,12 +312,34 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
     @Override
     public void removeFrame(ContentFrame frame) {
-
+        // Remove from current panel
+        if (frame.getPanel() != null) {
+            frame.getPanel().removeFrame(frame);
+        }
+        // Clear active if this was the active frame
+        if (frame == activeFrame) {
+            activeFrame = null;
+        }
     }
 
     @Override
-    public void showAndActivateFrame(FrameId id) {
+    public void showAndActivateFrame(ContentFrame frame) {
+        if (frame == null) {
+            log.warn("showAndActivateFrame called with null");
+            return;
+        }
 
+        if (frame.getPanel() == staging) {
+            // Hidden, show it first
+            show(frame);
+        } else {
+            // Already visible, just select and activate
+            CTabItem tabItem = frame.getTabItem();
+            if (tabItem != null) {
+                frame.getPanel().setSelection(tabItem);
+            }
+            activate(frame);
+        }
     }
 
     /**
@@ -388,80 +418,40 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         }
     }
 
-    public ContentFrame getFrame(FrameId frameId) {
-        // Check visible panels
-        if (layout != null) {
-            for (PanelName pn : layout.getAvailablePanels()) {
-                DSPanel panel = layout.getPanel(pn);
-                if (panel != null) {
-                    ContentFrame frame = panel.getFrame(frameId);
-                    if (frame != null) {
-                        return frame;
-                    }
-                }
-            }
-        }
-        // Check staging (for hidden frames)
-        return staging.getFrame(frameId);
-    }
-
-    public void hide(FrameId frameId) {
-        ContentFrame frame = getFrame(frameId);
+    /**
+     * Hide a frame (move to staging).
+     */
+    @Override
+    public void hide(ContentFrame frame) {
         if (frame == null || frame.getPanel() == staging) {
-            log.error("Frame is not found: "+frameId);
-            return; // Already hidden or not found
+            return; // Already hidden or null
         }
 
         // Clear active if this was the active frame
-        if (frameId.equals(activeFrameId)) {
-            activeFrameId = null;
+        if (frame == activeFrame) {
+            activeFrame = null;
         }
 
         DSPanel oldPanel = frame.getPanel();
-        oldPanel.removeFrame(frameId);
+        oldPanel.removeFrame(frame);
 
         // Move to staging and set state
         frame.moveTo(staging);
         frame.setFrameState(FrameState.STAGING);
 
-        log.debug("Hidden frame: {}", frameId);
+        log.debug("Hidden frame: {}", frame.getId());
     }
 
     /**
      * Show a hidden frame (move from staging to default panel).
      */
-    public void show(FrameId frameId) {
-        ContentFrame frame = getFrame(frameId);
+    public void show(ContentFrame frame) {
         if (frame == null || frame.getPanel() != staging) {
             return; // Not hidden or not found
         }
 
         PanelName targetPanel = frame.getDefaultPanel();
-        route(frameId, targetPanel);
-    }
-
-    /**
-     * Show a frame and activate it.
-     * If already visible, just activates it.
-     */
-    public void showAndActivate(FrameId frameId) {
-        ContentFrame frame = getFrame(frameId);
-        if (frame == null) {
-            log.warn("Unknown frame: {}", frameId);
-            return;
-        }
-
-        if (frame.getPanel() == staging) {
-            // Hidden, show it first
-            show(frameId);
-        } else {
-            // Already visible, just select and activate
-            CTabItem tabItem = frame.getTabItem();
-            if (tabItem != null) {
-                frame.getPanel().setSelection(tabItem);
-            }
-            activate(frameId);
-        }
+        route(frame, targetPanel);
     }
 
     /**
@@ -469,47 +459,37 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
      * Called by DSPanel when a tab is selected.
      * Sets previous frame to ROUTED_BACKGROUND, new frame to ROUTED_VISIBLE.
      */
-    public void activate(FrameId frameId) {
-        if (frameId == null || frameId.equals(activeFrameId)) {
+    @Override
+    public void activate(ContentFrame frame) {
+        if (frame == null || frame == activeFrame) {
             return;
         }
 
         // Deactivate previous (ROUTED_VISIBLE -> ROUTED_BACKGROUND)
-        if (activeFrameId != null) {
-            ContentFrame prev = getFrame(activeFrameId);
-            if (prev != null) {
-                prev.setFrameState(FrameState.ROUTED_BACKGROUND);
-            }
+        if (activeFrame != null) {
+            activeFrame.setFrameState(FrameState.ROUTED_BACKGROUND);
         }
 
         // Activate new (-> ROUTED_VISIBLE)
-        activeFrameId = frameId;
-        ContentFrame frame = getFrame(frameId);
-        if (frame != null) {
-            frame.setFrameState(FrameState.ROUTED_VISIBLE);
-            log.trace("Activated frame: {}", frameId);
-        }
+        activeFrame = frame;
+        frame.setFrameState(FrameState.ROUTED_VISIBLE);
+        log.trace("Activated frame: {}", frame.getId());
     }
 
     /**
      * Get the currently active frame.
      */
     public ContentFrame getActiveFrame() {
-        return activeFrameId != null ? getFrame(activeFrameId) : null;
+        return activeFrame;
     }
 
-    public void route(FrameId frameId, PanelName targetPanelName) {
-        ContentFrame frame = getFrame(frameId);
-        if (frame == null) {
-            log.error("Unknown frame: {}", frameId);
-            return;
-        }
-        route(frame, targetPanelName);
-    }
-
+    /**
+     * Route a frame to a panel.
+     */
+    @Override
     public void route(ContentFrame frame, PanelName targetPanelName) {
         if (targetPanelName == null || targetPanelName == PanelName.STAGING) {
-            hide(frame.getId());
+            hide(frame);
             return;
         }
 
@@ -530,7 +510,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             }
             if (targetPanel == null) {
                 log.debug("Panel {} not available, hiding frame {}", targetPanelName, frame.getId());
-                hide(frame.getId());
+                hide(frame);
                 return;
             }
         }
@@ -541,7 +521,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         }
 
         // Remove from old panel's tabs
-        oldPanel.removeFrame(frame.getId());
+        oldPanel.removeFrame(frame);
 
         // Move to new panel
         frame.moveTo(targetPanel);
@@ -549,7 +529,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         // Select and activate
         targetPanel.setSelection(tabItem);
-        activate(frame.getId());
+        activate(frame);
 
         log.trace("Routed frame {} to panel {}", frame.getId(), targetPanelName);
     }
@@ -560,16 +540,16 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         return layout;
     }
 
-    public PanelName getLocation(FrameId frameId) {
-        if (layout != null) {
-            for (PanelName pn : layout.getAvailablePanels()) {
-                DSPanel panel = layout.getPanel(pn);
-                if (panel != null && panel.getFrame(frameId) != null) {
-                    return pn;
-                }
-            }
+    /**
+     * Get the location (panel) of a frame.
+     */
+    @Override
+    public PanelName getLocation(ContentFrame frame) {
+        if (frame == null) {
+            return PanelName.STAGING;
         }
-        return PanelName.STAGING;
+        DSPanel panel = frame.getPanel();
+        return panel != null ? panel.getName() : PanelName.STAGING;
     }
 
     /**
@@ -577,6 +557,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
      *
      * @return List of all frames
      */
+    @Override
     public List<ContentFrame> getAllFrames() {
         List<ContentFrame> all = new ArrayList<>();
 
@@ -611,10 +592,10 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         List<ContentFrame> frames = getAllFrames();
         for (ContentFrame frame: frames) {
             if (frame.isPinned()) {
-                FrameIdCfg frameIdCfg = FrameIdCfg.createFromFrameId(frame.getId());
+                FrameIdCfg frameIdCfg = FrameIdCfg.from(frame);
                 PinnedFrameRowCfg pinnedFrameRowCfg = new PinnedFrameRowCfg();
                 pinnedFrameRowCfg.frameId = frameIdCfg;
-                pinnedFrameRowCfg.panel = frame.panel.getName();
+                pinnedFrameRowCfg.panel = frame.getPanel().getName();
                 pinnedFrameRowCfg.tabIndex = frame.getTabIndex();
                 pinnedFramesCfg.getRows().put(frameIdCfg, pinnedFrameRowCfg);
             }

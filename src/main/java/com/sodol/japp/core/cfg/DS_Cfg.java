@@ -9,17 +9,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  */
 public interface DS_Cfg {
 
-    /**
-     * Determines how nested POJO fields are stored.
-     *
-     * @param fieldName The protected field name containing a nested POJO
-     * @return true = flatten into parent table with prefixed columns (default);
-     *         false = not supported (throws IllegalArgumentException)
-     */
-    default boolean shouldFlattenORMFiled(String fieldName) {
-        return false;
-    }
-
     // =========================================================================
     // File-based persistence (for root objects)
     // =========================================================================

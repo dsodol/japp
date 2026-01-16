@@ -89,17 +89,17 @@ public interface App {
 
     void removeFrame(ContentFrame frame);
 
-    void showAndActivateFrame(FrameId id);
+    void showAndActivateFrame(ContentFrame frame);
 
     DSLayout getLayout();
 
-    void route(FrameId fid, PanelName targetPanel);
+    void route(ContentFrame frame, PanelName targetPanel);
 
-    void hide(FrameId fid);
+    void hide(ContentFrame frame);
 
-    void activate(FrameId frameId);
+    void activate(ContentFrame frame);
 
     List<ContentFrame> getAllFrames();
 
-    PanelName getLocation(FrameId frameId);
+    PanelName getLocation(ContentFrame frame);
 }

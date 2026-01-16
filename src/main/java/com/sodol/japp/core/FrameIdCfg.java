@@ -6,42 +6,41 @@ import com.sodol.japp.core.cfg.DS_ORM;
 import java.util.Objects;
 
 /**
- * Persistence-friendly representation of {@link FrameId}.
+ * Persistence-friendly representation of a frame's identity.
  *
  * <p>Stores class references as fully qualified class name strings
- * for JSON serialization. Use {@link #fromFrameId(FrameId)} to populate
- * from a runtime FrameId, and {@link #toFrameId()} to reconstruct.
+ * for JSON serialization. Use {@link #from(ContentFrame)} to create
+ * from a runtime frame.
+ *
+ * <p>Fields:
+ * <ul>
+ *   <li>subappClass - the owning subapp's class name</li>
+ *   <li>frameClass - the frame's class name</li>
+ *   <li>id - distinguishing string (null for singletons, file path for file-based, etc.)</li>
+ * </ul>
  */
 public class FrameIdCfg implements DS_Cfg {
 
     @DS_ORM protected String subappClass = "";
     @DS_ORM protected String frameClass = "";
-    @DS_ORM protected String suffix = "";
+    @DS_ORM protected String id = "";
 
     public FrameIdCfg() {
     }
 
-    public void fromFrameId(FrameId id) {
-        this.subappClass = id.getSubappClass().getName();
-        this.frameClass = id.getFrameClass().getName();
-        this.suffix = id.getSuffix();
-    }
-
-    @SuppressWarnings("unchecked")
-    public FrameId toFrameId() {
-        return FrameId.of(
-            (Class<? extends Subapp>) loadClass(subappClass),
-            (Class<? extends ContentFrame>) loadClass(frameClass),
-            suffix
-        );
-    }
-
-    private static Class<?> loadClass(String fqcn) {
-        try {
-            return Class.forName(fqcn);
-        } catch (ClassNotFoundException e) {
-            throw new IllegalArgumentException("Unknown class: " + fqcn, e);
-        }
+    /**
+     * Create a FrameIdCfg from a ContentFrame.
+     * Captures the frame's identity for persistence.
+     *
+     * @param frame The frame to capture identity from
+     * @return A new FrameIdCfg representing the frame
+     */
+    public static FrameIdCfg from(ContentFrame frame) {
+        FrameIdCfg cfg = new FrameIdCfg();
+        cfg.subappClass = frame.getOwnerSubapp().getClass().getName();
+        cfg.frameClass = frame.getClass().getName();
+        cfg.id = frame.getId();  // may be null for singletons
+        return cfg;
     }
 
     public String getSubappClass() {
@@ -52,8 +51,8 @@ public class FrameIdCfg implements DS_Cfg {
         return frameClass;
     }
 
-    public String getSuffix() {
-        return suffix;
+    public String getId() {
+        return id;
     }
 
     @Override
@@ -63,25 +62,16 @@ public class FrameIdCfg implements DS_Cfg {
         FrameIdCfg that = (FrameIdCfg) o;
         return Objects.equals(subappClass, that.subappClass)
             && Objects.equals(frameClass, that.frameClass)
-            && Objects.equals(suffix, that.suffix);
+            && Objects.equals(id, that.id);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(subappClass, frameClass, suffix);
+        return Objects.hash(subappClass, frameClass, id);
     }
 
     @Override
     public String toString() {
-        return subappClass + "/" + frameClass + ":" + suffix;
+        return subappClass + "/" + frameClass + ":" + id;
     }
-
-    public static FrameIdCfg createFromFrameId(FrameId frameId) {
-        FrameIdCfg frameIdCfg = new FrameIdCfg();
-        frameIdCfg.subappClass = frameId.subappClass.getName();
-        frameIdCfg.frameClass = frameId.frameClass.getName();
-        frameIdCfg.suffix = frameId.suffix;
-        return frameIdCfg;
-    }
-
 }

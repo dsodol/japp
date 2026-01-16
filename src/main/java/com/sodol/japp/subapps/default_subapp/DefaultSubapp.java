@@ -2,7 +2,6 @@ package com.sodol.japp.subapps.default_subapp;
 
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
-import com.sodol.japp.core.FrameId;
 import com.sodol.japp.core.Subapp;
 
 public class DefaultSubapp implements Subapp {
@@ -29,17 +28,24 @@ public class DefaultSubapp implements Subapp {
     }
 
     @Override
-    public ContentFrame getOrCreateFrameFromId(FrameId frameId) {
-        return switch(frameId.getFrameClass().getSimpleName()) {
+    public ContentFrame getOrCreateFrame(String frameClassName, String id) {
+        // Extract simple name if fully qualified
+        String simpleName = frameClassName.contains(".")
+            ? frameClassName.substring(frameClassName.lastIndexOf('.') + 1)
+            : frameClassName;
 
+        return switch (simpleName) {
             case "FileBrowser2Frame" -> fileBrowserFrame;
-
             default -> null;
         };
     }
 
     @Override
-    public ContentFrame findExistingFrame(FrameId frameId) {
+    public ContentFrame findExistingFrame(Class<? extends ContentFrame> frameClass, String id) {
+        // Singletons: just check if it's our frame class
+        if (frameClass == FileBrowser2Frame.class) {
+            return fileBrowserFrame;
+        }
         return null;
     }
 

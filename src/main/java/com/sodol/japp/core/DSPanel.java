@@ -38,7 +38,7 @@ public class DSPanel extends CTabFolder {
 
     private final PanelName name;
     private Menu contextMenu;
-    private FrameId draggedFrameId;
+    private ContentFrame draggedFrame;
 
     protected final App app;
 
@@ -65,16 +65,6 @@ public class DSPanel extends CTabFolder {
         setupDropTarget();
     }
 
-    /**
-     * Set the frame manager reference.
-     * Called by FrameManager when layout is created.
-     */
-/*
-    public void setFrameManager(FrameManager frameManager) {
-        this.frameManager = frameManager;
-    }
-*/
-
     // =========================================================================
     // Tab Management
     // =========================================================================
@@ -90,28 +80,12 @@ public class DSPanel extends CTabFolder {
         CTabItem item = new CTabItem(this, SWT.NONE);
         item.setText(frame.getTitle());
         item.setControl(frame);
-        item.setData("frameId", frame.getId());  // Store FrameId object
+        // Store frame reference directly - no need for separate "frameId" data
 
         frame.setTabItem(item);
 
         log.trace("Added frame {} to panel {}", frame.getId(), name);
         return item;
-    }
-
-    /**
-     * Get a frame by ID.
-     *
-     * @param frameId Frame identifier
-     * @return The frame, or null if not in this panel
-     */
-    public ContentFrame getFrame(FrameId frameId) {
-        for (CTabItem item : getItems()) {
-            FrameId itemFrameId = (FrameId) item.getData("frameId");
-            if (frameId.equals(itemFrameId)) {
-                return (ContentFrame) item.getControl();
-            }
-        }
-        return null;
     }
 
     /**
@@ -134,51 +108,50 @@ public class DSPanel extends CTabFolder {
      * Remove a frame from this panel.
      * Disposes the CTabItem but not the control.
      */
-    public void removeFrame(FrameId frameId) {
+    public void removeFrame(ContentFrame frame) {
         for (CTabItem item : getItems()) {
-            FrameId itemFrameId = (FrameId) item.getData("frameId");
-            if (frameId.equals(itemFrameId)) {
+            if (item.getControl() == frame) {
                 // Detach control before disposing CTabItem
                 item.setControl(null);
                 item.dispose();
-                log.trace("Removed frame {} from panel {}", frameId, name);
+                log.trace("Removed frame {} from panel {}", frame.getId(), name);
                 return;
             }
         }
     }
 
     /**
-     * Set the tab order to match the given frame IDs.
-     * Frames not in the list are ignored.
+     * Set the tab order to match the given frames.
+     * Frames not in the list are appended at the end.
      */
-    public void setTabOrder(List<FrameId> frameIds) {
+    public void setTabOrder(List<ContentFrame> frames) {
         CTabItem[] currentItems = getItems();
         if (currentItems.length == 0) return;
 
-        // Build map of frameId -> CTabItem
-        java.util.Map<FrameId, CTabItem> itemMap = new java.util.HashMap<>();
+        // Build map of frame -> CTabItem
+        java.util.Map<ContentFrame, CTabItem> itemMap = new java.util.IdentityHashMap<>();
         for (CTabItem item : currentItems) {
-            FrameId fid = (FrameId) item.getData("frameId");
-            if (fid != null) {
-                itemMap.put(fid, item);
+            Control ctrl = item.getControl();
+            if (ctrl instanceof ContentFrame f) {
+                itemMap.put(f, item);
             }
         }
 
         // Reorder: dispose all and recreate in order
         // Store control references first
         List<TabItemData> ordered = new ArrayList<>();
-        for (FrameId frameId : frameIds) {
-            CTabItem item = itemMap.remove(frameId);
+        for (ContentFrame frame : frames) {
+            CTabItem item = itemMap.remove(frame);
             if (item != null && !item.isDisposed()) {
-                ordered.add(new TabItemData(frameId, item.getText(), item.getControl()));
+                ordered.add(new TabItemData(frame, item.getText(), item.getImage()));
             }
         }
 
         // Add any remaining items not in the list
-        for (CTabItem item : itemMap.values()) {
+        for (var entry : itemMap.entrySet()) {
+            CTabItem item = entry.getValue();
             if (!item.isDisposed()) {
-                FrameId fid = (FrameId) item.getData("frameId");
-                ordered.add(new TabItemData(fid, item.getText(), item.getControl()));
+                ordered.add(new TabItemData(entry.getKey(), item.getText(), item.getImage()));
             }
         }
 
@@ -194,25 +167,23 @@ public class DSPanel extends CTabFolder {
         for (TabItemData data : ordered) {
             CTabItem newItem = new CTabItem(this, SWT.NONE);
             newItem.setText(data.title);
-            newItem.setControl(data.control);
-            newItem.setData("frameId", data.frameId);
+            newItem.setControl(data.frame);
+            newItem.setImage(data.image);
 
             // Update the frame's tabItem reference
-            if (data.control instanceof ContentFrame) {
-                ((ContentFrame) data.control).setTabItem(newItem);
-            }
+            data.frame.setTabItem(newItem);
         }
     }
 
     private static class TabItemData {
-        final FrameId frameId;
+        final ContentFrame frame;
         final String title;
-        final Control control;
+        final org.eclipse.swt.graphics.Image image;
 
-        TabItemData(FrameId frameId, String title, Control control) {
-            this.frameId = frameId;
+        TabItemData(ContentFrame frame, String title, org.eclipse.swt.graphics.Image image) {
+            this.frame = frame;
             this.title = title;
-            this.control = control;
+            this.image = image;
         }
     }
 
@@ -234,7 +205,6 @@ public class DSPanel extends CTabFolder {
         CTabItem source = items[sourceIndex];
         String text = source.getText();
         Control control = source.getControl();
-        FrameId frameId = (FrameId) source.getData("frameId");
         org.eclipse.swt.graphics.Image image = source.getImage();
 
         // Dispose source (detach control first to prevent disposal)
@@ -242,13 +212,9 @@ public class DSPanel extends CTabFolder {
         source.dispose();
 
         // Create new tab at target position
-        // When moving right: disposing source shifts indices down, but inserting at targetIndex
-        // places the tab correctly (the shift is offset by the gap left by disposal)
-        // When moving left: no index shift affects the target, so targetIndex is correct
         CTabItem newItem = new CTabItem(this, SWT.NONE, targetIndex);
         newItem.setText(text);
         newItem.setControl(control);
-        newItem.setData("frameId", frameId);
         newItem.setImage(image);
 
         // Update frame's tabItem reference
@@ -270,12 +236,11 @@ public class DSPanel extends CTabFolder {
         addSelectionListener(new SelectionAdapter() {
             @Override
             public void widgetSelected(SelectionEvent e) {
-
                 CTabItem selection = getSelection();
                 if (selection != null) {
-                    FrameId frameId = (FrameId) selection.getData("frameId");
-                    if (frameId != null) {
-                        getApp().activate(frameId);
+                    Control ctrl = selection.getControl();
+                    if (ctrl instanceof ContentFrame frame) {
+                        getApp().activate(frame);
                     }
                 }
             }
@@ -291,7 +256,6 @@ public class DSPanel extends CTabFolder {
             @Override
             public void close(CTabFolderEvent event) {
                 CTabItem item = (CTabItem) event.item;
-                FrameId frameId = (FrameId) item.getData("frameId");
                 ContentFrame frame = (ContentFrame) item.getControl();
 
                 // Clicking close on pinned tab unpins it (doesn't close)
@@ -316,7 +280,7 @@ public class DSPanel extends CTabFolder {
 
                 // If frame disposed itself, remove the tab
                 if (frame.isDisposed()) {
-                    removeFrame(frameId);
+                    removeFrame(frame);
                 }
             }
         });
@@ -348,7 +312,7 @@ public class DSPanel extends CTabFolder {
                     return;
                 }
 
-                FrameId frameId = (FrameId) clickedTab.getData("frameId");
+                ContentFrame frame = (ContentFrame) clickedTab.getControl();
 
                 // "Move to" submenu
                 MenuItem moveToItem = new MenuItem(contextMenu, SWT.CASCADE);
@@ -364,16 +328,15 @@ public class DSPanel extends CTabFolder {
                             MenuItem panelItem = new MenuItem(moveToMenu, SWT.PUSH);
                             panelItem.setText(pn.name());
                             final PanelName targetPanel = pn;
-                            final FrameId fid = frameId;
+                            final ContentFrame targetFrame = frame;
                             panelItem.addListener(SWT.Selection, ev -> {
-                                getApp().route(fid, targetPanel);
+                                getApp().route(targetFrame, targetPanel);
                             });
                         }
                     }
                 }
 
                 // Pin/Unpin toggle
-                ContentFrame frame = (ContentFrame) clickedTab.getControl();
                 new MenuItem(contextMenu, SWT.SEPARATOR);
                 MenuItem pinItem = new MenuItem(contextMenu, SWT.PUSH);
                 boolean isPinned = frame != null && frame.isPinned();
@@ -388,9 +351,9 @@ public class DSPanel extends CTabFolder {
                 new MenuItem(contextMenu, SWT.SEPARATOR);
                 MenuItem hideItem = new MenuItem(contextMenu, SWT.PUSH);
                 hideItem.setText("Hide");
-                final FrameId fid = frameId;
+                final ContentFrame hideFrame = frame;
                 hideItem.addListener(SWT.Selection, ev -> {
-                    getApp().hide(fid);
+                    getApp().hide(hideFrame);
                 });
 
                 // "Show Hidden" submenu (only if there are hidden frames)
@@ -409,7 +372,7 @@ public class DSPanel extends CTabFolder {
                         item.setText(hiddenFrame.getTitle());
                         final DSPanel targetPanel = DSPanel.this;
                         item.addListener(SWT.Selection, ev -> {
-                            getApp().route(hiddenFrame.getId(), targetPanel.getName());
+                            getApp().route(hiddenFrame, targetPanel.getName());
                         });
                     }
                 }
@@ -453,7 +416,7 @@ public class DSPanel extends CTabFolder {
             item.setText("Show: " + frame.getTitle());
             final DSPanel targetPanel = this;
             item.addListener(SWT.Selection, e -> {
-                this.getApp().route(frame.getId(), targetPanel.getName());
+                this.getApp().route(frame, targetPanel.getName());
             });
         }
 
@@ -476,25 +439,27 @@ public class DSPanel extends CTabFolder {
                     event.doit = false;
                     return;
                 }
-                draggedFrameId = (FrameId) item.getData("frameId");
-                if (draggedFrameId == null) {
+                Control ctrl = item.getControl();
+                if (!(ctrl instanceof ContentFrame)) {
                     event.doit = false;
                     return;
                 }
-                log.trace("Drag started: {} from {}", draggedFrameId, name);
+                draggedFrame = (ContentFrame) ctrl;
+                log.trace("Drag started: {} from {}", draggedFrame.getId(), name);
             }
 
             @Override
             public void dragSetData(DragSourceEvent event) {
                 if (TextTransfer.getInstance().isSupportedType(event.dataType)) {
-                    // Use toString() just for transfer mechanism - actual FrameId is in field
-                    event.data = draggedFrameId.toString();
+                    // Use a unique identifier for transfer - class name + id
+                    String transferId = draggedFrame.getClass().getName() + ":" + draggedFrame.getId();
+                    event.data = transferId;
                 }
             }
 
             @Override
             public void dragFinished(DragSourceEvent event) {
-                draggedFrameId = null;
+                draggedFrame = null;
             }
         });
     }
@@ -512,7 +477,7 @@ public class DSPanel extends CTabFolder {
 
             @Override
             public void drop(DropTargetEvent event) {
-                // Get FrameId from the frame's control (more reliable than parsing string)
+                // Get transfer data
                 String transferData = (String) event.data;
                 if (transferData == null) return;
 
@@ -520,12 +485,11 @@ public class DSPanel extends CTabFolder {
                 ContentFrame frame = findFrameByTransferData(transferData, getApp());
                 if (frame == null) return;
 
-                FrameId frameId = frame.getId();
-                PanelName sourcePanel = getApp().getLocation(frameId);
+                PanelName sourcePanel = frame.getPanel().getName();
 
                 if (sourcePanel == name) {
                     // Same panel - reorder tabs
-                    handleTabReorder(frameId, event);
+                    handleTabReorder(frame, event);
                 } else {
                     // Different panel - move frame to target position
                     Point pt = toControl(new Point(event.x, event.y));
@@ -541,8 +505,8 @@ public class DSPanel extends CTabFolder {
                         }
                     }
 
-                    log.debug("Drop: moving {} from {} to {} at index {}", frameId, sourcePanel, name, targetIndex);
-                    app.route(frameId, name);
+                    log.debug("Drop: moving {} from {} to {} at index {}", frame.getId(), sourcePanel, name, targetIndex);
+                    app.route(frame, name);
 
                     // If dropped on a specific tab, move to that position
                     if (targetIndex >= 0) {
@@ -558,12 +522,13 @@ public class DSPanel extends CTabFolder {
     }
 
     /**
-     * Find a frame by the transfer data string (toString() output).
+     * Find a frame by the transfer data string.
      * Used during drag/drop to locate the actual frame.
      */
     private ContentFrame findFrameByTransferData(String transferData, App app) {
         for (ContentFrame frame : app.getAllFrames()) {
-            if (frame.getId().toString().equals(transferData)) {
+            String frameTransferId = frame.getClass().getName() + ":" + frame.getId();
+            if (frameTransferId.equals(transferData)) {
                 return frame;
             }
         }
@@ -574,7 +539,7 @@ public class DSPanel extends CTabFolder {
      * Handle tab reordering within the same panel.
      * Uses index-based moveTab() which shifts data without disposing tabs.
      */
-    private void handleTabReorder(FrameId draggedFrameId, DropTargetEvent event) {
+    private void handleTabReorder(ContentFrame draggedFrame, DropTargetEvent event) {
         Point pt = toControl(new Point(event.x, event.y));
         CTabItem targetItem = getTabItemAt(pt);
 
@@ -588,8 +553,7 @@ public class DSPanel extends CTabFolder {
         int targetIndex = -1;
 
         for (int i = 0; i < items.length; i++) {
-            FrameId fid = (FrameId) items[i].getData("frameId");
-            if (draggedFrameId.equals(fid)) {
+            if (items[i].getControl() == draggedFrame) {
                 sourceIndex = i;
             }
             if (items[i] == targetItem) {

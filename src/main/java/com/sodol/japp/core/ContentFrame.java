@@ -223,18 +223,27 @@ public abstract class ContentFrame extends Composite {
     }
 
     // =========================================================================
-    // Abstract Methods (must be implemented by subclasses)
+    // Identity
     // =========================================================================
 
     /**
-     * Get the unique identifier for this frame.
-     * Returns a FrameId with subapp class, frame class, and suffix.
+     * Get the distinguishing identifier for this frame instance.
      *
-     * For singleton frames: FrameId.of(DefaultSubapp.class, LogFrame.class, "singleton")
-     * For numbered instances: FrameId.of(ClaudeSubapp.class, ClaudeFrame.class, "3")
-     * For file-based: FrameId.of(TextEditorSubapp.class, TextEditorFrame.class, filePath)
+     * <p>Returns null for singleton frames (only one instance per class).
+     * Override to return a distinguishing string for multi-instance frames:
+     * <ul>
+     *   <li>File-based frames: return the file path</li>
+     *   <li>Numbered instances: return "new:N" or similar</li>
+     * </ul>
+     *
+     * <p>Combined with the frame's class (from getClass()), this uniquely
+     * identifies the frame for persistence and deduplication.
+     *
+     * @return Distinguishing string, or null for singletons
      */
-    public abstract FrameId getId();
+    public String getId() {
+        return null;  // Default: singleton (no distinguishing id needed)
+    }
 
     /**
      * Get the display title for this frame (shown in tab).

@@ -34,10 +34,7 @@ public class FileBrowser2Frame extends SingletonFrame {
     // ContentFrame interface
     // =========================================================================
 
-    @Override
-    public FrameId getId() {
-        return FrameId.of(DefaultSubapp.class, FileBrowser2Frame.class, "singleton");
-    }
+    // getId() not overridden - returns null (singleton, no distinguishing id needed)
 
     @Override
     public String getTitle() {
