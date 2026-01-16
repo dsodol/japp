@@ -10,4 +10,9 @@ public class Globals {
     public static final DateTimeFormatter TIMESTAMP_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
 
+    static App app;
+
+    public static App getApp() {
+        return app;
+    }
 }

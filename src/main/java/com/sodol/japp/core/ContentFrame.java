@@ -51,6 +51,7 @@ public abstract class ContentFrame extends Composite {
         super(owner.getApp().getStaging(), SWT.NONE);
         this.panel = (DSPanel) getParent();
         this.ownerSubapp = owner;
+        //owner.getApp().register(this);
     }
 
     /**

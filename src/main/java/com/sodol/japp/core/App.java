@@ -8,6 +8,7 @@ package com.sodol.japp.core;
 // import com.sodol.infra.DebugSettings;
 // import com.sodol.infra.ErrorCollector;
 
+import com.sodol.japp.core.layouts.DSLayout;
 import com.sodol.japp.subapps.texteditor.TextEditorFrame;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Image;
@@ -89,4 +90,10 @@ public interface App {
     void removeFrame(ContentFrame frame);
 
     void showAndActivateFrame(FrameId id);
+
+    DSLayout getLayout();
+
+    void route(FrameId fid, PanelName targetPanel);
+
+    void hide(FrameId fid);
 }

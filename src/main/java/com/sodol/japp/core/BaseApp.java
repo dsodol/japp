@@ -9,6 +9,7 @@ import com.sodol.japp.ui.options.OptionsDlgTabProducer;
 import com.sodol.japp.ui.options.OptionsDialog;
 import com.sodol.japp.ui.options.SubappsTabProducer;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.CTabItem;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.layout.GridData;
@@ -52,6 +53,9 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     protected Map<String, Subapp> subapps = new LinkedHashMap<>();
     private Map<String, MenuItem> subappMenuItems = new HashMap<>();
 
+    // Currently active frame (null if none)
+    private FrameId activeFrameId = null;
+
 
     public BaseApp() {
         super();
@@ -74,6 +78,9 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
     @Override
     protected void init(String[] args) {
+
+        Globals.app = this;
+
         super.init(args);
 
         staging = new DSPanel(getShell(), PanelName.STAGING);
@@ -355,4 +362,171 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         }
     }
 
+    public ContentFrame getFrame(FrameId frameId) {
+        // Check visible panels
+        if (layout != null) {
+            for (PanelName pn : layout.getAvailablePanels()) {
+                DSPanel panel = layout.getPanel(pn);
+                if (panel != null) {
+                    ContentFrame frame = panel.getFrame(frameId);
+                    if (frame != null) {
+                        return frame;
+                    }
+                }
+            }
+        }
+        // Check staging (for hidden frames)
+        return staging.getFrame(frameId);
+    }
+
+    public void hide(FrameId frameId) {
+        ContentFrame frame = getFrame(frameId);
+        if (frame == null || frame.getPanel() == staging) {
+            log.error("Frame is not found: "+frameId);
+            return; // Already hidden or not found
+        }
+
+        // Clear active if this was the active frame
+        if (frameId.equals(activeFrameId)) {
+            activeFrameId = null;
+        }
+
+        DSPanel oldPanel = frame.getPanel();
+        oldPanel.removeFrame(frameId);
+
+        // Move to staging and set state
+        frame.moveTo(staging);
+        frame.setFrameState(FrameState.STAGING);
+
+        log.debug("Hidden frame: {}", frameId);
+    }
+
+    /**
+     * Show a hidden frame (move from staging to default panel).
+     */
+    public void show(FrameId frameId) {
+        ContentFrame frame = getFrame(frameId);
+        if (frame == null || frame.getPanel() != staging) {
+            return; // Not hidden or not found
+        }
+
+        PanelName targetPanel = frame.getDefaultPanel();
+        route(frameId, targetPanel);
+    }
+
+    /**
+     * Show a frame and activate it.
+     * If already visible, just activates it.
+     */
+    public void showAndActivate(FrameId frameId) {
+        ContentFrame frame = getFrame(frameId);
+        if (frame == null) {
+            log.warn("Unknown frame: {}", frameId);
+            return;
+        }
+
+        if (frame.getPanel() == staging) {
+            // Hidden, show it first
+            show(frameId);
+        } else {
+            // Already visible, just select and activate
+            CTabItem tabItem = frame.getTabItem();
+            if (tabItem != null) {
+                frame.getPanel().setSelection(tabItem);
+            }
+            activate(frameId);
+        }
+    }
+
+    /**
+     * Activate a frame.
+     * Called by DSPanel when a tab is selected.
+     * Sets previous frame to ROUTED_BACKGROUND, new frame to ROUTED_VISIBLE.
+     */
+    public void activate(FrameId frameId) {
+        if (frameId == null || frameId.equals(activeFrameId)) {
+            return;
+        }
+
+        // Deactivate previous (ROUTED_VISIBLE -> ROUTED_BACKGROUND)
+        if (activeFrameId != null) {
+            ContentFrame prev = getFrame(activeFrameId);
+            if (prev != null) {
+                prev.setFrameState(FrameState.ROUTED_BACKGROUND);
+            }
+        }
+
+        // Activate new (-> ROUTED_VISIBLE)
+        activeFrameId = frameId;
+        ContentFrame frame = getFrame(frameId);
+        if (frame != null) {
+            frame.setFrameState(FrameState.ROUTED_VISIBLE);
+            log.trace("Activated frame: {}", frameId);
+        }
+    }
+
+    /**
+     * Get the currently active frame.
+     */
+    public ContentFrame getActiveFrame() {
+        return activeFrameId != null ? getFrame(activeFrameId) : null;
+    }
+
+    public void route(FrameId frameId, PanelName targetPanelName) {
+        if (targetPanelName == null || targetPanelName == PanelName.STAGING) {
+            hide(frameId);
+            return;
+        }
+
+        ContentFrame frame = getFrame(frameId);
+        if (frame == null) {
+            log.warn("Unknown frame: {}", frameId);
+            return;
+        }
+
+        if (layout == null) {
+            log.warn("No layout available for routing");
+            return;
+        }
+
+        DSPanel targetPanel = layout.getPanel(targetPanelName);
+        if (targetPanel == null) {
+            // Panel doesn't exist in current layout - try refit
+            PanelName refitted = layout.refit(targetPanelName);
+            if (refitted != null) {
+                log.debug("Panel {} not available, refitting to {} for frame {}",
+                        targetPanelName, refitted, frameId);
+                targetPanelName = refitted;
+                targetPanel = layout.getPanel(targetPanelName);
+            }
+            if (targetPanel == null) {
+                log.debug("Panel {} not available, hiding frame {}", targetPanelName, frameId);
+                hide(frameId);
+                return;
+            }
+        }
+
+        DSPanel oldPanel = frame.getPanel();
+        if (oldPanel == targetPanel) {
+            return; // Already there
+        }
+
+        // Remove from old panel's tabs
+        oldPanel.removeFrame(frameId);
+
+        // Move to new panel
+        frame.moveTo(targetPanel);
+        CTabItem tabItem = frame.getTabItem();
+
+        // Select and activate
+        targetPanel.setSelection(tabItem);
+        activate(frameId);
+
+        log.trace("Routed frame {} to panel {}", frameId, targetPanelName);
+    }
+
+    @Override
+    public DSLayout getLayout() {
+        return layout;
+    }
 }

@@ -6,6 +6,28 @@ import com.sodol.japp.core.FrameId;
 import com.sodol.japp.core.Subapp;
 
 public class DefaultSubapp implements Subapp {
+
+    protected FileBrowser2Frame fileBrowserFrame;
+/*
+    protected AppInfoFrame appInfoFrame;
+    protected LogFrame logFrame;
+    protected QuickViewFrame quickViewFrame;
+    protected SnippetsFrame snippetsFrame;
+    protected MCPInspectorFrame mcpInspectorFrame;
+    protected ReferenceSingletonContentFrame referenceFrame;
+    protected CursorInfoFrame cursorInfoFrame;
+    protected IconGeneratorFrame iconGeneratorFrame;
+    protected TestChatInputFrame testChatInputFrame;
+    protected TOCFrame tocFrame;
+    protected DiffViewerFrame diffViewerFrame;
+*/
+
+    protected final App app;
+
+    public DefaultSubapp(App app) {
+        this.app = app;
+    }
+
     @Override
     public ContentFrame createFrameFromId(FrameId frameId) {
         return null;
@@ -18,7 +40,7 @@ public class DefaultSubapp implements Subapp {
 
     @Override
     public void initSubapp() {
-
+        fileBrowserFrame = new FileBrowser2Frame(this);
     }
 
     @Override
@@ -43,6 +65,6 @@ public class DefaultSubapp implements Subapp {
 
     @Override
     public App getApp() {
-        return null;
+        return app;
     }
 }

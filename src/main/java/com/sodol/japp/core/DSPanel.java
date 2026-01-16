@@ -40,13 +40,11 @@ public class DSPanel extends CTabFolder {
     private Menu contextMenu;
     private FrameId draggedFrameId;
 
-    //protected final App app;
+    protected final App app;
 
-/*
     public App getApp() {
         return app;
     }
-*/
 
     /**
      * Create a panel.
@@ -56,7 +54,7 @@ public class DSPanel extends CTabFolder {
     public DSPanel(Composite parent, PanelName name) {
         super(parent, SWT.BORDER | SWT.CLOSE);
         this.name = name;
-        //this.app = app;
+        this.app = Globals.getApp();
 
         setRenderer(new DSCTabFolderRenderer(this));
 
@@ -331,7 +329,6 @@ public class DSPanel extends CTabFolder {
     // =========================================================================
 
     private void setupContextMenu() {
-/*
 
         contextMenu = new Menu(this);
         setMenu(contextMenu);
@@ -362,7 +359,7 @@ public class DSPanel extends CTabFolder {
                 moveToItem.setMenu(moveToMenu);
 
                 // Add available panels (excluding current)
-                DSLayout layout = getApp().getFrameManager().getLayout();
+                DSLayout layout = getApp().getLayout();
                 if (layout != null) {
                     for (PanelName pn : layout.getAvailablePanels()) {
                         if (pn != name) {
@@ -371,7 +368,7 @@ public class DSPanel extends CTabFolder {
                             final PanelName targetPanel = pn;
                             final FrameId fid = frameId;
                             panelItem.addListener(SWT.Selection, ev -> {
-                                getApp().getFrameManager().route(fid, targetPanel);
+                                getApp().route(fid, targetPanel);
                             });
                         }
                     }
@@ -395,7 +392,7 @@ public class DSPanel extends CTabFolder {
                 hideItem.setText("Hide");
                 final FrameId fid = frameId;
                 hideItem.addListener(SWT.Selection, ev -> {
-                    getApp().getFrameManager().hide(fid);
+                    getApp().hide(fid);
                 });
 
                 // "Show Hidden" submenu (only if there are hidden frames)
@@ -414,13 +411,13 @@ public class DSPanel extends CTabFolder {
                         item.setText(hiddenFrame.getTitle());
                         final DSPanel targetPanel = DSPanel.this;
                         item.addListener(SWT.Selection, ev -> {
-                            getApp().getFrameManager().route(hiddenFrame.getId(), targetPanel.getName());
+                            getApp().route(hiddenFrame.getId(), targetPanel.getName());
                         });
                     }
                 }
             }
         });
-*/
+
     }
 
     /**
