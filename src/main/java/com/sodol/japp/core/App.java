@@ -75,7 +75,7 @@ public interface App {
 
     public Font createFont(Display display, String name, int size, int style);
 
-    public Composite getStaging();
+    public DSPanel getStaging();
 
     public Font createFont();
 

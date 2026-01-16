@@ -439,7 +439,7 @@ public class DSPanel extends CTabFolder {
      * Used when right-clicking on empty tab area.
      */
     private void buildHiddenFramesMenu(Menu menu) {
-/*
+
         DSPanel staging = (DSPanel) this.getApp().getStaging();
         List<ContentFrame> hiddenFrames = staging.getFrames();
 
@@ -455,10 +455,10 @@ public class DSPanel extends CTabFolder {
             item.setText("Show: " + frame.getTitle());
             final DSPanel targetPanel = this;
             item.addListener(SWT.Selection, e -> {
-                this.getApp().getFrameManager().route(frame.getId(), targetPanel.getName());
+                this.getApp().route(frame.getId(), targetPanel.getName());
             });
         }
-*/
+
     }
 
     // =========================================================================
