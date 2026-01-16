@@ -324,10 +324,4 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
         }
     }
 
-    protected void onAppExit() {
-        // should be saved on options dlg ok
-        //loggingCfg.saveCfg();
-        //loggingClassLevelsCfg.saveCfg();
-    }
-
 }

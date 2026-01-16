@@ -2,8 +2,11 @@ package com.sodol.japp.core;
 
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_ORM_POLY;
+import com.sodol.japp.core.cfg.DS_ORM_SEPARATE;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.core.layouts.*;
+import com.sodol.japp.ui.options.OptionsDialog;
+import com.sodol.japp.ui.options.SubappsTabProducer;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Image;
@@ -32,6 +35,12 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     private DSPanel staging;
 
     protected List<String> subappClasses;
+
+    @DS_ORM
+    @DS_ORM_SEPARATE
+    protected SubappInfoCfg subappInfoCfg;
+
+    protected SubappsTabProducer subappsTabProducer;
 
 
     public BaseApp() {
@@ -87,6 +96,29 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         /// //////////////////
 
         subappClasses = appClasses.stream().filter(s -> s.startsWith("com.sodol.japp.subapps.") && s.endsWith("Subapp")).collect(Collectors.toUnmodifiableList());
+
+        // Initialize subapp info config
+        if (subappInfoCfg == null) {
+            subappInfoCfg = new SubappInfoCfg();
+        }
+        for (String className : subappClasses) {
+            if (!subappInfoCfg.getRows().containsKey(className)) {
+                SubappInfoRowCfg row = new SubappInfoRowCfg(className);
+                if (className.equals("com.sodol.japp.subapps.default_subapp.DefaultSubapp")) {
+                    row.setEnabled(true);
+                }
+                subappInfoCfg.getRows().put(className, row);
+            }
+        }
+
+        // Create producer and register
+        subappsTabProducer = new SubappsTabProducer(subappInfoCfg);
+        OptionsDialog.addTabProducer(subappsTabProducer);
+
+        // Add menu item
+        MenuItem subappsItem = new MenuItem(appMenu.getOptionsMenu(), SWT.PUSH);
+        subappsItem.setText("&Subapps...");
+        subappsItem.addListener(SWT.Selection, e -> openSubappsOptions());
 
     }
 
@@ -218,5 +250,15 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
     }
 
+    /**
+     * Open the Subapps Options dialog.
+     */
+    protected void openSubappsOptions() {
+        OptionsDialog dialog = new OptionsDialog(shell, subappsTabProducer);
+        if (dialog.open()) {
+            subappInfoCfg.saveCfg();
+            log.info("Subapp options saved");
+        }
+    }
 
 }

@@ -37,4 +37,13 @@ public interface DSTableModel<T> {
      * Default implementation does nothing.
      */
     default void addChangeListener(Runnable listener) {}
+
+    /**
+     * Check if a specific cell is editable.
+     * Default returns true (column editability still applies).
+     * Override to disable editing for specific rows.
+     */
+    default boolean isCellEditable(T item, Enum<?> columnId) {
+        return true;
+    }
 }

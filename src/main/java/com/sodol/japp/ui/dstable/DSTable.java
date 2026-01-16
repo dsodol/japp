@@ -147,6 +147,11 @@ public class DSTable<T> extends Composite {
         DSColumn col = columns.get(colIndex);
         if (!col.isEditable()) return;
 
+        // Check per-cell editability
+        @SuppressWarnings("unchecked")
+        T dataItem = (T) item.getData();
+        if (!model.isCellEditable(dataItem, col.getId())) return;
+
         if (col.getType() == DSColumnType.COMBO) {
             createComboEditor(item, colIndex);
         } else if (col.getType() == DSColumnType.CHECKBOX) {
@@ -167,6 +172,11 @@ public class DSTable<T> extends Composite {
 
         DSColumn col = columns.get(colIndex);
         if (!col.isEditable()) return;
+
+        // Check per-cell editability
+        @SuppressWarnings("unchecked")
+        T dataItem = (T) item.getData();
+        if (!model.isCellEditable(dataItem, col.getId())) return;
 
         if (col.getType() == DSColumnType.TEXT || col.getType() == DSColumnType.INTEGER) {
             createTextEditor(item, colIndex);

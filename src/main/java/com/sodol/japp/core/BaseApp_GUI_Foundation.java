@@ -483,12 +483,6 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         this.saveCfg();
 
-        this.onAppExit();
-
-        // Unregister from OptionsDialog
-        OptionsDialog.removeTabProducer(this);
-        OptionsDialog.removeTabProducer(loggingTabProducer);
-
         IconCache.disposeAll();
         AppLogger.shutdown();
 
