@@ -57,10 +57,15 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
         AppLogger.reconfigure(detail, mode, level);
         AppLogger.setAppLogLevel(level);
 
-        // If per-class mode, apply individual class levels
+        // If per-class mode, apply individual class/package levels
         if (mode == AppLogger.LoggingMode.CLASS) {
             for (Map.Entry<String, LoggingClassLevelsRowCfg> entry : loggingClassLevelsCfg.getRows().entrySet()) {
-                AppLogger.setClassLogLevel(entry.getKey(), entry.getValue().loggingLevel.toLogbackLevel());
+                DS_LoggingLevel lvl = entry.getValue().loggingLevel;
+                if (lvl == DS_LoggingLevel.DEFAULT) {
+                    AppLogger.clearClassLogLevel(entry.getKey());
+                } else {
+                    AppLogger.setClassLogLevel(entry.getKey(), lvl.toLogbackLevel());
+                }
             }
         }
 
@@ -106,16 +111,15 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
 
         //loggingClassLevelsCfg.getRows().put("com.sodol.japp.core.BasicApp", new LoggingClassLevelsRowCfg("com.sodol.japp.core.BasicApp", DS_LoggingLevel.TRACE));
 
+        initLoggingStage2();
+
         ///////////////////////// File logging
 
         AppLogger.initializeBasic(getWorkingDirectory(), this.getClass());
 
-
-
         // Flush early buffered logs now that all appenders are attached
         AppLogger.flushEarlyLogs();
-
-
+        
         log.info("Starting {} [{}], PID={}", this.getClass().getSimpleName(), BuildNumber.VALUE, ProcessHandle.current().pid());
 
         //this.debugSettings = new DebugSettings(workingDirectory);

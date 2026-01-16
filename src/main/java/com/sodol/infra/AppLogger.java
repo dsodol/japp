@@ -381,6 +381,16 @@ public class AppLogger {
     }
 
     /**
+     * Clear log level for a specific class, restoring inheritance from parent.
+     */
+    public static void clearClassLogLevel(String className) {
+        classLogLevels.remove(className);
+        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        Logger logger = context.getLogger(className);
+        logger.setLevel(null);
+    }
+
+    /**
      * Set app-wide log level (applies to com.sodol package logger).
      * Root logger stays at INFO to silence third-party libraries.
      */
