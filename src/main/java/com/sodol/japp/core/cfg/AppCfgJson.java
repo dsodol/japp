@@ -423,7 +423,7 @@ public class AppCfgJson {
                     log.warn("Key field '{}' not found in {}", keyFieldName, rowClass.getSimpleName());
                 }
             } catch (Exception e) {
-                log.warn("Failed to load collection row: {}", e.getMessage());
+                log.error("Failed to load collection row: {}", e.getMessage());
             }
         }
 

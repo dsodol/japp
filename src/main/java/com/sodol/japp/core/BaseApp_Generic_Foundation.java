@@ -1,5 +1,6 @@
 package com.sodol.japp.core;
 
+import ch.qos.logback.classic.Level;
 import com.sodol.infra.AppArgs;
 import com.sodol.infra.AppLogger;
 import com.sodol.infra.buildnumber.BuildNumber;
@@ -17,9 +18,7 @@ import java.lang.foreign.MemorySegment;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Enumeration;
-import java.util.List;
+import java.util.*;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Collectors;
@@ -48,6 +47,25 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
     protected LoggingCfg loggingCfg = new LoggingCfg();
 
     protected LoggingClassLevelsCfg loggingClassLevelsCfg = new LoggingClassLevelsCfg();
+
+    public void initLoggingStage2() {
+        AppLogger.LogDetailLevel detail = AppLogger.LogDetailLevel.LINE;
+        AppLogger.LoggingMode mode = AppLogger.LoggingMode.CLASS;
+        Level level = loggingCfg.loggingLevel.toLogbackLevel();
+
+        // Apply global settings
+        AppLogger.reconfigure(detail, mode, level);
+        AppLogger.setAppLogLevel(level);
+
+        // If per-class mode, apply individual class levels
+        if (mode == AppLogger.LoggingMode.CLASS) {
+            for (Map.Entry<String, LoggingClassLevelsRowCfg> entry : loggingClassLevelsCfg.getRows().entrySet()) {
+                AppLogger.setClassLogLevel(entry.getKey(), entry.getValue().loggingLevel.toLogbackLevel());
+            }
+        }
+
+    }
+
 
     public void initArgsAndLogging(String[] args) {
 
@@ -86,9 +104,17 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
 
         loggingClassLevelsCfg.loadCfg();
 
+        //loggingClassLevelsCfg.getRows().put("com.sodol.japp.core.BasicApp", new LoggingClassLevelsRowCfg("com.sodol.japp.core.BasicApp", DS_LoggingLevel.TRACE));
+
         ///////////////////////// File logging
 
         AppLogger.initializeBasic(getWorkingDirectory(), this.getClass());
+
+
+
+        // Flush early buffered logs now that all appenders are attached
+        AppLogger.flushEarlyLogs();
+
 
         log.info("Starting {} [{}], PID={}", this.getClass().getSimpleName(), BuildNumber.VALUE, ProcessHandle.current().pid());
 
@@ -298,7 +324,9 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
     }
 
     protected void onAppExit() {
-        loggingCfg.saveCfg();
+        // should be saved on options dlg ok
+        //loggingCfg.saveCfg();
+        //loggingClassLevelsCfg.saveCfg();
     }
 
 }

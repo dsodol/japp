@@ -138,6 +138,10 @@ public class AppLogger {
             return;
         }
 
+        if (loggingMode==null) {
+            loggingMode = LoggingMode.CLASS;
+        }
+
         workingDirectory = wd;
 
         // Set log pattern based on detail level
