@@ -16,15 +16,19 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Constructor;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
 public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, App {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    private static final String DEFAULT_SUBAPP_CLASS = "com.sodol.japp.subapps.default_subapp.DefaultSubapp";
 
     @DS_ORM
     @DS_ORM_POLY(args = {"contentArea"})
@@ -41,6 +45,9 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     protected SubappInfoCfg subappInfoCfg;
 
     protected SubappsTabProducer subappsTabProducer;
+
+    protected Subapp defaultSubapp;
+    protected Map<String, Subapp> subapps = new LinkedHashMap<>();
 
 
     public BaseApp() {
@@ -104,11 +111,29 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         for (String className : subappClasses) {
             if (!subappInfoCfg.getRows().containsKey(className)) {
                 SubappInfoRowCfg row = new SubappInfoRowCfg(className);
-                if (className.equals("com.sodol.japp.subapps.default_subapp.DefaultSubapp")) {
+                if (className.equals(DEFAULT_SUBAPP_CLASS)) {
                     row.setEnabled(true);
                 }
                 subappInfoCfg.getRows().put(className, row);
             }
+        }
+
+        // Instantiate enabled subapps
+        for (SubappInfoRowCfg row : subappInfoCfg.getRows().values()) {
+            if (row.isEnabled()) {
+                Subapp subapp = instantiateSubapp(row.getClassName());
+                if (subapp != null) {
+                    subapps.put(row.getClassName(), subapp);
+                    if (row.getClassName().equals(DEFAULT_SUBAPP_CLASS)) {
+                        defaultSubapp = subapp;
+                    }
+                }
+            }
+        }
+
+        // Initialize all subapps (after all are in map)
+        for (Subapp subapp : subapps.values()) {
+            subapp.initSubapp();
         }
 
         // Create producer and register
@@ -256,8 +281,45 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     protected void openSubappsOptions() {
         OptionsDialog dialog = new OptionsDialog(shell, subappsTabProducer);
         if (dialog.open()) {
+            // Handle immediate enable/disable
+            for (SubappInfoRowCfg row : subappInfoCfg.getRows().values()) {
+                String className = row.getClassName();
+                boolean wasEnabled = subapps.containsKey(className);
+                boolean nowEnabled = row.isEnabled();
+
+                if (wasEnabled && !nowEnabled) {
+                    // Disable: stop and remove
+                    Subapp subapp = subapps.remove(className);
+                    subapp.saveSubapp();
+                    subapp.stopSubapp();
+                    log.info("Disabled subapp: {}", className);
+                } else if (!wasEnabled && nowEnabled) {
+                    // Enable: instantiate and init
+                    Subapp subapp = instantiateSubapp(className);
+                    if (subapp != null) {
+                        subapps.put(className, subapp);
+                        subapp.initSubapp();
+                        log.info("Enabled subapp: {}", className);
+                    }
+                }
+            }
+
             subappInfoCfg.saveCfg();
             log.info("Subapp options saved");
+        }
+    }
+
+    /**
+     * Instantiate a subapp by class name via reflection.
+     */
+    private Subapp instantiateSubapp(String className) {
+        try {
+            Class<?> clazz = Class.forName(className);
+            Constructor<?> ctor = clazz.getConstructor(App.class);
+            return (Subapp) ctor.newInstance(this);
+        } catch (Exception e) {
+            log.error("Failed to instantiate subapp: {}", className, e);
+            return null;
         }
     }
 
