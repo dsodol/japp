@@ -14,4 +14,9 @@ public class SubappInfoCfg implements DS_MultiRowCollection {
     public Map<String, SubappInfoRowCfg> getRows() {
         return rows;
     }
+
+    @Override
+    public void loadCfg() {
+        DS_MultiRowCollection.super.loadCfg();
+    }
 }
