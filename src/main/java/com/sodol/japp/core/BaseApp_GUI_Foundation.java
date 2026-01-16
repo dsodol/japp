@@ -710,4 +710,39 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         checkSingleInstance(mutexName, getAppUserModelID(), true);
     }
 
+    public IconCache getIconCache() {
+        return iconCache;
+    }
+
+    public TrayItem getTrayItem() {
+        return trayItem;
+    }
+
+    public BaseAppToolbar getToolbar() {
+        return toolbar;
+    }
+
+    public BaseAppStatusBar getStatusBar() {
+        return statusBar;
+    }
+
+    public FontDataCfg getAppFontDataCfg() {
+        return appFontDataCfg;
+    }
+
+    public FontDataCfg getAppEditorFontDataCfg() {
+        return appEditorFontDataCfg;
+    }
+
+    public BaseAppMenu getAppMenu() {
+        return appMenu;
+    }
+
+    public double getDpiScaleX() {
+        return dpiScaleX;
+    }
+
+    public double getDpiScaleY() {
+        return dpiScaleY;
+    }
 }

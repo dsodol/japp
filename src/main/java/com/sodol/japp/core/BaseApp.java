@@ -5,20 +5,21 @@ import com.sodol.japp.core.cfg.DS_ORM_POLY;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.core.layouts.*;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.graphics.Font;
+import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.layout.GridData;
-import org.eclipse.swt.widgets.Combo;
-import org.eclipse.swt.widgets.Composite;
-import org.eclipse.swt.widgets.Event;
+import org.eclipse.swt.widgets.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg {
+public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, App {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     @DS_ORM
@@ -163,6 +164,50 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg {
         return layout;
     }
 
+    @Override
+    public DSPanel getStaging() {
+        return staging;
+    }
+
+    @Override
+    public BaseAppMenu getMenu() {
+        return null;
+    }
+
+    @Override
+    public List<String> getAppClasses() {
+        return List.of();
+    }
+
+    @Override
+    public String getBuildNumber() {
+        return "";
+    }
+
+    @Override
+    public Image getAppIcon() {
+        return null;
+    }
+
+    @Override
+    public Font createFont(Display display, String name, int size, int style) {
+        return null;
+    }
+
+    @Override
+    public Font createFont() {
+        return null;
+    }
+
+    @Override
+    public void removeFrame(ContentFrame frame) {
+
+    }
+
+    @Override
+    public void showAndActivateFrame(FrameId id) {
+
+    }
 
 
 }

@@ -182,4 +182,11 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
         checkSingleInstance(mutexName, simpleName, false);
     }
 
+    public String getCloudStoragePath() {
+        return cloudStoragePath;
+    }
+
+    public String getPerMachineStoragePath() {
+        return perMachineStoragePath;
+    }
 }

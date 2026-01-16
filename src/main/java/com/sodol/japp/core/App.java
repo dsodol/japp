@@ -8,6 +8,7 @@ package com.sodol.japp.core;
 // import com.sodol.infra.DebugSettings;
 // import com.sodol.infra.ErrorCollector;
 
+import com.sodol.japp.subapps.texteditor.TextEditorFrame;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.widgets.Composite;
@@ -19,28 +20,17 @@ import java.nio.file.Path;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
-public interface App extends Subapp {
+public interface App {
 
-    public static final String MAYAK_URL_DEFAULT = "http://192.168.1.17:8080";
-    public static final String MAYAK_SECRET_DEFAULT = "mayak-secret-change-me";
 
-    // Standard timestamp format for database storage (local time, no timezone)
-    public static final DateTimeFormatter TIMESTAMP_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
-
-    /**
-     * Get this App instance.
-     * Classes implementing App return this.
-     * Classes composing an App return the composed App.
-     */
-    App getApp();
-
+/*
     Class<? extends Subapp> getDefaultSubappClasss();
 
     boolean isSubAppEnabledByDefault(Class clazz);
 
     // Commented out - no japp analog yet:
     // public DebugApiServer getDebugApiServer();
+*/
 
     public double getDpiScaleX();
 
@@ -51,8 +41,7 @@ public interface App extends Subapp {
     // public DebugCursorImage getDebugCursorImage();
     // public ErrorCollector getErrorCollector();
 
-
-    public Font getChatInputFont();
+    public FontDataCfg getAppEditorFontDataCfg();
 
     public BaseAppMenu getMenu();
 
@@ -62,7 +51,7 @@ public interface App extends Subapp {
 
     public BaseAppStatusBar getStatusBar();
 
-    public Font getAppFont();
+    public FontDataCfg getAppFontDataCfg();
 
     public Display getDisplay();
 
@@ -87,25 +76,17 @@ public interface App extends Subapp {
 
     public Composite getStaging();
 
-    FrameManager getFrameManager();
-
-    // Commented out - no japp analog yet:
-    // SubappManager getSubappManager();
-    // DefaultSubappSettings getDefaultSubappSettings();
-
     public Font createFont();
 
-    /**
-     * Reinitialize fonts from current settings.
-     * Called after settings change to create new font instances.
-     */
-    void initFontsFromSettings();
+    public String getCloudStoragePath();
 
-    public  Path getCloudStoragePath();
-
-    public void notifyFileSelected(Path path);
+    //public void notifyFileSelected(Path path);
 
     //public  Image loadScaledIcon(Display display, Path path, double scaleFactor);
 
     IconCache getIconCache();
+
+    void removeFrame(ContentFrame frame);
+
+    void showAndActivateFrame(FrameId id);
 }
