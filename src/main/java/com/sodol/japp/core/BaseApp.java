@@ -50,8 +50,9 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     private Map<String, MenuItem> subappMenuItems = new HashMap<>();
 
     // Currently active frame (null if none)
-    private FrameId activeFrameId = null;
+    protected FrameId activeFrameId = null;
 
+    protected PinnedFramesCfg pinnedFramesCfg = new PinnedFramesCfg();
 
     public BaseApp() {
         super();
@@ -110,10 +111,8 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         subappClasses = appClasses.stream().filter(s -> s.startsWith("com.sodol.japp.subapps.") && s.endsWith("Subapp")).collect(Collectors.toUnmodifiableList());
 
-        // Initialize subapp info config
-        if (subappInfoCfg == null) {
-            subappInfoCfg = new SubappInfoCfg();
-        }
+        subappInfoCfg.loadCfg();
+
         for (String className : subappClasses) {
             if (!subappInfoCfg.getRows().containsKey(className)) {
                 SubappInfoRowCfg row = new SubappInfoRowCfg(className);
@@ -151,6 +150,10 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         MenuItem subappsItem = new MenuItem(appMenu.getOptionsMenu(), SWT.PUSH);
         subappsItem.setText("&Subapps...");
         subappsItem.addListener(SWT.Selection, e -> openSubappsOptions());
+
+        /// ///////////////////////
+
+        pinnedFramesCfg.loadCfg();
 
     }
 
