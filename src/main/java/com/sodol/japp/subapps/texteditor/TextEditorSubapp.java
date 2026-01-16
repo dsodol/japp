@@ -100,24 +100,18 @@ public class TextEditorSubapp implements Subapp {
     }
 
     private TextEditorFrame createFrame(Path path) {
-/*
-        FrameManager fm = this.getApp().getFrameManager();
-
-        TextEditorFrame frame = new TextEditorFrame(this);
-        frame.setFilePath(path);
-        fm.register(frame);
-        frame.setPinned(true);  // Stateful = persist by default
+        TextEditorFrame frame = new TextEditorFrame(this, path);
+        frame.createContent();
+        // pinned defaults to false - user pins explicitly if desired
 
         if (path != null) {
             openFrames.put(path, frame);
         }
 
-        fm.route(frame.getId(), frame.getDefaultPanel());
+        this.getApp().route(frame.getId(), frame.getDefaultPanel());
 
         log.info("Created TextEditor frame: {}", frame.getId());
         return frame;
-*/
-        return null;
     }
 
     /**

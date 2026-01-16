@@ -1,6 +1,7 @@
 package com.sodol.japp.subapps.texteditor;
 import com.sodol.japp.core.*;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.StyledText;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.layout.FillLayout;
 import org.eclipse.swt.widgets.*;
@@ -11,6 +12,8 @@ import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Deque;
 
 /**
  * Text editor frame - demonstrates stateful frame with dirty tracking.
@@ -23,13 +26,23 @@ public class TextEditorFrame extends ContentFrame {
     //private final TextEditorSubapp subapp;
     private Path filePath;
     private int untitledNumber;
-    private Text textWidget;
+    private StyledText textWidget;
     private String savedContent = "";
     private boolean dirty = false;
 
-    public TextEditorFrame(TextEditorSubapp subapp) {
+    // Undo/redo support
+    private static final int MAX_UNDO_STACK_SIZE = 100;
+    private final Deque<String> undoStack = new ArrayDeque<>();
+    private final Deque<String> redoStack = new ArrayDeque<>();
+    private String lastSnapshot = "";
+    private boolean undoInProgress = false;  // Prevents recursive snapshots during undo/redo
+
+    public TextEditorFrame(TextEditorSubapp subapp, Path path) {
         super(subapp);
-        //this.subapp = subapp;
+        this.filePath = path;
+        if (path == null) {
+            this.untitledNumber = ++untitledCounter;
+        }
     }
 
     // =========================================================================
@@ -75,7 +88,7 @@ public class TextEditorFrame extends ContentFrame {
 
         setLayout(new FillLayout());
 
-        textWidget = new Text(this, SWT.MULTI | SWT.BORDER | SWT.H_SCROLL | SWT.V_SCROLL);
+        textWidget = new StyledText(this, SWT.MULTI | SWT.BORDER | SWT.H_SCROLL | SWT.V_SCROLL);
         //textWidget.setFont(this.getApp().getAppFont());
 
         // Load file content if path exists
@@ -84,18 +97,35 @@ public class TextEditorFrame extends ContentFrame {
                 String content = Files.readString(filePath);
                 textWidget.setText(content);
                 savedContent = content;
+                lastSnapshot = content;
             } catch (IOException e) {
                 log.error("Failed to load file: {}", filePath, e);
                 textWidget.setText("Error loading file: " + e.getMessage());
             }
-        } else if (filePath == null) {
-            untitledNumber = ++untitledCounter;
+        } else {
+            lastSnapshot = "";
         }
 
-        // Track modifications
+        // Track modifications and capture undo snapshots
         textWidget.addModifyListener(e -> {
+            if (undoInProgress) return;  // Skip during undo/redo operations
+
+            String currentText = textWidget.getText();
+
+            // Capture snapshot for undo (only if text actually changed)
+            if (!currentText.equals(lastSnapshot)) {
+                // Push previous state to undo stack
+                if (undoStack.size() >= MAX_UNDO_STACK_SIZE) {
+                    undoStack.removeLast();
+                }
+                undoStack.push(lastSnapshot);
+                lastSnapshot = currentText;
+                redoStack.clear();  // New edit clears redo history
+            }
+
+            // Update dirty state
             boolean wasDirty = dirty;
-            dirty = !textWidget.getText().equals(savedContent);
+            dirty = !currentText.equals(savedContent);
             if (dirty != wasDirty) {
                 updateTabText();
             }
@@ -144,13 +174,27 @@ public class TextEditorFrame extends ContentFrame {
         super.onFrameStateChanged(oldState, newState);
 
         if (newState == FrameState.ROUTED_VISIBLE) {
-            // Gaining focus — take control of Save menu
-            getApp().getMenu().setSaveHandler(this::save);
-            getApp().getMenu().setSaveAsHandler(this::saveAs);
+            // Gaining focus — take control of menus
+            BaseAppMenu menu = getApp().getMenu();
+            menu.setSaveHandler(this::save);
+            menu.setSaveAsHandler(this::saveAs);
+            menu.setUndoHandler(this::undo);
+            menu.setRedoHandler(this::redo);
+            menu.setCutHandler(textWidget::cut);
+            menu.setCopyHandler(textWidget::copy);
+            menu.setPasteHandler(textWidget::paste);
+            menu.setSelectAllHandler(textWidget::selectAll);
         } else if (oldState == FrameState.ROUTED_VISIBLE) {
             // Losing focus — release control
-            getApp().getMenu().setSaveHandler(null);
-            getApp().getMenu().setSaveAsHandler(null);
+            BaseAppMenu menu = getApp().getMenu();
+            menu.setSaveHandler(null);
+            menu.setSaveAsHandler(null);
+            menu.setUndoHandler(null);
+            menu.setRedoHandler(null);
+            menu.setCutHandler(null);
+            menu.setCopyHandler(null);
+            menu.setPasteHandler(null);
+            menu.setSelectAllHandler(null);
         }
     }
 
@@ -214,6 +258,62 @@ public class TextEditorFrame extends ContentFrame {
 
     public boolean isDirty() {
         return dirty;
+    }
+
+    // =========================================================================
+    // Undo/Redo
+    // =========================================================================
+
+    public void undo() {
+        if (undoStack.isEmpty()) return;
+
+        undoInProgress = true;
+        try {
+            String currentText = textWidget.getText();
+            redoStack.push(currentText);
+            String previousText = undoStack.pop();
+            textWidget.setText(previousText);
+            lastSnapshot = previousText;
+
+            // Update dirty state
+            boolean wasDirty = dirty;
+            dirty = !previousText.equals(savedContent);
+            if (dirty != wasDirty) {
+                updateTabText();
+            }
+        } finally {
+            undoInProgress = false;
+        }
+    }
+
+    public void redo() {
+        if (redoStack.isEmpty()) return;
+
+        undoInProgress = true;
+        try {
+            String currentText = textWidget.getText();
+            undoStack.push(currentText);
+            String nextText = redoStack.pop();
+            textWidget.setText(nextText);
+            lastSnapshot = nextText;
+
+            // Update dirty state
+            boolean wasDirty = dirty;
+            dirty = !nextText.equals(savedContent);
+            if (dirty != wasDirty) {
+                updateTabText();
+            }
+        } finally {
+            undoInProgress = false;
+        }
+    }
+
+    public boolean canUndo() {
+        return !undoStack.isEmpty();
+    }
+
+    public boolean canRedo() {
+        return !redoStack.isEmpty();
     }
 
     public String getContent() {

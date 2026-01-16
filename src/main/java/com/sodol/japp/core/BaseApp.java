@@ -274,7 +274,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
     @Override
     public BaseAppMenu getMenu() {
-        return null;
+        return appMenu;
     }
 
     @Override

@@ -31,6 +31,21 @@ public class BaseAppMenu {
     private Runnable saveHandler;
     private Runnable saveAsHandler;
 
+    // Edit menu (shared across subapps)
+    protected Menu editMenu;
+    private MenuItem undoItem;
+    private MenuItem redoItem;
+    private MenuItem cutItem;
+    private MenuItem copyItem;
+    private MenuItem pasteItem;
+    private MenuItem selectAllItem;
+    private Runnable undoHandler;
+    private Runnable redoHandler;
+    private Runnable cutHandler;
+    private Runnable copyHandler;
+    private Runnable pasteHandler;
+    private Runnable selectAllHandler;
+
     protected Shell shell;
 
     public BaseAppMenu(Shell shell) {
@@ -40,6 +55,7 @@ public class BaseAppMenu {
         shell.setMenuBar(menuBar);
 
         createFileMenu();
+        createEditMenu();
         createOptionsMenu();
     }
 
@@ -82,6 +98,71 @@ public class BaseAppMenu {
         // Exit
         exitItem = new MenuItem(fileMenu, SWT.PUSH);
         exitItem.setText("E&xit");
+    }
+
+    protected void createEditMenu() {
+        MenuItem editMenuItem = new MenuItem(menuBar, SWT.CASCADE);
+        editMenuItem.setText("&Edit");
+        editMenu = new Menu(shell, SWT.DROP_DOWN);
+        editMenuItem.setMenu(editMenu);
+
+        // Undo
+        undoItem = new MenuItem(editMenu, SWT.PUSH);
+        undoItem.setText("&Undo\tCtrl+Z");
+        undoItem.setAccelerator(SWT.CTRL | 'Z');
+        undoItem.setEnabled(false);
+        undoItem.addListener(SWT.Selection, e -> {
+            if (undoHandler != null) undoHandler.run();
+        });
+
+        // Redo
+        redoItem = new MenuItem(editMenu, SWT.PUSH);
+        redoItem.setText("&Redo\tCtrl+Y");
+        redoItem.setAccelerator(SWT.CTRL | 'Y');
+        redoItem.setEnabled(false);
+        redoItem.addListener(SWT.Selection, e -> {
+            if (redoHandler != null) redoHandler.run();
+        });
+
+        new MenuItem(editMenu, SWT.SEPARATOR);
+
+        // Cut
+        cutItem = new MenuItem(editMenu, SWT.PUSH);
+        cutItem.setText("Cu&t\tCtrl+X");
+        cutItem.setAccelerator(SWT.CTRL | 'X');
+        cutItem.setEnabled(false);
+        cutItem.addListener(SWT.Selection, e -> {
+            if (cutHandler != null) cutHandler.run();
+        });
+
+        // Copy
+        copyItem = new MenuItem(editMenu, SWT.PUSH);
+        copyItem.setText("&Copy\tCtrl+C");
+        copyItem.setAccelerator(SWT.CTRL | 'C');
+        copyItem.setEnabled(false);
+        copyItem.addListener(SWT.Selection, e -> {
+            if (copyHandler != null) copyHandler.run();
+        });
+
+        // Paste
+        pasteItem = new MenuItem(editMenu, SWT.PUSH);
+        pasteItem.setText("&Paste\tCtrl+V");
+        pasteItem.setAccelerator(SWT.CTRL | 'V');
+        pasteItem.setEnabled(false);
+        pasteItem.addListener(SWT.Selection, e -> {
+            if (pasteHandler != null) pasteHandler.run();
+        });
+
+        new MenuItem(editMenu, SWT.SEPARATOR);
+
+        // Select All
+        selectAllItem = new MenuItem(editMenu, SWT.PUSH);
+        selectAllItem.setText("Select &All\tCtrl+A");
+        selectAllItem.setAccelerator(SWT.CTRL | 'A');
+        selectAllItem.setEnabled(false);
+        selectAllItem.addListener(SWT.Selection, e -> {
+            if (selectAllHandler != null) selectAllHandler.run();
+        });
     }
 
     protected void createOptionsMenu() {
@@ -173,6 +254,40 @@ public class BaseAppMenu {
     public void setSaveAsHandler(Runnable handler) {
         this.saveAsHandler = handler;
         saveAsItem.setEnabled(handler != null);
+    }
+
+    // =========================================================================
+    // Edit Handlers (set by frames on focus change)
+    // =========================================================================
+
+    public void setUndoHandler(Runnable handler) {
+        this.undoHandler = handler;
+        undoItem.setEnabled(handler != null);
+    }
+
+    public void setRedoHandler(Runnable handler) {
+        this.redoHandler = handler;
+        redoItem.setEnabled(handler != null);
+    }
+
+    public void setCutHandler(Runnable handler) {
+        this.cutHandler = handler;
+        cutItem.setEnabled(handler != null);
+    }
+
+    public void setCopyHandler(Runnable handler) {
+        this.copyHandler = handler;
+        copyItem.setEnabled(handler != null);
+    }
+
+    public void setPasteHandler(Runnable handler) {
+        this.pasteHandler = handler;
+        pasteItem.setEnabled(handler != null);
+    }
+
+    public void setSelectAllHandler(Runnable handler) {
+        this.selectAllHandler = handler;
+        selectAllItem.setEnabled(handler != null);
     }
 
 }
