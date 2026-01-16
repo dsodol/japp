@@ -20,7 +20,7 @@ public class TextEditorFrame extends ContentFrame {
 
     private static int untitledCounter = 0;
 
-    private final TextEditorSubapp subapp;
+    //private final TextEditorSubapp subapp;
     private Path filePath;
     private int untitledNumber;
     private Text textWidget;
@@ -29,7 +29,7 @@ public class TextEditorFrame extends ContentFrame {
 
     public TextEditorFrame(TextEditorSubapp subapp) {
         super(subapp);
-        this.subapp = subapp;
+        //this.subapp = subapp;
     }
 
     // =========================================================================
@@ -128,9 +128,7 @@ public class TextEditorFrame extends ContentFrame {
 
     @Override
     public void handleCloseRequest() {
-        if (subapp != null) {
-            subapp.onFrameClosed(this);
-        }
+        getOwnerSubapp().onFrameClosed(this);
         this.getApp().removeFrame(this);
     }
 
@@ -163,8 +161,8 @@ public class TextEditorFrame extends ContentFrame {
     public void setFilePath(Path path) {
         Path oldPath = this.filePath;
         this.filePath = path;
-        if (subapp != null && (oldPath != null || path != null)) {
-            subapp.onPathChanged(this, oldPath, path);
+        if (oldPath != null || path != null) {
+            getOwnerSubapp().onPathChanged(this, oldPath, path);
         }
     }
 
@@ -226,5 +224,10 @@ public class TextEditorFrame extends ContentFrame {
         if (textWidget != null) {
             textWidget.setText(content);
         }
+    }
+
+    @Override
+    public TextEditorSubapp getOwnerSubapp() {
+        return (TextEditorSubapp) super.getOwnerSubapp();
     }
 }
