@@ -23,6 +23,6 @@ public abstract class SingletonFrame extends ContentFrame {
 
     @Override
     public void handleCloseRequest() {
-        //this.getApp().getFrameManager().hide(getId());
+        this.getApp().hide(getId());
     }
 }
