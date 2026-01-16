@@ -29,8 +29,13 @@ public class DefaultSubapp implements Subapp {
     }
 
     @Override
-    public ContentFrame createFrameFromId(FrameId frameId) {
-        return null;
+    public ContentFrame getOrCreateFrameFromId(FrameId frameId) {
+        return switch(frameId.getFrameClass().getSimpleName()) {
+
+            case "FileBrowser2Frame" -> fileBrowserFrame;
+
+            default -> null;
+        };
     }
 
     @Override

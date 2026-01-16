@@ -15,7 +15,7 @@ public interface Subapp {
      * @param frameId The frame identifier (subappClass, frameClass, suffix)
      * @return The created frame, or null if invalid (e.g., file deleted)
      */
-    ContentFrame createFrameFromId(FrameId frameId);
+    ContentFrame getOrCreateFrameFromId(FrameId frameId);
 
     /**
      * Check if a frame with this ID is already open.

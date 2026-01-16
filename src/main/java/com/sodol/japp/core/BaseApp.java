@@ -10,7 +10,6 @@ import com.sodol.japp.ui.options.OptionsDialog;
 import com.sodol.japp.ui.options.SubappsTabProducer;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.CTabItem;
-import org.eclipse.swt.events.ShellEvent;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.layout.GridData;
@@ -20,7 +19,6 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
-import java.nio.file.Path;
 import java.util.*;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -155,6 +153,34 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         /// ///////////////////////
 
         pinnedFramesCfg.loadCfg();
+
+        List<PinnedFrameRowCfg> sorted = new ArrayList<>(pinnedFramesCfg.getRows().values());
+
+        sorted.sort(new Comparator<PinnedFrameRowCfg>() {
+            @Override
+            public int compare(PinnedFrameRowCfg o1, PinnedFrameRowCfg o2) {
+                return o1.compareTo(o2);
+            }
+        });
+
+
+        for (PinnedFrameRowCfg pinnedFrameRowCfg: sorted) {
+            try {
+                FrameId frameId = pinnedFrameRowCfg.getFrameId().toFrameId();
+
+                Subapp subapp = subapps.get(frameId.subappClass.getName());
+
+                ContentFrame frame = subapp.getOrCreateFrameFromId(frameId);
+
+                frame.setPinned(true);
+
+                route(frame, pinnedFrameRowCfg.panel);
+
+            } catch (Exception e) {
+                log.error("Cannot create frameId from "+pinnedFrameRowCfg.getFrameId());
+            }
+        }
+
 
     }
 
@@ -473,14 +499,17 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     }
 
     public void route(FrameId frameId, PanelName targetPanelName) {
-        if (targetPanelName == null || targetPanelName == PanelName.STAGING) {
-            hide(frameId);
-            return;
-        }
-
         ContentFrame frame = getFrame(frameId);
         if (frame == null) {
-            log.warn("Unknown frame: {}", frameId);
+            log.error("Unknown frame: {}", frameId);
+            return;
+        }
+        route(frame, targetPanelName);
+    }
+
+    public void route(ContentFrame frame, PanelName targetPanelName) {
+        if (targetPanelName == null || targetPanelName == PanelName.STAGING) {
+            hide(frame.getId());
             return;
         }
 
@@ -495,13 +524,13 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             PanelName refitted = layout.refit(targetPanelName);
             if (refitted != null) {
                 log.debug("Panel {} not available, refitting to {} for frame {}",
-                        targetPanelName, refitted, frameId);
+                        targetPanelName, refitted, frame.getId());
                 targetPanelName = refitted;
                 targetPanel = layout.getPanel(targetPanelName);
             }
             if (targetPanel == null) {
-                log.debug("Panel {} not available, hiding frame {}", targetPanelName, frameId);
-                hide(frameId);
+                log.debug("Panel {} not available, hiding frame {}", targetPanelName, frame.getId());
+                hide(frame.getId());
                 return;
             }
         }
@@ -512,7 +541,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         }
 
         // Remove from old panel's tabs
-        oldPanel.removeFrame(frameId);
+        oldPanel.removeFrame(frame.getId());
 
         // Move to new panel
         frame.moveTo(targetPanel);
@@ -520,10 +549,11 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         // Select and activate
         targetPanel.setSelection(tabItem);
-        activate(frameId);
+        activate(frame.getId());
 
-        log.trace("Routed frame {} to panel {}", frameId, targetPanelName);
+        log.trace("Routed frame {} to panel {}", frame.getId(), targetPanelName);
     }
+
 
     @Override
     public DSLayout getLayout() {

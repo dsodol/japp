@@ -137,7 +137,7 @@ public class TextEditorSubapp implements Subapp {
     // =========================================================================
 
     @Override
-    public ContentFrame createFrameFromId(FrameId frameId) {
+    public ContentFrame getOrCreateFrameFromId(FrameId frameId) {
         String suffix = frameId.getSuffix();
 
         if (suffix.startsWith("new:")) {

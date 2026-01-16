@@ -9,7 +9,7 @@ import com.sodol.japp.core.cfg.DS_ORM;
  *
  * <p>Stores which panel the frame is in and its tab order within that panel.
  */
-public class PinnedFrameRowCfg implements DS_CfgCollectionRow {
+public class PinnedFrameRowCfg implements DS_CfgCollectionRow, Comparable {
 
     @DS_ORM @DS_Key
     protected FrameIdCfg frameId = new FrameIdCfg();
@@ -39,5 +39,10 @@ public class PinnedFrameRowCfg implements DS_CfgCollectionRow {
 
     public void setTabIndex(int tabIndex) {
         this.tabIndex = tabIndex;
+    }
+
+    @Override
+    public int compareTo(Object o) {
+        return Integer.compare(tabIndex, ((PinnedFrameRowCfg)o).tabIndex);
     }
 }

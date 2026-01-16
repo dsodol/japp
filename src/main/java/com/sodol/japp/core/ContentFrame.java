@@ -142,7 +142,6 @@ public abstract class ContentFrame extends Composite {
         log.debug("setPinned: {} -> {} for {}", this.pinned, pinned, getId());
         this.pinned = pinned;
         updateTabText();
-
     }
 
     /**
