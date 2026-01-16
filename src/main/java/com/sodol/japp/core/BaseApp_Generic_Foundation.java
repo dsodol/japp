@@ -35,14 +35,13 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
     protected String cloudStoragePath = System.getProperty("user.home")+"\\OneDrive\\.japp";
 
     @DS_ORM
-    protected String perMachineStoragePath = System.getProperty("user.home")+"\\.japp";;
+    protected String perMachineStoragePath = System.getProperty("user.home")+"\\.japp";
 
     // Single-instance enforcement (held for process lifetime)
     private static Arena mutexArena;
     private static MemorySegment mutexHandle;
 
     protected List<String> appClasses;
-    protected List<String> subappClasses;
 
     protected LoggingCfg loggingCfg = new LoggingCfg();
 
@@ -102,8 +101,6 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
         ///////////////////////// Logging levels
 
         scanClasses();
-
-        subappClasses = appClasses.stream().filter(s -> s.startsWith("com.sodol.japp.subapps.")).collect(Collectors.toUnmodifiableList());
 
         loggingCfg.loadCfg();
 

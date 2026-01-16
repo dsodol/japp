@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, App {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -29,6 +30,9 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     private Combo layoutCombo;
 
     private DSPanel staging;
+
+    protected List<String> subappClasses;
+
 
     public BaseApp() {
         super();
@@ -79,6 +83,11 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         toolbar.requestLayout();
 
         contentArea.layout(true, true);
+
+        /// //////////////////
+
+        subappClasses = appClasses.stream().filter(s -> s.startsWith("com.sodol.japp.subapps.") && s.endsWith("Subapp")).collect(Collectors.toUnmodifiableList());
+
     }
 
 
