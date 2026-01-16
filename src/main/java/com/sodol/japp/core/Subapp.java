@@ -1,9 +1,6 @@
 package com.sodol.japp.core;
 
-// Commented out - no japp analog yet:
-// import com.sodol.dscw.settings2.DS_Settings;
-import org.eclipse.swt.widgets.Composite;
-import org.eclipse.swt.widgets.Control;
+import com.sodol.japp.ui.options.OptionsDlgTabProducer;
 
 public interface Subapp {
 
@@ -62,10 +59,13 @@ public interface Subapp {
     // Options UI
     // =========================================================================
 
-    // Commented out - DS_Settings has no japp analog yet:
-    // default DS_Settings getOptionsSettings() { return null; }
-    // Control createOptionsPage(Composite parent, DS_Settings workCopy);
-    // default void updateSettings(DS_Settings workCopy) {}
+    /**
+     * Return a TabProducer for subapp-specific options.
+     * Called after initSubapp(). Returns null if no options.
+     */
+    default OptionsDlgTabProducer getOptionsTabProducer() {
+        return null;
+    }
 
     // =========================================================================
     // Menu Integration

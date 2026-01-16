@@ -29,28 +29,28 @@ public class OptionsDialog extends Dialog {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
     
     // Static registry for tab producers
-    private static final List<TabProducer> producers = new ArrayList<>();
-    
+    private static final List<OptionsDlgTabProducer> producers = new ArrayList<>();
+
     /**
      * Register a tab producer. Call during app initialization.
      */
-    public static void addTabProducer(TabProducer producer) {
+    public static void addTabProducer(OptionsDlgTabProducer producer) {
         producers.add(producer);
         log.debug("Added tab producer: {}", producer.getTabName());
     }
-    
+
     /**
      * Unregister a tab producer. Call during cleanup.
      */
-    public static void removeTabProducer(TabProducer producer) {
+    public static void removeTabProducer(OptionsDlgTabProducer producer) {
         producers.remove(producer);
         log.debug("Removed tab producer: {}", producer.getTabName());
     }
-    
+
     /**
      * Get the current list of producers (for testing/inspection).
      */
-    public static List<TabProducer> getProducers() {
+    public static List<OptionsDlgTabProducer> getProducers() {
         return new ArrayList<>(producers);
     }
     
@@ -58,10 +58,10 @@ public class OptionsDialog extends Dialog {
     private Shell dialogShell;
     private TabFolder tabFolder;
     private boolean okPressed = false;
-    private TabProducer singleProducer; // null = multi-tab mode, non-null = single producer mode
+    private OptionsDlgTabProducer singleProducer; // null = multi-tab mode, non-null = single producer mode
 
     // Maps producer -> edit info for applying edits on OK
-    private final Map<TabProducer, CfgEditInfo> editInfoMap = new LinkedHashMap<>();
+    private final Map<OptionsDlgTabProducer, CfgEditInfo> editInfoMap = new LinkedHashMap<>();
 
     /**
      * Create dialog showing all registered tab producers.
@@ -74,7 +74,7 @@ public class OptionsDialog extends Dialog {
     /**
      * Create dialog showing a single producer (no tabs).
      */
-    public OptionsDialog(Shell parent, TabProducer producer) {
+    public OptionsDialog(Shell parent, OptionsDlgTabProducer producer) {
         super(parent, SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL | SWT.RESIZE);
         this.singleProducer = producer;
     }
@@ -137,7 +137,7 @@ public class OptionsDialog extends Dialog {
             tabFolder = new TabFolder(dialogShell, SWT.NONE);
             tabFolder.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-            for (TabProducer producer : producers) {
+            for (OptionsDlgTabProducer producer : producers) {
                 createTab(producer);
             }
         }
@@ -176,7 +176,7 @@ public class OptionsDialog extends Dialog {
         dialogShell.setDefaultButton(okButton);
     }
     
-    private void createTab(TabProducer producer) {
+    private void createTab(OptionsDlgTabProducer producer) {
         TabItem tabItem = new TabItem(tabFolder, SWT.NONE);
         tabItem.setText(producer.getTabName());
         
@@ -222,7 +222,7 @@ public class OptionsDialog extends Dialog {
     /**
      * Create content for a single producer (no tab wrapper).
      */
-    private void createProducerContent(Composite parent, TabProducer producer) {
+    private void createProducerContent(Composite parent, OptionsDlgTabProducer producer) {
         // Scrollable container
         ScrolledComposite scrolled = new ScrolledComposite(parent, SWT.V_SCROLL | SWT.H_SCROLL);
         scrolled.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
@@ -263,8 +263,8 @@ public class OptionsDialog extends Dialog {
 
     private void handleOk() {
         // Apply edits from edit info map (for auto-generated UI)
-        for (Map.Entry<TabProducer, CfgEditInfo> entry : editInfoMap.entrySet()) {
-            TabProducer producer = entry.getKey();
+        for (Map.Entry<OptionsDlgTabProducer, CfgEditInfo> entry : editInfoMap.entrySet()) {
+            OptionsDlgTabProducer producer = entry.getKey();
             CfgEditInfo editInfo = entry.getValue();
             DS_Cfg cfg = producer.getCfg();
 

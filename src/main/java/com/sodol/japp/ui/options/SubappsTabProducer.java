@@ -24,7 +24,7 @@ import java.util.Map;
  * Tab producer for subapp configuration.
  * Shows subapp list with enabled/description/iconName fields.
  */
-public class SubappsTabProducer implements TabProducer {
+public class SubappsTabProducer implements OptionsDlgTabProducer {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 

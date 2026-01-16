@@ -10,7 +10,7 @@ import org.eclipse.swt.widgets.Composite;
  * - Return a DS_Cfg from getCfg() for auto-generated UI
  * - Override createContent() for custom UI (takes precedence)
  */
-public interface TabProducer {
+public interface OptionsDlgTabProducer {
     
     /**
      * The name displayed on the tab.

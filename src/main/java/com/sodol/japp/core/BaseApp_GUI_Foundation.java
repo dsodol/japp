@@ -12,7 +12,7 @@ import com.sodol.japp.core.cfg.DS_Label;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.ui.options.LoggingTabProducer;
 import com.sodol.japp.ui.options.OptionsDialog;
-import com.sodol.japp.ui.options.TabProducer;
+import com.sodol.japp.ui.options.OptionsDlgTabProducer;
 import org.eclipse.swt.SWTException;
 import org.eclipse.swt.events.ShellEvent;
 import org.eclipse.swt.events.ShellListener;
@@ -33,7 +33,7 @@ import java.awt.*;
 import java.lang.foreign.MemorySegment;
 import java.lang.invoke.MethodHandles;
 
-public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implements ShellListener, DS_Cfg, TabProducer {
+public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implements ShellListener, DS_Cfg, OptionsDlgTabProducer {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
@@ -508,7 +508,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     }
 
     // =========================================================================
-    // TabProducer implementation
+    // OptionsDlgTabProducer implementation
     // =========================================================================
 
     @Override

@@ -27,7 +27,7 @@ import java.util.function.Supplier;
  * Tab producer for logging configuration.
  * Shows default logging level and per-class/package level tree.
  */
-public class LoggingTabProducer implements TabProducer {
+public class LoggingTabProducer implements OptionsDlgTabProducer {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 

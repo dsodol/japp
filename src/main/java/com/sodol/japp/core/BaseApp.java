@@ -5,6 +5,7 @@ import com.sodol.japp.core.cfg.DS_ORM_POLY;
 import com.sodol.japp.core.cfg.DS_ORM_SEPARATE;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.core.layouts.*;
+import com.sodol.japp.ui.options.OptionsDlgTabProducer;
 import com.sodol.japp.ui.options.OptionsDialog;
 import com.sodol.japp.ui.options.SubappsTabProducer;
 import org.eclipse.swt.SWT;
@@ -20,6 +21,7 @@ import java.lang.reflect.Constructor;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +50,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
     protected Subapp defaultSubapp;
     protected Map<String, Subapp> subapps = new LinkedHashMap<>();
+    private Map<String, MenuItem> subappMenuItems = new HashMap<>();
 
 
     public BaseApp() {
@@ -132,8 +135,9 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         }
 
         // Initialize all subapps (after all are in map)
-        for (Subapp subapp : subapps.values()) {
-            subapp.initSubapp();
+        for (Map.Entry<String, Subapp> entry : subapps.entrySet()) {
+            entry.getValue().initSubapp();
+            createSubappOptionsMenuItem(entry.getKey(), entry.getValue());
         }
 
         // Create producer and register
@@ -288,17 +292,19 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
                 boolean nowEnabled = row.isEnabled();
 
                 if (wasEnabled && !nowEnabled) {
-                    // Disable: stop and remove
+                    // Disable: remove menu item, stop and remove subapp
+                    removeSubappOptionsMenuItem(className);
                     Subapp subapp = subapps.remove(className);
                     subapp.saveSubapp();
                     subapp.stopSubapp();
                     log.info("Disabled subapp: {}", className);
                 } else if (!wasEnabled && nowEnabled) {
-                    // Enable: instantiate and init
+                    // Enable: instantiate, init and create menu item
                     Subapp subapp = instantiateSubapp(className);
                     if (subapp != null) {
                         subapps.put(className, subapp);
                         subapp.initSubapp();
+                        createSubappOptionsMenuItem(className, subapp);
                         log.info("Enabled subapp: {}", className);
                     }
                 }
@@ -320,6 +326,32 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         } catch (Exception e) {
             log.error("Failed to instantiate subapp: {}", className, e);
             return null;
+        }
+    }
+
+    /**
+     * Create Options menu item for a subapp if it has a TabProducer.
+     */
+    private void createSubappOptionsMenuItem(String className, Subapp subapp) {
+        OptionsDlgTabProducer producer = subapp.getOptionsTabProducer();
+        if (producer != null) {
+            MenuItem item = new MenuItem(appMenu.getOptionsMenu(), SWT.PUSH);
+            item.setText(producer.getTabName() + "...");
+            item.addListener(SWT.Selection, e -> {
+                OptionsDialog dialog = new OptionsDialog(shell, producer);
+                dialog.open();
+            });
+            subappMenuItems.put(className, item);
+        }
+    }
+
+    /**
+     * Remove Options menu item for a subapp.
+     */
+    private void removeSubappOptionsMenuItem(String className) {
+        MenuItem item = subappMenuItems.remove(className);
+        if (item != null && !item.isDisposed()) {
+            item.dispose();
         }
     }
 
