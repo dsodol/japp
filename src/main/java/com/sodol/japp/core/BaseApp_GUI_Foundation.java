@@ -10,6 +10,7 @@ import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_No_UI_Gen;
 import com.sodol.japp.core.cfg.DS_Label;
 import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.ui.options.LoggingTabProducer;
 import com.sodol.japp.ui.options.OptionsDialog;
 import com.sodol.japp.ui.options.TabProducer;
 import org.eclipse.swt.SWTException;
@@ -76,6 +77,8 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
 
     protected BaseAppMenu appMenu;
+
+    protected LoggingTabProducer loggingTabProducer;
 
     protected boolean forceExit;
 
@@ -209,9 +212,15 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         appMenu = new BaseAppMenu(shell);
 
-        // Register as tab producer and wire Options menu
+        // Register tab producers (for potential future use)
         OptionsDialog.addTabProducer(this);
-        appMenu.getOptionsItem().addListener(SWT.Selection, e -> openOptionsDialog());
+        loggingTabProducer = new LoggingTabProducer(loggingCfg, loggingClassLevelsCfg, () -> appClasses);
+        OptionsDialog.addTabProducer(loggingTabProducer);
+
+        // Wire Options menu items
+        appMenu.getGeneralItem().addListener(SWT.Selection, e -> openGeneralOptions());
+        appMenu.getLoggingItem().addListener(SWT.Selection, e -> openLoggingOptions());
+
         appMenu.getExitItem().addListener(SWT.Selection, e -> {
             forceExit = true;
             shell.close();
@@ -478,6 +487,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         // Unregister from OptionsDialog
         OptionsDialog.removeTabProducer(this);
+        OptionsDialog.removeTabProducer(loggingTabProducer);
 
         IconCache.disposeAll();
         AppLogger.shutdown();
@@ -526,13 +536,26 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     }
 
     /**
-     * Open the Options dialog. Called from File → Options menu.
+     * Open the General Options dialog.
      */
-    protected void openOptionsDialog() {
-        OptionsDialog dialog = new OptionsDialog(shell);
+    protected void openGeneralOptions() {
+        OptionsDialog dialog = new OptionsDialog(shell, this);
         if (dialog.open()) {
             this.saveCfg();
-            log.info("Options saved");
+            log.info("General options saved");
+        }
+    }
+
+    /**
+     * Open the Logging Options dialog.
+     */
+    protected void openLoggingOptions() {
+        OptionsDialog dialog = new OptionsDialog(shell, loggingTabProducer);
+        if (dialog.open()) {
+            loggingCfg.saveCfg();
+            loggingClassLevelsCfg.saveCfg();
+            initLoggingStage2(); // Apply new logging levels
+            log.info("Logging options saved");
         }
     }
 

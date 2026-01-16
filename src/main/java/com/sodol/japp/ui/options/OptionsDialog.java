@@ -58,12 +58,25 @@ public class OptionsDialog extends Dialog {
     private Shell dialogShell;
     private TabFolder tabFolder;
     private boolean okPressed = false;
-    
+    private TabProducer singleProducer; // null = multi-tab mode, non-null = single producer mode
+
     // Maps producer -> edit info for applying edits on OK
     private final Map<TabProducer, CfgEditInfo> editInfoMap = new LinkedHashMap<>();
-    
+
+    /**
+     * Create dialog showing all registered tab producers.
+     */
     public OptionsDialog(Shell parent) {
         super(parent, SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL | SWT.RESIZE);
+        this.singleProducer = null;
+    }
+
+    /**
+     * Create dialog showing a single producer (no tabs).
+     */
+    public OptionsDialog(Shell parent, TabProducer producer) {
+        super(parent, SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL | SWT.RESIZE);
+        this.singleProducer = producer;
     }
     
     /**
@@ -71,9 +84,13 @@ public class OptionsDialog extends Dialog {
      */
     public boolean open() {
         Shell parent = getParent();
-        
+
         dialogShell = new Shell(parent, getStyle());
-        dialogShell.setText("Options");
+        if (singleProducer != null) {
+            dialogShell.setText(singleProducer.getTabName() + " Options");
+        } else {
+            dialogShell.setText("Options");
+        }
         dialogShell.setMinimumSize(400, 300);
         
         createContents();
@@ -111,16 +128,20 @@ public class OptionsDialog extends Dialog {
         layout.marginWidth = 10;
         layout.marginHeight = 10;
         dialogShell.setLayout(layout);
-        
-        // Tab folder
-        tabFolder = new TabFolder(dialogShell, SWT.NONE);
-        tabFolder.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-        
-        // Create tabs from producers
-        for (TabProducer producer : producers) {
-            createTab(producer);
+
+        if (singleProducer != null) {
+            // Single producer mode: no tabs, content directly in dialog
+            createProducerContent(dialogShell, singleProducer);
+        } else {
+            // Multi-tab mode: TabFolder with all registered producers
+            tabFolder = new TabFolder(dialogShell, SWT.NONE);
+            tabFolder.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+
+            for (TabProducer producer : producers) {
+                createTab(producer);
+            }
         }
-        
+
         // Button bar
         Composite buttonBar = new Composite(dialogShell, SWT.NONE);
         buttonBar.setLayoutData(new GridData(SWT.RIGHT, SWT.BOTTOM, true, false));
@@ -197,21 +218,69 @@ public class OptionsDialog extends Dialog {
         
         tabItem.setControl(scrolled);
     }
-    
+
+    /**
+     * Create content for a single producer (no tab wrapper).
+     */
+    private void createProducerContent(Composite parent, TabProducer producer) {
+        // Scrollable container
+        ScrolledComposite scrolled = new ScrolledComposite(parent, SWT.V_SCROLL | SWT.H_SCROLL);
+        scrolled.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        scrolled.setExpandHorizontal(true);
+        scrolled.setExpandVertical(true);
+
+        Composite content = new Composite(scrolled, SWT.NONE);
+        GridLayout contentLayout = new GridLayout(2, false);
+        contentLayout.marginWidth = 10;
+        contentLayout.marginHeight = 10;
+        content.setLayout(contentLayout);
+
+        // Build edit info from Cfg
+        DS_Cfg cfg = producer.getCfg();
+        CfgEditInfo editInfo = null;
+
+        if (cfg != null) {
+            editInfo = CfgEditUtils.toEditInfo(cfg);
+            editInfoMap.put(producer, editInfo);
+        }
+
+        // Create content
+        if (producer.hasCustomUI()) {
+            producer.createContent(content, editInfo);
+        } else if (editInfo != null) {
+            CfgEditUtils.createEditors(content, editInfo);
+        } else {
+            Label noContent = new Label(content, SWT.NONE);
+            noContent.setText("No configuration available.");
+            GridData gd = new GridData(SWT.LEFT, SWT.TOP, false, false);
+            gd.horizontalSpan = 2;
+            noContent.setLayoutData(gd);
+        }
+
+        scrolled.setContent(content);
+        scrolled.setMinSize(content.computeSize(SWT.DEFAULT, SWT.DEFAULT));
+    }
+
     private void handleOk() {
-        // Apply all edits
+        // Apply edits from edit info map (for auto-generated UI)
         for (Map.Entry<TabProducer, CfgEditInfo> entry : editInfoMap.entrySet()) {
             TabProducer producer = entry.getKey();
             CfgEditInfo editInfo = entry.getValue();
             DS_Cfg cfg = producer.getCfg();
-            
+
             if (cfg != null && editInfo != null) {
                 CfgEditUtils.applyEdits(cfg, editInfo);
                 producer.onConfigUpdated();
                 log.debug("Applied edits for tab: {}", producer.getTabName());
             }
         }
-        
+
+        // For single producer with custom UI (no editInfo), still call onConfigUpdated
+        if (singleProducer != null && !editInfoMap.containsKey(singleProducer)) {
+            singleProducer.onConfigUpdated();
+            log.debug("Applied edits for: {}", singleProducer.getTabName());
+        }
+
         okPressed = true;
         dialogShell.dispose();
     }

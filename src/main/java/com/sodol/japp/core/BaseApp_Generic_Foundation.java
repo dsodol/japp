@@ -119,7 +119,7 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
 
         // Flush early buffered logs now that all appenders are attached
         AppLogger.flushEarlyLogs();
-        
+
         log.info("Starting {} [{}], PID={}", this.getClass().getSimpleName(), BuildNumber.VALUE, ProcessHandle.current().pid());
 
         //this.debugSettings = new DebugSettings(workingDirectory);

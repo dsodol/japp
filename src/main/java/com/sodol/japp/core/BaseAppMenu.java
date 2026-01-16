@@ -19,8 +19,10 @@ public class BaseAppMenu {
     protected final Menu menuBar;
     protected Menu fileMenu;
     protected Menu newMenu;
+    protected Menu optionsMenu;
     protected Menu gitMenu;
-    protected MenuItem optionsItem;
+    protected MenuItem generalItem;
+    protected MenuItem loggingItem;
     protected MenuItem exitItem;
 
     // Save/Save As (shared across subapps)
@@ -38,6 +40,7 @@ public class BaseAppMenu {
         shell.setMenuBar(menuBar);
 
         createFileMenu();
+        createOptionsMenu();
     }
 
 
@@ -73,19 +76,27 @@ public class BaseAppMenu {
             if (saveAsHandler != null) saveAsHandler.run();
         });
 
-        // Separator before Options
-        new MenuItem(fileMenu, SWT.SEPARATOR);
-
-        // Options
-        optionsItem = new MenuItem(fileMenu, SWT.PUSH);
-        optionsItem.setText("&Options...");
-
-        // Separator
+        // Separator before Exit
         new MenuItem(fileMenu, SWT.SEPARATOR);
 
         // Exit
         exitItem = new MenuItem(fileMenu, SWT.PUSH);
         exitItem.setText("E&xit");
+    }
+
+    protected void createOptionsMenu() {
+        MenuItem optionsMenuItem = new MenuItem(menuBar, SWT.CASCADE);
+        optionsMenuItem.setText("&Options");
+        optionsMenu = new Menu(shell, SWT.DROP_DOWN);
+        optionsMenuItem.setMenu(optionsMenu);
+
+        // General
+        generalItem = new MenuItem(optionsMenu, SWT.PUSH);
+        generalItem.setText("&General...");
+
+        // Logging
+        loggingItem = new MenuItem(optionsMenu, SWT.PUSH);
+        loggingItem.setText("&Logging...");
     }
 
     /**
@@ -111,10 +122,24 @@ public class BaseAppMenu {
     }
 
     /**
-     * Get the Options menu item.
+     * Get the Options menu.
      */
-    public MenuItem getOptionsItem() {
-        return optionsItem;
+    public Menu getOptionsMenu() {
+        return optionsMenu;
+    }
+
+    /**
+     * Get the General menu item (Options → General).
+     */
+    public MenuItem getGeneralItem() {
+        return generalItem;
+    }
+
+    /**
+     * Get the Logging menu item (Options → Logging).
+     */
+    public MenuItem getLoggingItem() {
+        return loggingItem;
     }
 
     /**
