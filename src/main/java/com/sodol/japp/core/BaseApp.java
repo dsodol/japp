@@ -58,9 +58,10 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg {
 
         if (layout==null) {
             layout = new ThreePanelLayout(contentArea);
-            layout.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-            layout.initialize();
         }
+
+        layout.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        layout.initialize();
 
         //statusBar.populateDemo();
         //toolbar.populateDemo();

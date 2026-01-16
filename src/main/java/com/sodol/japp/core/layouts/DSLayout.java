@@ -1,5 +1,6 @@
 package com.sodol.japp.core.layouts;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.DSPanel;
 import com.sodol.japp.core.PanelName;
@@ -146,5 +147,11 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
     @Override
     protected void checkSubclass() {
         // Allow subclassing
+    }
+
+    @Override
+    public ObjectNode saveToNode() {
+        saveWeights();
+        return DS_SingleRowCfg.super.saveToNode();
     }
 }

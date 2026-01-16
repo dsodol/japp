@@ -169,12 +169,12 @@ public class AppCfgJson {
             JsonNode root = mapper.readTree(file.toFile());
 
             if (PojoReflectorCore.isSingleRow(pojo)) {
-                loadFromNode(pojo, root);
+                loadObjectFromNode(pojo, root, null);  // null = root level
             } else if (PojoReflectorCore.isSingleRecordFromMultiRow(pojo)) {
                 String key = buildKey(pojo);
                 JsonNode record = root.get(key);
                 if (record != null && !record.isNull()) {
-                    loadFromNode(pojo, record);
+                    loadObjectFromNode(pojo, record, null);
                 } else {
                     log.trace("No record found for key '{}', using defaults", key);
                 }
@@ -192,118 +192,157 @@ public class AppCfgJson {
 
     /**
      * Load field values from a JSON node into a POJO.
+     * Single-pass tree traversal: each field examined once, categorized, processed.
+     * Called by DS_Cfg.loadFromNode() default implementation.
+     *
+     * @param pojo The object to load into
+     * @param node The JSON node containing field values
+     * @param parentPojo The parent object (for resolving polymorphic constructor args), null for root
      */
-    private static void loadFromNode(Object pojo, JsonNode node) {
+    static void loadObjectFromNode(Object pojo, JsonNode node, Object parentPojo) {
         Class<?> clazz = pojo.getClass();
         DS_Cfg settings = (pojo instanceof DS_Cfg) ? (DS_Cfg) pojo : null;
+        log.trace("loadFromNode: {} ({} fields)", clazz.getSimpleName(),
+            PojoReflectorCore.getAllORMFields(clazz).size());
 
-        // Load simple fields
-        for (PojoReflectorCore.FieldInfoCore field : PojoReflectorCore.getFields(clazz, settings)) {
-            JsonNode valueNode = node.get(field.fieldName);
-
-            if (valueNode == null || valueNode.isNull()) {
-                continue;  // Keep POJO default
-            }
-
+        for (PojoReflectorCore.ORMFieldInfo fieldInfo : PojoReflectorCore.getAllORMFields(clazz)) {
             try {
-                Object value = nodeToValue(valueNode, field.type, field.isEnum, field.isClass);
-                field.field.setAccessible(true);
-                field.field.set(pojo, value);
-            } catch (Exception e) {
-                log.warn("Failed to set field '{}': {}", field.fieldName, e.getMessage());
-            }
-        }
-
-        // Load nested DS_Cfg fields (must be pre-initialized by user)
-        for (Field nestedField : PojoReflectorCore.getNestedSettingsFields(clazz)) {
-            try {
-                nestedField.setAccessible(true);
-                DS_Cfg nestedCfg = (DS_Cfg) nestedField.get(pojo);
-                String fieldName = nestedField.getName();
-
-                if (nestedCfg == null) {
-                    log.warn("Nested DS_Cfg field '{}' is null, skipping", fieldName);
-                    continue;
-                }
-
-                if (settings != null && settings.shouldFlatten(fieldName)) {
-                    // Flatten: load fields with prefixed names from parent node
-                    loadFlattenedFields(nestedCfg, node, fieldName + "_");
-                } else {
-                    // Nested: load from nested JSON object
-                    JsonNode nestedNode = node.get(fieldName);
-                    if (nestedNode != null && !nestedNode.isNull()) {
-                        loadFromNode(nestedCfg, nestedNode);
-                    }
+                switch (fieldInfo.category) {
+                    case SIMPLE -> loadSimpleField(pojo, node, fieldInfo);
+                    case NESTED -> loadNestedField(pojo, node, fieldInfo, settings);
+                    case SEPARATE -> loadSeparateField(pojo, fieldInfo);
+                    case POLYMORPHIC -> loadPolymorphicField(pojo, node, fieldInfo, parentPojo);
                 }
             } catch (Exception e) {
-                log.warn("Failed to load nested DS_Cfg field '{}': {}", nestedField.getName(), e.getMessage());
-            }
-        }
-
-        // Load separate DS_Cfg fields (own file, cascade)
-        for (Field sepField : PojoReflectorCore.getSeparateSettingsFields(clazz)) {
-            try {
-                sepField.setAccessible(true);
-                DS_Cfg separateCfg = (DS_Cfg) sepField.get(pojo);
-
-                if (separateCfg == null) {
-                    log.warn("Separate DS_Cfg field '{}' is null, skipping", sepField.getName());
-                    continue;
-                }
-
-                load(separateCfg);  // Recursive: loads from its own file
-            } catch (Exception e) {
-                log.warn("Failed to load separate DS_Cfg field '{}': {}", sepField.getName(), e.getMessage());
+                log.warn("Failed to load field '{}': {}", fieldInfo.fieldName, e.getMessage());
             }
         }
     }
 
-    /**
-     * Load fields with a prefix from a parent JSON node (flattened storage).
-     */
-    private static void loadFlattenedFields(DS_Cfg pojo, JsonNode parentNode, String prefix) {
-        Class<?> clazz = pojo.getClass();
-
-        for (PojoReflectorCore.FieldInfoCore field : PojoReflectorCore.getFields(clazz, pojo)) {
-            String prefixedName = prefix + field.fieldName;
-            JsonNode valueNode = parentNode.get(prefixedName);
-
-            if (valueNode == null || valueNode.isNull()) {
-                continue;
-            }
-
-            try {
-                Object value = nodeToValue(valueNode, field.type, field.isEnum, field.isClass);
-                field.field.setAccessible(true);
-                field.field.set(pojo, value);
-            } catch (Exception e) {
-                log.warn("Failed to set flattened field '{}': {}", prefixedName, e.getMessage());
-            }
+    private static void loadSimpleField(Object pojo, JsonNode node, PojoReflectorCore.ORMFieldInfo fieldInfo) throws Exception {
+        JsonNode valueNode = node.get(fieldInfo.fieldName);
+        if (valueNode == null || valueNode.isNull()) {
+            return;  // Keep POJO default
         }
 
-        // Recursively handle nested DS_Cfg within the flattened structure (must be pre-initialized)
-        for (Field nestedField : PojoReflectorCore.getNestedSettingsFields(clazz)) {
+        Object value = nodeToValue(valueNode, fieldInfo.type, fieldInfo.isEnum, fieldInfo.isClass);
+        fieldInfo.field.setAccessible(true);
+        fieldInfo.field.set(pojo, value);
+    }
+
+    private static void loadNestedField(Object pojo, JsonNode node, PojoReflectorCore.ORMFieldInfo fieldInfo, DS_Cfg settings) throws Exception {
+        fieldInfo.field.setAccessible(true);
+        DS_Cfg nestedCfg = (DS_Cfg) fieldInfo.field.get(pojo);
+
+        if (nestedCfg == null) {
+            log.warn("Nested field '{}' is null, skipping", fieldInfo.fieldName);
+            return;
+        }
+
+        if (settings != null && settings.shouldFlatten(fieldInfo.fieldName)) {
+            loadFlattenedFields(nestedCfg, node, fieldInfo.fieldName + "_");
+        } else {
+            JsonNode nestedNode = node.get(fieldInfo.fieldName);
+            if (nestedNode != null && !nestedNode.isNull()) {
+                nestedCfg.loadFromNode(nestedNode, pojo);  // Via interface
+            }
+        }
+    }
+
+    private static void loadSeparateField(Object pojo, PojoReflectorCore.ORMFieldInfo fieldInfo) throws Exception {
+        fieldInfo.field.setAccessible(true);
+        DS_Cfg separateCfg = (DS_Cfg) fieldInfo.field.get(pojo);
+
+        if (separateCfg == null) {
+            log.warn("Separate field '{}' is null, skipping", fieldInfo.fieldName);
+            return;
+        }
+
+        load(separateCfg);  // Load from its own file
+    }
+
+    private static void loadPolymorphicField(Object pojo, JsonNode node, PojoReflectorCore.ORMFieldInfo fieldInfo, Object parentPojo) throws Exception {
+        JsonNode polyNode = node.get(fieldInfo.fieldName);
+        if (polyNode == null || polyNode.isNull()) {
+            log.trace("Polymorphic field '{}' not in JSON, skipping", fieldInfo.fieldName);
+            return;
+        }
+
+        // Read _type
+        JsonNode typeNode = polyNode.get("_type");
+        if (typeNode == null || typeNode.isNull()) {
+            log.warn("Polymorphic field '{}' missing _type, skipping", fieldInfo.fieldName);
+            return;
+        }
+
+        String typeName = typeNode.asText();
+        Class<?> concreteClass = Class.forName(typeName);
+        log.trace("Polymorphic field '{}' -> {}", fieldInfo.fieldName, concreteClass.getSimpleName());
+
+        // Resolve constructor args from parent pojo's fields
+        Class<?> parentClass = pojo.getClass();
+        Object[] argValues = new Object[fieldInfo.polyArgs.length];
+        Class<?>[] argTypes = new Class<?>[fieldInfo.polyArgs.length];
+
+        for (int i = 0; i < fieldInfo.polyArgs.length; i++) {
+            String argFieldName = fieldInfo.polyArgs[i];
+            Field argField = PojoReflectorCore.findField(parentClass, argFieldName);
+            argField.setAccessible(true);
+            argValues[i] = argField.get(pojo);
+            argTypes[i] = argField.getType();
+        }
+
+        // Instantiate
+        java.lang.reflect.Constructor<?> constructor = concreteClass.getConstructor(argTypes);
+        Object instance = constructor.newInstance(argValues);
+
+        // Load via interface (allows custom load logic)
+        ((DS_Cfg) instance).loadFromNode(polyNode, pojo);
+
+        // Set on parent
+        fieldInfo.field.setAccessible(true);
+        fieldInfo.field.set(pojo, instance);
+
+        log.trace("Polymorphic field '{}' loaded as {}", fieldInfo.fieldName, concreteClass.getSimpleName());
+    }
+
+    /**
+     * Load fields with a prefix from a parent JSON node (flattened storage).
+     * Single-pass traversal.
+     */
+    private static void loadFlattenedFields(DS_Cfg pojo, JsonNode parentNode, String prefix) {
+        for (PojoReflectorCore.ORMFieldInfo fieldInfo : PojoReflectorCore.getAllORMFields(pojo.getClass())) {
             try {
-                nestedField.setAccessible(true);
-                DS_Cfg nestedCfg = (DS_Cfg) nestedField.get(pojo);
-                String fieldName = nestedField.getName();
+                switch (fieldInfo.category) {
+                    case SIMPLE -> {
+                        String prefixedName = prefix + fieldInfo.fieldName;
+                        JsonNode valueNode = parentNode.get(prefixedName);
+                        if (valueNode != null && !valueNode.isNull()) {
+                            Object value = nodeToValue(valueNode, fieldInfo.type, fieldInfo.isEnum, fieldInfo.isClass);
+                            fieldInfo.field.setAccessible(true);
+                            fieldInfo.field.set(pojo, value);
+                        }
+                    }
+                    case NESTED -> {
+                        fieldInfo.field.setAccessible(true);
+                        DS_Cfg nestedCfg = (DS_Cfg) fieldInfo.field.get(pojo);
+                        if (nestedCfg == null) continue;
 
-                if (nestedCfg == null) {
-                    log.warn("Nested DS_Cfg field '{}' is null, skipping", fieldName);
-                    continue;
-                }
-
-                if (pojo.shouldFlatten(fieldName)) {
-                    loadFlattenedFields(nestedCfg, parentNode, prefix + fieldName + "_");
-                } else {
-                    JsonNode nestedNode = parentNode.get(prefix + fieldName);
-                    if (nestedNode != null && !nestedNode.isNull()) {
-                        loadFromNode(nestedCfg, nestedNode);
+                        if (pojo.shouldFlatten(fieldInfo.fieldName)) {
+                            loadFlattenedFields(nestedCfg, parentNode, prefix + fieldInfo.fieldName + "_");
+                        } else {
+                            JsonNode nestedNode = parentNode.get(prefix + fieldInfo.fieldName);
+                            if (nestedNode != null && !nestedNode.isNull()) {
+                                nestedCfg.loadFromNode(nestedNode, pojo);  // Via interface
+                            }
+                        }
+                    }
+                    case SEPARATE, POLYMORPHIC -> {
+                        // Not supported in flattened mode
                     }
                 }
             } catch (Exception e) {
-                log.warn("Failed to load nested flattened field '{}': {}", nestedField.getName(), e.getMessage());
+                log.warn("Failed to load flattened field '{}': {}", fieldInfo.fieldName, e.getMessage());
             }
         }
     }
@@ -368,7 +407,11 @@ public class AppCfgJson {
                 Object row = rowClass.getDeclaredConstructor().newInstance();
 
                 // Load all fields from JSON (including key field)
-                loadFromNode(row, rowNode);
+                if (row instanceof DS_Cfg dsCfgRow) {
+                    dsCfgRow.loadFromNode(rowNode, pojo);  // Via interface
+                } else {
+                    loadObjectFromNode(row, rowNode, pojo);  // Direct for non-DS_Cfg
+                }
 
                 // Extract key from the loaded row
                 Field keyField = PojoReflectorCore.getField(rowClass, keyFieldName);
@@ -414,14 +457,14 @@ public class AppCfgJson {
             ensureDirectoryExists(file.getParent());
 
             if (PojoReflectorCore.isSingleRow(pojo)) {
-                ObjectNode root = pojoToNode(pojo);
+                ObjectNode root = objectToNode(pojo);
                 writeJson(file, root);
 
             } else if (PojoReflectorCore.isSingleRecordFromMultiRow(pojo)) {
                 // Read existing, merge, write
                 ObjectNode root = readOrCreateObject(file);
                 String key = buildKey(pojo);
-                root.set(key, pojoToNode(pojo));
+                root.set(key, objectToNode(pojo));
                 writeJson(file, root);
 
             } else if (PojoReflectorCore.isMultiRowCollection(pojo)) {
@@ -435,105 +478,122 @@ public class AppCfgJson {
         }
 
         // Cascade save separate DS_Cfg fields (outside try-catch, each saves to own file)
-        for (Field sepField : PojoReflectorCore.getSeparateSettingsFields(pojo.getClass())) {
+        for (PojoReflectorCore.ORMFieldInfo fieldInfo : PojoReflectorCore.getAllORMFields(pojo.getClass())) {
+            if (fieldInfo.category != PojoReflectorCore.FieldCategory.SEPARATE) {
+                continue;
+            }
             try {
-                sepField.setAccessible(true);
-                DS_Cfg separateCfg = (DS_Cfg) sepField.get(pojo);
+                fieldInfo.field.setAccessible(true);
+                DS_Cfg separateCfg = (DS_Cfg) fieldInfo.field.get(pojo);
 
                 if (separateCfg == null) {
-                    log.warn("Separate DS_Cfg field '{}' is null, skipping save", sepField.getName());
+                    log.warn("Separate DS_Cfg field '{}' is null, skipping save", fieldInfo.fieldName);
                     continue;
                 }
 
                 save(separateCfg);  // Recursive: saves to its own file
             } catch (Exception e) {
-                log.warn("Failed to save separate DS_Cfg field '{}': {}", sepField.getName(), e.getMessage());
+                log.warn("Failed to save separate DS_Cfg field '{}': {}", fieldInfo.fieldName, e.getMessage());
             }
         }
     }
 
     /**
      * Convert a POJO to a JSON ObjectNode.
+     * Single-pass tree traversal: each field examined once, categorized, processed.
+     * Called by DS_Cfg.saveToNode() default implementation.
      */
-    private static ObjectNode pojoToNode(Object pojo) {
+    static ObjectNode objectToNode(Object pojo) {
         ObjectNode node = mapper.createObjectNode();
         Class<?> clazz = pojo.getClass();
         DS_Cfg settings = (pojo instanceof DS_Cfg) ? (DS_Cfg) pojo : null;
 
-        // Add simple fields
-        for (PojoReflectorCore.FieldInfoCore field : PojoReflectorCore.getFields(clazz, settings)) {
+        for (PojoReflectorCore.ORMFieldInfo fieldInfo : PojoReflectorCore.getAllORMFields(clazz)) {
             try {
-                field.field.setAccessible(true);
-                Object value = field.field.get(pojo);
-                addValueToNode(node, field.fieldName, value, field.type, field.isEnum, field.isClass);
-            } catch (IllegalAccessException e) {
-                log.warn("Failed to get field '{}': {}", field.fieldName, e.getMessage());
-            }
-        }
-
-        // Add nested DS_Cfg fields
-        for (Field nestedField : PojoReflectorCore.getNestedSettingsFields(clazz)) {
-            try {
-                nestedField.setAccessible(true);
-                DS_Cfg nestedCfg = (DS_Cfg) nestedField.get(pojo);
-                String fieldName = nestedField.getName();
-
-                if (nestedCfg == null) {
-                    log.warn("Nested DS_Cfg field '{}' is null, skipping", fieldName);
-                    continue;
+                switch (fieldInfo.category) {
+                    case SIMPLE -> saveSimpleField(pojo, node, fieldInfo);
+                    case NESTED -> saveNestedField(pojo, node, fieldInfo, settings);
+                    case SEPARATE -> { /* Separate fields saved via cascade in save() */ }
+                    case POLYMORPHIC -> savePolymorphicField(pojo, node, fieldInfo);
                 }
-
-                if (settings != null && settings.shouldFlatten(fieldName)) {
-                    // Flatten: add fields with prefixed names to parent node
-                    addFlattenedFields(node, nestedCfg, fieldName + "_");
-                } else {
-                    // Nested: add as nested JSON object
-                    node.set(fieldName, pojoToNode(nestedCfg));
-                }
-            } catch (IllegalAccessException e) {
-                log.warn("Failed to get nested DS_Cfg field '{}': {}", nestedField.getName(), e.getMessage());
+            } catch (Exception e) {
+                log.warn("Failed to save field '{}': {}", fieldInfo.fieldName, e.getMessage());
             }
         }
 
         return node;
     }
 
-    /**
-     * Add fields with a prefix to a parent JSON node (flattened storage).
-     */
-    private static void addFlattenedFields(ObjectNode parentNode, DS_Cfg pojo, String prefix) {
-        Class<?> clazz = pojo.getClass();
+    private static void saveSimpleField(Object pojo, ObjectNode node, PojoReflectorCore.ORMFieldInfo fieldInfo) throws Exception {
+        fieldInfo.field.setAccessible(true);
+        Object value = fieldInfo.field.get(pojo);
+        addValueToNode(node, fieldInfo.fieldName, value, fieldInfo.type, fieldInfo.isEnum, fieldInfo.isClass);
+    }
 
-        for (PojoReflectorCore.FieldInfoCore field : PojoReflectorCore.getFields(clazz, pojo)) {
-            try {
-                field.field.setAccessible(true);
-                Object value = field.field.get(pojo);
-                String prefixedName = prefix + field.fieldName;
-                addValueToNode(parentNode, prefixedName, value, field.type, field.isEnum, field.isClass);
-            } catch (IllegalAccessException e) {
-                log.warn("Failed to get flattened field '{}': {}", prefix + field.fieldName, e.getMessage());
-            }
+    private static void saveNestedField(Object pojo, ObjectNode node, PojoReflectorCore.ORMFieldInfo fieldInfo, DS_Cfg settings) throws Exception {
+        fieldInfo.field.setAccessible(true);
+        DS_Cfg nestedCfg = (DS_Cfg) fieldInfo.field.get(pojo);
+
+        if (nestedCfg == null) {
+            log.warn("Nested field '{}' is null, skipping", fieldInfo.fieldName);
+            return;
         }
 
-        // Recursively handle nested DS_Cfg within the flattened structure
-        for (Field nestedField : PojoReflectorCore.getNestedSettingsFields(clazz)) {
+        if (settings != null && settings.shouldFlatten(fieldInfo.fieldName)) {
+            addFlattenedFields(node, nestedCfg, fieldInfo.fieldName + "_");
+        } else {
+            node.set(fieldInfo.fieldName, nestedCfg.saveToNode());  // Via interface
+        }
+    }
+
+    private static void savePolymorphicField(Object pojo, ObjectNode node, PojoReflectorCore.ORMFieldInfo fieldInfo) throws Exception {
+        fieldInfo.field.setAccessible(true);
+        Object polyValue = fieldInfo.field.get(pojo);
+
+        if (polyValue == null) {
+            log.warn("Polymorphic field '{}' is null, skipping", fieldInfo.fieldName);
+            return;
+        }
+
+        // Create node with _type and all fields from the concrete object
+        ObjectNode polyNode = ((DS_Cfg) polyValue).saveToNode();  // Via interface
+        polyNode.put("_type", polyValue.getClass().getName());
+        node.set(fieldInfo.fieldName, polyNode);
+
+        log.trace("Saved polymorphic '{}' as {}", fieldInfo.fieldName, polyValue.getClass().getSimpleName());
+    }
+
+    /**
+     * Add fields with a prefix to a parent JSON node (flattened storage).
+     * Single-pass traversal.
+     */
+    private static void addFlattenedFields(ObjectNode parentNode, DS_Cfg pojo, String prefix) {
+        for (PojoReflectorCore.ORMFieldInfo fieldInfo : PojoReflectorCore.getAllORMFields(pojo.getClass())) {
             try {
-                nestedField.setAccessible(true);
-                DS_Cfg nestedCfg = (DS_Cfg) nestedField.get(pojo);
-                String fieldName = nestedField.getName();
+                switch (fieldInfo.category) {
+                    case SIMPLE -> {
+                        fieldInfo.field.setAccessible(true);
+                        Object value = fieldInfo.field.get(pojo);
+                        String prefixedName = prefix + fieldInfo.fieldName;
+                        addValueToNode(parentNode, prefixedName, value, fieldInfo.type, fieldInfo.isEnum, fieldInfo.isClass);
+                    }
+                    case NESTED -> {
+                        fieldInfo.field.setAccessible(true);
+                        DS_Cfg nestedCfg = (DS_Cfg) fieldInfo.field.get(pojo);
+                        if (nestedCfg == null) continue;
 
-                if (nestedCfg == null) {
-                    log.warn("Nested DS_Cfg field '{}' is null, skipping", fieldName);
-                    continue;
+                        if (pojo.shouldFlatten(fieldInfo.fieldName)) {
+                            addFlattenedFields(parentNode, nestedCfg, prefix + fieldInfo.fieldName + "_");
+                        } else {
+                            parentNode.set(prefix + fieldInfo.fieldName, nestedCfg.saveToNode());  // Via interface
+                        }
+                    }
+                    case SEPARATE, POLYMORPHIC -> {
+                        // Not supported in flattened mode
+                    }
                 }
-
-                if (pojo.shouldFlatten(fieldName)) {
-                    addFlattenedFields(parentNode, nestedCfg, prefix + fieldName + "_");
-                } else {
-                    parentNode.set(prefix + fieldName, pojoToNode(nestedCfg));
-                }
-            } catch (IllegalAccessException e) {
-                log.warn("Failed to get nested flattened field '{}': {}", nestedField.getName(), e.getMessage());
+            } catch (Exception e) {
+                log.warn("Failed to save flattened field '{}': {}", fieldInfo.fieldName, e.getMessage());
             }
         }
     }
@@ -590,7 +650,11 @@ public class AppCfgJson {
         ArrayNode root = mapper.createArrayNode();
 
         for (Object row : rowMap.values()) {
-            root.add(pojoToNode(row));
+            if (row instanceof DS_Cfg dsCfgRow) {
+                root.add(dsCfgRow.saveToNode());  // Via interface
+            } else {
+                root.add(objectToNode(row));  // Direct for non-DS_Cfg
+            }
         }
 
         writeJsonArray(file, root);

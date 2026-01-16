@@ -7,9 +7,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Backend-agnostic reflection utilities for settings POJOs.
@@ -29,57 +27,75 @@ public class PojoReflectorCore {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    /**
-     * Represents a single protected field with backend-agnostic metadata.
-     * For nested (flattened) fields, fieldPath contains the chain of fields to traverse.
-     */
-    public static class FieldInfoCore {
-        public final Field field;           // The leaf field
-        public final String fieldName;      // Java field name
-        public final Class<?> type;         // Field type
-        public final boolean isEnum;
-        public final boolean isClass;       // True if field is Class<?> type
-        public final Field[] fieldPath;     // Path from root for nested traversal
+    // =========================================================================
+    // Field Categories
+    // =========================================================================
 
-        public FieldInfoCore(Field field, String fieldName, Class<?> type, boolean isEnum, boolean isClass) {
-            this(field, fieldName, type, isEnum, isClass, new Field[] { field });
+    /**
+     * Category of an @DS_ORM field, determining how it should be processed.
+     */
+    public enum FieldCategory {
+        /** Simple value: primitive, String, enum, Class<?> */
+        SIMPLE,
+        /** Nested DS_Cfg object, embedded in same JSON */
+        NESTED,
+        /** DS_Cfg stored in separate file */
+        SEPARATE,
+        /** Polymorphic field with _type discriminator */
+        POLYMORPHIC
+    }
+
+    /**
+     * Unified field info for single-pass processing.
+     * Contains all metadata needed to load/save the field.
+     */
+    public static class ORMFieldInfo {
+        public final Field field;
+        public final String fieldName;
+        public final Class<?> type;
+        public final FieldCategory category;
+        public final boolean isEnum;
+        public final boolean isClass;
+        public final String[] polyArgs;  // Only for POLYMORPHIC fields
+
+        public ORMFieldInfo(Field field, FieldCategory category) {
+            this(field, category, null);
         }
 
-        public FieldInfoCore(Field field, String fieldName, Class<?> type, boolean isEnum, boolean isClass, Field[] fieldPath) {
+        public ORMFieldInfo(Field field, FieldCategory category, String[] polyArgs) {
             this.field = field;
-            this.fieldName = fieldName;
-            this.type = type;
-            this.isEnum = isEnum;
-            this.isClass = isClass;
-            this.fieldPath = fieldPath;
+            this.fieldName = field.getName();
+            this.type = field.getType();
+            this.category = category;
+            this.isEnum = type.isEnum();
+            this.isClass = Class.class.isAssignableFrom(type);
+            this.polyArgs = polyArgs;
         }
     }
 
-    // =========================================================================
-    // Field Discovery
-    // =========================================================================
-
     /**
-     * Get all @DS_ORM annotated fields from a POJO class.
-     * Scans the class hierarchy up to Object.
-     * Does NOT flatten nested POJOs — caller handles nesting.
-     *
-     * @param clazz The POJO class
-     * @param pojo The POJO instance (needed for shouldFlatten decisions, may be null)
-     * @return List of field metadata
+     * Get all @DS_ORM fields from a class hierarchy in a single pass.
+     * Each field is categorized for appropriate processing.
      */
-    public static List<FieldInfoCore> getFields(Class<?> clazz, DS_Cfg pojo) {
-        List<FieldInfoCore> fields = new ArrayList<>();
+    public static List<ORMFieldInfo> getAllORMFields(Class<?> clazz) {
+        List<ORMFieldInfo> fields = new ArrayList<>();
 
         for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field field : c.getDeclaredFields()) {
-                if (field.isAnnotationPresent(DS_ORM.class) && !Modifier.isStatic(field.getModifiers())) {
-                    FieldInfoCore info = mapField(field);
-                    if (info != null) {
-                        fields.add(info);
-                    }
-                    // If info is null, it's a nested POJO or DS_Cfg — caller handles
+                if (!field.isAnnotationPresent(DS_ORM.class) || Modifier.isStatic(field.getModifiers())) {
+                    continue;
                 }
+
+                FieldCategory category = categorizeField(field);
+                String[] polyArgs = null;
+
+                if (category == FieldCategory.POLYMORPHIC) {
+                    DS_ORM_POLY poly = field.getAnnotation(DS_ORM_POLY.class);
+                    polyArgs = poly.args();
+                }
+
+                fields.add(new ORMFieldInfo(field, category, polyArgs));
+                log.trace("Field {} -> {}", field.getName(), category);
             }
         }
 
@@ -87,35 +103,34 @@ public class PojoReflectorCore {
     }
 
     /**
-     * Map a Java field to FieldInfoCore.
-     * Returns null for nested POJOs and DS_Cfg (handled separately).
+     * Categorize a field based on its annotations and type.
+     * Priority: POLYMORPHIC > SEPARATE > NESTED > SIMPLE
      */
-    private static FieldInfoCore mapField(Field field) {
-        Class<?> type = field.getType();
-        String fieldName = field.getName();
-
-        boolean isEnum = type.isEnum();
-        boolean isClass = Class.class.isAssignableFrom(type);
-
-        // Check if it's a supported type
-        if (type.isPrimitive() ||
-            type == String.class ||
-            type == Integer.class || type == Long.class || type == Boolean.class || type == Double.class ||
-            isEnum || isClass) {
-            return new FieldInfoCore(field, fieldName, type, isEnum, isClass);
+    public static FieldCategory categorizeField(Field field) {
+        if (field.isAnnotationPresent(DS_ORM_POLY.class)) {
+            return FieldCategory.POLYMORPHIC;
         }
-
-        // Nested DS_Cfg — return null, caller handles
-        if (DS_Cfg.class.isAssignableFrom(type)) {
-            return null;
+        if (field.isAnnotationPresent(DS_ORM_SEPARATE.class)) {
+            return FieldCategory.SEPARATE;
         }
-
-        // Unsupported (arrays, collections, maps, plain POJOs)
-        throw new IllegalArgumentException(
-            "Unsupported field type: " + type.getName() + " for field: " + field.getName() +
-            ". Nested objects must implement DS_Cfg."
-        );
+        if (DS_Cfg.class.isAssignableFrom(field.getType())) {
+            return FieldCategory.NESTED;
+        }
+        return FieldCategory.SIMPLE;
     }
+
+    /**
+     * Check if a type is a supported simple type.
+     */
+    public static boolean isSimpleType(Class<?> type) {
+        return type.isPrimitive() ||
+               type == String.class ||
+               type == Integer.class || type == Long.class ||
+               type == Boolean.class || type == Double.class ||
+               type.isEnum() ||
+               Class.class.isAssignableFrom(type);
+    }
+
 
     // =========================================================================
     // Nested DS_Cfg Detection
@@ -126,44 +141,6 @@ public class PojoReflectorCore {
      */
     public static boolean isNestedSettings(Class<?> type) {
         return DS_Cfg.class.isAssignableFrom(type) && type != DS_Cfg.class;
-    }
-
-    /**
-     * Get all @DS_ORM annotated fields that are nested DS_Cfg.
-     * Excludes fields with @DS_ORM_SEPARATE (those are handled separately).
-     */
-    public static List<Field> getNestedSettingsFields(Class<?> clazz) {
-        List<Field> result = new ArrayList<>();
-        for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field field : c.getDeclaredFields()) {
-                if (field.isAnnotationPresent(DS_ORM.class) && !Modifier.isStatic(field.getModifiers())) {
-                    if (isNestedSettings(field.getType()) && !field.isAnnotationPresent(DS_ORM_SEPARATE.class)) {
-                        result.add(field);
-                    }
-                }
-            }
-        }
-        return result;
-    }
-
-    /**
-     * Get all @DS_ORM @DS_ORM_SEPARATE annotated fields that are DS_Cfg.
-     * These fields are stored in their own files, not embedded in parent JSON.
-     */
-    public static List<Field> getSeparateSettingsFields(Class<?> clazz) {
-        List<Field> result = new ArrayList<>();
-        for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field field : c.getDeclaredFields()) {
-                if (field.isAnnotationPresent(DS_ORM.class) &&
-                    field.isAnnotationPresent(DS_ORM_SEPARATE.class) &&
-                    !Modifier.isStatic(field.getModifiers())) {
-                    if (isNestedSettings(field.getType())) {
-                        result.add(field);
-                    }
-                }
-            }
-        }
-        return result;
     }
 
     // =========================================================================
