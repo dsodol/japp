@@ -96,4 +96,10 @@ public interface App {
     void route(FrameId fid, PanelName targetPanel);
 
     void hide(FrameId fid);
+
+    void activate(FrameId frameId);
+
+    List<ContentFrame> getAllFrames();
+
+    PanelName getLocation(FrameId frameId);
 }

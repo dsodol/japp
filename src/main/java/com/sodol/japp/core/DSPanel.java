@@ -266,7 +266,6 @@ public class DSPanel extends CTabFolder {
     // Selection Listener
     // =========================================================================
 
-/*
     private void setupSelectionListener() {
         addSelectionListener(new SelectionAdapter() {
             @Override
@@ -276,13 +275,12 @@ public class DSPanel extends CTabFolder {
                 if (selection != null) {
                     FrameId frameId = (FrameId) selection.getData("frameId");
                     if (frameId != null) {
-                        getApp().getFrameManager().activate(frameId);
+                        getApp().activate(frameId);
                     }
                 }
             }
         });
     }
-*/
 
     // =========================================================================
     // Close Listener
@@ -502,7 +500,7 @@ public class DSPanel extends CTabFolder {
     }
 
     private void setupDropTarget() {
-/*
+
         DropTarget target = new DropTarget(this, DND.DROP_MOVE);
         target.setTransfer(TextTransfer.getInstance());
 
@@ -519,12 +517,11 @@ public class DSPanel extends CTabFolder {
                 if (transferData == null) return;
 
                 // Find the frame by looking through all panels
-                FrameManager fm = getApp().getFrameManager();
-                ContentFrame frame = findFrameByTransferData(transferData, fm);
+                ContentFrame frame = findFrameByTransferData(transferData, getApp());
                 if (frame == null) return;
 
                 FrameId frameId = frame.getId();
-                PanelName sourcePanel = fm.getLocation(frameId);
+                PanelName sourcePanel = getApp().getLocation(frameId);
 
                 if (sourcePanel == name) {
                     // Same panel - reorder tabs
@@ -545,7 +542,7 @@ public class DSPanel extends CTabFolder {
                     }
 
                     log.debug("Drop: moving {} from {} to {} at index {}", frameId, sourcePanel, name, targetIndex);
-                    fm.route(frameId, name);
+                    app.route(frameId, name);
 
                     // If dropped on a specific tab, move to that position
                     if (targetIndex >= 0) {
@@ -557,15 +554,15 @@ public class DSPanel extends CTabFolder {
                 }
             }
         });
-*/
+
     }
 
     /**
      * Find a frame by the transfer data string (toString() output).
      * Used during drag/drop to locate the actual frame.
      */
-    private ContentFrame findFrameByTransferData(String transferData, FrameManager fm) {
-        for (ContentFrame frame : fm.getAllFrames()) {
+    private ContentFrame findFrameByTransferData(String transferData, App app) {
+        for (ContentFrame frame : app.getAllFrames()) {
             if (frame.getId().toString().equals(transferData)) {
                 return frame;
             }

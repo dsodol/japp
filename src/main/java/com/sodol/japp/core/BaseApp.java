@@ -20,12 +20,8 @@ import org.slf4j.LoggerFactory;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
 import java.nio.file.Path;
-import java.util.Arrays;
-import java.util.EnumMap;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.*;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Collectors;
 
 public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, App {
@@ -529,4 +525,48 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     public DSLayout getLayout() {
         return layout;
     }
+
+    public PanelName getLocation(FrameId frameId) {
+        if (layout != null) {
+            for (PanelName pn : layout.getAvailablePanels()) {
+                DSPanel panel = layout.getPanel(pn);
+                if (panel != null && panel.getFrame(frameId) != null) {
+                    return pn;
+                }
+            }
+        }
+        return PanelName.STAGING;
+    }
+
+    /**
+     * Get all frames (in all panels, registered, and staging).
+     *
+     * @return List of all frames
+     */
+    public List<ContentFrame> getAllFrames() {
+        List<ContentFrame> all = new ArrayList<>();
+
+        // Visible panels
+        if (layout != null) {
+            for (PanelName pn : layout.getAvailablePanels()) {
+                DSPanel panel = layout.getPanel(pn);
+                if (panel != null) {
+                    all.addAll(panel.getFrames());
+                }
+            }
+        }
+
+        // Staging (hidden frames)
+        all.addAll(staging.getFrames());
+
+        return all;
+    }
+
+    /**
+     * Get all frames currently in staging (hidden).
+     */
+    public List<ContentFrame> getAllFramesInStaging() {
+        return staging.getFrames();
+    }
+
 }
