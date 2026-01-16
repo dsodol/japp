@@ -1,5 +1,8 @@
 package com.sodol.japp.core;
 
+import ch.qos.logback.classic.LoggerContext;
+import com.sodol.infra.ErrorCollector;
+import com.sodol.infra.UIAppender;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_ORM_POLY;
 import com.sodol.japp.core.cfg.DS_ORM_SEPARATE;
@@ -53,9 +56,37 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
     protected PinnedFramesCfg pinnedFramesCfg = new PinnedFramesCfg();
 
+    // Error collector for UI alert system
+    protected ErrorCollector errorCollector = new ErrorCollector();
+
+    // UI appender for log viewer
+    protected UIAppender uiAppender;
+
     public BaseApp() {
         super();
 
+    }
+
+    @Override
+    public ErrorCollector getErrorCollector() {
+        return errorCollector;
+    }
+
+    /**
+     * Set up UIAppender for LogFrame to receive log events.
+     */
+    protected void setupUIAppender() {
+        uiAppender = new UIAppender(this);
+        uiAppender.setName("UIAppender");
+
+        // Add to Logback root logger
+        LoggerContext context = (LoggerContext) org.slf4j.LoggerFactory.getILoggerFactory();
+        ch.qos.logback.classic.Logger rootLogger = context.getLogger(ch.qos.logback.classic.Logger.ROOT_LOGGER_NAME);
+        uiAppender.setContext(context);
+        uiAppender.start();
+        rootLogger.addAppender(uiAppender);
+
+        log.debug("UIAppender configured for log viewer");
     }
 
     public static void main(String[] args) {
@@ -78,6 +109,9 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         Globals.app = this;
 
         super.init(args);
+
+        // Set up UIAppender for log viewer
+        setupUIAppender();
 
         staging = new DSPanel(getShell(), PanelName.STAGING);
         staging.setVisible(false);

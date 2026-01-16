@@ -3,13 +3,15 @@ package com.sodol.japp.subapps.default_subapp;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.ui.options.OptionsDialog;
 
 public class DefaultSubapp implements Subapp {
 
     protected FileBrowser2Frame fileBrowserFrame;
+    protected LogFrame logFrame;
+    protected LogViewTabProducer logViewTabProducer;
 /*
     protected AppInfoFrame appInfoFrame;
-    protected LogFrame logFrame;
     protected QuickViewFrame quickViewFrame;
     protected SnippetsFrame snippetsFrame;
     protected MCPInspectorFrame mcpInspectorFrame;
@@ -36,6 +38,7 @@ public class DefaultSubapp implements Subapp {
 
         return switch (simpleName) {
             case "FileBrowser2Frame" -> fileBrowserFrame;
+            case "LogFrame" -> logFrame;
             default -> null;
         };
     }
@@ -46,12 +49,18 @@ public class DefaultSubapp implements Subapp {
         if (frameClass == FileBrowser2Frame.class) {
             return fileBrowserFrame;
         }
+        if (frameClass == LogFrame.class) {
+            return logFrame;
+        }
         return null;
     }
 
     @Override
     public void initSubapp() {
         fileBrowserFrame = new FileBrowser2Frame(this);
+        logFrame = new LogFrame(this);
+        logViewTabProducer = new LogViewTabProducer(logFrame);
+        OptionsDialog.addTabProducer(logViewTabProducer);
     }
 
     @Override
@@ -77,5 +86,9 @@ public class DefaultSubapp implements Subapp {
     @Override
     public App getApp() {
         return app;
+    }
+
+    public LogViewTabProducer getLogViewTabProducer() {
+        return logViewTabProducer;
     }
 }

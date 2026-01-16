@@ -6,7 +6,7 @@ package com.sodol.japp.core;
 // import com.sodol.infra.DebugCursor;
 // import com.sodol.infra.DebugCursorImage;
 // import com.sodol.infra.DebugSettings;
-// import com.sodol.infra.ErrorCollector;
+import com.sodol.infra.ErrorCollector;
 
 import com.sodol.japp.core.layouts.DSLayout;
 import com.sodol.japp.subapps.texteditor.TextEditorFrame;
@@ -40,7 +40,8 @@ public interface App {
     // Commented out - no japp analog yet:
     // public DebugCursor getDebugCursor();
     // public DebugCursorImage getDebugCursorImage();
-    // public ErrorCollector getErrorCollector();
+
+    public ErrorCollector getErrorCollector();
 
     public FontDataCfg getAppEditorFontDataCfg();
 

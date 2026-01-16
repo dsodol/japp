@@ -7,15 +7,12 @@ public enum DS_LoggingLevel {
 
     public Level toLogbackLevel() {
         return switch (this) {
-
             case INFO -> Level.INFO;
             case ERROR -> Level.ERROR;
             case WARN -> Level.WARN;
             case TRACE -> Level.TRACE;
             case DEBUG -> Level.DEBUG;
-
             default -> Level.TRACE;
         };
     }
-
 }
