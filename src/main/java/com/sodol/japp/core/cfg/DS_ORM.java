@@ -18,6 +18,10 @@ import java.lang.annotation.Target;
  *     @DS_ORM protected String name = "default";
  *     @DS_ORM protected int count = 0;
  *
+ *     // For collections, specify element class explicitly:
+ *     @DS_ORM(elementClass = MyRow.class)
+ *     protected Map&lt;String, MyRow&gt; items = new LinkedHashMap&lt;&gt;();
+ *
  *     private String transientField;  // Not persisted (no annotation)
  * }
  * </pre>
@@ -25,4 +29,9 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.FIELD)
 public @interface DS_ORM {
+    /**
+     * Element class for collection fields (Map, List, Set).
+     * Required for collections. Ignored for non-collection fields.
+     */
+    Class<? extends DS_Cfg> elementClass() default DS_Cfg.class;
 }

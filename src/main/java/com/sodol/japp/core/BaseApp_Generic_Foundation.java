@@ -254,7 +254,7 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
      * Save logging class levels.
      */
     public void saveLoggingClassLevels() {
-        AppCfgJson.save(loggingClassLevels);
+        AppCfgJson.save(loggingClassLevels, LoggingClassLevelsRowCfg.class);
     }
 
     /**

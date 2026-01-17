@@ -63,12 +63,13 @@ public class PojoReflectorCore {
         public final boolean isEnum;
         public final boolean isClass;
         public final String[] polyArgs;  // Only for POLYMORPHIC fields
+        public final Class<? extends DS_Cfg> elementClass;  // Only for COLLECTION fields
 
         public ORMFieldInfo(Field field, FieldCategory category) {
-            this(field, category, null);
+            this(field, category, null, null);
         }
 
-        public ORMFieldInfo(Field field, FieldCategory category, String[] polyArgs) {
+        public ORMFieldInfo(Field field, FieldCategory category, String[] polyArgs, Class<? extends DS_Cfg> elementClass) {
             this.field = field;
             this.fieldName = field.getName();
             this.type = field.getType();
@@ -76,6 +77,7 @@ public class PojoReflectorCore {
             this.isEnum = type.isEnum();
             this.isClass = Class.class.isAssignableFrom(type);
             this.polyArgs = polyArgs;
+            this.elementClass = elementClass;
         }
     }
 
@@ -94,13 +96,19 @@ public class PojoReflectorCore {
 
                 FieldCategory category = categorizeField(field);
                 String[] polyArgs = null;
+                Class<? extends DS_Cfg> elementClass = null;
 
                 if (category == FieldCategory.POLYMORPHIC) {
                     DS_ORM_POLY poly = field.getAnnotation(DS_ORM_POLY.class);
                     polyArgs = poly.args();
+                } else if (category == FieldCategory.COLLECTION) {
+                    DS_ORM orm = field.getAnnotation(DS_ORM.class);
+                    if (orm.elementClass() != DS_Cfg.class) {
+                        elementClass = orm.elementClass();
+                    }
                 }
 
-                fields.add(new ORMFieldInfo(field, category, polyArgs));
+                fields.add(new ORMFieldInfo(field, category, polyArgs, elementClass));
                 log.trace("Field {} -> {}", field.getName(), category);
             }
         }

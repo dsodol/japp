@@ -395,7 +395,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             }
 
             // Save directly using row class
-            AppCfgJson.save(subappInfo);
+            AppCfgJson.save(subappInfo, SubappInfoRowCfg.class);
             log.info("Subapp options saved");
         }
     }
@@ -631,7 +631,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         }
 
         // Save directly using row class
-        AppCfgJson.save(pinnedFrames);
+        AppCfgJson.save(pinnedFrames, PinnedFrameRowCfg.class);
 
     }
 }

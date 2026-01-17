@@ -47,11 +47,11 @@ import java.util.function.Supplier;
  * </table>
  *
  * <h2>Collections</h2>
- * <p>Use the unified {@code load()} and {@code save()} methods for collections:
+ * <p>Use {@code load()} and {@code save()} with explicit element class:
  * <pre>{@code
  * Map<String, MyRow> map = new LinkedHashMap<>();
  * AppCfgJson.load(map, MyRow.class);
- * AppCfgJson.save(map);
+ * AppCfgJson.save(map, MyRow.class);
  * }</pre>
  *
  * <h2>Schema Evolution</h2>
@@ -73,10 +73,10 @@ import java.util.function.Supplier;
  * cfg.setValue("foo");
  * AppCfgJson.save(cfg);
  *
- * // 3. Collections
+ * // 3. Collections (element class required)
  * Map<String, MyRow> map = new LinkedHashMap<>();
  * AppCfgJson.load(map, MyRow.class);
- * AppCfgJson.save(map);
+ * AppCfgJson.save(map, MyRow.class);
  * }</pre>
  *
  * @see PojoReflectorCore Shared reflection utilities
@@ -433,7 +433,11 @@ public class AppCfgJson {
             return;  // Keep POJO default
         }
 
-        Class<?> elementType = PojoReflectorCore.getCollectionElementType(fieldInfo.field);
+        Class<?> elementType = fieldInfo.elementClass;
+        if (elementType == null) {
+            throw new CfgException("Collection field '" + fieldInfo.fieldName +
+                "' requires @DS_ORM(elementClass = ...) annotation");
+        }
         fieldInfo.field.setAccessible(true);
 
         if (Map.class.isAssignableFrom(fieldInfo.type)) {
@@ -544,24 +548,33 @@ public class AppCfgJson {
     // =========================================================================
 
     /**
-     * Save data to JSON file.
-     * Accepts DS_Cfg POJOs or collections (Map, List, Set) of DS_Cfg elements.
+     * Save a POJO to JSON file.
      *
-     * @param data POJO instance or collection to save
+     * @param pojo DS_Cfg POJO instance to save
      */
-    public static synchronized void save(Object data) {
+    public static synchronized void save(DS_Cfg pojo) {
+        ensureInitialized();
+        savePojo(pojo);
+    }
+
+    /**
+     * Save a collection to JSON file.
+     * Element class must be provided explicitly.
+     *
+     * @param collection Map, List, or Set of DS_Cfg elements
+     * @param elementClass The element type (for file naming)
+     */
+    public static synchronized void save(Object collection, Class<? extends DS_Cfg> elementClass) {
         ensureInitialized();
 
-        if (data instanceof DS_Cfg pojo) {
-            savePojo(pojo);
-        } else if (data instanceof Map<?, ?> map) {
-            saveCollection(map.values(), getElementClass(map.values(), "Map"));
-        } else if (data instanceof List<?> list) {
-            saveCollection(list, getElementClass(list, "List"));
-        } else if (data instanceof Set<?> set) {
-            saveCollection(set, getElementClass(set, "Set"));
+        if (collection instanceof Map<?, ?> map) {
+            saveCollection(map.values(), elementClass);
+        } else if (collection instanceof List<?> list) {
+            saveCollection(list, elementClass);
+        } else if (collection instanceof Set<?> set) {
+            saveCollection(set, elementClass);
         } else {
-            throw new CfgException("Unsupported type for save: " + data.getClass().getName());
+            throw new CfgException("Expected collection (Map, List, Set), got: " + collection.getClass().getName());
         }
     }
 
@@ -625,13 +638,6 @@ public class AppCfgJson {
         } catch (IOException e) {
             throw new CfgException("Failed to save collection " + elementClass.getSimpleName(), e);
         }
-    }
-
-    private static Class<?> getElementClass(Collection<?> collection, String collectionType) {
-        if (collection.isEmpty()) {
-            throw new CfgException("Cannot save empty " + collectionType + " - element type unknown");
-        }
-        return collection.iterator().next().getClass();
     }
 
     /**

@@ -719,7 +719,7 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         saveCfg();
 
         // Save per-class view levels
-        AppCfgJson.save(classLevels);
+        AppCfgJson.save(classLevels, LogFrameViewClassLevelRowCfg.class);
     }
 
     private void updateStatusBar() {
