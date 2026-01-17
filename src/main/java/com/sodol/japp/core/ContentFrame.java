@@ -139,7 +139,7 @@ public abstract class ContentFrame extends Composite {
      * Persists the change to settings via FrameManager.
      */
     public void setPinned(boolean pinned) {
-        log.debug("setPinned: {} -> {} for {}", this.pinned, pinned, getId());
+        log.debug("setPinned: {} -> {} for {}", this.pinned, pinned, this);
         this.pinned = pinned;
         updateTabText();
     }
@@ -241,9 +241,11 @@ public abstract class ContentFrame extends Composite {
      *
      * @return Distinguishing string, or null for singletons
      */
+
     public String getId() {
         return null;  // Default: singleton (no distinguishing id needed)
     }
+
 
     /**
      * Get the display title for this frame (shown in tab).

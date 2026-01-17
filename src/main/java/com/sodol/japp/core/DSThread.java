@@ -44,12 +44,8 @@ public class DSThread extends Thread {
         sb.append("[");
         sb.append(subapp.getClass().getSimpleName());
         if (frame != null) {
-            // Extract instance suffix from frame ID (e.g., "com...ClaudeSubapp:3" -> "3")
-            String frameId = frame.getId().toString();
-            int colonIndex = frameId.lastIndexOf(':');
-            if (colonIndex >= 0) {
-                sb.append(":").append(frameId.substring(colonIndex + 1));
-            }
+            // Use frame title for thread identification
+            sb.append(":").append(frame.getTitle());
         }
         sb.append("] ");
         sb.append(purpose);

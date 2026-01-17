@@ -476,7 +476,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         frame.moveTo(staging);
         frame.setFrameState(FrameState.STAGING);
 
-        log.debug("Hidden frame: {}", frame.getId());
+        log.debug("Hidden frame: {}", frame);
     }
 
     /**
@@ -510,7 +510,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         // Activate new (-> ROUTED_VISIBLE)
         activeFrame = frame;
         frame.setFrameState(FrameState.ROUTED_VISIBLE);
-        log.trace("Activated frame: {}", frame.getId());
+        log.trace("Activated frame: {}", frame);
     }
 
     /**
@@ -541,12 +541,12 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             PanelName refitted = layout.refit(targetPanelName);
             if (refitted != null) {
                 log.debug("Panel {} not available, refitting to {} for frame {}",
-                        targetPanelName, refitted, frame.getId());
+                        targetPanelName, refitted, frame);
                 targetPanelName = refitted;
                 targetPanel = layout.getPanel(targetPanelName);
             }
             if (targetPanel == null) {
-                log.debug("Panel {} not available, hiding frame {}", targetPanelName, frame.getId());
+                log.debug("Panel {} not available, hiding frame {}", targetPanelName, frame);
                 hide(frame);
                 return;
             }
@@ -568,7 +568,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         targetPanel.setSelection(tabItem);
         activate(frame);
 
-        log.trace("Routed frame {} to panel {}", frame.getId(), targetPanelName);
+        log.trace("Routed frame {} to panel {}", frame, targetPanelName);
     }
 
 

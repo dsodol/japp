@@ -1,7 +1,7 @@
 package com.sodol.dscw.mcp.generic;
 
-import com.sodol.japp.core.cfg.DS_ORM;
-import com.sodol.japp.core.cfg.DS_Cfg;
+import com.sodol.dscw.settings2.DS_ORM;
+import com.sodol.dscw.settings2.DS_Settings;
 
 /**
  * Settings for MCP servers running in backend mode.
@@ -9,7 +9,7 @@ import com.sodol.japp.core.cfg.DS_Cfg;
  * <p>
  * Can also run in standalone mode (no proxy registration) via {@link #isStandaloneMode()}.
  */
-public class McpBackendSettings extends McpSettings implements DS_Cfg {
+public class McpBackendSettings extends McpSettings implements DS_Settings {
 
     @DS_ORM protected boolean isStandaloneMode;
     @DS_ORM protected String backendName;

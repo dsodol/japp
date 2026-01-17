@@ -110,7 +110,7 @@ public class TextEditorSubapp implements Subapp {
 
         this.getApp().route(frame, frame.getDefaultPanel());
 
-        log.info("Created TextEditor frame: {}", frame.getId());
+        log.info("Created TextEditor frame: {}", frame);
         return frame;
     }
 
@@ -180,7 +180,7 @@ public class TextEditorSubapp implements Subapp {
             if (path != null) {
                 openFrames.remove(path);
             }
-            log.debug("TextEditor frame closed: {}", frame.getId());
+            log.debug("TextEditor frame closed: {}", frame);
         }
     }
 

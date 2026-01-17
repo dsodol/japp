@@ -84,7 +84,7 @@ public class DSPanel extends CTabFolder {
 
         frame.setTabItem(item);
 
-        log.trace("Added frame {} to panel {}", frame.getId(), name);
+        log.trace("Added frame {} to panel {}", frame, name);
         return item;
     }
 
@@ -114,7 +114,7 @@ public class DSPanel extends CTabFolder {
                 // Detach control before disposing CTabItem
                 item.setControl(null);
                 item.dispose();
-                log.trace("Removed frame {} from panel {}", frame.getId(), name);
+                log.trace("Removed frame {} from panel {}", frame, name);
                 return;
             }
         }
@@ -445,14 +445,14 @@ public class DSPanel extends CTabFolder {
                     return;
                 }
                 draggedFrame = (ContentFrame) ctrl;
-                log.trace("Drag started: {} from {}", draggedFrame.getId(), name);
+                log.trace("Drag started: {} from {}", draggedFrame, name);
             }
 
             @Override
             public void dragSetData(DragSourceEvent event) {
                 if (TextTransfer.getInstance().isSupportedType(event.dataType)) {
-                    // Use a unique identifier for transfer - class name + id
-                    String transferId = draggedFrame.getClass().getName() + ":" + draggedFrame.getId();
+                    // Use identity hash code for runtime transfer identification
+                    String transferId = draggedFrame.getClass().getName() + ":" + System.identityHashCode(draggedFrame);
                     event.data = transferId;
                 }
             }
@@ -505,7 +505,7 @@ public class DSPanel extends CTabFolder {
                         }
                     }
 
-                    log.debug("Drop: moving {} from {} to {} at index {}", frame.getId(), sourcePanel, name, targetIndex);
+                    log.debug("Drop: moving {} from {} to {} at index {}", frame, sourcePanel, name, targetIndex);
                     app.route(frame, name);
 
                     // If dropped on a specific tab, move to that position
@@ -527,7 +527,7 @@ public class DSPanel extends CTabFolder {
      */
     private ContentFrame findFrameByTransferData(String transferData, App app) {
         for (ContentFrame frame : app.getAllFrames()) {
-            String frameTransferId = frame.getClass().getName() + ":" + frame.getId();
+            String frameTransferId = frame.getClass().getName() + ":" + System.identityHashCode(frame);
             if (frameTransferId.equals(transferData)) {
                 return frame;
             }

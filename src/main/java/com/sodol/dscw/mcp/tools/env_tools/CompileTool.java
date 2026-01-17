@@ -1,7 +1,9 @@
 package com.sodol.dscw.mcp.tools.env_tools;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sodol.infra.SandboxViolationException;
 import com.sodol.dscw.mcp.tools.McpTool;
 import com.sodol.dscw.mcp.tools.ToolResult;
 import com.sodol.dscw.mcp.tools.ToolSchema;
@@ -62,6 +64,9 @@ public class CompileTool extends McpTool implements EnvTool {
 
     private final SandboxRegistryRealPaths registry;
 
+    @JsonProperty
+    private String path;
+
     public CompileTool(SandboxRegistryRealPaths registry, Consumer<McpTool> onExecuted) {
         super(onExecuted);
         this.registry = registry;
@@ -73,7 +78,21 @@ public class CompileTool extends McpTool implements EnvTool {
         StringBuilder output = new StringBuilder();
 
         try {
-            Path workingDir = registry.getCurrentDirectory();
+            // Resolve working directory: use path parameter if provided, otherwise current directory
+            Path workingDir;
+            if (path != null && !path.isEmpty()) {
+                try {
+                    workingDir = registry.resolve(path);
+                    if (!Files.isDirectory(workingDir)) {
+                        return ToolResult.error("Path is not a directory: " + path);
+                    }
+                    log.debug("Using provided path: {}", workingDir);
+                } catch (SandboxViolationException e) {
+                    return ToolResult.error("Path not allowed: " + path + ". Must be under allowed roots.");
+                }
+            } else {
+                workingDir = registry.getCurrentDirectory();
+            }
 
             // Step 0: Clean out/ directory first
             log.info("Cleaning out/ directory...");
