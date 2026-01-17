@@ -213,6 +213,11 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         super.init(args);
 
+        initBaseAppPhase01();
+
+        initSubapps();
+
+        restorePinnedFrames();
 
     }
 
@@ -620,7 +625,6 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     protected void onAppClose() {
         super.onAppClose();
 
-/*
         pinnedFrames.clear();
         List<ContentFrame> frames = getAllFrames();
         for (ContentFrame frame: frames) {
@@ -636,7 +640,6 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         // Save directly using row class
         AppCfgJson.save(pinnedFrames, PinnedFrameRowCfg.class);
-*/
 
     }
 
