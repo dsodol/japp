@@ -359,6 +359,11 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
             trimBuffer();
         }
 
+        // Only render if frame is visible - otherwise just buffer
+        if (getFrameState() != FrameState.ROUTED_VISIBLE) {
+            return;
+        }
+
         // Check if event passes current filter before rendering
         if (!passesFilter(event)) {
             return;
@@ -707,6 +712,7 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
     public void onFrameStateChanged(FrameState oldState, FrameState newState) {
         if (newState == FrameState.ROUTED_VISIBLE) {
             log.trace("LogFrame activated");
+            rerenderLog();  // Render all buffered events at once
             updateStatusBar();
         } else if (oldState == FrameState.ROUTED_VISIBLE) {
             log.trace("LogFrame deactivated");
