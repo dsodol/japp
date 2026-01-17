@@ -6,6 +6,8 @@ import ch.qos.logback.classic.spi.IThrowableProxy;
 import ch.qos.logback.classic.spi.StackTraceElementProxy;
 import com.sodol.japp.core.*;
 import com.sodol.japp.core.cfg.AppCfgJson;
+import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.ui.options.OptionsDialog;
 import com.sodol.infra.UIAppender;
 import org.eclipse.swt.SWT;
@@ -40,7 +42,7 @@ import java.util.Map;
  * Uses UIAppender's ring buffer as the authoritative source of log history.
  * When opened, queries UIAppender for existing events and renders them.
  */
-public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
+public class LogFrame extends SingletonFrame implements UIAppender.LogListener, DS_SingleRowCfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private static final String[] LOG_LEVEL_NAMES = {"TRACE", "DEBUG", "INFO", "WARN", "ERROR"};
@@ -60,27 +62,28 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
     private final List<ILoggingEvent> events = new ArrayList<>();
     private final Object eventsLock = new Object();
 
-    // View settings
-    private boolean showTimestamp = true;
-    private boolean showLevel = true;
-    private boolean showClass = true;
-    private boolean showMethod = true;
-    private boolean showLine = true;
-    private boolean useFullClass = false;
-    private Level levelFilter = Level.TRACE;
-    private String classFilter = "";
+    // View settings (persisted via DS_SingleRowCfg)
+    @DS_ORM protected boolean showTimestamp = true;
+    @DS_ORM protected boolean showLevel = true;
+    @DS_ORM protected boolean showClass = true;
+    @DS_ORM protected boolean showMethod = true;
+    @DS_ORM protected boolean showLine = true;
+    @DS_ORM protected boolean useFullClass = false;
+    @DS_ORM protected String levelFilter = "TRACE";
+    @DS_ORM protected String classFilter = "";
     private static final int BUFFER_LIMIT_DEFAULT = 10000;
-    private int maxRecords = BUFFER_LIMIT_DEFAULT;
+    @DS_ORM protected int maxRecords = BUFFER_LIMIT_DEFAULT;
+    @DS_ORM protected boolean autoScroll = true;
+    @DS_ORM protected String fontFamily = "Consolas";
+    @DS_ORM protected int fontSize = 10;
+    @DS_ORM protected int fontStyle = 0;
 
-    // UI state
-    private boolean autoScroll = true;
+    // Runtime-only state (not persisted)
+    private Level levelFilterParsed = Level.TRACE;
     private int contextMenuLineIndex = -1;
 
     // Status bar section
     private Label statusLabel;
-
-    // Frame settings
-    private LogFrameViewCfg viewCfg;
     
     // Direct Map instead of wrapper class
     private Map<String, LogFrameViewClassLevelRowCfg> classLevels = new LinkedHashMap<>();
@@ -107,11 +110,13 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
 
     @Override
     public void createContent() {
-        // Load settings
-        viewCfg = new LogFrameViewCfg();
-        viewCfg.loadCfg();
-        
-        // Load directly using row class
+        // Load settings directly into this frame (implements DS_SingleRowCfg)
+        loadCfg();
+
+        // Parse level filter string to Level object
+        levelFilterParsed = Level.toLevel(levelFilter, Level.TRACE);
+
+        // Load per-class view levels
         classLevels = AppCfgJson.loadMap(LogFrameViewClassLevelRowCfg.class);
 
         GridLayout layout = new GridLayout(1, false);
@@ -119,9 +124,6 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
         layout.marginHeight = 0;
         layout.verticalSpacing = 2;
         setLayout(layout);
-
-        // Load view settings from persisted settings
-        loadViewSettings();
 
         // Create toolbar
         createToolbar();
@@ -209,12 +211,12 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
 
         levelFilterCombo = new Combo(toolbar, SWT.READ_ONLY);
         levelFilterCombo.setItems(LOG_LEVEL_NAMES);
-        levelFilterCombo.select(getLevelIndex(levelFilter));
+        levelFilterCombo.select(getLevelIndex(levelFilterParsed));
         levelFilterCombo.addListener(SWT.Selection, e -> {
             int idx = levelFilterCombo.getSelectionIndex();
             if (idx >= 0 && idx < LOG_LEVELS.length) {
-                levelFilter = LOG_LEVELS[idx];
-                saveViewSettings();
+                levelFilterParsed = LOG_LEVELS[idx];
+                levelFilter = levelFilterParsed.toString();
                 rerenderLog();
             }
         });
@@ -231,7 +233,6 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
         classFilterText.setText(classFilter);
         classFilterText.addListener(SWT.Modify, e -> {
             classFilter = classFilterText.getText();
-            saveViewSettings();
             rerenderLog();
         });
 
@@ -286,7 +287,6 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
         autoScrollItem.setSelection(autoScroll);
         autoScrollItem.addListener(SWT.Selection, e -> {
             autoScroll = autoScrollItem.getSelection();
-            viewCfg.setAutoScroll(autoScroll);
             updateStatusBar();
         });
 
@@ -299,25 +299,8 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
 
     private void loadLogFont() {
         // Create font from persisted settings
-        logFont = new Font(getDisplay(),
-            viewCfg.getFontFamily(), viewCfg.getFontSize(), viewCfg.getFontStyle());
+        logFont = new Font(getDisplay(), fontFamily, fontSize, fontStyle);
         text.setFont(logFont);
-    }
-
-    /**
-     * Load view settings from persisted settings.
-     */
-    private void loadViewSettings() {
-        showTimestamp = viewCfg.isShowTimestamp();
-        showLevel = viewCfg.isShowLevel();
-        showClass = viewCfg.isShowClass();
-        showMethod = viewCfg.isShowMethod();
-        showLine = viewCfg.isShowLine();
-        useFullClass = viewCfg.isUseFullClass();
-        levelFilter = Level.toLevel(viewCfg.getLevelFilter(), Level.TRACE);
-        classFilter = viewCfg.getClassFilter();
-        maxRecords = viewCfg.getMaxRecords();
-        autoScroll = viewCfg.isAutoScroll();
     }
 
     private Level dsLevelToLogback(DS_LoggingLevel level) {
@@ -332,30 +315,20 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
     }
 
     /**
-     * Reload all view settings after dialog changes.
+     * Reload view and re-render log display.
      */
     public void reloadViewLevelSettings() {
-        loadViewSettings();
+        levelFilterParsed = Level.toLevel(levelFilter, Level.TRACE);
         rerenderLog();
     }
 
     /**
-     * Save quick filter changes to settings.
-     */
-    private void saveViewSettings() {
-        viewCfg.setLevelFilter(levelFilter.toString());
-        viewCfg.setClassFilter(classFilter);
-        // Note: full save happens on app exit via saveInnerUISettings()
-    }
-
-    /**
      * Apply new view settings from the settings dialog.
-     * Updates both local state and settings object.
+     * Fields are persisted directly (this class implements DS_SingleRowCfg).
      */
     public void applyViewSettings(boolean showTimestamp, boolean showLevel, boolean showClass,
                                    boolean showMethod, boolean showLine, boolean useFullClass,
                                    int bufferLimit) {
-        // Update local state
         this.showTimestamp = showTimestamp;
         this.showLevel = showLevel;
         this.showClass = showClass;
@@ -363,15 +336,6 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
         this.showLine = showLine;
         this.useFullClass = useFullClass;
         this.maxRecords = bufferLimit;
-
-        // Update settings object
-        viewCfg.setShowTimestamp(showTimestamp);
-        viewCfg.setShowLevel(showLevel);
-        viewCfg.setShowClass(showClass);
-        viewCfg.setShowMethod(showMethod);
-        viewCfg.setShowLine(showLine);
-        viewCfg.setUseFullClass(useFullClass);
-        viewCfg.setMaxRecords(bufferLimit);
 
         // Trim buffer if needed and re-render
         trimBuffer();
@@ -461,7 +425,7 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
         }
 
         // Toolbar level filter
-        if (!eventLevel.isGreaterOrEqual(levelFilter)) {
+        if (!eventLevel.isGreaterOrEqual(levelFilterParsed)) {
             return false;
         }
 
@@ -694,13 +658,6 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
     public int getMaxRecords() { return maxRecords; }
 
     /**
-     * Get the view config object.
-     */
-    public LogFrameViewCfg getViewCfg() {
-        return viewCfg;
-    }
-
-    /**
      * Get the class levels map.
      */
     public Map<String, LogFrameViewClassLevelRowCfg> getClassLevels() {
@@ -757,11 +714,10 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
 
     @Override
     public void saveInnerUISettings() {
-        // Update settings from current state before saving
-        viewCfg.setAutoScroll(autoScroll);
-        viewCfg.saveCfg();
-        
-        // Save directly using row class
+        // Save this frame's settings (implements DS_SingleRowCfg)
+        saveCfg();
+
+        // Save per-class view levels
         AppCfgJson.saveMap(classLevels, LogFrameViewClassLevelRowCfg.class);
     }
 

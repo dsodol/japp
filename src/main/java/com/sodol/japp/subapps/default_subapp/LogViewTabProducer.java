@@ -2,7 +2,6 @@ package com.sodol.japp.subapps.default_subapp;
 
 import com.sodol.japp.core.DS_LoggingLevel;
 import com.sodol.japp.core.LogFrameViewClassLevelRowCfg;
-import com.sodol.japp.core.LogFrameViewCfg;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.ui.dstree.DSTree;
 import com.sodol.japp.ui.dstree.DSTreeColumn;
@@ -85,15 +84,14 @@ public class LogViewTabProducer implements OptionsDlgTabProducer {
 
     @Override
     public void createContent(Composite parent, CfgEditInfo editInfo) {
-        // Initialize pending values from current config
-        LogFrameViewCfg viewCfg = logFrame.getViewCfg();
-        pendingShowTimestamp = viewCfg.isShowTimestamp();
-        pendingShowLevel = viewCfg.isShowLevel();
-        pendingShowClass = viewCfg.isShowClass();
-        pendingShowMethod = viewCfg.isShowMethod();
-        pendingShowLine = viewCfg.isShowLine();
-        pendingUseFullClass = viewCfg.isUseFullClass();
-        pendingBufferLimit = viewCfg.getMaxRecords();
+        // Initialize pending values from current LogFrame fields
+        pendingShowTimestamp = logFrame.isShowTimestamp();
+        pendingShowLevel = logFrame.isShowLevel();
+        pendingShowClass = logFrame.isShowClass();
+        pendingShowMethod = logFrame.isShowMethod();
+        pendingShowLine = logFrame.isShowLine();
+        pendingUseFullClass = logFrame.isUseFullClass();
+        pendingBufferLimit = logFrame.getMaxRecords();
         pendingClassLevels.clear();
 
         // Change layout to single column

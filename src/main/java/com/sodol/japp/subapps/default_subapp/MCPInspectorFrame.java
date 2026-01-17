@@ -48,7 +48,11 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
 
     // State
     private java.util.List<McpServerEntry> servers = new ArrayList<>();
-    private MCPInspectorFrameSettings settings;
+
+    // Persisted settings (via DS_SingleRowCfg)
+    @DS_ORM protected int selectedServerIndex = 0;
+    @DS_ORM protected String lastManualUrl = "http://localhost:43875/mcp";
+    @DS_ORM protected String detailLevel = "MEDIUM";
 
     public MCPInspectorFrame(Subapp owner) {
         super(owner);
@@ -66,16 +70,17 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
 
     @Override
     public void saveInnerUISettings() {
-        // Copy current state to settings
-        settings.setSelectedServerIndex(serverCombo.getSelectionIndex());
-        settings.setLastManualUrl(urlText.getText());
-        settings.setDetailLevel(logPanel.getDetailLevel().name());
-        //AppSettings2.save(settings);
+        // Copy current state to fields
+        selectedServerIndex = serverCombo.getSelectionIndex();
+        lastManualUrl = urlText.getText();
+        detailLevel = logPanel.getDetailLevel().name();
+        saveCfg();
     }
 
     @Override
     public void createContent() {
-        //settings = AppSettings2.load(new MCPInspectorFrameSettings());
+        // Load persisted settings into this frame
+        loadCfg();
 
         setLayout(new GridLayout(1, false));
 
@@ -106,9 +111,8 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
 
         urlText = new Text(row1, SWT.BORDER);
         urlText.setLayoutData(new RowData(250, SWT.DEFAULT));
-        // Restore last manual URL or use default
-        String savedUrl = settings.getLastManualUrl();
-        urlText.setText(savedUrl != null && !savedUrl.isEmpty() ? savedUrl : "http://localhost:43875/mcp");
+        // Restore last manual URL
+        urlText.setText(lastManualUrl != null && !lastManualUrl.isEmpty() ? lastManualUrl : "http://localhost:43875/mcp");
 
         connectButton = new Button(row1, SWT.PUSH);
         connectButton.setText("Connect");
@@ -133,7 +137,7 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
 
     protected void loadDetailLevel() {
         try {
-            HttpLogPanel.DetailLevel level = HttpLogPanel.DetailLevel.valueOf(settings.getDetailLevel());
+            HttpLogPanel.DetailLevel level = HttpLogPanel.DetailLevel.valueOf(detailLevel);
             logPanel.setDetailLevel(level);
         } catch (IllegalArgumentException e) {
             logPanel.setDetailLevel(HttpLogPanel.DetailLevel.MEDIUM);
@@ -141,7 +145,7 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
     }
 
     protected void saveDetailLevel() {
-        settings.setDetailLevel(logPanel.getDetailLevel().name());
+        detailLevel = logPanel.getDetailLevel().name();
     }
 
     // ======================== Server Management ========================
@@ -164,9 +168,8 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
         }
         if (!servers.isEmpty()) {
             // Select saved server index
-            int idx = settings.getSelectedServerIndex();
-            if (idx >= 0 && idx < servers.size()) {
-                serverCombo.select(idx);
+            if (selectedServerIndex >= 0 && selectedServerIndex < servers.size()) {
+                serverCombo.select(selectedServerIndex);
             } else {
                 serverCombo.select(0);
             }
@@ -184,7 +187,7 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
             McpServerEntry server = servers.get(idx);
             urlText.setText(server.getUrl());
             if (persist) {
-                settings.setSelectedServerIndex(idx);
+                selectedServerIndex = idx;
             }
         }
     }
@@ -543,23 +546,6 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
         public String toString() {
             return name != null ? name : url;
         }
-    }
-
-    public class MCPInspectorFrameSettings implements DS_SingleRowCfg {
-
-        @DS_ORM
-        protected int selectedServerIndex = 0;
-        @DS_ORM protected String lastManualUrl = "http://localhost:43875/mcp";
-        @DS_ORM protected String detailLevel = "MEDIUM";
-
-        public int getSelectedServerIndex() { return selectedServerIndex; }
-        public void setSelectedServerIndex(int selectedServerIndex) { this.selectedServerIndex = selectedServerIndex; }
-
-        public String getLastManualUrl() { return lastManualUrl; }
-        public void setLastManualUrl(String lastManualUrl) { this.lastManualUrl = lastManualUrl; }
-
-        public String getDetailLevel() { return detailLevel; }
-        public void setDetailLevel(String detailLevel) { this.detailLevel = detailLevel; }
     }
 
 }
