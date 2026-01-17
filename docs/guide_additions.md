@@ -10,3 +10,6 @@ MyFrame implements DS_SingleRowCfg {
     @DS_ORM Integer mySettingCfg;
 }
 
+## 2. SWT fixes
+
+1. register exe's icon instead of generic app icon
