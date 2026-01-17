@@ -208,12 +208,10 @@ public class DevMcpUtils2 {
      * @param clazz  The server class (for log file naming)
      */
     public static void initLogging(Config config, Class<?> clazz) {
-        // Stage 0: Capture any early logs in memory (no console output)
-        AppLogger.initializeInMemoryOnly();
-        // Stage 1: File logging
+        // Stage 0: Capture early logs in UIAppender buffer (no console output)
+        AppLogger.initializeUIAppenderOnly();
+        // Stage 1: File logging (flushes UIAppender buffer to file automatically)
         AppLogger.initialize(Path.of(config.workingDirectory()), clazz);
-        // Flush early logs to file
-        AppLogger.flushEarlyLogs();
         // Log PID
         log.info("PID: {}", ProcessHandle.current().pid());
     }

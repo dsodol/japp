@@ -173,10 +173,9 @@ public class McpStdioRelay {
             System.exit(1);
         }
 
-        // Initialize logging (in-memory first, then file - prevents stdout pollution)
-        AppLogger.initializeInMemoryOnly();
+        // Initialize logging (UIAppender first, then file - prevents stdout pollution)
+        AppLogger.initializeUIAppenderOnly();
         AppLogger.initialize(Path.of(workingDirectory), McpStdioRelay.class);
-        AppLogger.flushEarlyLogs();
 
         log.info("PID: {}", ProcessHandle.current().pid());
         log.info("McpStdioRelay starting");

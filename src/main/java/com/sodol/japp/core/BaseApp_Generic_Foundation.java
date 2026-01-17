@@ -73,7 +73,7 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
 
     public void initArgsAndLogging(String[] args) {
 
-        AppLogger.initializeInMemoryOnly();
+        AppLogger.initializeUIAppenderOnly();
 
         this.appArgs = new AppArgs(args);
 
@@ -112,9 +112,6 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
         ///////////////////////// File logging
 
         AppLogger.initializeBasic(getWorkingDirectory(), this.getClass());
-
-        // Flush early buffered logs now that all appenders are attached
-        AppLogger.flushEarlyLogs();
 
         log.info("Starting {} [{}], PID={}", this.getClass().getSimpleName(), BuildNumber.VALUE, ProcessHandle.current().pid());
 

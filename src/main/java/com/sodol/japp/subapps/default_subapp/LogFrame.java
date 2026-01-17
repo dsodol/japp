@@ -1,10 +1,12 @@
 package com.sodol.japp.subapps.default_subapp;
 
 import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.IThrowableProxy;
+import ch.qos.logback.classic.spi.StackTraceElementProxy;
 import com.sodol.japp.core.*;
 import com.sodol.japp.core.cfg.AppCfgJson;
 import com.sodol.japp.ui.options.OptionsDialog;
-import com.sodol.infra.LogRecord;
 import com.sodol.infra.UIAppender;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.StyleRange;
@@ -21,26 +23,28 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
- * Log viewer content frame with structured record storage and view filtering.
+ * Log viewer content frame with ILoggingEvent storage and view filtering.
  * Shows logs in real-time with configurable display settings.
  * Connects to AppLogger via UIAppender listener.
+ * 
+ * Uses UIAppender's ring buffer as the authoritative source of log history.
+ * When opened, queries UIAppender for existing events and renders them.
  */
 public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private static final String[] LOG_LEVEL_NAMES = {"TRACE", "DEBUG", "INFO", "WARN", "ERROR"};
     private static final Level[] LOG_LEVELS = {Level.TRACE, Level.DEBUG, Level.INFO, Level.WARN, Level.ERROR};
-
-    // Pattern to extract class name from log line (for right-click -> Configure Logging)
-    private static final Pattern CLASS_NAME_PATTERN = Pattern.compile("\\] \\[([\\w.]+)");
 
     // UI components
     private Composite toolbar;
@@ -52,10 +56,9 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
     private Font logFont;
     private Color errorColor;
 
-    // Structured log storage
-    private final List<LogRecord> records = new ArrayList<>();
-    private long bufferBytes = 0;
-    private final Object recordsLock = new Object();
+    // Local event cache (subset of UIAppender's buffer, for display)
+    private final List<ILoggingEvent> events = new ArrayList<>();
+    private final Object eventsLock = new Object();
 
     // View settings
     private boolean showTimestamp = true;
@@ -161,7 +164,10 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
             UIAppender.removeUIListener(this);
         });
 
-        // Register as log listener
+        // Load history from UIAppender's buffer
+        loadHistoryFromUIAppender();
+
+        // Register as log listener for future events
         UIAppender.addUIListener(this);
         log.debug("LogFrame created and listening for log events");
 
@@ -170,6 +176,26 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
         statusLabel = new Label(statusSection, SWT.NONE);
         statusLabel.setText("");
         updateStatusBar();
+    }
+
+    /**
+     * Load existing events from UIAppender's ring buffer.
+     * Called once during createContent() to populate history.
+     */
+    private void loadHistoryFromUIAppender() {
+        UIAppender appender = UIAppender.getInstance();
+        if (appender == null) {
+            return;
+        }
+
+        List<ILoggingEvent> history = appender.getEvents();
+        synchronized (eventsLock) {
+            events.addAll(history);
+            trimBuffer();
+        }
+
+        // Render the history
+        rerenderLog();
     }
 
     private void createToolbar() {
@@ -365,55 +391,98 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
         rerenderLog();
     }
 
-    // ======================== Structured Record Handling ========================
+    // ======================== ILoggingEvent Handling ========================
 
     /**
-     * Receives structured log records from UIAppender.
+     * Receives log events from UIAppender.
      */
     @Override
-    public void onLogRecord(LogRecord record) {
+    public void onLoggingEvent(ILoggingEvent event) {
         if (text == null || text.isDisposed()) {
             return;
         }
 
-        synchronized (recordsLock) {
-            records.add(record);
-            bufferBytes += record.estimatedBytes();
+        synchronized (eventsLock) {
+            events.add(event);
             trimBuffer();
         }
 
-        // Check if record passes current filter before rendering
-        if (!passesFilter(record)) {
+        // Check if event passes current filter before rendering
+        if (!passesFilter(event)) {
             return;
         }
 
         text.getDisplay().asyncExec(() -> {
             if (text.isDisposed()) return;
-            appendRecordToDisplay(record);
+            appendEventToDisplay(event);
         });
     }
 
-    private boolean passesFilter(LogRecord record) {
-        String className = record.className();
-        Level recordLevel = record.level();
+    /**
+     * Extract class name from ILoggingEvent's caller data.
+     */
+    private String getClassName(ILoggingEvent event) {
+        StackTraceElement[] callerData = event.getCallerData();
+        if (callerData != null && callerData.length > 0) {
+            return callerData[0].getClassName();
+        }
+        return event.getLoggerName(); // Fallback to logger name
+    }
+
+    /**
+     * Extract method name from ILoggingEvent's caller data.
+     */
+    private String getMethodName(ILoggingEvent event) {
+        StackTraceElement[] callerData = event.getCallerData();
+        if (callerData != null && callerData.length > 0) {
+            return callerData[0].getMethodName();
+        }
+        return "";
+    }
+
+    /**
+     * Extract line number from ILoggingEvent's caller data.
+     */
+    private int getLineNumber(ILoggingEvent event) {
+        StackTraceElement[] callerData = event.getCallerData();
+        if (callerData != null && callerData.length > 0) {
+            return callerData[0].getLineNumber();
+        }
+        return 0;
+    }
+
+    /**
+     * Get simple class name (last part after the last dot).
+     */
+    private String getSimpleClassName(String fullClassName) {
+        if (fullClassName == null) return "";
+        int dot = fullClassName.lastIndexOf('.');
+        return dot >= 0 ? fullClassName.substring(dot + 1) : fullClassName;
+    }
+
+    private boolean passesFilter(ILoggingEvent event) {
+        String className = getClassName(event);
+        Level eventLevel = event.getLevel();
 
         // Check per-class view level threshold
         Level classThreshold = getClassViewLevel(className);
         if (classThreshold != null) {
-            // Check if record meets per-class threshold
-            if (!recordLevel.isGreaterOrEqual(classThreshold)) {
+            // Check if event meets per-class threshold
+            if (!eventLevel.isGreaterOrEqual(classThreshold)) {
                 return false;
             }
         }
 
         // Toolbar level filter
-        if (!record.meetsLevelThreshold(levelFilter)) {
+        if (!eventLevel.isGreaterOrEqual(levelFilter)) {
             return false;
         }
 
         // Class text filter
-        if (!record.matchesClassFilter(classFilter)) {
-            return false;
+        if (classFilter != null && !classFilter.isEmpty()) {
+            if (className == null || !className.toLowerCase().contains(classFilter.toLowerCase())) {
+                return false;
+            }
         }
 
         return true;
@@ -431,7 +500,7 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
 
         // Check parent packages for inherited setting
         String parentPath = className;
-        while (parentPath.contains(".")) {
+        while (parentPath != null && parentPath.contains(".")) {
             parentPath = parentPath.substring(0, parentPath.lastIndexOf('.'));
             Level parentLevel = classViewLevels.get(parentPath);
             if (parentLevel != null) {
@@ -442,15 +511,115 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
         return null; // No explicit setting - use default (show all)
     }
 
-    private void appendRecordToDisplay(LogRecord record) {
-        String formatted = record.format(showTimestamp, showLevel, showClass, showMethod, showLine, useFullClass);
-        formatted += "\n";
+    /**
+     * Format an ILoggingEvent for display.
+     */
+    private String formatEvent(ILoggingEvent event) {
+        StringBuilder sb = new StringBuilder();
+
+        if (showTimestamp) {
+            Instant instant = Instant.ofEpochMilli(event.getTimeStamp());
+            ZonedDateTime zdt = instant.atZone(ZoneId.systemDefault());
+            sb.append(String.format("[%04d-%02d-%02d %02d:%02d:%02d.%03d]",
+                zdt.getYear(), zdt.getMonthValue(), zdt.getDayOfMonth(),
+                zdt.getHour(), zdt.getMinute(), zdt.getSecond(),
+                zdt.getNano() / 1_000_000));
+        }
+
+        if (showLevel) {
+            if (sb.length() > 0) sb.append(" ");
+            sb.append("[").append(event.getLevel().toString()).append("]");
+        }
+
+        String className = getClassName(event);
+        String methodName = getMethodName(event);
+        int lineNumber = getLineNumber(event);
+
+        if (showClass || showMethod || showLine) {
+            if (sb.length() > 0) sb.append(" ");
+            sb.append("[");
+
+            if (showClass) {
+                sb.append(useFullClass ? className : getSimpleClassName(className));
+            }
+
+            if (showMethod && methodName != null && !methodName.isEmpty()) {
+                if (showClass) sb.append(".");
+                sb.append(methodName);
+            }
+
+            if (showLine && lineNumber > 0) {
+                sb.append(":").append(lineNumber);
+            }
+
+            sb.append("]");
+        }
+
+        if (sb.length() > 0) sb.append(" ");
+        sb.append(event.getFormattedMessage());
+
+        // Append exception stack trace if present
+        IThrowableProxy throwableProxy = event.getThrowableProxy();
+        if (throwableProxy != null) {
+            sb.append("\n").append(formatThrowable(throwableProxy));
+        }
+
+        return sb.toString();
+    }
+
+    /**
+     * Format a throwable proxy to a string with stack trace.
+     */
+    private String formatThrowable(IThrowableProxy throwableProxy) {
+        StringBuilder sb = new StringBuilder();
+        formatThrowableRecursive(sb, throwableProxy, "");
+        return sb.toString();
+    }
+
+    /**
+     * Recursively format throwable and its causes.
+     */
+    private void formatThrowableRecursive(StringBuilder sb, IThrowableProxy proxy, String prefix) {
+        // Exception class and message
+        sb.append(prefix).append(proxy.getClassName());
+        if (proxy.getMessage() != null) {
+            sb.append(": ").append(proxy.getMessage());
+        }
+        sb.append("\n");
+
+        // Stack trace
+        StackTraceElementProxy[] stackTrace = proxy.getStackTraceElementProxyArray();
+        if (stackTrace != null) {
+            for (StackTraceElementProxy step : stackTrace) {
+                sb.append(prefix).append("\tat ").append(step.getSTEAsString()).append("\n");
+            }
+        }
+
+        // Suppressed exceptions
+        IThrowableProxy[] suppressed = proxy.getSuppressed();
+        if (suppressed != null) {
+            for (IThrowableProxy sup : suppressed) {
+                sb.append(prefix).append("Suppressed: ");
+                formatThrowableRecursive(sb, sup, prefix + "\t");
+            }
+        }
+
+        // Cause
+        IThrowableProxy cause = proxy.getCause();
+        if (cause != null) {
+            sb.append(prefix).append("Caused by: ");
+            formatThrowableRecursive(sb, cause, prefix);
+        }
+    }
+
+    private void appendEventToDisplay(ILoggingEvent event) {
+        String formatted = formatEvent(event) + "\n";
 
         int startOffset = text.getCharCount();
         text.append(formatted);
 
         // Apply red color for ERROR level
-        if (record.level() == Level.ERROR && errorColor != null && !errorColor.isDisposed()) {
+        if (event.getLevel() == Level.ERROR && errorColor != null && !errorColor.isDisposed()) {
             StyleRange style = new StyleRange();
             style.start = startOffset;
             style.length = formatted.length();
@@ -464,12 +633,11 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
     }
 
     private void trimBuffer() {
-        synchronized (recordsLock) {
-            if (maxRecords > 0 && records.size() > maxRecords) {
-                int toRemove = records.size() - maxRecords;
+        synchronized (eventsLock) {
+            if (maxRecords > 0 && events.size() > maxRecords) {
+                int toRemove = events.size() - maxRecords;
                 for (int i = 0; i < toRemove; i++) {
-                    bufferBytes -= records.get(0).estimatedBytes();
-                    records.remove(0);
+                    events.remove(0);
                 }
             }
         }
@@ -485,16 +653,15 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
             StringBuilder sb = new StringBuilder();
             List<StyleRange> styles = new ArrayList<>();
 
-            synchronized (recordsLock) {
-                for (LogRecord record : records) {
-                    if (passesFilter(record)) {
+            synchronized (eventsLock) {
+                for (ILoggingEvent event : events) {
+                    if (passesFilter(event)) {
                         int start = sb.length();
-                        String formatted = record.format(showTimestamp, showLevel, showClass,
-                            showMethod, showLine, useFullClass) + "\n";
+                        String formatted = formatEvent(event) + "\n";
                         sb.append(formatted);
 
                         // Collect ERROR styles for batch application
-                        if (record.level() == Level.ERROR && errorColor != null && !errorColor.isDisposed()) {
+                        if (event.getLevel() == Level.ERROR && errorColor != null && !errorColor.isDisposed()) {
                             StyleRange style = new StyleRange();
                             style.start = start;
                             style.length = formatted.length();
@@ -520,20 +687,11 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
     // ======================== Buffer Stats ========================
 
     /**
-     * Get current record count.
+     * Get current event count.
      */
     public int getRecordCount() {
-        synchronized (recordsLock) {
-            return records.size();
-        }
-    }
-
-    /**
-     * Get estimated buffer memory usage in bytes.
-     */
-    public long getBufferBytes() {
-        synchronized (recordsLock) {
-            return bufferBytes;
+        synchronized (eventsLock) {
+            return events.size();
         }
     }
 

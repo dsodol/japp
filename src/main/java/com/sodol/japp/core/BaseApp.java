@@ -1,6 +1,6 @@
 package com.sodol.japp.core;
 
-import ch.qos.logback.classic.LoggerContext;
+import com.sodol.infra.AppLogger;
 import com.sodol.infra.ErrorCollector;
 import com.sodol.infra.UIAppender;
 import com.sodol.japp.core.cfg.AppCfgJson;
@@ -59,9 +59,6 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     // Error collector for UI alert system
     protected ErrorCollector errorCollector = new ErrorCollector();
 
-    // UI appender for log viewer
-    protected UIAppender uiAppender;
-
     public BaseApp() {
         super();
 
@@ -70,23 +67,6 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     @Override
     public ErrorCollector getErrorCollector() {
         return errorCollector;
-    }
-
-    /**
-     * Set up UIAppender for LogFrame to receive log events.
-     */
-    protected void setupUIAppender() {
-        uiAppender = new UIAppender(this);
-        uiAppender.setName("UIAppender");
-
-        // Add to Logback root logger
-        LoggerContext context = (LoggerContext) org.slf4j.LoggerFactory.getILoggerFactory();
-        ch.qos.logback.classic.Logger rootLogger = context.getLogger(ch.qos.logback.classic.Logger.ROOT_LOGGER_NAME);
-        uiAppender.setContext(context);
-        uiAppender.start();
-        rootLogger.addAppender(uiAppender);
-
-        log.debug("UIAppender configured for log viewer");
     }
 
     public static void main(String[] args) {
@@ -110,8 +90,11 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         super.init(args);
 
-        // Set up UIAppender for log viewer
-        setupUIAppender();
+        // Register ErrorCollector as UIAppender listener to receive ERROR events
+        UIAppender uiAppender = AppLogger.getUIAppender();
+        if (uiAppender != null) {
+            uiAppender.addListener(errorCollector);
+        }
 
         staging = new DSPanel(getShell(), PanelName.STAGING);
         staging.setVisible(false);

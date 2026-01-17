@@ -5,7 +5,6 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.encoder.PatternLayoutEncoder;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.FileAppender;
 import ch.qos.logback.core.ConsoleAppender;
 import ch.qos.logback.core.rolling.FixedWindowRollingPolicy;
 import ch.qos.logback.core.rolling.RollingFileAppender;
@@ -19,9 +18,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
@@ -31,6 +27,11 @@ import java.util.stream.Stream;
  * File path: logs/<full.package.ClassName>/<ClassName>.log
  * Format: [yyyy-MM-dd HH:mm:ss.fff] [LEVEL] Message
  * Rotation: keeps 3 files
+ * 
+ * Initialization flow:
+ * 1. Stage 0: initializeUIAppenderOnly() - UIAppender buffers all events
+ * 2. Stage 1: initialize() - File appender created, UIAppender flushes buffer to file
+ * 3. Stage 2: App registers listeners (ErrorCollector, LogFrame) with UIAppender
  */
 public class AppLogger {
 
@@ -57,7 +58,7 @@ public class AppLogger {
     private static boolean initialized = false;
     private static Path currentLogFile;
     private static String simpleClassName;
-    private static InMemoryAppender earlyAppender;
+    private static UIAppender uiAppender;
 
     // Log pattern - matches guide spec
     // Default includes full class path, method, line number
@@ -71,26 +72,25 @@ public class AppLogger {
     private static final DateTimeFormatter LOG_FILE_TIMESTAMP = DateTimeFormatter.ofPattern("yyyy_MM_dd__HH_mm_ss");
 
     /**
-     * Stage 0: Initialize in-memory-only logging.
-     * Captures all log events in a buffer with no output (no console, no file).
+     * Stage 0: Initialize UIAppender-only logging.
+     * Captures all log events in UIAppender's ring buffer with no file output.
      * Call this before loading settings that need logging but before file logging is configured.
-     * After file logging is ready, the buffer is automatically flushed.
-     *
+     * 
      * This solves the chicken-and-egg problem where AppSettingsJson wants to log,
      * but logging configuration comes from AppSettingsJson.
      */
-    public static synchronized void initializeInMemoryOnly() {
+    public static synchronized void initializeUIAppenderOnly() {
         LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
         context.reset();  // Clear any bootstrap config
 
-        earlyAppender = new InMemoryAppender();
-        earlyAppender.setContext(context);
-        earlyAppender.setName("EARLY_BUFFER");
-        earlyAppender.start();
+        uiAppender = new UIAppender();
+        uiAppender.setContext(context);
+        uiAppender.setName("UI_APPENDER");
+        uiAppender.start();
 
         Logger rootLogger = context.getLogger(Logger.ROOT_LOGGER_NAME);
         rootLogger.setLevel(Level.TRACE);  // Capture everything
-        rootLogger.addAppender(earlyAppender);
+        rootLogger.addAppender(uiAppender);
     }
 
     /**
@@ -126,6 +126,8 @@ public class AppLogger {
 
     /**
      * Initialize the logging system with mode and level support.
+     * Creates file appender and flushes any buffered UIAppender events to it.
+     * 
      * @param wd Working directory for log files
      * @param mainClass The main class (used for log file path)
      * @param detailLevel Logging detail level
@@ -138,7 +140,7 @@ public class AppLogger {
             return;
         }
 
-        if (loggingMode==null) {
+        if (loggingMode == null) {
             loggingMode = LoggingMode.CLASS;
         }
 
@@ -178,16 +180,23 @@ public class AppLogger {
         // Create file appender with rotation
         RollingFileAppender<ILoggingEvent> fileAppender = createFileAppender(context, currentLogFile, logDir, simpleClassName);
 
-        // Configure root logger (UIAppender added separately via addUIAppender())
+        // Configure root logger
         Logger rootLogger = context.getLogger(Logger.ROOT_LOGGER_NAME);
-        rootLogger.detachAndStopAllAppenders();
-        rootLogger.addAppender(fileAppender);
-
-        // Detach early appender (keep buffer for later flush via flushEarlyLogs())
-        if (earlyAppender != null) {
-            earlyAppender.stop();
-            // Don't null it - flushEarlyLogs() will replay buffer and clear it
+        
+        // If UIAppender was attached in Stage 0, flush its buffer to file appender
+        if (uiAppender != null) {
+            uiAppender.flushTo(fileAppender);
+        } else {
+            // No Stage 0 - create UIAppender now
+            uiAppender = new UIAppender();
+            uiAppender.setContext(context);
+            uiAppender.setName("UI_APPENDER");
+            uiAppender.start();
+            rootLogger.addAppender(uiAppender);
         }
+        
+        // Add file appender (UIAppender already attached or just added)
+        rootLogger.addAppender(fileAppender);
 
         // Root logger at INFO silences third-party libraries (Jackson, SWT, etc.)
         rootLogger.setLevel(Level.INFO);
@@ -227,27 +236,12 @@ public class AppLogger {
     }
 
     /**
-     * Flush early buffered logs to all currently attached appenders.
-     * Call this AFTER all appenders (file, UI, etc.) are attached to ensure
-     * early logs appear everywhere.
-     *
-     * This replays buffered events through the root logger, so they go to
-     * all attached appenders (file, UIAppender, etc.).
+     * Get the UIAppender instance for registering listeners.
+     * 
+     * @return UIAppender instance, or null if not initialized
      */
-    public static synchronized void flushEarlyLogs() {
-        if (earlyAppender == null) {
-            return;
-        }
-
-        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
-        Logger rootLogger = context.getLogger(Logger.ROOT_LOGGER_NAME);
-
-        // Replay each buffered event to the root logger's appenders
-        for (ILoggingEvent event : earlyAppender.getBuffer()) {
-            rootLogger.callAppenders(event);
-        }
-
-        earlyAppender = null;
+    public static UIAppender getUIAppender() {
+        return uiAppender;
     }
 
     /**
@@ -288,12 +282,12 @@ public class AppLogger {
      */
     private static void cleanupOldLogs(Path logDir, String baseName, int keepCount) {
         try (Stream<Path> files = Files.list(logDir)) {
-            List<Path> oldFiles = files
+            java.util.List<Path> oldFiles = files
                 .filter(p -> {
                     String name = p.getFileName().toString();
                     return name.startsWith(baseName + "_old_") && name.endsWith(".log");
                 })
-                .sorted(Comparator.comparing(Path::getFileName).reversed())
+                .sorted(java.util.Comparator.comparing(Path::getFileName).reversed())
                 .skip(keepCount)
                 .toList();
             
@@ -348,9 +342,9 @@ public class AppLogger {
         appender.start();
         return appender;
     }
+
     /**
      * Add an appender to the root logger.
-     * If the appender is a UIAppender, store it for listener management.
      */
     public static void addAppender(ch.qos.logback.core.Appender<ILoggingEvent> appender) {
         if (!initialized) {
@@ -360,8 +354,7 @@ public class AppLogger {
         LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
         Logger rootLogger = context.getLogger(Logger.ROOT_LOGGER_NAME);
         rootLogger.addAppender(appender);
-
-        }
+    }
 
     /**
      * Get the current log pattern (for configuring appenders externally).
@@ -494,5 +487,6 @@ public class AppLogger {
 
         initialized = false;
         currentLogFile = null;
+        uiAppender = null;
     }
 }
