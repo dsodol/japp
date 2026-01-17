@@ -13,12 +13,14 @@ import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * JSON-based persistence backend for configuration POJOs.
@@ -130,6 +132,68 @@ public class AppCfgJson {
     }
 
     /**
+     * Guard method: throws if not initialized.
+     */
+    private static void ensureInitialized() {
+        if (baseDir == null) {
+            throw new CfgException("AppCfgJson not initialized. Call init() first.");
+        }
+    }
+
+    /**
+     * Guard method: throws if row class has no @DS_Key field.
+     */
+    private static void ensureHasKeyField(Class<?> rowClass, String context) {
+        if (!PojoReflectorCore.hasKeyField(rowClass)) {
+            throw new CfgException(context + " requires @DS_Key in row class: " + rowClass.getName());
+        }
+    }
+
+    /**
+     * Load a collection (List or Set) from its JSON file.
+     */
+    private static <V extends DS_Cfg, C extends Collection<V>> C loadCollectionInternal(
+            Class<V> rowClass,
+            Supplier<C> collectionFactory,
+            boolean requiresKey,
+            String collectionType) {
+        ensureInitialized();
+        if (requiresKey) {
+            ensureHasKeyField(rowClass, collectionType);
+        }
+
+        C result = collectionFactory.get();
+        Path file = getCollectionFilePath(rowClass);
+
+        if (!Files.exists(file)) {
+            log.trace("Collection file does not exist, returning empty {}: {}", collectionType, file);
+            return result;
+        }
+
+        try {
+            JsonNode root = mapper.readTree(file.toFile());
+            if (!root.isArray()) {
+                log.warn("Expected JSON array for collection, got: {}", root.getNodeType());
+                return result;
+            }
+
+            for (JsonNode rowNode : root) {
+                V row = rowClass.getDeclaredConstructor().newInstance();
+                row.loadFromNode(rowNode, null);
+                result.add(row);
+            }
+
+            log.trace("Loaded {} rows from {}", result.size(), file.getFileName());
+            return result;
+
+        } catch (IOException e) {
+            throw new CfgException("Failed to load collection " + rowClass.getSimpleName(), e);
+        } catch (Exception e) {
+            throw new CfgException("Failed to instantiate row class " + rowClass.getSimpleName(), e);
+        }
+    }
+
+    /**
      * Register a custom directory for a specific config class.
      *
      * @param cfgClass The config class
@@ -165,9 +229,7 @@ public class AppCfgJson {
      * @return The same instance, populated with JSON values
      */
     public static synchronized <T extends DS_Cfg> T load(T pojo) {
-        if (baseDir == null) {
-            throw new CfgException("AppCfgJson not initialized. Call init() first.");
-        }
+        ensureInitialized();
 
         try {
             Path file = getFilePath(pojo.getClass());
@@ -213,12 +275,8 @@ public class AppCfgJson {
      */
     @SuppressWarnings("unchecked")
     public static synchronized <K, V extends DS_Cfg> Map<K, V> loadMap(Class<V> rowClass) {
-        if (baseDir == null) {
-            throw new CfgException("AppCfgJson not initialized. Call init() first.");
-        }
-        if (!PojoReflectorCore.hasKeyField(rowClass)) {
-            throw new CfgException("Map requires @DS_Key in row class: " + rowClass.getName());
-        }
+        ensureInitialized();
+        ensureHasKeyField(rowClass, "Map");
 
         Map<K, V> result = new LinkedHashMap<>();
         Path file = getCollectionFilePath(rowClass);
@@ -267,12 +325,8 @@ public class AppCfgJson {
      * @param rowClass The row class (must have @DS_Key)
      */
     public static synchronized <K, V extends DS_Cfg> void saveMap(Map<K, V> map, Class<V> rowClass) {
-        if (baseDir == null) {
-            throw new CfgException("AppCfgJson not initialized. Call init() first.");
-        }
-        if (!PojoReflectorCore.hasKeyField(rowClass)) {
-            throw new CfgException("Map requires @DS_Key in row class: " + rowClass.getName());
-        }
+        ensureInitialized();
+        ensureHasKeyField(rowClass, "Map");
 
         try {
             Path file = getCollectionFilePath(rowClass);
@@ -299,39 +353,7 @@ public class AppCfgJson {
      * @return List of rows
      */
     public static synchronized <V extends DS_Cfg> List<V> loadList(Class<V> rowClass) {
-        if (baseDir == null) {
-            throw new CfgException("AppCfgJson not initialized. Call init() first.");
-        }
-
-        List<V> result = new ArrayList<>();
-        Path file = getCollectionFilePath(rowClass);
-
-        if (!Files.exists(file)) {
-            log.trace("Collection file does not exist, returning empty list: {}", file);
-            return result;
-        }
-
-        try {
-            JsonNode root = mapper.readTree(file.toFile());
-            if (!root.isArray()) {
-                log.warn("Expected JSON array for collection, got: {}", root.getNodeType());
-                return result;
-            }
-
-            for (JsonNode rowNode : root) {
-                V row = rowClass.getDeclaredConstructor().newInstance();
-                row.loadFromNode(rowNode, null);
-                result.add(row);
-            }
-
-            log.trace("Loaded {} rows from {}", result.size(), file.getFileName());
-            return result;
-
-        } catch (IOException e) {
-            throw new CfgException("Failed to load collection " + rowClass.getSimpleName(), e);
-        } catch (Exception e) {
-            throw new CfgException("Failed to instantiate row class " + rowClass.getSimpleName(), e);
-        }
+        return loadCollectionInternal(rowClass, ArrayList::new, false, "list");
     }
 
     /**
@@ -342,25 +364,7 @@ public class AppCfgJson {
      * @param rowClass The row class
      */
     public static synchronized <V extends DS_Cfg> void saveList(List<V> list, Class<V> rowClass) {
-        if (baseDir == null) {
-            throw new CfgException("AppCfgJson not initialized. Call init() first.");
-        }
-
-        try {
-            Path file = getCollectionFilePath(rowClass);
-            ensureDirectoryExists(file.getParent());
-
-            ArrayNode root = mapper.createArrayNode();
-            for (V row : list) {
-                root.add(row.saveToNode());
-            }
-
-            writeJsonArray(file, root);
-            log.trace("Saved {} rows to {}", list.size(), file.getFileName());
-
-        } catch (IOException e) {
-            throw new CfgException("Failed to save collection " + rowClass.getSimpleName(), e);
-        }
+        saveCollectionInternal(list, rowClass, false, "list");
     }
 
     /**
@@ -371,42 +375,7 @@ public class AppCfgJson {
      * @return Set of rows (uniqueness by @DS_Key)
      */
     public static synchronized <V extends DS_Cfg> Set<V> loadSet(Class<V> rowClass) {
-        if (baseDir == null) {
-            throw new CfgException("AppCfgJson not initialized. Call init() first.");
-        }
-        if (!PojoReflectorCore.hasKeyField(rowClass)) {
-            throw new CfgException("Set requires @DS_Key in row class: " + rowClass.getName());
-        }
-
-        Set<V> result = new LinkedHashSet<>();
-        Path file = getCollectionFilePath(rowClass);
-
-        if (!Files.exists(file)) {
-            log.trace("Collection file does not exist, returning empty set: {}", file);
-            return result;
-        }
-
-        try {
-            JsonNode root = mapper.readTree(file.toFile());
-            if (!root.isArray()) {
-                log.warn("Expected JSON array for collection, got: {}", root.getNodeType());
-                return result;
-            }
-
-            for (JsonNode rowNode : root) {
-                V row = rowClass.getDeclaredConstructor().newInstance();
-                row.loadFromNode(rowNode, null);
-                result.add(row);
-            }
-
-            log.trace("Loaded {} rows from {}", result.size(), file.getFileName());
-            return result;
-
-        } catch (IOException e) {
-            throw new CfgException("Failed to load collection " + rowClass.getSimpleName(), e);
-        } catch (Exception e) {
-            throw new CfgException("Failed to instantiate row class " + rowClass.getSimpleName(), e);
-        }
+        return loadCollectionInternal(rowClass, LinkedHashSet::new, true, "set");
     }
 
     /**
@@ -417,11 +386,20 @@ public class AppCfgJson {
      * @param rowClass The row class (must have @DS_Key)
      */
     public static synchronized <V extends DS_Cfg> void saveSet(Set<V> set, Class<V> rowClass) {
-        if (baseDir == null) {
-            throw new CfgException("AppCfgJson not initialized. Call init() first.");
-        }
-        if (!PojoReflectorCore.hasKeyField(rowClass)) {
-            throw new CfgException("Set requires @DS_Key in row class: " + rowClass.getName());
+        saveCollectionInternal(set, rowClass, true, "set");
+    }
+
+    /**
+     * Save a collection (List or Set) to its JSON file.
+     */
+    private static <V extends DS_Cfg> void saveCollectionInternal(
+            Collection<V> collection,
+            Class<V> rowClass,
+            boolean requiresKey,
+            String collectionType) {
+        ensureInitialized();
+        if (requiresKey) {
+            ensureHasKeyField(rowClass, collectionType);
         }
 
         try {
@@ -429,12 +407,12 @@ public class AppCfgJson {
             ensureDirectoryExists(file.getParent());
 
             ArrayNode root = mapper.createArrayNode();
-            for (V row : set) {
+            for (V row : collection) {
                 root.add(row.saveToNode());
             }
 
             writeJsonArray(file, root);
-            log.trace("Saved {} rows to {}", set.size(), file.getFileName());
+            log.trace("Saved {} rows to {}", collection.size(), file.getFileName());
 
         } catch (IOException e) {
             throw new CfgException("Failed to save collection " + rowClass.getSimpleName(), e);
@@ -565,7 +543,6 @@ public class AppCfgJson {
         log.trace("Polymorphic field '{}' loaded as {}", fieldInfo.fieldName, concreteClass.getSimpleName());
     }
 
-    @SuppressWarnings("unchecked")
     private static void loadCollectionField(Object pojo, JsonNode node, PojoReflectorCore.ORMFieldInfo fieldInfo) throws Exception {
         JsonNode collectionNode = node.get(fieldInfo.fieldName);
         if (collectionNode == null || collectionNode.isNull()) {
@@ -573,61 +550,41 @@ public class AppCfgJson {
         }
 
         Class<?> elementType = PojoReflectorCore.getCollectionElementType(fieldInfo.field);
-        boolean isElementCfg = elementType != null && DS_Cfg.class.isAssignableFrom(elementType);
-
         fieldInfo.field.setAccessible(true);
 
         if (Map.class.isAssignableFrom(fieldInfo.type)) {
-            loadMapField(pojo, fieldInfo, collectionNode, elementType, isElementCfg);
+            loadMapField(pojo, fieldInfo, collectionNode, elementType);
         } else if (List.class.isAssignableFrom(fieldInfo.type)) {
-            loadListField(pojo, fieldInfo, collectionNode, elementType, isElementCfg);
+            loadIterableField(pojo, fieldInfo, collectionNode, elementType, ArrayList::new, false);
         } else if (Set.class.isAssignableFrom(fieldInfo.type)) {
-            loadSetField(pojo, fieldInfo, collectionNode, elementType, isElementCfg);
+            loadIterableField(pojo, fieldInfo, collectionNode, elementType, LinkedHashSet::new, true);
         }
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static void loadMapField(Object pojo, PojoReflectorCore.ORMFieldInfo fieldInfo, JsonNode collectionNode,
-                                     Class<?> elementType, boolean isElementCfg) throws Exception {
+    private static void loadMapField(Object pojo, PojoReflectorCore.ORMFieldInfo fieldInfo,
+                                     JsonNode collectionNode, Class<?> elementType) throws Exception {
+        if (!collectionNode.isArray()) {
+            log.warn("Expected JSON array for Map field '{}', got: {}",
+                    fieldInfo.fieldName, collectionNode.getNodeType());
+            return;
+        }
+        if (!PojoReflectorCore.hasKeyField(elementType)) {
+            throw new CfgException("Map field '" + fieldInfo.fieldName +
+                    "' requires @DS_Key in element type: " + elementType.getName());
+        }
+
         Map map = new LinkedHashMap<>();
+        String keyFieldName = PojoReflectorCore.getKeyField(elementType);
 
-        if (isElementCfg) {
-            // Map<K, V extends DS_Cfg> stored as array with @DS_Key
-            if (!collectionNode.isArray()) {
-                log.warn("Expected JSON array for Map<K, DS_Cfg>, got: {}", collectionNode.getNodeType());
-                return;
-            }
+        for (JsonNode rowNode : collectionNode) {
+            DS_Cfg row = (DS_Cfg) elementType.getDeclaredConstructor().newInstance();
+            row.loadFromNode(rowNode, pojo);
 
-            Class<?> rowClass = elementType;
-            if (!PojoReflectorCore.hasKeyField(rowClass)) {
-                throw new CfgException("Map field '" + fieldInfo.fieldName + "' requires @DS_Key in element type: " + rowClass.getName());
-            }
-            String keyFieldName = PojoReflectorCore.getKeyField(rowClass);
-
-            for (JsonNode rowNode : collectionNode) {
-                DS_Cfg row = (DS_Cfg) rowClass.getDeclaredConstructor().newInstance();
-                row.loadFromNode(rowNode, pojo);
-
-                Field keyField = PojoReflectorCore.getField(rowClass, keyFieldName);
-                if (keyField != null) {
-                    keyField.setAccessible(true);
-                    Object keyValue = keyField.get(row);
-                    map.put(keyValue, row);
-                }
-            }
-        } else {
-            // Map<K, SimpleType> stored as JSON object
-            if (!collectionNode.isObject()) {
-                log.warn("Expected JSON object for Map<K, SimpleType>, got: {}", collectionNode.getNodeType());
-                return;
-            }
-
-            Class<?> keyType = PojoReflectorCore.getMapKeyType(fieldInfo.field);
-            for (var entry : collectionNode.properties()) {
-                Object key = convertSimpleKey(entry.getKey(), keyType);
-                Object value = nodeToValue(entry.getValue(), elementType, elementType.isEnum(), false);
-                map.put(key, value);
-            }
+            Field keyField = PojoReflectorCore.getField(elementType, keyFieldName);
+            keyField.setAccessible(true);
+            Object keyValue = keyField.get(row);
+            map.put(keyValue, row);
         }
 
         fieldInfo.field.set(pojo, map);
@@ -635,70 +592,29 @@ public class AppCfgJson {
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static void loadListField(Object pojo, PojoReflectorCore.ORMFieldInfo fieldInfo, JsonNode collectionNode,
-                                      Class<?> elementType, boolean isElementCfg) throws Exception {
+    private static void loadIterableField(Object pojo, PojoReflectorCore.ORMFieldInfo fieldInfo,
+                                          JsonNode collectionNode, Class<?> elementType,
+                                          Supplier<? extends Collection> collectionFactory,
+                                          boolean requiresKey) throws Exception {
         if (!collectionNode.isArray()) {
-            log.warn("Expected JSON array for List, got: {}", collectionNode.getNodeType());
+            log.warn("Expected JSON array for collection field '{}', got: {}",
+                    fieldInfo.fieldName, collectionNode.getNodeType());
             return;
         }
+        if (requiresKey && !PojoReflectorCore.hasKeyField(elementType)) {
+            throw new CfgException("Set field '" + fieldInfo.fieldName +
+                    "' requires @DS_Key in element type: " + elementType.getName());
+        }
 
-        List list = new ArrayList<>();
-
+        Collection collection = collectionFactory.get();
         for (JsonNode elemNode : collectionNode) {
-            if (isElementCfg) {
-                DS_Cfg row = (DS_Cfg) elementType.getDeclaredConstructor().newInstance();
-                row.loadFromNode(elemNode, pojo);
-                list.add(row);
-            } else {
-                Object value = nodeToValue(elemNode, elementType, elementType.isEnum(), false);
-                list.add(value);
-            }
+            DS_Cfg row = (DS_Cfg) elementType.getDeclaredConstructor().newInstance();
+            row.loadFromNode(elemNode, pojo);
+            collection.add(row);
         }
 
-        fieldInfo.field.set(pojo, list);
-        log.trace("Loaded {} elements into list field '{}'", list.size(), fieldInfo.fieldName);
-    }
-
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private static void loadSetField(Object pojo, PojoReflectorCore.ORMFieldInfo fieldInfo, JsonNode collectionNode,
-                                     Class<?> elementType, boolean isElementCfg) throws Exception {
-        if (!collectionNode.isArray()) {
-            log.warn("Expected JSON array for Set, got: {}", collectionNode.getNodeType());
-            return;
-        }
-
-        if (isElementCfg && !PojoReflectorCore.hasKeyField(elementType)) {
-            throw new CfgException("Set field '" + fieldInfo.fieldName + "' requires @DS_Key in element type: " + elementType.getName());
-        }
-
-        Set set = new LinkedHashSet<>();
-
-        for (JsonNode elemNode : collectionNode) {
-            if (isElementCfg) {
-                DS_Cfg row = (DS_Cfg) elementType.getDeclaredConstructor().newInstance();
-                row.loadFromNode(elemNode, pojo);
-                set.add(row);
-            } else {
-                Object value = nodeToValue(elemNode, elementType, elementType.isEnum(), false);
-                set.add(value);
-            }
-        }
-
-        fieldInfo.field.set(pojo, set);
-        log.trace("Loaded {} elements into set field '{}'", set.size(), fieldInfo.fieldName);
-    }
-
-    private static Object convertSimpleKey(String stringKey, Class<?> keyType) {
-        if (keyType == String.class) {
-            return stringKey;
-        }
-        if (keyType == Integer.class || keyType == int.class) {
-            return Integer.parseInt(stringKey);
-        }
-        if (keyType == Long.class || keyType == long.class) {
-            return Long.parseLong(stringKey);
-        }
-        return stringKey;  // Fallback
+        fieldInfo.field.set(pojo, collection);
+        log.trace("Loaded {} elements into collection field '{}'", collection.size(), fieldInfo.fieldName);
     }
 
     /**
@@ -749,9 +665,7 @@ public class AppCfgJson {
      * @param pojo Settings POJO instance with values to save
      */
     public static synchronized void save(DS_Cfg pojo) {
-        if (baseDir == null) {
-            throw new CfgException("AppCfgJson not initialized. Call init() first.");
-        }
+        ensureInitialized();
 
         try {
             Path file = getFilePath(pojo.getClass());
@@ -865,109 +779,29 @@ public class AppCfgJson {
             return;  // Skip null collections
         }
 
-        Class<?> elementType = PojoReflectorCore.getCollectionElementType(fieldInfo.field);
-        boolean isElementCfg = elementType != null && DS_Cfg.class.isAssignableFrom(elementType);
-
         if (Map.class.isAssignableFrom(fieldInfo.type)) {
-            saveMapField(node, fieldInfo.fieldName, (Map<?, ?>) collection, elementType, isElementCfg);
-        } else if (List.class.isAssignableFrom(fieldInfo.type)) {
-            saveListField(node, fieldInfo.fieldName, (List<?>) collection, elementType, isElementCfg);
-        } else if (Set.class.isAssignableFrom(fieldInfo.type)) {
-            saveSetField(node, fieldInfo.fieldName, (Set<?>) collection, elementType, isElementCfg);
+            saveMapField(node, fieldInfo.fieldName, (Map<?, ?>) collection);
+        } else if (List.class.isAssignableFrom(fieldInfo.type) || Set.class.isAssignableFrom(fieldInfo.type)) {
+            saveIterableField(node, fieldInfo.fieldName, (Collection<?>) collection);
         }
     }
 
-    private static void saveMapField(ObjectNode parentNode, String fieldName, Map<?, ?> map,
-                                     Class<?> elementType, boolean isElementCfg) {
-        if (isElementCfg) {
-            // Map<K, V extends DS_Cfg> stored as array
-            ArrayNode arrayNode = mapper.createArrayNode();
-            for (Object row : map.values()) {
-                arrayNode.add(((DS_Cfg) row).saveToNode());
-            }
-            parentNode.set(fieldName, arrayNode);
-        } else {
-            // Map<K, SimpleType> stored as JSON object
-            ObjectNode mapNode = mapper.createObjectNode();
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                String key = String.valueOf(entry.getKey());
-                addSimpleValueToNode(mapNode, key, entry.getValue(), elementType);
-            }
-            parentNode.set(fieldName, mapNode);
+    private static void saveMapField(ObjectNode parentNode, String fieldName, Map<?, ?> map) {
+        ArrayNode arrayNode = mapper.createArrayNode();
+        for (Object row : map.values()) {
+            arrayNode.add(((DS_Cfg) row).saveToNode());
         }
+        parentNode.set(fieldName, arrayNode);
         log.trace("Saved {} entries to map field '{}'", map.size(), fieldName);
     }
 
-    private static void saveListField(ObjectNode parentNode, String fieldName, List<?> list,
-                                      Class<?> elementType, boolean isElementCfg) {
+    private static void saveIterableField(ObjectNode parentNode, String fieldName, Collection<?> collection) {
         ArrayNode arrayNode = mapper.createArrayNode();
-
-        for (Object elem : list) {
-            if (isElementCfg) {
-                arrayNode.add(((DS_Cfg) elem).saveToNode());
-            } else {
-                addSimpleValueToArray(arrayNode, elem, elementType);
-            }
+        for (Object elem : collection) {
+            arrayNode.add(((DS_Cfg) elem).saveToNode());
         }
-
         parentNode.set(fieldName, arrayNode);
-        log.trace("Saved {} elements to list field '{}'", list.size(), fieldName);
-    }
-
-    private static void saveSetField(ObjectNode parentNode, String fieldName, Set<?> set,
-                                     Class<?> elementType, boolean isElementCfg) {
-        ArrayNode arrayNode = mapper.createArrayNode();
-
-        for (Object elem : set) {
-            if (isElementCfg) {
-                arrayNode.add(((DS_Cfg) elem).saveToNode());
-            } else {
-                addSimpleValueToArray(arrayNode, elem, elementType);
-            }
-        }
-
-        parentNode.set(fieldName, arrayNode);
-        log.trace("Saved {} elements to set field '{}'", set.size(), fieldName);
-    }
-
-    private static void addSimpleValueToNode(ObjectNode node, String key, Object value, Class<?> type) {
-        if (value == null) {
-            node.putNull(key);
-        } else if (type == String.class) {
-            node.put(key, (String) value);
-        } else if (type == Integer.class || type == int.class) {
-            node.put(key, (Integer) value);
-        } else if (type == Long.class || type == long.class) {
-            node.put(key, (Long) value);
-        } else if (type == Boolean.class || type == boolean.class) {
-            node.put(key, (Boolean) value);
-        } else if (type == Double.class || type == double.class) {
-            node.put(key, (Double) value);
-        } else if (type.isEnum()) {
-            node.put(key, ((Enum<?>) value).name());
-        } else {
-            node.put(key, String.valueOf(value));
-        }
-    }
-
-    private static void addSimpleValueToArray(ArrayNode array, Object value, Class<?> type) {
-        if (value == null) {
-            array.addNull();
-        } else if (type == String.class) {
-            array.add((String) value);
-        } else if (type == Integer.class || type == int.class) {
-            array.add((Integer) value);
-        } else if (type == Long.class || type == long.class) {
-            array.add((Long) value);
-        } else if (type == Boolean.class || type == boolean.class) {
-            array.add((Boolean) value);
-        } else if (type == Double.class || type == double.class) {
-            array.add((Double) value);
-        } else if (type.isEnum()) {
-            array.add(((Enum<?>) value).name());
-        } else {
-            array.add(String.valueOf(value));
-        }
+        log.trace("Saved {} elements to collection field '{}'", collection.size(), fieldName);
     }
 
     /**
