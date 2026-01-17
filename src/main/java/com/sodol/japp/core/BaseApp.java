@@ -128,7 +128,8 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         subappClasses = appClasses.stream().filter(s -> s.startsWith("com.sodol.japp.subapps.") && s.endsWith("Subapp")).collect(Collectors.toUnmodifiableList());
 
         // Load directly using row class
-        subappInfo = AppCfgJson.loadMap(SubappInfoRowCfg.class);
+        subappInfo = new LinkedHashMap<>();
+        AppCfgJson.load(subappInfo, SubappInfoRowCfg.class);
 
         for (String className : subappClasses) {
             if (!subappInfo.containsKey(className)) {
@@ -171,7 +172,8 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         /// ///////////////////////
 
         // Load directly using row class
-        pinnedFrames = AppCfgJson.loadMap(PinnedFrameRowCfg.class);
+        pinnedFrames = new LinkedHashMap<>();
+        AppCfgJson.load(pinnedFrames, PinnedFrameRowCfg.class);
 
         List<PinnedFrameRowCfg> sorted = new ArrayList<>(pinnedFrames.values());
 
@@ -393,7 +395,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             }
 
             // Save directly using row class
-            AppCfgJson.saveMap(subappInfo, SubappInfoRowCfg.class);
+            AppCfgJson.save(subappInfo);
             log.info("Subapp options saved");
         }
     }
@@ -629,7 +631,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         }
 
         // Save directly using row class
-        AppCfgJson.saveMap(pinnedFrames, PinnedFrameRowCfg.class);
+        AppCfgJson.save(pinnedFrames);
 
     }
 }

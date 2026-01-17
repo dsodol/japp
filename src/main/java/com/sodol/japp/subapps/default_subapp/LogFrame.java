@@ -117,7 +117,8 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         levelFilterParsed = Level.toLevel(levelFilter, Level.TRACE);
 
         // Load per-class view levels
-        classLevels = AppCfgJson.loadMap(LogFrameViewClassLevelRowCfg.class);
+        classLevels = new LinkedHashMap<>();
+        AppCfgJson.load(classLevels, LogFrameViewClassLevelRowCfg.class);
 
         GridLayout layout = new GridLayout(1, false);
         layout.marginWidth = 0;
@@ -718,7 +719,7 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         saveCfg();
 
         // Save per-class view levels
-        AppCfgJson.saveMap(classLevels, LogFrameViewClassLevelRowCfg.class);
+        AppCfgJson.save(classLevels);
     }
 
     private void updateStatusBar() {

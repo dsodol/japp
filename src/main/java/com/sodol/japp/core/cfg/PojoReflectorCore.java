@@ -216,14 +216,6 @@ public class PojoReflectorCore {
         return elementType != null && DS_Cfg.class.isAssignableFrom(elementType);
     }
 
-    /**
-     * Generate storage key for standalone collection.
-     * Format: {row_class_fqcn}__collection
-     */
-    public static String getCollectionStorageKey(Class<?> rowClass) {
-        return rowClass.getName().replace('.', '_').replace('$', '_') + "__collection";
-    }
-
     // =========================================================================
     // Nested DS_Cfg Detection
     // =========================================================================

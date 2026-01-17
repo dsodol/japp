@@ -105,7 +105,8 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
         loggingCfg.loadCfg();
 
         // Load directly using row class
-        loggingClassLevels = AppCfgJson.loadMap(LoggingClassLevelsRowCfg.class);
+        loggingClassLevels = new LinkedHashMap<>();
+        AppCfgJson.load(loggingClassLevels, LoggingClassLevelsRowCfg.class);
 
         initLoggingStage2();
 
@@ -253,7 +254,7 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
      * Save logging class levels.
      */
     public void saveLoggingClassLevels() {
-        AppCfgJson.saveMap(loggingClassLevels, LoggingClassLevelsRowCfg.class);
+        AppCfgJson.save(loggingClassLevels);
     }
 
     /**
