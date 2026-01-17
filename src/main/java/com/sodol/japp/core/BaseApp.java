@@ -308,7 +308,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
     @Override
     public List<String> getAppClasses() {
-        return List.of();
+        return appClasses;
     }
 
     @Override
