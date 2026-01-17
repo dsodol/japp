@@ -31,9 +31,11 @@ public class UIAppender extends AppenderBase<ILoggingEvent> {
          * Called when a log message is received (legacy method, kept for compatibility).
          * @param formattedMessage The formatted log message
          */
+/*
         default void onLogMessage(String formattedMessage) {
             // Default no-op, override if needed
         }
+*/
 
         /**
          * Called when a log message is received, with log level for styling.
@@ -42,9 +44,11 @@ public class UIAppender extends AppenderBase<ILoggingEvent> {
          * @param formattedMessage The formatted log message
          * @param level The log level (ERROR, WARN, INFO, DEBUG, TRACE)
          */
+/*
         default void onLogMessage(String formattedMessage, Level level) {
             onLogMessage(formattedMessage);
         }
+*/
 
         /**
          * Called when a structured log record is received.
@@ -176,9 +180,11 @@ public class UIAppender extends AppenderBase<ILoggingEvent> {
                 listener.onLogRecord(record);
 
                 // Send formatted message for legacy compatibility
+/*
                 if (formattedMessage != null) {
                     listener.onLogMessage(formattedMessage, level);
                 }
+*/
             } catch (Exception e) {
                 // Ignore listener exceptions to prevent logging loops
             }

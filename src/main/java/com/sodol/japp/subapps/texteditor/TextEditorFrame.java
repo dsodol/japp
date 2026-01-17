@@ -50,7 +50,7 @@ public class TextEditorFrame extends ContentFrame {
     // =========================================================================
 
     @Override
-    public String getId() {
+    public String getPersistenceSuffix() {
         if (filePath != null) {
             return filePath.toString();
         } else {
@@ -131,7 +131,7 @@ public class TextEditorFrame extends ContentFrame {
             }
         });
 
-        log.debug("Created TextEditorFrame content: {}", getId());
+        log.debug("Created TextEditorFrame content: {}", getPersistenceSuffix());
     }
 
     @Override

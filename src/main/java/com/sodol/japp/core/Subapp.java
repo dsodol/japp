@@ -13,10 +13,10 @@ public interface Subapp {
      * Called during startup restoration.
      *
      * @param frameClassName The frame class name (e.g., "TextEditorFrame")
-     * @param id The distinguishing id (null for singletons, file path for file-based, etc.)
+     * @param persistenceSuffix The distinguishing id (null for singletons, file path for file-based, etc.)
      * @return The created frame, or null if invalid (e.g., file deleted)
      */
-    ContentFrame getOrCreateFrame(String frameClassName, String id);
+    ContentFrame getOrCreateFrame(String frameClassName, String persistenceSuffix);
 
     /**
      * Check if a frame with this identity is already open.
@@ -26,7 +26,7 @@ public interface Subapp {
      * @param id The distinguishing id (null for singletons)
      * @return Existing frame, or null if not open
      */
-    ContentFrame findExistingFrame(Class<? extends ContentFrame> frameClass, String id);
+    //ContentFrame findExistingFrame(Class<? extends ContentFrame> frameClass, String id);
 
     // =========================================================================
     // Lifecycle

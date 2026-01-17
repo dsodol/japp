@@ -242,7 +242,7 @@ public abstract class ContentFrame extends Composite {
      * @return Distinguishing string, or null for singletons
      */
 
-    public String getId() {
+    public String getPersistenceSuffix() {
         return null;  // Default: singleton (no distinguishing id needed)
     }
 

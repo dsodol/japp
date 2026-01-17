@@ -10,11 +10,12 @@ public class DefaultSubapp implements Subapp {
     protected FileBrowser2Frame fileBrowserFrame;
     protected LogFrame logFrame;
     protected LogViewTabProducer logViewTabProducer;
-/*
+    protected MCPInspectorFrame mcpInspectorFrame;
+
+    /*
     protected AppInfoFrame appInfoFrame;
     protected QuickViewFrame quickViewFrame;
     protected SnippetsFrame snippetsFrame;
-    protected MCPInspectorFrame mcpInspectorFrame;
     protected ReferenceSingletonContentFrame referenceFrame;
     protected CursorInfoFrame cursorInfoFrame;
     protected IconGeneratorFrame iconGeneratorFrame;
@@ -43,6 +44,7 @@ public class DefaultSubapp implements Subapp {
         };
     }
 
+/*
     @Override
     public ContentFrame findExistingFrame(Class<? extends ContentFrame> frameClass, String id) {
         // Singletons: just check if it's our frame class
@@ -54,6 +56,7 @@ public class DefaultSubapp implements Subapp {
         }
         return null;
     }
+*/
 
     @Override
     public void initSubapp() {

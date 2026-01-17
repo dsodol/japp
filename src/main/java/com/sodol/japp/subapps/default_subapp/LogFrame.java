@@ -88,6 +88,7 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
 
     public LogFrame(Subapp owner) {
         super(owner);
+        createContent();
     }
 
     @Override
@@ -390,19 +391,6 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
             if (text.isDisposed()) return;
             appendRecordToDisplay(record);
         });
-    }
-
-    /**
-     * Legacy method - no longer used for display, but kept for interface.
-     */
-    @Override
-    public void onLogMessage(String formattedMessage) {
-        // No-op - we use onLogRecord for structured data
-    }
-
-    @Override
-    public void onLogMessage(String formattedMessage, Level level) {
-        // No-op - we use onLogRecord for structured data
     }
 
     private boolean passesFilter(LogRecord record) {

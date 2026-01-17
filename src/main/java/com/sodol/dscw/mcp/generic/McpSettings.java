@@ -1,15 +1,16 @@
 package com.sodol.dscw.mcp.generic;
 
-import com.sodol.dscw.settings2.DS_ORM;
-import com.sodol.dscw.settings2.DS_Settings;
+import com.sodol.japp.core.cfg.DS_Cfg;
+import com.sodol.japp.core.cfg.DS_ORM;
 
 /**
  * MCP server configuration base class.
  * Provides defaults. Subclasses override to read from their configuration source.
  */
-public class McpSettings implements DS_Settings {
+public class McpSettings implements DS_Cfg {
 
-    @DS_ORM protected int mcpPort;
+    @DS_ORM
+    protected int mcpPort;
     @DS_ORM protected boolean isAuthEnabled;
     @DS_ORM protected String authClientId;
     @DS_ORM protected String authClientSecret;

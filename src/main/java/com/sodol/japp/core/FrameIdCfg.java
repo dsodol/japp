@@ -39,7 +39,7 @@ public class FrameIdCfg implements DS_Cfg {
         FrameIdCfg cfg = new FrameIdCfg();
         cfg.subappClass = frame.getOwnerSubapp().getClass().getName();
         cfg.frameClass = frame.getClass().getName();
-        cfg.id = frame.getId();  // may be null for singletons
+        cfg.id = frame.getPersistenceSuffix();  // may be null for singletons
         return cfg;
     }
 

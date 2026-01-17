@@ -18,8 +18,6 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.*;
 
-import com.sodol.dscw.DSThread;
-
 /**
  * MCP Server Inspector.
  * Reproduces the exact HTTP flow from server logs.

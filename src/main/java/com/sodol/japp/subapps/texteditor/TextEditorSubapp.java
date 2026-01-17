@@ -151,6 +151,7 @@ public class TextEditorSubapp implements Subapp {
         return openFile(path);
     }
 
+/*
     @Override
     public ContentFrame findExistingFrame(Class<? extends ContentFrame> frameClass, String id) {
         if (frameClass != TextEditorFrame.class) {
@@ -166,12 +167,13 @@ public class TextEditorSubapp implements Subapp {
         }
         // For untitled frames, search by id
         for (TextEditorFrame frame : openFrames.values()) {
-            if (id.equals(frame.getId())) {
+            if (id.equals(frame.getPersistenceSuffix())) {
                 return frame;
             }
         }
         return null;
     }
+*/
 
     @Override
     public void onFrameClosed(ContentFrame frame) {
