@@ -6,8 +6,17 @@ import com.sodol.japp.core.Subapp;
 import com.sodol.japp.ui.options.OptionsDialog;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.MenuItem;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.invoke.MethodHandles;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 
 public class DefaultSubapp implements Subapp {
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected FileBrowser2Frame fileBrowserFrame;
     protected LogFrame logFrame;
@@ -28,42 +37,32 @@ public class DefaultSubapp implements Subapp {
 
     protected final App app;
 
+    protected final Map<String, ContentFrame> frames = new HashMap<>();
+
+    protected void addFrame(ContentFrame frame) {
+        frames.put(frame.getClass().getName(), frame);
+    }
+
     public DefaultSubapp(App app) {
         this.app = app;
+
+        fileBrowserFrame = new FileBrowser2Frame(this);
+        addFrame(fileBrowserFrame);
+
+        logFrame = new LogFrame(this);
+        addFrame(logFrame);
+
+        mcpInspectorFrame = new MCPInspectorFrame(this);
+        addFrame(mcpInspectorFrame);
     }
 
     @Override
     public ContentFrame getOrCreateFrame(String frameClassName, String id) {
-        // Extract simple name if fully qualified
-        String simpleName = frameClassName.contains(".")
-            ? frameClassName.substring(frameClassName.lastIndexOf('.') + 1)
-            : frameClassName;
-
-        return switch (simpleName) {
-            case "FileBrowser2Frame" -> fileBrowserFrame;
-            case "LogFrame" -> logFrame;
-            default -> null;
-        };
+        return frames.get(frameClassName);
     }
-
-/*
-    @Override
-    public ContentFrame findExistingFrame(Class<? extends ContentFrame> frameClass, String id) {
-        // Singletons: just check if it's our frame class
-        if (frameClass == FileBrowser2Frame.class) {
-            return fileBrowserFrame;
-        }
-        if (frameClass == LogFrame.class) {
-            return logFrame;
-        }
-        return null;
-    }
-*/
 
     @Override
     public void initSubapp() {
-        fileBrowserFrame = new FileBrowser2Frame(this);
-        logFrame = new LogFrame(this);
         logViewTabProducer = new LogViewTabProducer(logFrame, () -> getApp().getAppClasses());
         OptionsDialog.addTabProducer(logViewTabProducer);
 

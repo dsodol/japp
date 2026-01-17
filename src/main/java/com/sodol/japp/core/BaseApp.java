@@ -260,7 +260,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             PanelName target = newLayout.refit(e.getKey());
             if (target == PanelName.STAGING) continue;
             for (var f : e.getValue()) {
-                //route(f, target);
+                route(f, target);
             }
         }
 

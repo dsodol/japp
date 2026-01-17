@@ -56,6 +56,7 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
 
     public MCPInspectorFrame(Subapp owner) {
         super(owner);
+        createContent();
     }
 
     @Override
