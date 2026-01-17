@@ -2,7 +2,6 @@ package com.sodol.japp.subapps.default_subapp;
 
 import com.sodol.japp.core.DS_LoggingLevel;
 import com.sodol.japp.core.LogFrameViewClassLevelRowCfg;
-import com.sodol.japp.core.LogFrameViewClassLevelsCfg;
 import com.sodol.japp.core.LogFrameViewCfg;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.ui.dstree.DSTree;
@@ -200,9 +199,9 @@ public class LogViewTabProducer implements OptionsDlgTabProducer {
     private void buildTreeData() {
         rootNode = new ViewLevelTreeNode("", "");
 
-        // Get classes from the class levels config (classes that have settings)
-        LogFrameViewClassLevelsCfg classLevelsCfg = logFrame.getClassLevelsCfg();
-        Set<String> classNames = new HashSet<>(classLevelsCfg.getRows().keySet());
+        // Get classes from the class levels map (classes that have settings)
+        Map<String, LogFrameViewClassLevelRowCfg> classLevels = logFrame.getClassLevels();
+        Set<String> classNames = new HashSet<>(classLevels.keySet());
 
         // Also include classes from the app's class list if available
         // For now, we use what's in the config + any classes seen in logs
@@ -286,9 +285,9 @@ public class LogViewTabProducer implements OptionsDlgTabProducer {
             return level;
         }
 
-        // Check original config
-        LogFrameViewClassLevelsCfg classLevelsCfg = logFrame.getClassLevelsCfg();
-        LogFrameViewClassLevelRowCfg row = classLevelsCfg.getRows().get(node.fullPath);
+        // Check original config (direct map access)
+        Map<String, LogFrameViewClassLevelRowCfg> classLevels = logFrame.getClassLevels();
+        LogFrameViewClassLevelRowCfg row = classLevels.get(node.fullPath);
         if (row != null && row.getViewLevel() != DS_LoggingLevel.DEFAULT) {
             // But may be overridden by pending change to DEFAULT
             if (!pendingClassLevels.containsKey(node.fullPath)) {
@@ -315,9 +314,9 @@ public class LogViewTabProducer implements OptionsDlgTabProducer {
             return level != null ? level.name() : "DEFAULT";
         }
 
-        // Check original config
-        LogFrameViewClassLevelsCfg classLevelsCfg = logFrame.getClassLevelsCfg();
-        LogFrameViewClassLevelRowCfg row = classLevelsCfg.getRows().get(node.fullPath);
+        // Check original config (direct map access)
+        Map<String, LogFrameViewClassLevelRowCfg> classLevels = logFrame.getClassLevels();
+        LogFrameViewClassLevelRowCfg row = classLevels.get(node.fullPath);
         if (row != null) {
             return row.getViewLevel().name();
         }
@@ -330,9 +329,9 @@ public class LogViewTabProducer implements OptionsDlgTabProducer {
         // Build map for LogFrame
         Map<String, DS_LoggingLevel> newLevels = new HashMap<>();
 
-        // Start with existing config
-        LogFrameViewClassLevelsCfg classLevelsCfg = logFrame.getClassLevelsCfg();
-        for (Map.Entry<String, LogFrameViewClassLevelRowCfg> entry : classLevelsCfg.getRows().entrySet()) {
+        // Start with existing config (direct map access)
+        Map<String, LogFrameViewClassLevelRowCfg> classLevels = logFrame.getClassLevels();
+        for (Map.Entry<String, LogFrameViewClassLevelRowCfg> entry : classLevels.entrySet()) {
             newLevels.put(entry.getKey(), entry.getValue().getViewLevel());
         }
 

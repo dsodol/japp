@@ -2,6 +2,7 @@ package com.sodol.japp.subapps.default_subapp;
 
 import ch.qos.logback.classic.Level;
 import com.sodol.japp.core.*;
+import com.sodol.japp.core.cfg.AppCfgJson;
 import com.sodol.japp.ui.options.OptionsDialog;
 import com.sodol.infra.LogRecord;
 import com.sodol.infra.UIAppender;
@@ -22,9 +23,9 @@ import org.slf4j.LoggerFactory;
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -81,7 +82,9 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
 
     // Frame settings
     private LogFrameViewCfg viewCfg;
-    private LogFrameViewClassLevelsCfg classLevelsCfg;
+    
+    // Direct Map instead of wrapper class
+    private Map<String, LogFrameViewClassLevelRowCfg> classLevels = new LinkedHashMap<>();
 
     public LogFrame(Subapp owner) {
         super(owner);
@@ -107,8 +110,9 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
         // Load settings
         viewCfg = new LogFrameViewCfg();
         viewCfg.loadCfg();
-        classLevelsCfg = new LogFrameViewClassLevelsCfg();
-        classLevelsCfg.loadCfg();
+        
+        // Load directly using row class
+        classLevels = AppCfgJson.loadMap(LogFrameViewClassLevelRowCfg.class);
 
         GridLayout layout = new GridLayout(1, false);
         layout.marginWidth = 0;
@@ -294,8 +298,7 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
 
         // Load per-class view levels
         classViewLevels.clear();
-        Map<String, LogFrameViewClassLevelRowCfg> rows = classLevelsCfg.getRows();
-        for (LogFrameViewClassLevelRowCfg row : rows.values()) {
+        for (LogFrameViewClassLevelRowCfg row : classLevels.values()) {
             DS_LoggingLevel level = row.getViewLevel();
             if (level != DS_LoggingLevel.DEFAULT) {
                 classViewLevels.put(row.getClassName(), dsLevelToLogback(level));
@@ -565,10 +568,10 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
     }
 
     /**
-     * Get the class levels config object.
+     * Get the class levels map.
      */
-    public LogFrameViewClassLevelsCfg getClassLevelsCfg() {
-        return classLevelsCfg;
+    public Map<String, LogFrameViewClassLevelRowCfg> getClassLevels() {
+        return classLevels;
     }
 
     /**
@@ -576,11 +579,10 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
      */
     public void applyClassViewLevels(Map<String, DS_LoggingLevel> newLevels) {
         // Update config
-        Map<String, LogFrameViewClassLevelRowCfg> rows = classLevelsCfg.getRows();
-        rows.clear();
+        classLevels.clear();
         for (Map.Entry<String, DS_LoggingLevel> entry : newLevels.entrySet()) {
             if (entry.getValue() != DS_LoggingLevel.DEFAULT) {
-                rows.put(entry.getKey(), new LogFrameViewClassLevelRowCfg(entry.getKey(), entry.getValue()));
+                classLevels.put(entry.getKey(), new LogFrameViewClassLevelRowCfg(entry.getKey(), entry.getValue()));
             }
         }
 
@@ -634,7 +636,9 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
         // Update settings from current state before saving
         viewCfg.setAutoScroll(autoScroll);
         viewCfg.saveCfg();
-        classLevelsCfg.saveCfg();
+        
+        // Save directly using row class
+        AppCfgJson.saveMap(classLevels, LogFrameViewClassLevelRowCfg.class);
     }
 
     private void updateStatusBar() {

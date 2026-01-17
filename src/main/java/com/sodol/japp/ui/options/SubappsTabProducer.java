@@ -1,6 +1,5 @@
 package com.sodol.japp.ui.options;
 
-import com.sodol.japp.core.SubappInfoCfg;
 import com.sodol.japp.core.SubappInfoRowCfg;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.ui.dstable.DSColumn;
@@ -30,7 +29,7 @@ public class SubappsTabProducer implements OptionsDlgTabProducer {
 
     private static final String DEFAULT_SUBAPP_CLASS = "com.sodol.japp.subapps.default_subapp.DefaultSubapp";
 
-    private final SubappInfoCfg subappInfoCfg;
+    private final Map<String, SubappInfoRowCfg> subappInfo;
 
     // Pending changes (applied on OK)
     private final Map<String, SubappRowEdit> pendingChanges = new HashMap<>();
@@ -41,8 +40,8 @@ public class SubappsTabProducer implements OptionsDlgTabProducer {
     // Column IDs
     private enum Col { CLASS_NAME, ENABLED, DESCRIPTION, ICON_NAME }
 
-    public SubappsTabProducer(SubappInfoCfg subappInfoCfg) {
-        this.subappInfoCfg = subappInfoCfg;
+    public SubappsTabProducer(Map<String, SubappInfoRowCfg> subappInfo) {
+        this.subappInfo = subappInfo;
     }
 
     @Override
@@ -62,9 +61,9 @@ public class SubappsTabProducer implements OptionsDlgTabProducer {
 
     @Override
     public void createContent(Composite parent, CfgEditInfo editInfo) {
-        // Reset pending changes and build edit rows
+        // Reset pending changes and build edit rows (direct map access)
         pendingChanges.clear();
-        for (SubappInfoRowCfg row : subappInfoCfg.getRows().values()) {
+        for (SubappInfoRowCfg row : subappInfo.values()) {
             SubappRowEdit edit = new SubappRowEdit(row);
             pendingChanges.put(row.getClassName(), edit);
         }
@@ -87,9 +86,9 @@ public class SubappsTabProducer implements OptionsDlgTabProducer {
 
     @Override
     public void onConfigUpdated() {
-        // Apply pending changes to config
+        // Apply pending changes to config (direct map access)
         for (SubappRowEdit edit : pendingChanges.values()) {
-            SubappInfoRowCfg row = subappInfoCfg.getRows().get(edit.className);
+            SubappInfoRowCfg row = subappInfo.get(edit.className);
             if (row != null) {
                 row.setEnabled(edit.enabled);
                 row.setDescription(edit.description);

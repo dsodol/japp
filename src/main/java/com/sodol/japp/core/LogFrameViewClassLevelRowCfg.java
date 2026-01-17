@@ -1,6 +1,6 @@
 package com.sodol.japp.core;
 
-import com.sodol.japp.core.cfg.DS_CfgCollectionRow;
+import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_Key;
 import com.sodol.japp.core.cfg.DS_ORM;
 
@@ -8,7 +8,7 @@ import com.sodol.japp.core.cfg.DS_ORM;
  * Row class for per-class view level thresholds.
  * Controls what log level is displayed in LogFrame for a specific class.
  */
-public class LogFrameViewClassLevelRowCfg implements DS_CfgCollectionRow {
+public class LogFrameViewClassLevelRowCfg implements DS_Cfg {
 
     @DS_ORM @DS_Key
     protected String className;

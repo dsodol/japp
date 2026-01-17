@@ -1,7 +1,6 @@
 package com.sodol.japp.ui.options;
 
 import com.sodol.japp.core.DS_LoggingLevel;
-import com.sodol.japp.core.LoggingClassLevelsCfg;
 import com.sodol.japp.core.LoggingClassLevelsRowCfg;
 import com.sodol.japp.core.LoggingCfg;
 import com.sodol.japp.core.cfg.DS_Cfg;
@@ -32,7 +31,7 @@ public class LoggingTabProducer implements OptionsDlgTabProducer {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private final LoggingCfg loggingCfg;
-    private final LoggingClassLevelsCfg loggingClassLevelsCfg;
+    private final Map<String, LoggingClassLevelsRowCfg> loggingClassLevels;
     private final Supplier<List<String>> appClassesSupplier;
 
     // Pending changes (applied on OK)
@@ -49,10 +48,10 @@ public class LoggingTabProducer implements OptionsDlgTabProducer {
     private enum Col { NAME, LEVEL, EFFECTIVE }
 
     public LoggingTabProducer(LoggingCfg loggingCfg,
-                               LoggingClassLevelsCfg loggingClassLevelsCfg,
+                               Map<String, LoggingClassLevelsRowCfg> loggingClassLevels,
                                Supplier<List<String>> appClassesSupplier) {
         this.loggingCfg = loggingCfg;
-        this.loggingClassLevelsCfg = loggingClassLevelsCfg;
+        this.loggingClassLevels = loggingClassLevels;
         this.appClassesSupplier = appClassesSupplier;
     }
 
@@ -224,8 +223,8 @@ public class LoggingTabProducer implements OptionsDlgTabProducer {
             return level;
         }
 
-        // Check original config
-        LoggingClassLevelsRowCfg row = loggingClassLevelsCfg.getRows().get(node.fullPath);
+        // Check original config (direct map access)
+        LoggingClassLevelsRowCfg row = loggingClassLevels.get(node.fullPath);
         if (row != null && row.getLoggingLevel() != DS_LoggingLevel.DEFAULT) {
             // But may be overridden by pending change to DEFAULT
             if (!pendingChanges.containsKey(node.fullPath)) {
@@ -252,8 +251,8 @@ public class LoggingTabProducer implements OptionsDlgTabProducer {
             return level != null ? level.name() : "DEFAULT";
         }
 
-        // Check original config
-        LoggingClassLevelsRowCfg row = loggingClassLevelsCfg.getRows().get(node.fullPath);
+        // Check original config (direct map access)
+        LoggingClassLevelsRowCfg row = loggingClassLevels.get(node.fullPath);
         if (row != null) {
             return row.getLoggingLevel().name();
         }
@@ -268,22 +267,20 @@ public class LoggingTabProducer implements OptionsDlgTabProducer {
         // Update default level
         loggingCfg.setLoggingLevel(pendingDefaultLevel);
 
-        // Apply pending changes
-        Map<String, LoggingClassLevelsRowCfg> rows = loggingClassLevelsCfg.getRows();
-
+        // Apply pending changes (direct map access)
         for (Map.Entry<String, DS_LoggingLevel> entry : pendingChanges.entrySet()) {
             String path = entry.getKey();
             DS_LoggingLevel level = entry.getValue();
 
             if (level == DS_LoggingLevel.DEFAULT) {
                 // Remove entry (inherit from parent)
-                rows.remove(path);
+                loggingClassLevels.remove(path);
             } else {
                 // Add or update entry
-                LoggingClassLevelsRowCfg row = rows.get(path);
+                LoggingClassLevelsRowCfg row = loggingClassLevels.get(path);
                 if (row == null) {
                     row = new LoggingClassLevelsRowCfg(path, level);
-                    rows.put(path, row);
+                    loggingClassLevels.put(path, row);
                 } else {
                     row.setLoggingLevel(level);
                 }

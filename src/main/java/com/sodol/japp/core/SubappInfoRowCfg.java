@@ -1,10 +1,10 @@
 package com.sodol.japp.core;
 
-import com.sodol.japp.core.cfg.DS_CfgCollectionRow;
+import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_Key;
 import com.sodol.japp.core.cfg.DS_ORM;
 
-public class SubappInfoRowCfg implements DS_CfgCollectionRow {
+public class SubappInfoRowCfg implements DS_Cfg {
 
     @DS_ORM @DS_Key
     String className;

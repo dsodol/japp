@@ -1,6 +1,6 @@
 package com.sodol.japp.core;
 
-import com.sodol.japp.core.cfg.DS_CfgCollectionRow;
+import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_Key;
 import com.sodol.japp.core.cfg.DS_ORM;
 
@@ -9,7 +9,7 @@ import com.sodol.japp.core.cfg.DS_ORM;
  *
  * <p>Stores which panel the frame is in and its tab order within that panel.
  */
-public class PinnedFrameRowCfg implements DS_CfgCollectionRow, Comparable {
+public class PinnedFrameRowCfg implements DS_Cfg, Comparable<PinnedFrameRowCfg> {
 
     @DS_ORM @DS_Key
     protected FrameIdCfg frameId = new FrameIdCfg();
@@ -42,7 +42,7 @@ public class PinnedFrameRowCfg implements DS_CfgCollectionRow, Comparable {
     }
 
     @Override
-    public int compareTo(Object o) {
-        return Integer.compare(tabIndex, ((PinnedFrameRowCfg)o).tabIndex);
+    public int compareTo(PinnedFrameRowCfg o) {
+        return Integer.compare(tabIndex, o.tabIndex);
     }
 }

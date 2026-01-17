@@ -214,7 +214,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         // Register tab producers (for potential future use)
         OptionsDialog.addTabProducer(this);
-        loggingTabProducer = new LoggingTabProducer(loggingCfg, loggingClassLevelsCfg, () -> appClasses);
+        loggingTabProducer = new LoggingTabProducer(loggingCfg, loggingClassLevels, () -> appClasses);
         OptionsDialog.addTabProducer(loggingTabProducer);
 
         // Wire Options menu items
@@ -553,7 +553,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         OptionsDialog dialog = new OptionsDialog(shell, loggingTabProducer);
         if (dialog.open()) {
             loggingCfg.saveCfg();
-            loggingClassLevelsCfg.saveCfg();
+            saveLoggingClassLevels();
             initLoggingStage2(); // Apply new logging levels
             log.info("Logging options saved");
         }

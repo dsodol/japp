@@ -3,9 +3,9 @@ package com.sodol.japp.core;
 import ch.qos.logback.classic.LoggerContext;
 import com.sodol.infra.ErrorCollector;
 import com.sodol.infra.UIAppender;
+import com.sodol.japp.core.cfg.AppCfgJson;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_ORM_POLY;
-import com.sodol.japp.core.cfg.DS_ORM_SEPARATE;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.core.layouts.*;
 import com.sodol.japp.ui.options.OptionsDlgTabProducer;
@@ -41,9 +41,8 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
     protected List<String> subappClasses;
 
-    @DS_ORM
-    @DS_ORM_SEPARATE
-    protected SubappInfoCfg subappInfoCfg = new SubappInfoCfg();
+    // Direct Map instead of wrapper class
+    protected Map<String, SubappInfoRowCfg> subappInfo = new LinkedHashMap<>();
 
     protected SubappsTabProducer subappsTabProducer;
 
@@ -54,7 +53,8 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     // Currently active frame (null if none)
     protected ContentFrame activeFrame = null;
 
-    protected PinnedFramesCfg pinnedFramesCfg = new PinnedFramesCfg();
+    // Direct Map instead of wrapper class
+    protected Map<FrameIdCfg, PinnedFrameRowCfg> pinnedFrames = new LinkedHashMap<>();
 
     // Error collector for UI alert system
     protected ErrorCollector errorCollector = new ErrorCollector();
@@ -144,20 +144,21 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         subappClasses = appClasses.stream().filter(s -> s.startsWith("com.sodol.japp.subapps.") && s.endsWith("Subapp")).collect(Collectors.toUnmodifiableList());
 
-        subappInfoCfg.loadCfg();
+        // Load directly using row class
+        subappInfo = AppCfgJson.loadMap(SubappInfoRowCfg.class);
 
         for (String className : subappClasses) {
-            if (!subappInfoCfg.getRows().containsKey(className)) {
+            if (!subappInfo.containsKey(className)) {
                 SubappInfoRowCfg row = new SubappInfoRowCfg(className);
                 if (className.equals(DEFAULT_SUBAPP_CLASS)) {
                     row.setEnabled(true);
                 }
-                subappInfoCfg.getRows().put(className, row);
+                subappInfo.put(className, row);
             }
         }
 
         // Instantiate enabled subapps
-        for (SubappInfoRowCfg row : subappInfoCfg.getRows().values()) {
+        for (SubappInfoRowCfg row : subappInfo.values()) {
             if (row.isEnabled()) {
                 Subapp subapp = instantiateSubapp(row.getClassName());
                 if (subapp != null) {
@@ -176,7 +177,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         }
 
         // Create producer and register
-        subappsTabProducer = new SubappsTabProducer(subappInfoCfg);
+        subappsTabProducer = new SubappsTabProducer(subappInfo);
         OptionsDialog.addTabProducer(subappsTabProducer);
 
         // Add menu item
@@ -186,9 +187,10 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         /// ///////////////////////
 
-        pinnedFramesCfg.loadCfg();
+        // Load directly using row class
+        pinnedFrames = AppCfgJson.loadMap(PinnedFrameRowCfg.class);
 
-        List<PinnedFrameRowCfg> sorted = new ArrayList<>(pinnedFramesCfg.getRows().values());
+        List<PinnedFrameRowCfg> sorted = new ArrayList<>(pinnedFrames.values());
 
         sorted.sort(new Comparator<PinnedFrameRowCfg>() {
             @Override
@@ -243,7 +245,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     public void switchLayout(LayoutName name) {
         DSLayout oldLayout = layout;
 
-        // 1. Capture panel → frames
+        // 1. Capture panel -> frames
         Map<PanelName, List<ContentFrame>> snapshot = new EnumMap<>(PanelName.class);
         for (PanelName pn : oldLayout.getAvailablePanels()) {
             snapshot.put(pn, oldLayout.getPanel(pn).getFrames());
@@ -383,7 +385,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         OptionsDialog dialog = new OptionsDialog(shell, subappsTabProducer);
         if (dialog.open()) {
             // Handle immediate enable/disable
-            for (SubappInfoRowCfg row : subappInfoCfg.getRows().values()) {
+            for (SubappInfoRowCfg row : subappInfo.values()) {
                 String className = row.getClassName();
                 boolean wasEnabled = subapps.containsKey(className);
                 boolean nowEnabled = row.isEnabled();
@@ -407,7 +409,8 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
                 }
             }
 
-            subappInfoCfg.saveCfg();
+            // Save directly using row class
+            AppCfgJson.saveMap(subappInfo, SubappInfoRowCfg.class);
             log.info("Subapp options saved");
         }
     }
@@ -618,11 +621,18 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         return staging.getFrames();
     }
 
+    /**
+     * Get the subapp info map for tab producers.
+     */
+    public Map<String, SubappInfoRowCfg> getSubappInfo() {
+        return subappInfo;
+    }
+
     @Override
     protected void onAppClose() {
         super.onAppClose();
 
-        pinnedFramesCfg.getRows().clear();
+        pinnedFrames.clear();
         List<ContentFrame> frames = getAllFrames();
         for (ContentFrame frame: frames) {
             if (frame.isPinned()) {
@@ -631,11 +641,12 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
                 pinnedFrameRowCfg.frameId = frameIdCfg;
                 pinnedFrameRowCfg.panel = frame.getPanel().getName();
                 pinnedFrameRowCfg.tabIndex = frame.getTabIndex();
-                pinnedFramesCfg.getRows().put(frameIdCfg, pinnedFrameRowCfg);
+                pinnedFrames.put(frameIdCfg, pinnedFrameRowCfg);
             }
         }
 
-        pinnedFramesCfg.saveCfg();
+        // Save directly using row class
+        AppCfgJson.saveMap(pinnedFrames, PinnedFrameRowCfg.class);
 
     }
 }

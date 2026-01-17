@@ -6,8 +6,12 @@ import org.slf4j.LoggerFactory;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Backend-agnostic reflection utilities for settings POJOs.
@@ -15,8 +19,8 @@ import java.util.List;
  * <p>This class provides shared logic used by {@link AppCfgJson}. It handles:
  * <ul>
  *   <li>Field discovery ({@code @DS_ORM} annotated fields only)</li>
- *   <li>Interface type detection (SingleRow, MultiRow, Collection)</li>
- *   <li>Key field and collection field handling</li>
+ *   <li>Interface type detection (SingleRow, SingleRecordFromMultiRow)</li>
+ *   <li>Key field handling for collections</li>
  *   <li>Nested POJO detection</li>
  * </ul>
  *
@@ -42,7 +46,9 @@ public class PojoReflectorCore {
         /** DS_Cfg stored in separate file */
         SEPARATE,
         /** Polymorphic field with _type discriminator */
-        POLYMORPHIC
+        POLYMORPHIC,
+        /** Collection: Map, List, or Set */
+        COLLECTION
     }
 
     /**
@@ -104,7 +110,7 @@ public class PojoReflectorCore {
 
     /**
      * Categorize a field based on its annotations and type.
-     * Priority: POLYMORPHIC > SEPARATE > NESTED > SIMPLE
+     * Priority: POLYMORPHIC > SEPARATE > COLLECTION > NESTED > SIMPLE
      */
     public static FieldCategory categorizeField(Field field) {
         if (field.isAnnotationPresent(DS_ORM_POLY.class)) {
@@ -113,10 +119,22 @@ public class PojoReflectorCore {
         if (field.isAnnotationPresent(DS_ORM_SEPARATE.class)) {
             return FieldCategory.SEPARATE;
         }
+        if (isCollectionType(field.getType())) {
+            return FieldCategory.COLLECTION;
+        }
         if (DS_Cfg.class.isAssignableFrom(field.getType())) {
             return FieldCategory.NESTED;
         }
         return FieldCategory.SIMPLE;
+    }
+
+    /**
+     * Check if a type is a supported collection type (Map, List, Set).
+     */
+    public static boolean isCollectionType(Class<?> type) {
+        return Map.class.isAssignableFrom(type) ||
+               List.class.isAssignableFrom(type) ||
+               Set.class.isAssignableFrom(type);
     }
 
     /**
@@ -131,6 +149,80 @@ public class PojoReflectorCore {
                Class.class.isAssignableFrom(type);
     }
 
+    // =========================================================================
+    // Collection Utilities
+    // =========================================================================
+
+    /**
+     * Get the element type of a collection field.
+     * For Map: returns the value type (second type parameter).
+     * For List/Set: returns the element type.
+     *
+     * @return The element class, or null if cannot be determined
+     */
+    public static Class<?> getCollectionElementType(Field field) {
+        Type genericType = field.getGenericType();
+        if (!(genericType instanceof ParameterizedType pt)) {
+            return null;
+        }
+
+        Type[] typeArgs = pt.getActualTypeArguments();
+        if (typeArgs.length == 0) {
+            return null;
+        }
+
+        // For Map<K,V> get V (index 1), for List<E>/Set<E> get E (index 0)
+        Type elementType = Map.class.isAssignableFrom(field.getType())
+            ? typeArgs[1]
+            : typeArgs[0];
+
+        if (elementType instanceof Class<?> cls) {
+            return cls;
+        }
+        return null;
+    }
+
+    /**
+     * Get the key type of a Map field.
+     *
+     * @return The key class, or null if not a Map or cannot be determined
+     */
+    public static Class<?> getMapKeyType(Field field) {
+        if (!Map.class.isAssignableFrom(field.getType())) {
+            return null;
+        }
+
+        Type genericType = field.getGenericType();
+        if (!(genericType instanceof ParameterizedType pt)) {
+            return null;
+        }
+
+        Type[] typeArgs = pt.getActualTypeArguments();
+        if (typeArgs.length < 1) {
+            return null;
+        }
+
+        if (typeArgs[0] instanceof Class<?> cls) {
+            return cls;
+        }
+        return null;
+    }
+
+    /**
+     * Check if collection element type is a DS_Cfg (row class).
+     */
+    public static boolean isCollectionOfCfg(Field field) {
+        Class<?> elementType = getCollectionElementType(field);
+        return elementType != null && DS_Cfg.class.isAssignableFrom(elementType);
+    }
+
+    /**
+     * Generate storage key for standalone collection.
+     * Format: {row_class_fqcn}__collection
+     */
+    public static String getCollectionStorageKey(Class<?> rowClass) {
+        return rowClass.getName().replace('.', '_').replace('$', '_') + "__collection";
+    }
 
     // =========================================================================
     // Nested DS_Cfg Detection
@@ -161,15 +253,8 @@ public class PojoReflectorCore {
         return pojo instanceof DS_SingleRecordFromMultiRow;
     }
 
-    /**
-     * Check if pojo implements DS_MultiRowCollection.
-     */
-    public static boolean isMultiRowCollection(DS_Cfg pojo) {
-        return pojo instanceof DS_MultiRowCollection;
-    }
-
     // =========================================================================
-    // Annotation-based Key and Collection Discovery
+    // Annotation-based Key Discovery
     // =========================================================================
 
     /**
@@ -181,6 +266,21 @@ public class PojoReflectorCore {
      * @throws IllegalStateException if no @DS_Key field or multiple @DS_Key fields found
      */
     public static String getKeyField(Class<?> clazz) {
+        String keyField = findKeyFieldOrNull(clazz);
+        if (keyField == null) {
+            throw new IllegalStateException("No @DS_Key field found in " + clazz.getName());
+        }
+        return keyField;
+    }
+
+    /**
+     * Find the @DS_Key field name in a class, returning null if not found.
+     *
+     * @param clazz The class to search
+     * @return The key field name, or null if no @DS_Key field
+     * @throws IllegalStateException if multiple @DS_Key fields found
+     */
+    public static String findKeyFieldOrNull(Class<?> clazz) {
         String keyField = null;
         for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field field : c.getDeclaredFields()) {
@@ -193,56 +293,14 @@ public class PojoReflectorCore {
                 }
             }
         }
-        if (keyField == null) {
-            throw new IllegalStateException("No @DS_Key field found in " + clazz.getName());
-        }
         return keyField;
     }
 
     /**
-     * Find the @DS_Rows field name in a class.
-     * Searches the class hierarchy for exactly one field with @DS_Rows.
-     *
-     * @param clazz The class to search
-     * @return The collection field name
-     * @throws IllegalStateException if no @DS_Rows field or multiple @DS_Rows fields found
+     * Check if a class has a @DS_Key field.
      */
-    public static String getCollectionField(Class<?> clazz) {
-        String collectionField = null;
-        for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field field : c.getDeclaredFields()) {
-                if (field.isAnnotationPresent(DS_Rows.class)) {
-                    if (collectionField != null) {
-                        throw new IllegalStateException(
-                            "Multiple @DS_Rows fields in " + clazz.getName() + ": " + collectionField + ", " + field.getName());
-                    }
-                    collectionField = field.getName();
-                }
-            }
-        }
-        if (collectionField == null) {
-            throw new IllegalStateException("No @DS_Rows field found in " + clazz.getName());
-        }
-        return collectionField;
-    }
-
-    /**
-     * Get the row class from @DS_Rows annotation.
-     *
-     * @param clazz The class containing @DS_Rows field
-     * @return The row class specified in @DS_Rows annotation
-     * @throws IllegalStateException if no @DS_Rows field found
-     */
-    public static Class<?> getRowClass(Class<?> clazz) {
-        for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field field : c.getDeclaredFields()) {
-                DS_Rows annotation = field.getAnnotation(DS_Rows.class);
-                if (annotation != null) {
-                    return annotation.value();
-                }
-            }
-        }
-        throw new IllegalStateException("No @DS_Rows field found in " + clazz.getName());
+    public static boolean hasKeyField(Class<?> clazz) {
+        return findKeyFieldOrNull(clazz) != null;
     }
 
     // =========================================================================
@@ -255,7 +313,7 @@ public class PojoReflectorCore {
      * Used for both table names (SQLite) and file names (JSON).
      */
     public static String getStorageKey(Class<?> clazz) {
-        return clazz.getName().replace('.', '_').replace('$', '_');
+        return clazz.getName().replace('.', '_').replace('$', '_')+"__cfg";
     }
 
     // =========================================================================

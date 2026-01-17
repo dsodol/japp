@@ -21,7 +21,6 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
-import java.util.stream.Collectors;
 
 public class BaseApp_Generic_Foundation implements DS_Cfg {
 
@@ -45,7 +44,8 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
 
     protected LoggingCfg loggingCfg = new LoggingCfg();
 
-    protected LoggingClassLevelsCfg loggingClassLevelsCfg = new LoggingClassLevelsCfg();
+    // Direct Map instead of wrapper class
+    protected Map<String, LoggingClassLevelsRowCfg> loggingClassLevels = new LinkedHashMap<>();
 
     public void initLoggingStage2() {
         AppLogger.LogDetailLevel detail = AppLogger.LogDetailLevel.LINE;
@@ -58,7 +58,7 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
 
         // If per-class mode, apply individual class/package levels
         if (mode == AppLogger.LoggingMode.CLASS) {
-            for (Map.Entry<String, LoggingClassLevelsRowCfg> entry : loggingClassLevelsCfg.getRows().entrySet()) {
+            for (Map.Entry<String, LoggingClassLevelsRowCfg> entry : loggingClassLevels.entrySet()) {
                 DS_LoggingLevel lvl = entry.getValue().loggingLevel;
                 if (lvl == DS_LoggingLevel.DEFAULT) {
                     AppLogger.clearClassLogLevel(entry.getKey());
@@ -104,9 +104,8 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
 
         loggingCfg.loadCfg();
 
-        loggingClassLevelsCfg.loadCfg();
-
-        //loggingClassLevelsCfg.getRows().put("com.sodol.japp.core.BasicApp", new LoggingClassLevelsRowCfg("com.sodol.japp.core.BasicApp", DS_LoggingLevel.TRACE));
+        // Load directly using row class
+        loggingClassLevels = AppCfgJson.loadMap(LoggingClassLevelsRowCfg.class);
 
         initLoggingStage2();
 
@@ -118,9 +117,6 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
         AppLogger.flushEarlyLogs();
 
         log.info("Starting {} [{}], PID={}", this.getClass().getSimpleName(), BuildNumber.VALUE, ProcessHandle.current().pid());
-
-        //this.debugSettings = new DebugSettings(workingDirectory);
-
 
     }
 
@@ -211,12 +207,12 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
      * <h3>CLI App Flow:</h3>
      * <ol>
      *   <li>Attempt to acquire mutex: {@code Global\{className}_{sanitizedWorkingDir}}</li>
-     *   <li>If mutex acquired — proceed with startup</li>
+     *   <li>If mutex acquired - proceed with startup</li>
      *   <li>If mutex fails (another instance running):
      *     <ul>
      *       <li>Search for existing window using title prefix (class simple name)</li>
-     *       <li>If window found — activate it (restore, bring to foreground)</li>
-     *       <li>If no window — log and continue to exit</li>
+     *       <li>If window found - activate it (restore, bring to foreground)</li>
+     *       <li>If no window - log and continue to exit</li>
      *     </ul>
      *   </li>
      *   <li>Exit process</li>
@@ -247,6 +243,20 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
 
     public String getPerMachineStoragePath() {
         return perMachineStoragePath;
+    }
+
+    /**
+     * Get the logging class levels map for tab producers.
+     */
+    public Map<String, LoggingClassLevelsRowCfg> getLoggingClassLevels() {
+        return loggingClassLevels;
+    }
+
+    /**
+     * Save logging class levels.
+     */
+    public void saveLoggingClassLevels() {
+        AppCfgJson.saveMap(loggingClassLevels, LoggingClassLevelsRowCfg.class);
     }
 
     /**
