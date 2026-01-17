@@ -89,7 +89,7 @@ public class AppLogger {
         uiAppender.start();
 
         Logger rootLogger = context.getLogger(Logger.ROOT_LOGGER_NAME);
-        rootLogger.setLevel(Level.TRACE);  // Capture everything
+        rootLogger.setLevel(Level.INFO);  // Capture everything
         rootLogger.addAppender(uiAppender);
     }
 
@@ -201,11 +201,8 @@ public class AppLogger {
         // Root logger at INFO silences third-party libraries (Jackson, SWT, etc.)
         rootLogger.setLevel(Level.INFO);
 
-        // com.sodol.* gets the user's configured level
-        Level sodolLevel = Level.TRACE;  // Default for CLASS mode
-        if (loggingMode != LoggingMode.CLASS && appLogLevel != null) {
-            sodolLevel = appLogLevel;
-        }
+        // com.sodol.* gets the user's configured level (TRACE if not specified)
+        Level sodolLevel = (appLogLevel != null) ? appLogLevel : Level.TRACE;
         Logger sodolLogger = context.getLogger("com.sodol");
         sodolLogger.setLevel(sodolLevel);
 

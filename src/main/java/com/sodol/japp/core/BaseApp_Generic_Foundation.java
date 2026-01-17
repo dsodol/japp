@@ -54,6 +54,7 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
 
         // Apply global settings
         AppLogger.reconfigure(detail, mode, level);
+
         AppLogger.setAppLogLevel(level);
 
         // If per-class mode, apply individual class/package levels
@@ -68,51 +69,6 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
             }
         }
 
-    }
-
-    public void initReadCmdLineArgs(String[] args) {
-        AppLogger.initializeUIAppenderOnly();
-
-        this.appArgs = new AppArgs(args);
-
-        // Consume --wd (required)
-        String wdValue = appArgs.consumeOption("--wd");
-        if (wdValue == null) {
-            throw new RuntimeException("--wd <path> is required");
-        }
-        this.workingDirectory = Path.of(wdValue);
-
-        if (!Files.exists(workingDirectory)) {
-            throw new RuntimeException("Working directory does not exist: " + workingDirectory);
-        }
-        if (!Files.isDirectory(workingDirectory)) {
-            throw new RuntimeException("Working directory path is not a directory: " + workingDirectory);
-        }
-
-        // Consume --no-debug-api
-        noDebugApiFlag = appArgs.consumeSwitch("--no-debug-api");
-
-        // ------------------ AppCfg
-
-        AppCfgJson.init(getWorkingDirectory().resolve("data_runtime"), this.getClass());
-
-        ///////////////////////// Logging levels
-
-        scanClasses();
-
-        loggingCfg.loadCfg();
-
-        // Load directly using row class
-        loggingClassLevels = new LinkedHashMap<>();
-        AppCfgJson.load(loggingClassLevels, LoggingClassLevelsRowCfg.class);
-
-        initLoggingStage2();
-
-        ///////////////////////// File logging
-
-        AppLogger.initializeBasic(getWorkingDirectory(), this.getClass());
-
-        log.info("Starting {} [{}], PID={}", this.getClass().getSimpleName(), BuildNumber.VALUE, ProcessHandle.current().pid());
     }
 
     public void initArgsAndLogging(String[] args) {
@@ -155,7 +111,9 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
 
         ///////////////////////// File logging
 
-        AppLogger.initializeBasic(getWorkingDirectory(), this.getClass());
+        AppLogger.initialize(getWorkingDirectory(), this.getClass(),
+            AppLogger.LogDetailLevel.LINE, AppLogger.LoggingMode.CLASS,
+            loggingCfg.loggingLevel.toLogbackLevel());
 
         log.info("Starting {} [{}], PID={}", this.getClass().getSimpleName(), BuildNumber.VALUE, ProcessHandle.current().pid());
     }

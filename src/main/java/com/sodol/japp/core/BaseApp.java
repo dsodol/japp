@@ -82,47 +82,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         }
     }
 
-    @Override
-    protected void init(String[] args) {
-        Globals.app = this;
-
-        super.init(args);
-
-        // Register ErrorCollector as UIAppender listener to receive ERROR events
-        UIAppender uiAppender = AppLogger.getUIAppender();
-        if (uiAppender != null) {
-            uiAppender.addListener(errorCollector);
-        }
-
-        staging = new DSPanel(getShell(), PanelName.STAGING);
-        staging.setVisible(false);
-        staging.setLayoutData(new GridData(0, 0));
-
-        if (layout==null) {
-            layout = new ThreePanelLayout(contentArea);
-        }
-
-        layout.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-        layout.initialize();
-
-        //statusBar.populateDemo();
-        //toolbar.populateDemo();
-
-        
-        layoutCombo = new Combo(toolbar.getSectionRight(), SWT.DROP_DOWN | SWT.READ_ONLY);
-        layoutCombo.setItems(Arrays.stream(LayoutName.values()).map(LayoutName::displayName).toArray(String[]::new));
-        updateLayoutCombo();
-
-        layoutCombo.addListener(SWT.Selection, this::onLayoutComboboxSelectionChange);
-
-
-
-        toolbar.requestLayout();
-
-        contentArea.layout(true, true);
-
-        /// //////////////////
-
+    protected void initSubapps() {
         subappClasses = appClasses.stream().filter(s -> s.startsWith("com.sodol.japp.subapps.") && s.endsWith("Subapp")).collect(Collectors.toUnmodifiableList());
 
         // Load directly using row class
@@ -166,9 +126,9 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         MenuItem subappsItem = new MenuItem(appMenu.getOptionsMenu(), SWT.PUSH);
         subappsItem.setText("&Subapps...");
         subappsItem.addListener(SWT.Selection, e -> openSubappsOptions());
+    }
 
-        /// ///////////////////////
-
+    protected void restorePinnedFrames() {
         // Load directly using row class
         pinnedFrames = new LinkedHashMap<>();
         AppCfgJson.load(pinnedFrames, PinnedFrameRowCfg.class);
@@ -207,6 +167,53 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
                 log.error("Cannot restore pinned frame: {}", pinnedFrameRowCfg.getFrameId(), e);
             }
         }
+
+    }
+
+    protected void initBaseAppPhase01() {
+        // Register ErrorCollector as UIAppender listener to receive ERROR events
+        UIAppender uiAppender = AppLogger.getUIAppender();
+        if (uiAppender != null) {
+            uiAppender.addListener(errorCollector);
+        }
+
+        staging = new DSPanel(getShell(), PanelName.STAGING);
+        staging.setVisible(false);
+        staging.setLayoutData(new GridData(0, 0));
+
+        if (layout==null) {
+            layout = new ThreePanelLayout(contentArea);
+        }
+
+        layout.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        layout.initialize();
+
+        //statusBar.populateDemo();
+        //toolbar.populateDemo();
+
+
+        layoutCombo = new Combo(toolbar.getSectionRight(), SWT.DROP_DOWN | SWT.READ_ONLY);
+        layoutCombo.setItems(Arrays.stream(LayoutName.values()).map(LayoutName::displayName).toArray(String[]::new));
+        updateLayoutCombo();
+
+        layoutCombo.addListener(SWT.Selection, this::onLayoutComboboxSelectionChange);
+
+
+
+        toolbar.requestLayout();
+
+        contentArea.layout(true, true);
+
+
+    }
+
+    @Override
+    protected void init(String[] args) {
+        Globals.app = this;
+
+        super.init(args);
+
+
     }
 
 
@@ -613,6 +620,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     protected void onAppClose() {
         super.onAppClose();
 
+/*
         pinnedFrames.clear();
         List<ContentFrame> frames = getAllFrames();
         for (ContentFrame frame: frames) {
@@ -628,76 +636,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         // Save directly using row class
         AppCfgJson.save(pinnedFrames, PinnedFrameRowCfg.class);
-
-    }
-
-    protected void init2(String[] args) {
-        //initArgsAndLogging(args);
-
-        /// //////////////////////////////////
-
-        this.workingDirectory = Path.of("c:\\users\\dsodo\\project\\2026\\japp");
-
-        System.setProperty("swt.library.path", getWorkingDirectory()+"/data/swt_dlls");
-
-        ///////////////////////// icon
-
-        // Set AppUserModelID before Display creation (required by SWT)
-        //Display.setAppName(getAppUserModelID());
-
-        this.display = new Display();
-        Global_UI_Utils.setDISPLAY(display);
-
-        this.shell = new Shell(display);
-
-        shell.open();
-
-    }
-
-
-        public void run2(String[] args) {
-        try {
-
-            // Set Per Monitor v2 DPI awareness before Display creation
-            User32.SetProcessDpiAwarenessContext(User32.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-
-            init2(args);
-
-            // Event loop
-            while (!getShell().isDisposed()) {
-                try {
-                    if (!getDisplay().readAndDispatch()) {
-                        getDisplay().sleep();
-                    }
-                } catch (IllegalArgumentException | SWTException e) {
-                    e.printStackTrace();
-                    log.error("Error in event loop: "+e.getMessage(), e);
-                }
-            }
-
-            getDisplay().dispose();
-
-            // Thread leak detection: check for lingering app threads
-            //checkForLingeringThreads();
-
-        } catch (Throwable t) {
-            // Log if logging is available
-            try {
-                log.error("App failed: {}", t.getMessage(), t);
-            } catch (Throwable ignored) {
-                // Logging not initialized yet
-            }
-
-            // Show error: dialog for GUI, stderr for console
-            if (System.console() != null) {
-                System.err.println("ERROR: " + t.getMessage());
-                t.printStackTrace();
-            } else {
-                showStartupErrorDialog(t, args);
-            }
-            System.exit(1);
-        }
-
+*/
 
     }
 
