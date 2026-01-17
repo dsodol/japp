@@ -72,10 +72,6 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
     private static final int BUFFER_LIMIT_DEFAULT = 10000;
     private int maxRecords = BUFFER_LIMIT_DEFAULT;
 
-    // Per-class view level settings
-    // Key: fully-qualified class name, Value: minimum level to display
-    private final Map<String, Level> classViewLevels = new HashMap<>();
-
     // UI state
     private boolean autoScroll = true;
     private int contextMenuLineIndex = -1;
@@ -322,15 +318,6 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
         classFilter = viewCfg.getClassFilter();
         maxRecords = viewCfg.getMaxRecords();
         autoScroll = viewCfg.isAutoScroll();
-
-        // Load per-class view levels
-        classViewLevels.clear();
-        for (LogFrameViewClassLevelRowCfg row : classLevels.values()) {
-            DS_LoggingLevel level = row.getViewLevel();
-            if (level != DS_LoggingLevel.DEFAULT) {
-                classViewLevels.put(row.getClassName(), dsLevelToLogback(level));
-            }
-        }
     }
 
     private Level dsLevelToLogback(DS_LoggingLevel level) {
@@ -493,18 +480,18 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
      */
     private Level getClassViewLevel(String className) {
         // Check direct class setting
-        Level level = classViewLevels.get(className);
-        if (level != null) {
-            return level;
+        LogFrameViewClassLevelRowCfg row = classLevels.get(className);
+        if (row != null && row.getLoggingLevel() != DS_LoggingLevel.DEFAULT) {
+            return dsLevelToLogback(row.getLoggingLevel());
         }
 
         // Check parent packages for inherited setting
         String parentPath = className;
         while (parentPath != null && parentPath.contains(".")) {
             parentPath = parentPath.substring(0, parentPath.lastIndexOf('.'));
-            Level parentLevel = classViewLevels.get(parentPath);
-            if (parentLevel != null) {
-                return parentLevel;
+            LogFrameViewClassLevelRowCfg parentRow = classLevels.get(parentPath);
+            if (parentRow != null && parentRow.getLoggingLevel() != DS_LoggingLevel.DEFAULT) {
+                return dsLevelToLogback(parentRow.getLoggingLevel());
             }
         }
 
@@ -724,19 +711,10 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener {
      * Apply per-class view levels.
      */
     public void applyClassViewLevels(Map<String, DS_LoggingLevel> newLevels) {
-        // Update config
         classLevels.clear();
         for (Map.Entry<String, DS_LoggingLevel> entry : newLevels.entrySet()) {
             if (entry.getValue() != DS_LoggingLevel.DEFAULT) {
                 classLevels.put(entry.getKey(), new LogFrameViewClassLevelRowCfg(entry.getKey(), entry.getValue()));
-            }
-        }
-
-        // Update in-memory map
-        classViewLevels.clear();
-        for (Map.Entry<String, DS_LoggingLevel> entry : newLevels.entrySet()) {
-            if (entry.getValue() != DS_LoggingLevel.DEFAULT) {
-                classViewLevels.put(entry.getKey(), dsLevelToLogback(entry.getValue()));
             }
         }
     }

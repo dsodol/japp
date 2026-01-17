@@ -1,42 +1,18 @@
 package com.sodol.japp.core;
 
-import com.sodol.japp.core.cfg.DS_Cfg;
-import com.sodol.japp.core.cfg.DS_Key;
-import com.sodol.japp.core.cfg.DS_ORM;
-
 /**
  * Row class for per-class view level thresholds.
  * Controls what log level is displayed in LogFrame for a specific class.
+ *
+ * Extends LoggingClassLevelsRowCfg to inherit structure, but exists as a
+ * separate type for distinct JSON persistence (stored in a different file).
  */
-public class LogFrameViewClassLevelRowCfg implements DS_Cfg {
-
-    @DS_ORM @DS_Key
-    protected String className;
-
-    @DS_ORM
-    protected DS_LoggingLevel viewLevel = DS_LoggingLevel.DEFAULT;
+public class LogFrameViewClassLevelRowCfg extends LoggingClassLevelsRowCfg {
 
     public LogFrameViewClassLevelRowCfg() {
     }
 
-    public LogFrameViewClassLevelRowCfg(String className, DS_LoggingLevel viewLevel) {
-        this.className = className;
-        this.viewLevel = viewLevel;
-    }
-
-    public String getClassName() {
-        return className;
-    }
-
-    public void setClassName(String className) {
-        this.className = className;
-    }
-
-    public DS_LoggingLevel getViewLevel() {
-        return viewLevel;
-    }
-
-    public void setViewLevel(DS_LoggingLevel viewLevel) {
-        this.viewLevel = viewLevel;
+    public LogFrameViewClassLevelRowCfg(String classOrPackageName, DS_LoggingLevel loggingLevel) {
+        super(classOrPackageName, loggingLevel);
     }
 }

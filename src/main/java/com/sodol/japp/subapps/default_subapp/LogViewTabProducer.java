@@ -20,12 +20,12 @@ import org.slf4j.LoggerFactory;
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Tab producer for LogFrame view settings.
@@ -36,6 +36,7 @@ public class LogViewTabProducer implements OptionsDlgTabProducer {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private final LogFrame logFrame;
+    private final Supplier<List<String>> appClassesSupplier;
 
     // Pending changes (applied on OK)
     private boolean pendingShowTimestamp;
@@ -62,8 +63,9 @@ public class LogViewTabProducer implements OptionsDlgTabProducer {
     // Column IDs
     private enum Col { NAME, LEVEL, EFFECTIVE }
 
-    public LogViewTabProducer(LogFrame logFrame) {
+    public LogViewTabProducer(LogFrame logFrame, Supplier<List<String>> appClassesSupplier) {
         this.logFrame = logFrame;
+        this.appClassesSupplier = appClassesSupplier;
     }
 
     @Override
@@ -194,19 +196,15 @@ public class LogViewTabProducer implements OptionsDlgTabProducer {
     }
 
     /**
-     * Build tree structure from classes that have logged.
+     * Build tree structure from all app classes.
      */
     private void buildTreeData() {
         rootNode = new ViewLevelTreeNode("", "");
 
-        // Get classes from the class levels map (classes that have settings)
-        Map<String, LogFrameViewClassLevelRowCfg> classLevels = logFrame.getClassLevels();
-        Set<String> classNames = new HashSet<>(classLevels.keySet());
+        List<String> classes = appClassesSupplier.get();
+        if (classes == null) classes = Collections.emptyList();
 
-        // Also include classes from the app's class list if available
-        // For now, we use what's in the config + any classes seen in logs
-
-        for (String className : classNames) {
+        for (String className : classes) {
             addClassToTree(className);
         }
 
@@ -288,10 +286,10 @@ public class LogViewTabProducer implements OptionsDlgTabProducer {
         // Check original config (direct map access)
         Map<String, LogFrameViewClassLevelRowCfg> classLevels = logFrame.getClassLevels();
         LogFrameViewClassLevelRowCfg row = classLevels.get(node.fullPath);
-        if (row != null && row.getViewLevel() != DS_LoggingLevel.DEFAULT) {
+        if (row != null && row.getLoggingLevel() != DS_LoggingLevel.DEFAULT) {
             // But may be overridden by pending change to DEFAULT
             if (!pendingClassLevels.containsKey(node.fullPath)) {
-                return row.getViewLevel();
+                return row.getLoggingLevel();
             }
         }
 
@@ -318,7 +316,7 @@ public class LogViewTabProducer implements OptionsDlgTabProducer {
         Map<String, LogFrameViewClassLevelRowCfg> classLevels = logFrame.getClassLevels();
         LogFrameViewClassLevelRowCfg row = classLevels.get(node.fullPath);
         if (row != null) {
-            return row.getViewLevel().name();
+            return row.getLoggingLevel().name();
         }
 
         return "DEFAULT";
@@ -332,7 +330,7 @@ public class LogViewTabProducer implements OptionsDlgTabProducer {
         // Start with existing config (direct map access)
         Map<String, LogFrameViewClassLevelRowCfg> classLevels = logFrame.getClassLevels();
         for (Map.Entry<String, LogFrameViewClassLevelRowCfg> entry : classLevels.entrySet()) {
-            newLevels.put(entry.getKey(), entry.getValue().getViewLevel());
+            newLevels.put(entry.getKey(), entry.getValue().getLoggingLevel());
         }
 
         // Apply pending changes

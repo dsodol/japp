@@ -4,6 +4,8 @@ import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.ui.options.OptionsDialog;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.widgets.MenuItem;
 
 public class DefaultSubapp implements Subapp {
 
@@ -62,8 +64,16 @@ public class DefaultSubapp implements Subapp {
     public void initSubapp() {
         fileBrowserFrame = new FileBrowser2Frame(this);
         logFrame = new LogFrame(this);
-        logViewTabProducer = new LogViewTabProducer(logFrame);
+        logViewTabProducer = new LogViewTabProducer(logFrame, () -> getApp().getAppClasses());
         OptionsDialog.addTabProducer(logViewTabProducer);
+
+        // Add Options menu item for Log View
+        MenuItem logViewItem = new MenuItem(app.getMenu().getOptionsMenu(), SWT.PUSH);
+        logViewItem.setText("Log &View...");
+        logViewItem.addListener(SWT.Selection, e -> {
+            OptionsDialog dialog = new OptionsDialog(app.getShell(), logViewTabProducer);
+            dialog.open();
+        });
     }
 
     @Override
