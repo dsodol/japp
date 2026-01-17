@@ -12,4 +12,6 @@ MyFrame implements DS_SingleRowCfg {
 
 ## 2. SWT fixes
 
+Note we compile SWT from source (which is in the project). 
+
 1. register exe's icon instead of generic app icon

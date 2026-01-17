@@ -89,9 +89,9 @@ public class IconCache {
     // Caches
     // =========================================================================
 
-    private static final Map<IconDef, Image> imageCache = new HashMap<>();
-    private static final Map<IcoDef, Image[]> icoCache = new HashMap<>();
-    private static final Map<Object, Map<Integer, Image>> scaledCache = new HashMap<>();
+    private final Map<IconDef, Image> imageCache = new HashMap<>();
+    private final Map<IcoDef, Image[]> icoCache = new HashMap<>();
+    private final Map<Object, Map<Integer, Image>> scaledCache = new HashMap<>();
 
     // =========================================================================
     // Public API
@@ -137,7 +137,7 @@ public class IconCache {
     /**
      * Dispose all cached icons. Call on application shutdown.
      */
-    public static void disposeAll() {
+    public void disposeAll() {
         for (Image img : imageCache.values()) {
             if (img != null && !img.isDisposed()) {
                 img.dispose();
@@ -177,7 +177,7 @@ public class IconCache {
      * Uses path-based constructor which properly handles .ico files.
      * @return Image or null if not found
      */
-    public static Image loadIcon(Display display, Path iconPath) {
+    public Image loadIcon(Path iconPath) {
         if (iconPath == null || !Files.exists(iconPath)) {
             log.warn("Icon not found: {}", iconPath);
             return null;
@@ -224,14 +224,14 @@ public class IconCache {
 
         if (def.scale() != 1.0 || def.blendBg()) {
             // Use scaled loading with background blending
-            Image img = loadScaledIcon(display, fullPath, def.scale());
+            Image img = loadScaledIcon(fullPath, def.scale());
             if (img != null) {
                 log.trace("Loaded scaled icon: {} (scale={})", def.path(), def.scale());
             }
             return img;
         } else {
             // Simple load
-            Image img = loadIcon(display, fullPath);
+            Image img = loadIcon(fullPath);
             if (img != null) {
                 log.trace("Loaded icon: {}", def.path());
             }
@@ -268,7 +268,7 @@ public class IconCache {
      * Find the best source image for scaling to target size.
      * Prefers smallest larger image (better downscale quality).
      */
-    private static Image findBestSource(Image[] sources, int targetSize) {
+    private Image findBestSource(Image[] sources, int targetSize) {
         if (sources == null || sources.length == 0) return null;
 
         // Exact match first
@@ -300,7 +300,7 @@ public class IconCache {
     /**
      * Load and scale an icon with high quality. Blends with background first, then scales.
      */
-    public static Image loadScaledIcon(Display display, Path path, double scaleFactor) {
+    public Image loadScaledIcon(Path path, double scaleFactor) {
         try {
             BufferedImage awtImage = ImageIO.read(path.toFile());
             Color bgColor = display.getSystemColor(SWT.COLOR_WIDGET_BACKGROUND);
@@ -323,7 +323,7 @@ public class IconCache {
     /**
      * Blend image alpha with background color, producing an opaque image.
      */
-    private static BufferedImage blendWithBackground(BufferedImage src, Color bgColor) {
+    private BufferedImage blendWithBackground(BufferedImage src, Color bgColor) {
         int w = src.getWidth();
         int h = src.getHeight();
         int bgR = bgColor.getRed();
@@ -353,7 +353,7 @@ public class IconCache {
     /**
      * Scale image using multi-step approach for better quality.
      */
-    private static BufferedImage multiStepScale(BufferedImage src, double scaleFactor) {
+    private BufferedImage multiStepScale(BufferedImage src, double scaleFactor) {
         int targetW = (int) (src.getWidth() * scaleFactor);
         int targetH = (int) (src.getHeight() * scaleFactor);
 
@@ -385,7 +385,7 @@ public class IconCache {
     /**
      * Convert AWT BufferedImage (RGB) to SWT ImageData.
      */
-    private static ImageData convertToSWT(BufferedImage bufferedImage) {
+    private ImageData convertToSWT(BufferedImage bufferedImage) {
         int width = bufferedImage.getWidth();
         int height = bufferedImage.getHeight();
 

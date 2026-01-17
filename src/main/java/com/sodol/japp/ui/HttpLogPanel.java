@@ -54,6 +54,7 @@ public class HttpLogPanel extends Composite {
 
     // UI components
     private Combo detailCombo;
+    private Composite browserPlaceholder;
     private Browser browser;
 
     // State
@@ -100,11 +101,11 @@ public class HttpLogPanel extends Composite {
             }
         });
 
-        // Browser for HTML view
-        browser = new Browser(this, SWT.EDGE);
-        browser.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-
-        renderHtml();
+        // Placeholder for Browser - lazy-init on first render to defer WebView2 startup cost
+        browserPlaceholder = new Composite(this, SWT.NONE);
+        browserPlaceholder.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        browserPlaceholder.setLayout(new org.eclipse.swt.layout.FillLayout());
+        // Browser created lazily in ensureBrowser()
     }
 
     // ========================================================================
@@ -202,11 +203,27 @@ public class HttpLogPanel extends Composite {
     }
 
     // ========================================================================
+    // Lazy Browser Initialization
+    // ========================================================================
+
+    /**
+     * Lazily create the Browser control on first use.
+     * Defers WebView2 initialization (~100ms) until actually needed.
+     */
+    private void ensureBrowser() {
+        if (browser != null) return;
+        browser = new Browser(browserPlaceholder, SWT.EDGE);
+        browserPlaceholder.layout();
+    }
+
+    // ========================================================================
     // HTML Rendering
     // ========================================================================
 
     protected void renderHtml() {
-        if (browser == null || browser.isDisposed()) return;
+        if (browserPlaceholder == null || browserPlaceholder.isDisposed()) return;
+        ensureBrowser();
+        if (browser.isDisposed()) return;
 
         StringBuilder html = new StringBuilder();
         html.append("<!DOCTYPE html><html><head><style>\n");

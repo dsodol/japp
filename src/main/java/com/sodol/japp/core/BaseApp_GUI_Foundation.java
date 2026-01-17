@@ -103,22 +103,25 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     }
 
     protected void init(String[] args) {
-
         initArgsAndLogging(args);
 
         /// //////////////////////////////////
 
         System.setProperty("swt.library.path", getWorkingDirectory()+"/data/swt_dlls");
 
-        ///////////////////////// icon
+        ///////////////////////// Display
 
         // Set AppUserModelID before Display creation (required by SWT)
-        Display.setAppName(getAppUserModelID());
+        // possibly causes inconsistent behavior
+        //Display.setAppName(getAppUserModelID());
 
         this.display = new Display();
         Global_UI_Utils.setDISPLAY(display);
 
+        ///////////////////////// Icons
+
         ProjectApps projectApps = new ProjectApps(getWorkingDirectory());
+        this.iconCache = new IconCache(this.display, getWorkingDirectory());
 
         String iconPath = projectApps.getIconPathForClass(this.getClass().getName());
         Image[] appIcons = null;
@@ -142,11 +145,10 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         //////////// DPI
 
         try {
-            GraphicsConfiguration gc = GraphicsEnvironment.getLocalGraphicsEnvironment()
-                    .getDefaultScreenDevice()
-                    .getDefaultConfiguration();
-            dpiScaleX = gc.getDefaultTransform().getScaleX();
-            dpiScaleY = gc.getDefaultTransform().getScaleY();
+            org.eclipse.swt.graphics.Point dpi = display.getDPI();
+            // Standard DPI is 96 on Windows
+            dpiScaleX = dpi.x / 96.0;
+            dpiScaleY = dpi.y / 96.0;
             log.info("DPI scaling factors: x={}, y={}", dpiScaleX, dpiScaleY);
         } catch (Exception e) {
             log.warn("Failed to get DPI scaling, using 1.0: {}", e.getMessage());
@@ -157,7 +159,8 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         this.shell = new Shell(display);
 
         if (appIcons != null && appIcons.length > 0) {
-            shell.setImages(appIcons);
+            // keep commented for reference. Now the app should use the icon embedded in the exe.
+            // shell.setImages(appIcons);
             this.appIcon = appIcons[0];
         }
 
@@ -187,7 +190,6 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         /// /////////////////////////////////////
 
-
         this.toolbar = new BaseAppToolbar(this.appFontDataCfg.toFontData(), shell);
 
         //Label label = new Label(toolbar.getSection(0), SWT.NONE);
@@ -196,20 +198,19 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         contentArea = new Composite(shell, SWT.NONE);
         contentArea.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-        // Add this line - the Composite needs a layout!
         contentArea.setLayout(new GridLayout(1, false));
-
 
         this.statusBar = new BaseAppStatusBar(shell, this.appFontDataCfg.toFontData());
 
-
         //////////////// Cfg /////////////////
+
         this.loadCfg();
 
 
 
         ///////////////////////////////////////////
         // Restore window position with validation
+
         if (windowMaximized) {
             // For maximized: position on correct monitor, then maximize
             Monitor targetMonitor = Global_UI_Utils.getMonitorByIndex(display, windowMonitorIndex);
@@ -232,9 +233,6 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         shell.addShellListener(this);
 
-        this.iconCache = new IconCache(this.display, getWorkingDirectory());
-
-
         appMenu = new BaseAppMenu(shell);
 
         // Register tab producers (for potential future use)
@@ -251,9 +249,6 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
             shell.close();
         });
 
-        // Load icon from apps.json based on main class
-
-
         // Register AUMID for toast notifications with proper display name and icon
         String toastIconPath = iconPath != null
                 ? getWorkingDirectory().resolve(iconPath).toAbsolutePath().toString()
@@ -269,22 +264,6 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         // Initialize toolbar controls that depend on FrameManager
         //getToolbar().onFrameManagerReady();
-
-        /////////////////////////////////////////////
-
-        if (startMinimized) {
-            // Start hidden in tray
-            hideToTray(this::restoreFromTray);
-            log.info("Started minimized to tray");
-        } else {
-            shell.open();
-            // Show persistent tray icon if configured
-            if (alwaysShowTrayIcon) {
-                showPersistentTrayIcon();
-            }
-        }
-
-
     }
 
 
@@ -296,6 +275,18 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
             User32.SetProcessDpiAwarenessContext(User32.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
             init(args);
+
+            if (startMinimized) {
+                // Start hidden in tray
+                hideToTray(this::restoreFromTray);
+                log.info("Started minimized to tray");
+            } else {
+                shell.open();
+                // Show persistent tray icon if configured
+                if (alwaysShowTrayIcon) {
+                    showPersistentTrayIcon();
+                }
+            }
 
             // Event loop
             while (!getShell().isDisposed()) {
@@ -499,7 +490,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         this.saveCfg();
 
-        IconCache.disposeAll();
+        iconCache.disposeAll();
         AppLogger.shutdown();
 
     }

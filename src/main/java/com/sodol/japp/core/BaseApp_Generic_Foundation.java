@@ -70,9 +70,7 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
 
     }
 
-
-    public void initArgsAndLogging(String[] args) {
-
+    public void initReadCmdLineArgs(String[] args) {
         AppLogger.initializeUIAppenderOnly();
 
         this.appArgs = new AppArgs(args);
@@ -115,7 +113,51 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
         AppLogger.initializeBasic(getWorkingDirectory(), this.getClass());
 
         log.info("Starting {} [{}], PID={}", this.getClass().getSimpleName(), BuildNumber.VALUE, ProcessHandle.current().pid());
+    }
 
+    public void initArgsAndLogging(String[] args) {
+        AppLogger.initializeUIAppenderOnly();
+
+        this.appArgs = new AppArgs(args);
+
+        // Consume --wd (required)
+        String wdValue = appArgs.consumeOption("--wd");
+        if (wdValue == null) {
+            throw new RuntimeException("--wd <path> is required");
+        }
+        this.workingDirectory = Path.of(wdValue);
+
+        if (!Files.exists(workingDirectory)) {
+            throw new RuntimeException("Working directory does not exist: " + workingDirectory);
+        }
+        if (!Files.isDirectory(workingDirectory)) {
+            throw new RuntimeException("Working directory path is not a directory: " + workingDirectory);
+        }
+
+        // Consume --no-debug-api
+        noDebugApiFlag = appArgs.consumeSwitch("--no-debug-api");
+
+        // ------------------ AppCfg
+
+        AppCfgJson.init(getWorkingDirectory().resolve("data_runtime"), this.getClass());
+
+        ///////////////////////// Logging levels
+
+        scanClasses();
+
+        loggingCfg.loadCfg();
+
+        // Load directly using row class
+        loggingClassLevels = new LinkedHashMap<>();
+        AppCfgJson.load(loggingClassLevels, LoggingClassLevelsRowCfg.class);
+
+        initLoggingStage2();
+
+        ///////////////////////// File logging
+
+        AppLogger.initializeBasic(getWorkingDirectory(), this.getClass());
+
+        log.info("Starting {} [{}], PID={}", this.getClass().getSimpleName(), BuildNumber.VALUE, ProcessHandle.current().pid());
     }
 
     public AppArgs getAppArgs() {
@@ -262,7 +304,7 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
      * Called once at startup, result cached in sodolClasses.
      */
     protected void scanClasses() {
-        List<String>  classes = new ArrayList<>();
+        List<String> classes = new ArrayList<>();
 
         String classpath = System.getProperty("java.class.path");
         if (classpath == null || classpath.isEmpty()) {
@@ -288,8 +330,6 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
 
         classes.sort(String::compareTo);
         appClasses = classes;
-        // logging is not ready yet
-        //log.debug("Found {} com.sodol.* classes", classes.size());
     }
     private static void scanDirectory(File dir, String packagePrefix, List<String> classes) {
         File[] files = dir.listFiles();

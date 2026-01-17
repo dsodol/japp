@@ -1,5 +1,6 @@
 package com.sodol.japp.subapps.default_subapp;
 
+import com.sodol.japp.core.FrameState;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
@@ -78,6 +79,17 @@ public class IconGeneratorFrame extends SingletonFrame {
     }
 
     @Override
+    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
+        super.onFrameStateChanged(oldState, newState);
+        if (newState == FrameState.ROUTED_VISIBLE && oldState != FrameState.ROUTED_VISIBLE) {
+            // First time becoming visible - generate previews if not already done
+            if (previewImages[0] == null) {
+                updatePreviews();
+            }
+        }
+    }
+
+    @Override
     public void saveInnerUISettings() {
 /*
         settings.setBgColor(bgColor);
@@ -106,8 +118,7 @@ public class IconGeneratorFrame extends SingletonFrame {
         createPreviewSection();
         createOutputSection();
 
-        // Initialize previews
-        updatePreviews();
+        // Previews are deferred until frame becomes visible (onFrameStateChanged)
 
         // Dispose resources on frame dispose
         addDisposeListener(e -> {

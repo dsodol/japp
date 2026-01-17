@@ -214,7 +214,7 @@ public class AppCfgJson {
                 }
             }
 
-            log.trace("Loaded {} from {}", pojo.getClass().getSimpleName(), file.getFileName());
+            log.debug("Loaded {} from {}", pojo.getClass().getSimpleName(), file.getFileName());
             return pojo;
 
         } catch (IOException e) {
@@ -256,7 +256,7 @@ public class AppCfgJson {
                 throw new CfgException("Unsupported collection type: " + target.getClass().getName());
             }
 
-            log.trace("Loaded collection from {}", file.getFileName());
+            log.debug("Loaded collection from {}", file.getFileName());
 
         } catch (IOException e) {
             throw new CfgException("Failed to load collection " + elementClass.getSimpleName(), e);
@@ -595,7 +595,7 @@ public class AppCfgJson {
                 writeJson(file, root);
             }
 
-            log.trace("Saved {} to {}", pojo.getClass().getSimpleName(), file.getFileName());
+            log.debug("Saved {} to {}", pojo.getClass().getSimpleName(), file.getFileName());
 
         } catch (IOException e) {
             throw new CfgException("Failed to save " + pojo.getClass().getSimpleName(), e);
@@ -633,7 +633,7 @@ public class AppCfgJson {
             }
 
             writeJsonArray(file, root);
-            log.trace("Saved {} rows to {}", collection.size(), file.getFileName());
+            log.debug("Saved {} rows to {}", collection.size(), file.getFileName());
 
         } catch (IOException e) {
             throw new CfgException("Failed to save collection " + elementClass.getSimpleName(), e);

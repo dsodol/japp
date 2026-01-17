@@ -84,7 +84,6 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
     @Override
     protected void init(String[] args) {
-
         Globals.app = this;
 
         super.init(args);
@@ -208,8 +207,6 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
                 log.error("Cannot restore pinned frame: {}", pinnedFrameRowCfg.getFrameId(), e);
             }
         }
-
-
     }
 
 
