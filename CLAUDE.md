@@ -73,6 +73,11 @@ Read `docs/current_project_structure.md`.
 
 The default app of this project is `com.sodol.japp.core.BaseApp`.
 
+Read interface com.sodol.japp.core.App. BaseApp exposes its properties via this interface.
+Hold this interface in your context always so you know what is available.
+
+Note: DefaultSubapp ALWAYS EXISTS. 
+
 ## 4. Build and Run
 
 ### 4.1 Build

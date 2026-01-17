@@ -2,6 +2,11 @@
 
 This document captures additions and clarifications to the main guides discovered during development.
 
-## Session Notes
+## 1. Frame settings (configuration) persistence
+If a frame has settings it needs to persist, it SHOULD NOT have a separate Cfg class.
+It should implement DS_SingleRowCfg.
 
-(Empty - add entries as needed)
+MyFrame implements DS_SingleRowCfg {
+    @DS_ORM Integer mySettingCfg;
+}
+
