@@ -459,7 +459,7 @@ int main(int argc, char **argv) {
     int wantConsole = 0;
     int skipIni = 0;
 
-    SetAppId();
+    // SetAppId();  // Commented out for icon testing
 
     /* Check for --no-ini flag first (on original command line) */
     skipIni = CheckAndRemoveNoIniFlag(&argc, argv);

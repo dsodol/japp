@@ -106,15 +106,34 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         initArgsAndLogging(args);
 
-        // init UI
+        /// //////////////////////////////////
 
         System.setProperty("swt.library.path", getWorkingDirectory()+"/data/swt_dlls");
+
+        ///////////////////////// icon
 
         // Set AppUserModelID before Display creation (required by SWT)
         Display.setAppName(getAppUserModelID());
 
         this.display = new Display();
         Global_UI_Utils.setDISPLAY(display);
+
+        ProjectApps projectApps = new ProjectApps(getWorkingDirectory());
+
+        String iconPath = projectApps.getIconPathForClass(this.getClass().getName());
+        Image[] appIcons = null;
+        if (iconPath != null) {
+            appIcons = iconCache.loadIcons(getDisplay(), getWorkingDirectory().resolve(iconPath));
+        }
+        if (appIcons == null || appIcons.length == 0) {
+            // Fallback to default
+            appIcons = iconCache.get(IconCache.APP);
+        }
+
+
+        // init UI
+
+
 
         //////////////////////////
 
@@ -136,6 +155,12 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         /////////////////////////// Shell
 
         this.shell = new Shell(display);
+
+        if (appIcons != null && appIcons.length > 0) {
+            shell.setImages(appIcons);
+            this.appIcon = appIcons[0];
+        }
+
         shell.setText(this.getClass().getSimpleName() + " [" + BuildNumber.VALUE + "]");
         shell.setMinimumSize(400, 300);
 
@@ -228,21 +253,6 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         // Load icon from apps.json based on main class
 
-        ProjectApps projectApps = new ProjectApps(getWorkingDirectory());
-
-        String iconPath = projectApps.getIconPathForClass(this.getClass().getName());
-        Image[] appIcons = null;
-        if (iconPath != null) {
-            appIcons = iconCache.loadIcons(getDisplay(), getWorkingDirectory().resolve(iconPath));
-        }
-        if (appIcons == null || appIcons.length == 0) {
-            // Fallback to default
-            appIcons = iconCache.get(IconCache.APP);
-        }
-        if (appIcons != null && appIcons.length > 0) {
-            shell.setImages(appIcons);
-            this.appIcon = appIcons[0];
-        }
 
         // Register AUMID for toast notifications with proper display name and icon
         String toastIconPath = iconPath != null
@@ -267,7 +277,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
             hideToTray(this::restoreFromTray);
             log.info("Started minimized to tray");
         } else {
-            getShell().open();
+            shell.open();
             // Show persistent tray icon if configured
             if (alwaysShowTrayIcon) {
                 showPersistentTrayIcon();

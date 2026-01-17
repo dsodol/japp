@@ -2863,7 +2863,11 @@ protected void init () {
 	lpWndClass.lpfnWndProc = windowProc;
 	lpWndClass.style = OS.CS_DBLCLKS;
 	lpWndClass.hCursor = OS.LoadCursor (0, OS.IDC_ARROW);
-	lpWndClass.hIcon = OS.LoadIcon (0, OS.IDI_APPLICATION);
+	// Try to load icon from exe (resource ID 1), fall back to IDI_APPLICATION
+	lpWndClass.hIcon = OS.LoadIcon (hInstance, 1);
+	if (lpWndClass.hIcon == 0) {
+		lpWndClass.hIcon = OS.LoadIcon (0, OS.IDI_APPLICATION);
+	}
 	OS.RegisterClass (windowClass, lpWndClass);
 
 	/* Register the SWT drop shadow window class */

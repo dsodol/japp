@@ -22,6 +22,7 @@ public class DefaultSubapp implements Subapp {
     protected LogFrame logFrame;
     protected LogViewTabProducer logViewTabProducer;
     protected MCPInspectorFrame mcpInspectorFrame;
+    protected IconGeneratorFrame iconGeneratorFrame;
 
     /*
     protected AppInfoFrame appInfoFrame;
@@ -29,7 +30,6 @@ public class DefaultSubapp implements Subapp {
     protected SnippetsFrame snippetsFrame;
     protected ReferenceSingletonContentFrame referenceFrame;
     protected CursorInfoFrame cursorInfoFrame;
-    protected IconGeneratorFrame iconGeneratorFrame;
     protected TestChatInputFrame testChatInputFrame;
     protected TOCFrame tocFrame;
     protected DiffViewerFrame diffViewerFrame;
@@ -54,6 +54,10 @@ public class DefaultSubapp implements Subapp {
 
         mcpInspectorFrame = new MCPInspectorFrame(this);
         addFrame(mcpInspectorFrame);
+
+
+        iconGeneratorFrame = new IconGeneratorFrame(this);
+        addFrame(iconGeneratorFrame);
     }
 
     @Override

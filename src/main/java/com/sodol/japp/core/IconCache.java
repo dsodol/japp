@@ -196,7 +196,7 @@ public class IconCache {
      * Load all icon sizes from a .ico file.
      * @return Image[] with all sizes, or null if not found
      */
-    public static Image[] loadIcons(Display display, Path iconPath) {
+    public Image[] loadIcons(Display display, Path iconPath) {
         if (iconPath == null || !Files.exists(iconPath)) {
             log.warn("Icon not found: {}", iconPath);
             return null;

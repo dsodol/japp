@@ -3,5 +3,11 @@
     "mainClass": "com.sodol.japp.core.BaseApp",
     "description": "DS base GUI app",
     "icon": "data/icons/ds_base_app.ico"
+  },
+  "TestIconApp": {
+    "mainClass": "com.sodol.japp.core.TestIconApp",
+    "description": "DS base GUI app",
+    "icon": "data/icons/test_icon.ico"
   }
+
 }
