@@ -112,12 +112,6 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             }
         }
 
-        // Initialize all subapps (after all are in map)
-        new MenuItem(appMenu.getOptionsMenu(), SWT.SEPARATOR);
-        for (Map.Entry<String, Subapp> entry : subapps.entrySet()) {
-            entry.getValue().initSubapp();
-            createSubappOptionsMenuItem(entry.getKey(), entry.getValue());
-        }
 
         // Create producer and register
         subappsTabProducer = new SubappsTabProducer(subappInfo);
@@ -127,6 +121,22 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         MenuItem subappsItem = new MenuItem(appMenu.getOptionsMenu(), SWT.PUSH);
         subappsItem.setText("&Subapps...");
         subappsItem.addListener(SWT.Selection, e -> openSubappsOptions());
+
+        // Initialize DefaultSubapp first (so Log View appears before separator)
+        defaultSubapp.initSubapp();
+
+        new MenuItem(appMenu.getOptionsMenu(), SWT.SEPARATOR);
+
+        createSubappOptionsMenuItem(DEFAULT_SUBAPP_CLASS, defaultSubapp);
+
+        // Initialize remaining subapps
+        for (Map.Entry<String, Subapp> entry : subapps.entrySet()) {
+            if (entry.getValue() != defaultSubapp) {
+                entry.getValue().initSubapp();
+                createSubappOptionsMenuItem(entry.getKey(), entry.getValue());
+            }
+        }
+
     }
 
     protected void restorePinnedFrames() {

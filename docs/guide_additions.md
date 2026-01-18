@@ -15,3 +15,10 @@ MyFrame implements DS_SingleRowCfg {
 Note we compile SWT from source (which is in the project). 
 
 1. register exe's icon instead of generic app icon
+
+## 3. Default subapp
+
+Note: DefaultSubapp ALWAYS EXISTS AND ALWAYS ENABLED. 
+
+It is initialized before all other subapps;
+subapps can refer to the frames from default subapp (e.g. FileBrowser2).

@@ -76,10 +76,13 @@ public interface Subapp extends OptionsDlgTabProducer {
     @Override
     default String getTabName() {
         String name = getClass().getSimpleName();
+/*
         if (name.endsWith("Subapp")) {
             name = name.substring(0, name.length() - 6);
         }
         return name.replaceAll("([a-z])([A-Z])", "$1 $2");
+*/
+        return name;
     }
 
     /**
