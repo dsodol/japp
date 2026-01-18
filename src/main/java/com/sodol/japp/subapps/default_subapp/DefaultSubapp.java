@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.subapps.default_subapp.snippets.SnippetsFrame;
 import com.sodol.japp.ui.options.OptionsDlg;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.MenuItem;
@@ -23,6 +24,7 @@ public class DefaultSubapp implements Subapp {
     protected MCPInspectorFrame mcpInspectorFrame;
     protected IconGeneratorFrame iconGeneratorFrame;
     protected TOCFrame tocFrame;
+    protected SnippetsFrame snippetsFrame;
 
     /*
     protected AppInfoFrame appInfoFrame;
@@ -60,6 +62,9 @@ public class DefaultSubapp implements Subapp {
 
         tocFrame = new TOCFrame(this);
         addFrame(tocFrame);
+
+        snippetsFrame = new SnippetsFrame(this);
+        addFrame(snippetsFrame);
     }
 
     @Override
@@ -120,5 +125,9 @@ public class DefaultSubapp implements Subapp {
 
     public TOCFrame getTocFrame() {
         return this.tocFrame;
+    }
+
+    public SnippetsFrame getSnippetsFrame() {
+        return snippetsFrame;
     }
 }

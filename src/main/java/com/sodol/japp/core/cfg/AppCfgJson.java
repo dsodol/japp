@@ -344,6 +344,45 @@ public class AppCfgJson {
         }
     }
 
+    /**
+     * Load data from explicit JSON file path into a collection.
+     * The collection is populated in place.
+     *
+     * @param target Map, List, or Set to populate
+     * @param elementClass The DS_Cfg element type to instantiate
+     * @param filePath Explicit file path to load from
+     */
+    @SuppressWarnings("unchecked")
+    public static synchronized void load(Object target, Class<? extends DS_Cfg> elementClass, Path filePath) {
+        if (!Files.exists(filePath)) {
+            log.trace("Collection file does not exist, keeping empty: {}", filePath);
+            return;
+        }
+
+        try {
+            JsonNode root = mapper.readTree(filePath.toFile());
+            if (!root.isArray()) {
+                log.warn("Expected JSON array for collection, got: {}", root.getNodeType());
+                return;
+            }
+
+            if (target instanceof Map map) {
+                loadIntoMap(map, root, elementClass);
+            } else if (target instanceof List list) {
+                loadIntoList(list, root, elementClass);
+            } else if (target instanceof Set set) {
+                loadIntoSet(set, root, elementClass);
+            } else {
+                throw new CfgException("Unsupported collection type: " + target.getClass().getName());
+            }
+
+            log.debug("Loaded collection from {}", filePath.getFileName());
+
+        } catch (IOException e) {
+            throw new CfgException("Failed to load collection " + elementClass.getSimpleName(), e);
+        }
+    }
+
     // =========================================================================
     // Load POJO from Node
     // =========================================================================
@@ -632,6 +671,41 @@ public class AppCfgJson {
             saveCollection(set, elementClass);
         } else {
             throw new CfgException("Expected collection (Map, List, Set), got: " + collection.getClass().getName());
+        }
+    }
+
+    /**
+     * Save a collection to explicit JSON file path.
+     *
+     * @param collection Map, List, or Set of DS_Cfg elements
+     * @param elementClass The element type (for logging)
+     * @param filePath Explicit file path to save to
+     */
+    public static synchronized void save(Object collection, Class<? extends DS_Cfg> elementClass, Path filePath) {
+        Collection<?> items;
+        if (collection instanceof Map<?, ?> map) {
+            items = map.values();
+        } else if (collection instanceof List<?> list) {
+            items = list;
+        } else if (collection instanceof Set<?> set) {
+            items = set;
+        } else {
+            throw new CfgException("Expected collection (Map, List, Set), got: " + collection.getClass().getName());
+        }
+
+        try {
+            ensureDirectoryExists(filePath.getParent());
+
+            ArrayNode root = mapper.createArrayNode();
+            for (Object row : items) {
+                root.add(((DS_Cfg) row).saveToNode());
+            }
+
+            writeJsonArray(filePath, root);
+            log.debug("Saved {} rows to {}", items.size(), filePath.getFileName());
+
+        } catch (IOException e) {
+            throw new CfgException("Failed to save collection " + elementClass.getSimpleName(), e);
         }
     }
 
