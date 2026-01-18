@@ -93,7 +93,7 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
 
     @Override
     public void stopSubapp() {
-
+        stopService();
     }
 
     @Override
