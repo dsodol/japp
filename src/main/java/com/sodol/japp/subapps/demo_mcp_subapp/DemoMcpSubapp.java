@@ -10,8 +10,15 @@ import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.ui.options.CfgUI;
 import com.sodol.japp.ui.options.McpServerCfgUI;
 import org.eclipse.swt.widgets.Composite;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.lang.invoke.MethodHandles;
 
 public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
+
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected final App app;
 
@@ -27,6 +34,7 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
 
     public DemoMcpSubapp(App app) {
         this.app = app;
+        mcpSettingsCfg.setMcpPort(8079);
     }
 
     @Override
@@ -36,13 +44,19 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
     }
 
     private void startService() {
-        isRunning = true;
-        // TODO: Start McpServerStandalone
+        try {
+            mcpServerStandalone.start();
+            isRunning = true;
+        } catch (IOException e) {
+            log.error("Cannot start mcp server", e);
+        }
     }
 
     private void stopService() {
-        isRunning = false;
-        // TODO: Stop McpServerStandalone
+        if (mcpServerStandalone.isRunning()) {
+            mcpServerStandalone.stop();
+            isRunning = false;
+        }
     }
 
     @Override
@@ -52,6 +66,11 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
 
     @Override
     public void initSubapp() {
+
+        this.loadCfg();
+
+        mcpServerStandalone = new McpServerStandalone<>(mcpSettingsCfg, "demo_mcp", "1.0");
+
         if (autoStart) {
             startService();
         }
@@ -80,5 +99,16 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
     @Override
     public App getApp() {
         return app;
+    }
+
+    @Override
+    public void onApply(CfgUI cfgUI) {
+        boolean shouldRestart = mcpServerStandalone.isRunning();
+        stopService();
+        Subapp.super.onApply(cfgUI);
+        this.saveCfg();
+        if (shouldRestart) {
+            startService();
+        }
     }
 }
