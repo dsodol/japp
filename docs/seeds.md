@@ -5,4 +5,4 @@ tab page). Need uitlity method which maps that tree after editing back to the cf
 
 
 Need new doc: japp_developer_guide.md. Should describe how the whole project works and how to create new subapps and frames.
-Note: japp stands for Denis Sodol's Java App.
+Note: com.sodol.japp stands for Denis Sodol's Java App.
