@@ -69,6 +69,8 @@ Read `docs/current_problem.md` if exists and discuss.
 
 Read `docs/current_project_structure.md`.
 
+Read `docs/japp_developer_guide.md`.
+
 ## Apps
 
 The default app of this project is `com.sodol.japp.core.BaseApp`.
