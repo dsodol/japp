@@ -135,6 +135,18 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
     }
 
+    protected void stopSubapps() {
+        for (Map.Entry<String, Subapp> entry : subapps.entrySet()) {
+            if (entry.getValue() != defaultSubapp) {
+                entry.getValue().stopSubapp();
+                createSubappOptionsMenuItem(entry.getKey(), entry.getValue());
+            }
+        }
+
+        defaultSubapp.stopSubapp();
+    }
+
+
     protected void restorePinnedFrames() {
         // Load directly using row class
         pinnedFrames = new LinkedHashMap<>();
@@ -646,6 +658,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         // Save directly using row class
         AppCfgJson.save(pinnedFrames, PinnedFrameRowCfg.class);
 
+        stopSubapps();
     }
 
     public static void main(String[] args) {

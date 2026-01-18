@@ -51,7 +51,7 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
 
     // Persisted settings (via DS_SingleRowCfg)
     @DS_ORM protected int selectedServerIndex = 0;
-    @DS_ORM protected String lastManualUrl = "http://localhost:43875/mcp";
+    @DS_ORM protected String lastManualUrl = "http://localhost:8079/mcp";
     @DS_ORM protected String detailLevel = "MEDIUM";
 
     public MCPInspectorFrame(Subapp owner) {
@@ -154,7 +154,7 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
     protected void loadServers() {
         servers = new ArrayList<>();
         // Persistence removed - always create default server
-        servers.add(new McpServerEntry("Local DS", "http://localhost:43875/mcp", "ds", "sdfhgdgfhdf"));
+        servers.add(new McpServerEntry("Local DS", "http://localhost:8079/mcp", "ds", "sdfhgdgfhdf"));
         refreshServerCombo();
     }
 
