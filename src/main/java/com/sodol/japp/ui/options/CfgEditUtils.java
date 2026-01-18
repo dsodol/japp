@@ -468,6 +468,33 @@ public class CfgEditUtils {
     }
     
     /**
+     * Generate a beveled panel with auto-generated editors for a config object.
+     * Returns CfgUI containing the panel and working copy.
+     *
+     * @param parent The parent composite
+     * @param label  The label for the beveled panel
+     * @param cfg    The config object to generate UI for
+     * @return CfgUI wrapping the panel and editInfo
+     */
+    public static CfgUI generateUIFromCfg(Composite parent, String label, DS_Cfg cfg) {
+        // Create working copy
+        CfgEditInfo editInfo = toEditInfo(cfg);
+
+        // Create beveled panel
+        Group group = new Group(parent, SWT.SHADOW_ETCHED_IN);
+        group.setText(label);
+        GridLayout gl = new GridLayout(2, false);
+        gl.marginWidth = 10;
+        gl.marginHeight = 10;
+        group.setLayout(gl);
+
+        // Create editors
+        createEditors(group, editInfo);
+
+        return new CfgUI(group, editInfo);
+    }
+
+    /**
      * Apply edits from the edit info tree back to the DS_Cfg object.
      */
     public static void applyEdits(DS_Cfg cfg, CfgEditInfo editInfo) {

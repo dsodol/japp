@@ -13,16 +13,6 @@ import org.eclipse.swt.widgets.Composite;
 public interface OptionsDlgTabProducer {
 
     /**
-     * Create a simple tab producer for auto-generated UI from a DS_Cfg.
-     */
-    static OptionsDlgTabProducer of(String tabName, DS_Cfg cfg) {
-        return new OptionsDlgTabProducer() {
-            @Override public String getTabName() { return tabName; }
-            @Override public DS_Cfg getCfg() { return cfg; }
-        };
-    }
-    
-    /**
      * The name displayed on the tab.
      */
     String getTabName();
@@ -63,5 +53,33 @@ public interface OptionsDlgTabProducer {
      */
     default void onConfigUpdated() {
         // Default: no action
+    }
+
+    // =========================================================================
+    // CfgUI-based flow (library approach)
+    // =========================================================================
+
+    /**
+     * Create content using the CfgUI library approach.
+     * Returns CfgUI for dialog to manage. Dialog passes it back via onApply().
+     *
+     * @param parent The parent composite to create content in
+     * @return CfgUI wrapping the panel and working copy, or null to use legacy flow
+     */
+    default CfgUI createCfgUI(Composite parent) {
+        return null;
+    }
+
+    /**
+     * Called on OK with the CfgUI to apply changes.
+     * Producer controls when/how to apply (can access old config values first).
+     * Default implementation just calls cfgUI.apply().
+     *
+     * @param cfgUI The CfgUI returned from createCfgUI()
+     */
+    default void onApply(CfgUI cfgUI) {
+        if (cfgUI != null) {
+            cfgUI.apply();
+        }
     }
 }

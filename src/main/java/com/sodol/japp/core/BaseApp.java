@@ -424,19 +424,17 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     }
 
     /**
-     * Create Options menu item for a subapp if it has a TabProducer.
+     * Create Options menu item for a subapp.
+     * Subapp IS the producer (extends OptionsDlgTabProducer).
      */
     private void createSubappOptionsMenuItem(String className, Subapp subapp) {
-        OptionsDlgTabProducer producer = subapp.getOptionsTabProducer();
-        if (producer != null) {
-            MenuItem item = new MenuItem(appMenu.getOptionsMenu(), SWT.PUSH);
-            item.setText(producer.getTabName() + "...");
-            item.addListener(SWT.Selection, e -> {
-                OptionsDialog dialog = new OptionsDialog(shell, producer);
-                dialog.open();
-            });
-            subappMenuItems.put(className, item);
-        }
+        MenuItem item = new MenuItem(appMenu.getOptionsMenu(), SWT.PUSH);
+        item.setText(subapp.getTabName() + "...");
+        item.addListener(SWT.Selection, e -> {
+            OptionsDialog dialog = new OptionsDialog(shell, subapp);
+            dialog.open();
+        });
+        subappMenuItems.put(className, item);
     }
 
     /**

@@ -1,9 +1,16 @@
 package com.sodol.japp.core;
 
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
+import com.sodol.japp.ui.options.CfgEditUtils;
+import com.sodol.japp.ui.options.CfgUI;
 import com.sodol.japp.ui.options.OptionsDlgTabProducer;
+import org.eclipse.swt.widgets.Composite;
 
-public interface Subapp {
+/**
+ * Subapp interface. Subapps are optional modules that can be enabled/disabled.
+ * Extends OptionsDlgTabProducer — subapp IS its own options producer.
+ */
+public interface Subapp extends OptionsDlgTabProducer {
 
     // =========================================================================
     // Frame Factory
@@ -59,16 +66,32 @@ public interface Subapp {
     }
 
     // =========================================================================
-    // Options UI
+    // OptionsDlgTabProducer default implementations
+    // Subapp IS its own options producer
     // =========================================================================
 
     /**
-     * Return a TabProducer for subapp-specific options.
-     * Default: auto-generates UI if subapp implements DS_SingleRowCfg.
+     * Tab name derived from class name: "DemoMcpSubapp" → "Demo Mcp"
      */
-    default OptionsDlgTabProducer getOptionsTabProducer() {
-        if (!(this instanceof DS_SingleRowCfg cfg)) return null;
-        return OptionsDlgTabProducer.of(getClass().getSimpleName().replace("Subapp", ""), cfg);
+    @Override
+    default String getTabName() {
+        String name = getClass().getSimpleName();
+        if (name.endsWith("Subapp")) {
+            name = name.substring(0, name.length() - 6);
+        }
+        return name.replaceAll("([a-z])([A-Z])", "$1 $2");
+    }
+
+    /**
+     * Default: auto-generates UI if subapp implements DS_SingleRowCfg.
+     * Override for custom UI with buttons, etc.
+     */
+    @Override
+    default CfgUI createCfgUI(Composite parent) {
+        if (this instanceof DS_SingleRowCfg cfg) {
+            return CfgEditUtils.generateUIFromCfg(parent, getTabName(), cfg);
+        }
+        return null;
     }
 
     // =========================================================================
