@@ -302,12 +302,26 @@ public abstract class ContentFrame extends Composite {
      * Called when the frame's lifecycle state changes.
      * Override to react to state transitions.
      *
+     * Key states:
+     * - ROUTED_FOREGROUND: Tab selected, content visible. Start watchers, refresh content.
+     * - ACTIVE_FOCUS: App-wide focus. Grab menu handlers (Save, Undo, etc.).
+     *
      * Common pattern:
      * <pre>
-     * if (newState == FrameState.ROUTED_VISIBLE) {
-     *     // Activate: start timers, watchers, refresh content
-     * } else if (oldState == FrameState.ROUTED_VISIBLE) {
-     *     // Deactivate: stop timers, watchers, save state
+     * // Content visibility (watching, refreshing)
+     * if (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS) {
+     *     // Visible: start file watchers, refresh content
+     * } else if (oldState == FrameState.ROUTED_FOREGROUND || oldState == FrameState.ACTIVE_FOCUS) {
+     *     // Hidden: stop watchers, save state
+     * }
+     *
+     * // Menu ownership (only one frame at a time)
+     * if (newState == FrameState.ACTIVE_FOCUS) {
+     *     // Take menu handlers
+     *     app.getMenu().setSaveHandler(this::save);
+     * } else if (oldState == FrameState.ACTIVE_FOCUS) {
+     *     // Release menu handlers
+     *     app.getMenu().setSaveHandler(null);
      * }
      * </pre>
      *

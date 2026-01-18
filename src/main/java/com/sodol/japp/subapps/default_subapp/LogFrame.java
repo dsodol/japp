@@ -359,7 +359,8 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         }
 
         // Only render if frame is visible - otherwise just buffer
-        if (getFrameState() != FrameState.ROUTED_VISIBLE) {
+        FrameState state = getFrameState();
+        if (state != FrameState.ROUTED_FOREGROUND && state != FrameState.ACTIVE_FOCUS) {
             return;
         }
 
@@ -709,12 +710,14 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
 
     @Override
     public void onFrameStateChanged(FrameState oldState, FrameState newState) {
-        if (newState == FrameState.ROUTED_VISIBLE) {
-            log.trace("LogFrame activated");
+        // Became visible (tab selected): render buffered log events
+        boolean becameVisible = (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS)
+                && (oldState == FrameState.STAGING || oldState == FrameState.ROUTED_BACKGROUND);
+
+        if (becameVisible) {
+            log.trace("LogFrame became visible");
             rerenderLog();  // Render all buffered events at once
             updateStatusBar();
-        } else if (oldState == FrameState.ROUTED_VISIBLE) {
-            log.trace("LogFrame deactivated");
         }
     }
 

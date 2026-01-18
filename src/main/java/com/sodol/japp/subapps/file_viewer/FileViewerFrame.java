@@ -678,8 +678,16 @@ public class FileViewerFrame extends ContentFrame {
 
     @Override
     public void onFrameStateChanged(FrameState oldState, FrameState newState) {
-        if (newState == FrameState.ROUTED_VISIBLE) {
-            log.trace("FileViewerFrame activated: {}", filePath.getFileName());
+        // Became visible (tab selected): start file watcher
+        boolean becameVisible = (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS)
+                && (oldState == FrameState.STAGING || oldState == FrameState.ROUTED_BACKGROUND);
+
+        // Became hidden (tab deselected): stop file watcher
+        boolean becameHidden = (newState == FrameState.STAGING || newState == FrameState.ROUTED_BACKGROUND)
+                && (oldState == FrameState.ROUTED_FOREGROUND || oldState == FrameState.ACTIVE_FOCUS);
+
+        if (becameVisible) {
+            log.trace("FileViewerFrame became visible: {}", filePath.getFileName());
             if (fileWatcher != null) {
                 fileWatcher.start();
                 fileWatcher.checkNow();  // Check immediately on activation
@@ -692,12 +700,14 @@ public class FileViewerFrame extends ContentFrame {
             } else {
                 tocFrame.clearTOC();
             }
-        } else if (oldState == FrameState.ROUTED_VISIBLE) {
+        }
+
+        if (becameHidden) {
             saveScrollPosition();
             if (fileWatcher != null) {
                 fileWatcher.stop();
             }
-            log.trace("FileViewerFrame deactivated: {}", filePath.getFileName());
+            log.trace("FileViewerFrame became hidden: {}", filePath.getFileName());
         }
     }
 

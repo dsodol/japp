@@ -81,7 +81,12 @@ public class IconGeneratorFrame extends SingletonFrame {
     @Override
     public void onFrameStateChanged(FrameState oldState, FrameState newState) {
         super.onFrameStateChanged(oldState, newState);
-        if (newState == FrameState.ROUTED_VISIBLE && oldState != FrameState.ROUTED_VISIBLE) {
+
+        // Became visible (tab selected): generate previews if needed
+        boolean becameVisible = (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS)
+                && (oldState == FrameState.STAGING || oldState == FrameState.ROUTED_BACKGROUND);
+
+        if (becameVisible) {
             // First time becoming visible - generate previews if not already done
             if (previewImages[0] == null) {
                 updatePreviews();

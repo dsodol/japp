@@ -106,8 +106,19 @@ public class FileBrowser2Frame extends SingletonFrame implements DS_SingleRowCfg
 
     @Override
     public void onFrameStateChanged(FrameState oldState, FrameState newState) {
-        if (newState == FrameState.ROUTED_VISIBLE) {
-            log.trace("FileBrowser2Frame activated");
+        // Became visible (tab selected): start file watcher
+        boolean becameVisible = (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS)
+                && (oldState == FrameState.STAGING || oldState == FrameState.ROUTED_BACKGROUND);
+
+        // Became hidden (tab deselected): stop file watcher
+        boolean becameHidden = (newState == FrameState.STAGING || newState == FrameState.ROUTED_BACKGROUND)
+                && (oldState == FrameState.ROUTED_FOREGROUND || oldState == FrameState.ACTIVE_FOCUS);
+
+        // Got app focus: grab keyboard
+        boolean gotFocus = newState == FrameState.ACTIVE_FOCUS;
+
+        if (becameVisible) {
+            log.trace("FileBrowser2Frame became visible");
             if (filePanel != null) {
                 // Navigate on first activation
                 if (!initialized) {
@@ -126,13 +137,18 @@ public class FileBrowser2Frame extends SingletonFrame implements DS_SingleRowCfg
                     filePanel.navigateTo(dir, selectFile);
                 }
                 filePanel.onActivated();
-                filePanel.focusTable();
             }
-        } else if (oldState == FrameState.ROUTED_VISIBLE) {
-            log.trace("FileBrowser2Frame deactivated");
+        }
+
+        if (becameHidden) {
+            log.trace("FileBrowser2Frame became hidden");
             if (filePanel != null) {
                 filePanel.onDeactivated();
             }
+        }
+
+        if (gotFocus && filePanel != null) {
+            filePanel.focusTable();
         }
     }
 

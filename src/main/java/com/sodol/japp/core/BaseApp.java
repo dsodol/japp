@@ -521,9 +521,10 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     }
 
     /**
-     * Activate a frame.
+     * Activate a frame (give it app-wide focus).
      * Called by DSPanel when a tab is selected.
-     * Sets previous frame to ROUTED_BACKGROUND, new frame to ROUTED_VISIBLE.
+     * Previous ACTIVE_FOCUS frame goes to ROUTED_FOREGROUND (stays visible in its panel).
+     * New frame goes to ACTIVE_FOCUS.
      */
     @Override
     public void activate(ContentFrame frame) {
@@ -531,14 +532,16 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             return;
         }
 
-        // Deactivate previous (ROUTED_VISIBLE -> ROUTED_BACKGROUND)
-        if (activeFrame != null) {
-            activeFrame.setFrameState(FrameState.ROUTED_BACKGROUND);
+        // Deactivate previous: ACTIVE_FOCUS -> ROUTED_FOREGROUND
+        // (Only if it's still ACTIVE_FOCUS - might already be ROUTED_BACKGROUND
+        // if its tab was deselected in the same panel)
+        if (activeFrame != null && activeFrame.getFrameState() == FrameState.ACTIVE_FOCUS) {
+            activeFrame.setFrameState(FrameState.ROUTED_FOREGROUND);
         }
 
-        // Activate new (-> ROUTED_VISIBLE)
+        // Activate new: ROUTED_FOREGROUND -> ACTIVE_FOCUS
         activeFrame = frame;
-        frame.setFrameState(FrameState.ROUTED_VISIBLE);
+        frame.setFrameState(FrameState.ACTIVE_FOCUS);
         log.trace("Activated frame: {}", frame);
     }
 

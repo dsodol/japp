@@ -58,7 +58,7 @@ public class DSPanel extends CTabFolder {
 
         setRenderer(new DSCTabFolderRenderer(this));
 
-        //setupSelectionListener();
+        setupSelectionListener();
         setupCloseListener();
         setupContextMenu();
         setupDragSource();
@@ -111,6 +111,11 @@ public class DSPanel extends CTabFolder {
     public void removeFrame(ContentFrame frame) {
         for (CTabItem item : getItems()) {
             if (item.getControl() == frame) {
+                // Clear foreground tracking if this was the foreground frame
+                if (frame == currentForegroundFrame) {
+                    currentForegroundFrame = null;
+                }
+
                 // Detach control before disposing CTabItem
                 item.setControl(null);
                 item.dispose();
@@ -232,17 +237,47 @@ public class DSPanel extends CTabFolder {
     // Selection Listener
     // =========================================================================
 
+    /** Tracks the currently selected frame in this panel for foreground state management */
+    private ContentFrame currentForegroundFrame = null;
+
     private void setupSelectionListener() {
         addSelectionListener(new SelectionAdapter() {
             @Override
             public void widgetSelected(SelectionEvent e) {
                 CTabItem selection = getSelection();
-                if (selection != null) {
-                    Control ctrl = selection.getControl();
-                    if (ctrl instanceof ContentFrame frame) {
-                        getApp().activate(frame);
+                if (selection == null) {
+                    return;
+                }
+
+                Control ctrl = selection.getControl();
+                if (!(ctrl instanceof ContentFrame newFrame)) {
+                    return;
+                }
+
+                // Same frame selected - just activate (in case focus was elsewhere)
+                if (newFrame == currentForegroundFrame) {
+                    getApp().activate(newFrame);
+                    return;
+                }
+
+                // Previous foreground frame in THIS panel goes to background
+                // (could be ROUTED_FOREGROUND or ACTIVE_FOCUS if it was the active frame)
+                if (currentForegroundFrame != null) {
+                    FrameState oldState = currentForegroundFrame.getFrameState();
+                    if (oldState == FrameState.ROUTED_FOREGROUND || oldState == FrameState.ACTIVE_FOCUS) {
+                        currentForegroundFrame.setFrameState(FrameState.ROUTED_BACKGROUND);
                     }
                 }
+
+                // New frame becomes foreground (then activate will make it ACTIVE_FOCUS)
+                currentForegroundFrame = newFrame;
+                FrameState newState = newFrame.getFrameState();
+                if (newState == FrameState.ROUTED_BACKGROUND || newState == FrameState.STAGING) {
+                    newFrame.setFrameState(FrameState.ROUTED_FOREGROUND);
+                }
+
+                // Activate: makes this frame ACTIVE_FOCUS, previous ACTIVE_FOCUS → ROUTED_FOREGROUND
+                getApp().activate(newFrame);
             }
         });
     }

@@ -182,7 +182,11 @@ public class RedaktorMcpMonitorFrame extends SingletonFrame {
 
     @Override
     public void onFrameStateChanged(FrameState oldState, FrameState newState) {
-        if (newState == FrameState.ROUTED_VISIBLE) {
+        // Became visible (tab selected): sync with subapp history
+        boolean becameVisible = (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS)
+                && (oldState == FrameState.STAGING || oldState == FrameState.ROUTED_BACKGROUND);
+
+        if (becameVisible) {
             // Sync with full history from subapp
             List<HttpLogPanel_HttpExchange> history = subapp.getExchangeHistory();
             if (logPanel != null && !logPanel.isDisposed()) {
@@ -193,9 +197,7 @@ public class RedaktorMcpMonitorFrame extends SingletonFrame {
             updateServerStatus();
             updateRootsList();
 
-            log.debug("Redaktor monitor activated, synced {} exchanges", history.size());
-        } else if (oldState == FrameState.ROUTED_VISIBLE) {
-            log.debug("Redaktor monitor deactivated");
+            log.debug("Redaktor monitor became visible, synced {} exchanges", history.size());
         }
     }
 }
