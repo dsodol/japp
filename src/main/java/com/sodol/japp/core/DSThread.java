@@ -30,10 +30,19 @@ public class DSThread extends Thread {
     /**
      * Create a thread owned by a frame.
      */
-    public DSThread(ContentFrame owner, Runnable target, String purpose) {
-        super(target, buildName(owner.getOwnerSubapp(), owner, purpose));
-        this.ownerSubapp = owner.getOwnerSubapp();
-        this.ownerFrame = owner;
+    public DSThread(ContentFrame ownerFrame, Runnable target, String purpose) {
+        super(target, buildName(ownerFrame.getOwnerSubapp(), ownerFrame, purpose));
+        this.ownerSubapp = ownerFrame.getOwnerSubapp();
+        this.ownerFrame = ownerFrame;
+        setDaemon(true);
+        allThreads.add(this);
+        log.trace("Created DSThread: {}", getName());
+    }
+
+    public DSThread(Subapp ownerSubapp, Runnable target, String purpose) {
+        super(target, buildName(ownerSubapp, null, purpose));
+        this.ownerSubapp = ownerSubapp;
+        this.ownerFrame = null;
         setDaemon(true);
         allThreads.add(this);
         log.trace("Created DSThread: {}", getName());

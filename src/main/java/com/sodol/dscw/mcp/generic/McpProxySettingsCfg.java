@@ -22,6 +22,10 @@ public class McpProxySettingsCfg extends McpSettingsCfg {
      */
     @DS_ORM protected String externalUrl = Globals.MAYAK_EXTERNAL_URL_DEFAULT;
 
+    public McpProxySettingsCfg() {
+        this.mcpPort = Globals.MAYAK_PORT_DEFAULT;
+    }
+
     public String getExternalUrl() {
         return externalUrl;
     }
