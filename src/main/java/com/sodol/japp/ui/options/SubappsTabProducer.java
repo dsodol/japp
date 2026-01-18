@@ -1,7 +1,6 @@
 package com.sodol.japp.ui.options;
 
 import com.sodol.japp.core.SubappInfoRowCfg;
-import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.ui.dstable.DSColumn;
 import com.sodol.japp.ui.dstable.DSColumnType;
 import com.sodol.japp.ui.dstable.DSTable;
@@ -50,17 +49,7 @@ public class SubappsTabProducer implements OptionsDlgTabProducer {
     }
 
     @Override
-    public DS_Cfg getCfg() {
-        return null; // Custom UI
-    }
-
-    @Override
-    public boolean hasCustomUI() {
-        return true;
-    }
-
-    @Override
-    public void createContent(Composite parent, CfgEditInfo editInfo) {
+    public CfgUI createCfgUI(Composite parent) {
         // Reset pending changes and build edit rows (direct map access)
         pendingChanges.clear();
         for (SubappInfoRowCfg row : subappInfo.values()) {
@@ -82,21 +71,22 @@ public class SubappsTabProducer implements OptionsDlgTabProducer {
         table.addColumn(new DSColumn(Col.ICON_NAME, "Icon", DSColumnType.TEXT, 100, true, null, null));
 
         table.setModel(new SubappsTableModel());
-    }
 
-    @Override
-    public void onConfigUpdated() {
-        // Apply pending changes to config (direct map access)
-        for (SubappRowEdit edit : pendingChanges.values()) {
-            SubappInfoRowCfg row = subappInfo.get(edit.className);
-            if (row != null) {
-                row.setEnabled(edit.enabled);
-                row.setDescription(edit.description);
-                row.setIconName(edit.iconName);
+        // Return CfgUI that applies pending changes
+        return new CfgUI(parent) {
+            @Override
+            public void apply() {
+                for (SubappRowEdit edit : pendingChanges.values()) {
+                    SubappInfoRowCfg row = subappInfo.get(edit.className);
+                    if (row != null) {
+                        row.setEnabled(edit.enabled);
+                        row.setDescription(edit.description);
+                        row.setIconName(edit.iconName);
+                    }
+                }
+                log.info("Subapp config updated: {} entries", pendingChanges.size());
             }
-        }
-
-        log.info("Subapp config updated: {} entries", pendingChanges.size());
+        };
     }
 
     /**

@@ -1,6 +1,5 @@
 package com.sodol.japp.ui.options;
 
-import com.sodol.japp.core.cfg.DS_Cfg;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.ScrolledComposite;
 import org.eclipse.swt.graphics.Point;
@@ -18,11 +17,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Options dialog that auto-generates UI from DS_Cfg objects.
- * 
+ * Options dialog using CfgUI-based flow.
+ *
  * Tab producers register via the static registry. When the dialog opens,
- * it creates a tab for each producer and generates editors from their Cfg.
- * Edits are buffered until OK is pressed.
+ * it creates a tab for each producer. Producers return CfgUI from createCfgUI().
+ * On OK, producer.onApply(cfgUI) is called.
  */
 public class OptionsDialog extends Dialog {
     
@@ -60,10 +59,7 @@ public class OptionsDialog extends Dialog {
     private boolean okPressed = false;
     private OptionsDlgTabProducer singleProducer; // null = multi-tab mode, non-null = single producer mode
 
-    // Maps producer -> edit info for applying edits on OK (legacy flow)
-    private final Map<OptionsDlgTabProducer, CfgEditInfo> editInfoMap = new LinkedHashMap<>();
-
-    // Maps producer -> CfgUI for CfgUI-based flow
+    // Maps producer -> CfgUI for apply on OK
     private final Map<OptionsDlgTabProducer, CfgUI> cfgUIMap = new LinkedHashMap<>();
 
     /**
@@ -194,32 +190,15 @@ public class OptionsDialog extends Dialog {
         contentLayout.marginHeight = 10;
         content.setLayout(contentLayout);
 
-        // Try CfgUI flow first (library approach)
         CfgUI cfgUI = producer.createCfgUI(content);
         if (cfgUI != null) {
             cfgUIMap.put(producer, cfgUI);
         } else {
-            // Legacy flow: build edit info from Cfg
-            DS_Cfg cfg = producer.getCfg();
-            CfgEditInfo editInfo = null;
-
-            if (cfg != null) {
-                editInfo = CfgEditUtils.toEditInfo(cfg);
-                editInfoMap.put(producer, editInfo);
-            }
-
-            // Create content
-            if (producer.hasCustomUI()) {
-                producer.createContent(content, editInfo);
-            } else if (editInfo != null) {
-                CfgEditUtils.createEditors(content, editInfo);
-            } else {
-                Label noContent = new Label(content, SWT.NONE);
-                noContent.setText("No configuration available.");
-                GridData gd = new GridData(SWT.LEFT, SWT.TOP, false, false);
-                gd.horizontalSpan = 2;
-                noContent.setLayoutData(gd);
-            }
+            Label noContent = new Label(content, SWT.NONE);
+            noContent.setText("No configuration available.");
+            GridData gd = new GridData(SWT.LEFT, SWT.TOP, false, false);
+            gd.horizontalSpan = 2;
+            noContent.setLayoutData(gd);
         }
 
         scrolled.setContent(content);
@@ -244,32 +223,15 @@ public class OptionsDialog extends Dialog {
         contentLayout.marginHeight = 10;
         content.setLayout(contentLayout);
 
-        // Try CfgUI flow first (library approach)
         CfgUI cfgUI = producer.createCfgUI(content);
         if (cfgUI != null) {
             cfgUIMap.put(producer, cfgUI);
         } else {
-            // Legacy flow: build edit info from Cfg
-            DS_Cfg cfg = producer.getCfg();
-            CfgEditInfo editInfo = null;
-
-            if (cfg != null) {
-                editInfo = CfgEditUtils.toEditInfo(cfg);
-                editInfoMap.put(producer, editInfo);
-            }
-
-            // Create content
-            if (producer.hasCustomUI()) {
-                producer.createContent(content, editInfo);
-            } else if (editInfo != null) {
-                CfgEditUtils.createEditors(content, editInfo);
-            } else {
-                Label noContent = new Label(content, SWT.NONE);
-                noContent.setText("No configuration available.");
-                GridData gd = new GridData(SWT.LEFT, SWT.TOP, false, false);
-                gd.horizontalSpan = 2;
-                noContent.setLayoutData(gd);
-            }
+            Label noContent = new Label(content, SWT.NONE);
+            noContent.setText("No configuration available.");
+            GridData gd = new GridData(SWT.LEFT, SWT.TOP, false, false);
+            gd.horizontalSpan = 2;
+            noContent.setLayoutData(gd);
         }
 
         scrolled.setContent(content);
@@ -277,32 +239,12 @@ public class OptionsDialog extends Dialog {
     }
 
     private void handleOk() {
-        // CfgUI flow: pass CfgUI back to producer for apply
+        // Call onApply for each producer's CfgUI
         for (Map.Entry<OptionsDlgTabProducer, CfgUI> entry : cfgUIMap.entrySet()) {
             OptionsDlgTabProducer producer = entry.getKey();
             CfgUI cfgUI = entry.getValue();
             producer.onApply(cfgUI);
-            producer.onConfigUpdated();
             log.debug("Applied CfgUI for tab: {}", producer.getTabName());
-        }
-
-        // Legacy flow: apply edits from edit info map
-        for (Map.Entry<OptionsDlgTabProducer, CfgEditInfo> entry : editInfoMap.entrySet()) {
-            OptionsDlgTabProducer producer = entry.getKey();
-            CfgEditInfo editInfo = entry.getValue();
-            DS_Cfg cfg = producer.getCfg();
-
-            if (cfg != null && editInfo != null) {
-                CfgEditUtils.applyEdits(cfg, editInfo);
-                producer.onConfigUpdated();
-                log.debug("Applied edits for tab: {}", producer.getTabName());
-            }
-        }
-
-        // For single producer with custom UI (no editInfo or cfgUI), still call onConfigUpdated
-        if (singleProducer != null && !editInfoMap.containsKey(singleProducer) && !cfgUIMap.containsKey(singleProducer)) {
-            singleProducer.onConfigUpdated();
-            log.debug("Applied edits for: {}", singleProducer.getTabName());
         }
 
         okPressed = true;

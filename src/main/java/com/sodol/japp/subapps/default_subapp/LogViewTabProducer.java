@@ -2,12 +2,11 @@ package com.sodol.japp.subapps.default_subapp;
 
 import com.sodol.japp.core.DS_LoggingLevel;
 import com.sodol.japp.core.LogFrameViewClassLevelRowCfg;
-import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.ui.dstree.DSTree;
 import com.sodol.japp.ui.dstree.DSTreeColumn;
 import com.sodol.japp.ui.dstree.DSTreeColumnType;
 import com.sodol.japp.ui.dstree.DSTreeModel;
-import com.sodol.japp.ui.options.CfgEditInfo;
+import com.sodol.japp.ui.options.CfgUI;
 import com.sodol.japp.ui.options.OptionsDlgTabProducer;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
@@ -73,17 +72,7 @@ public class LogViewTabProducer implements OptionsDlgTabProducer {
     }
 
     @Override
-    public DS_Cfg getCfg() {
-        return null; // Custom UI
-    }
-
-    @Override
-    public boolean hasCustomUI() {
-        return true;
-    }
-
-    @Override
-    public void createContent(Composite parent, CfgEditInfo editInfo) {
+    public CfgUI createCfgUI(Composite parent) {
         // Initialize pending values from current LogFrame fields
         pendingShowTimestamp = logFrame.isShowTimestamp();
         pendingShowLevel = logFrame.isShowLevel();
@@ -191,6 +180,44 @@ public class LogViewTabProducer implements OptionsDlgTabProducer {
         tree.setChangeListener(this::onLevelChanged);
 
         updateEffectiveLevels();
+
+        // Return CfgUI that applies pending changes
+        return new CfgUI(parent) {
+            @Override
+            public void apply() {
+                // Build map for LogFrame
+                Map<String, DS_LoggingLevel> newLevels = new HashMap<>();
+
+                // Start with existing config (direct map access)
+                Map<String, LogFrameViewClassLevelRowCfg> classLevels = logFrame.getClassLevels();
+                for (Map.Entry<String, LogFrameViewClassLevelRowCfg> entry : classLevels.entrySet()) {
+                    newLevels.put(entry.getKey(), entry.getValue().getLoggingLevel());
+                }
+
+                // Apply pending changes
+                for (Map.Entry<String, DS_LoggingLevel> entry : pendingClassLevels.entrySet()) {
+                    if (entry.getValue() == DS_LoggingLevel.DEFAULT) {
+                        newLevels.remove(entry.getKey());
+                    } else {
+                        newLevels.put(entry.getKey(), entry.getValue());
+                    }
+                }
+
+                // Apply to LogFrame
+                logFrame.applyViewSettings(
+                    pendingShowTimestamp,
+                    pendingShowLevel,
+                    pendingShowClass,
+                    pendingShowMethod,
+                    pendingShowLine,
+                    pendingUseFullClass,
+                    pendingBufferLimit
+                );
+                logFrame.applyClassViewLevels(newLevels);
+
+                log.info("Log view settings updated: {} class-level changes", pendingClassLevels.size());
+            }
+        };
     }
 
     /**
@@ -318,41 +345,6 @@ public class LogViewTabProducer implements OptionsDlgTabProducer {
         }
 
         return "DEFAULT";
-    }
-
-    @Override
-    public void onConfigUpdated() {
-        // Build map for LogFrame
-        Map<String, DS_LoggingLevel> newLevels = new HashMap<>();
-
-        // Start with existing config (direct map access)
-        Map<String, LogFrameViewClassLevelRowCfg> classLevels = logFrame.getClassLevels();
-        for (Map.Entry<String, LogFrameViewClassLevelRowCfg> entry : classLevels.entrySet()) {
-            newLevels.put(entry.getKey(), entry.getValue().getLoggingLevel());
-        }
-
-        // Apply pending changes
-        for (Map.Entry<String, DS_LoggingLevel> entry : pendingClassLevels.entrySet()) {
-            if (entry.getValue() == DS_LoggingLevel.DEFAULT) {
-                newLevels.remove(entry.getKey());
-            } else {
-                newLevels.put(entry.getKey(), entry.getValue());
-            }
-        }
-
-        // Apply to LogFrame
-        logFrame.applyViewSettings(
-            pendingShowTimestamp,
-            pendingShowLevel,
-            pendingShowClass,
-            pendingShowMethod,
-            pendingShowLine,
-            pendingUseFullClass,
-            pendingBufferLimit
-        );
-        logFrame.applyClassViewLevels(newLevels);
-
-        log.info("Log view settings updated: {} class-level changes", pendingClassLevels.size());
     }
 
     // =========================================================================

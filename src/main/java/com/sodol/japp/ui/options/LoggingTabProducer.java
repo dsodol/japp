@@ -3,7 +3,6 @@ package com.sodol.japp.ui.options;
 import com.sodol.japp.core.DS_LoggingLevel;
 import com.sodol.japp.core.LoggingClassLevelsRowCfg;
 import com.sodol.japp.core.LoggingCfg;
-import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.ui.dstree.DSTree;
 import com.sodol.japp.ui.dstree.DSTreeColumn;
 import com.sodol.japp.ui.dstree.DSTreeColumnType;
@@ -61,17 +60,7 @@ public class LoggingTabProducer implements OptionsDlgTabProducer {
     }
 
     @Override
-    public DS_Cfg getCfg() {
-        return null; // Custom UI
-    }
-
-    @Override
-    public boolean hasCustomUI() {
-        return true;
-    }
-
-    @Override
-    public void createContent(Composite parent, CfgEditInfo editInfo) {
+    public CfgUI createCfgUI(Composite parent) {
         // Reset pending changes
         pendingDefaultLevel = loggingCfg.getLoggingLevel();
         pendingChanges.clear();
@@ -137,6 +126,36 @@ public class LoggingTabProducer implements OptionsDlgTabProducer {
         tree.setChangeListener(this::onLevelChanged);
 
         updateEffectiveLevels();
+
+        // Return CfgUI that applies pending changes
+        return new CfgUI(parent) {
+            @Override
+            public void apply() {
+                // Update default level
+                loggingCfg.setLoggingLevel(pendingDefaultLevel);
+
+                // Apply pending changes (direct map access)
+                for (Map.Entry<String, DS_LoggingLevel> entry : pendingChanges.entrySet()) {
+                    String path = entry.getKey();
+                    DS_LoggingLevel level = entry.getValue();
+
+                    if (level == DS_LoggingLevel.DEFAULT) {
+                        loggingClassLevels.remove(path);
+                    } else {
+                        LoggingClassLevelsRowCfg row = loggingClassLevels.get(path);
+                        if (row == null) {
+                            row = new LoggingClassLevelsRowCfg(path, level);
+                            loggingClassLevels.put(path, row);
+                        } else {
+                            row.setLoggingLevel(level);
+                        }
+                    }
+                }
+
+                log.info("Logging config updated: default={}, {} class-level changes",
+                        pendingDefaultLevel, pendingChanges.size());
+            }
+        };
     }
 
     /**
@@ -258,37 +277,6 @@ public class LoggingTabProducer implements OptionsDlgTabProducer {
         }
 
         return "DEFAULT";
-    }
-
-    @Override
-    public void onConfigUpdated() {
-        // Apply pending changes to actual config
-
-        // Update default level
-        loggingCfg.setLoggingLevel(pendingDefaultLevel);
-
-        // Apply pending changes (direct map access)
-        for (Map.Entry<String, DS_LoggingLevel> entry : pendingChanges.entrySet()) {
-            String path = entry.getKey();
-            DS_LoggingLevel level = entry.getValue();
-
-            if (level == DS_LoggingLevel.DEFAULT) {
-                // Remove entry (inherit from parent)
-                loggingClassLevels.remove(path);
-            } else {
-                // Add or update entry
-                LoggingClassLevelsRowCfg row = loggingClassLevels.get(path);
-                if (row == null) {
-                    row = new LoggingClassLevelsRowCfg(path, level);
-                    loggingClassLevels.put(path, row);
-                } else {
-                    row.setLoggingLevel(level);
-                }
-            }
-        }
-
-        log.info("Logging config updated: default={}, {} class-level changes",
-                pendingDefaultLevel, pendingChanges.size());
     }
 
     // =========================================================================

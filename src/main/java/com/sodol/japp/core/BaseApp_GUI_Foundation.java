@@ -10,6 +10,8 @@ import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_No_UI_Gen;
 import com.sodol.japp.core.cfg.DS_Label;
 import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.ui.options.CfgEditUtils;
+import com.sodol.japp.ui.options.CfgUI;
 import com.sodol.japp.ui.options.LoggingTabProducer;
 import com.sodol.japp.ui.options.OptionsDialog;
 import com.sodol.japp.ui.options.OptionsDlgTabProducer;
@@ -524,12 +526,13 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     }
 
     @Override
-    public DS_Cfg getCfg() {
-        return this;
+    public CfgUI createCfgUI(Composite parent) {
+        return CfgEditUtils.generateUIFromCfg(parent, "General", this);
     }
 
     @Override
-    public void onConfigUpdated() {
+    public void onApply(CfgUI cfgUI) {
+        cfgUI.apply();
         // Update fonts on toolbar and status bar
         FontData appFont = appFontDataCfg.toFontData();
         toolbar.updateFont(appFont);
