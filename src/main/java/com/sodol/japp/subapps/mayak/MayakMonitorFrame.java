@@ -138,7 +138,7 @@ public class MayakMonitorFrame extends SingletonFrame {
         startButton.setText("\u25B6 Start");
         startButton.setLayoutData(new GridData(80, SWT.DEFAULT));
         startButton.addListener(SWT.Selection, e -> {
-            subapp.startProxy();
+            subapp.startServer();
             updateStatus();
             refreshBackendsTree();
         });
@@ -148,7 +148,7 @@ public class MayakMonitorFrame extends SingletonFrame {
         stopButton.setText("\u25A0 Stop");
         stopButton.setLayoutData(new GridData(80, SWT.DEFAULT));
         stopButton.addListener(SWT.Selection, e -> {
-            subapp.stopProxy();
+            subapp.stopServer();
             updateStatus();
             refreshBackendsTree();
         });
@@ -308,11 +308,11 @@ public class MayakMonitorFrame extends SingletonFrame {
             if (isDisposed()) return;
             if (statusIndicator == null || statusIndicator.isDisposed()) return;
 
-            boolean running = subapp.isProxyRunning();
+            boolean running = subapp.getServer().isRunning();
 
             if (running) {
                 statusIndicator.setForeground(colorGreen);
-                statusText.setText("Running on port " + subapp.getPort());
+                statusText.setText("Running on port " + subapp.getMayakProxySettingsCfg().getMcpPort());
                 updateUptime();
             } else {
                 statusIndicator.setForeground(colorRed);
@@ -331,7 +331,7 @@ public class MayakMonitorFrame extends SingletonFrame {
     private void updateUptime() {
         if (isDisposed()) return;
 
-        McpServerProxy proxy = subapp.getProxy();
+        McpServerProxy proxy = subapp.getServer();
         if (proxy == null) {
             uptimeLabel.setText("");
             return;
@@ -367,7 +367,7 @@ public class MayakMonitorFrame extends SingletonFrame {
         if (isDisposed()) return;
         if (backendsTree == null || backendsTree.isDisposed()) return;
 
-        McpServerProxy proxy = subapp.getProxy();
+        McpServerProxy proxy = subapp.getServer();
 
         // Remember expanded state
         java.util.Set<String> expandedBackends = new java.util.HashSet<>();
@@ -464,7 +464,7 @@ public class MayakMonitorFrame extends SingletonFrame {
                 ctxItem.setText(COL_ADDRESS, "");  // Address is for backend rows
 
                 // Context URL (full external URL)
-                String externalUrl = subapp.getExternalUrl();
+                String externalUrl = subapp.getMayakProxySettingsCfg().getExternalUrl();
                 String ctxPath = ctxData.name().isEmpty()
                     ? externalUrl + "/ds_proxy/" + backendName + "/mcp"
                     : externalUrl + "/ds_proxy/" + backendName + "/" + ctxData.name() + "/mcp";
@@ -522,7 +522,7 @@ public class MayakMonitorFrame extends SingletonFrame {
             return;
         }
 
-        McpServerProxy proxy = subapp.getProxy();
+        McpServerProxy proxy = subapp.getServer();
         if (proxy == null) {
             toolsHeader.setText("Tools: Proxy not running");
             return;

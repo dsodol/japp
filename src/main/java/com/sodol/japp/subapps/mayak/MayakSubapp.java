@@ -5,6 +5,11 @@ import com.sodol.dscw.mcp.generic.McpServerProxy;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.core.cfg.DS_SingleRowCfg;
+import com.sodol.japp.ui.options.CfgUI;
+import com.sodol.japp.ui.options.McpServerCfgUI;
+import org.eclipse.swt.widgets.Composite;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,12 +38,9 @@ import com.sodol.japp.core.*;
  * - OAuth client credentials
  * - Auto-start option
  */
-public class MayakSubapp implements Subapp {
+public class MayakSubapp implements Subapp, DS_SingleRowCfg {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
-
-    /** Shared settings ID for subapp-wide configuration. */
-    private static final String SHARED_ID = "MayakSubapp:shared";
 
     protected final App app;
 
@@ -47,19 +49,15 @@ public class MayakSubapp implements Subapp {
         return app;
     }
 
-    // Defaults
-    public static final int PORT_DEFAULT = 8080;
-    public static final String EXTERNAL_URL_DEFAULT = "https://sodol.org";
-    public static final String CLIENT_ID_DEFAULT = "ds";
-    public static final String CLIENT_SECRET_DEFAULT = "sdfhgdgfhdf";
-    public static final boolean AUTO_START_DEFAULT = false;
+    @DS_ORM
+    protected McpProxySettingsCfg mayakProxySettingsCfg = new McpProxySettingsCfg();
+
+    @DS_ORM
+    protected boolean autoStart = false;
 
     // State
-    private McpServerProxy proxy;
+    private McpServerProxy server;
     private MayakMonitorFrame monitorFrame;
-
-    // Settings
-    private MayakSubappSettings subappSettings;
 
     public MayakSubapp(App app) {
         this.app = app;
@@ -71,14 +69,12 @@ public class MayakSubapp implements Subapp {
 
     @Override
     public void initSubapp() {
-        subappSettings = new MayakSubappSettings();
-
         // Create monitor frame (hidden in staging)
         createMonitorFrame();
 
         // Auto-start proxy if configured
-        if (shouldAutoStart()) {
-            startProxy();
+        if (autoStart) {
+            startServer();
         }
 
         log.debug("MayakSubapp initialized");
@@ -86,7 +82,7 @@ public class MayakSubapp implements Subapp {
 
     @Override
     public void stopSubapp() {
-        stopProxy();
+        stopServer();
 
         if (monitorFrame != null && !monitorFrame.isDisposed()) {
             this.getApp().removeFrame(monitorFrame);
@@ -115,21 +111,20 @@ public class MayakSubapp implements Subapp {
     // Proxy Lifecycle
     // =========================================================================
 
-    public void startProxy() {
-        if (isProxyRunning()) {
+    public void startServer() {
+        if (server.isRunning()) {
             log.debug("Mayak proxy already running");
             return;
         }
 
         try {
-            MayakProxySettingsCfg settings = new MayakProxySettingsCfg();
 
             // Create thread factory for DSThread tracking
             AtomicInteger counter = new AtomicInteger(1);
             ThreadFactory tf = r -> new DSThread(monitorFrame, r, "Mayak-" + counter.getAndIncrement());
 
-            proxy = new McpServerProxy(
-                settings,
+            server = new McpServerProxy(
+                mayakProxySettingsCfg,
                 "Mayak",
                 this.getApp().getBuildNumber(),
                 null,  // No instructions
@@ -137,23 +132,23 @@ public class MayakSubapp implements Subapp {
                 tf
             );
 
-            proxy.start();
+            server.start();
 
             if (monitorFrame != null && !monitorFrame.isDisposed()) {
                 monitorFrame.updateStatus();
             }
 
-            log.info("Mayak proxy started on port {}", settings.getMcpPort());
+            log.info("Mayak proxy started on port {}", mayakProxySettingsCfg.getMcpPort());
 
         } catch (Exception e) {
             log.error("Failed to start Mayak proxy: {}", e.getMessage(), e);
         }
     }
 
-    public void stopProxy() {
-        if (proxy != null) {
-            proxy.stop();
-            proxy = null;
+    public void stopServer() {
+        if (server != null) {
+            server.stop();
+            server = null;
 
             if (monitorFrame != null && !monitorFrame.isDisposed()) {
                 monitorFrame.updateStatus();
@@ -163,45 +158,9 @@ public class MayakSubapp implements Subapp {
         }
     }
 
-    public boolean isProxyRunning() {
-        return proxy != null;
+    public McpServerProxy getServer() {
+        return server;
     }
-
-    public McpServerProxy getProxy() {
-        return proxy;
-    }
-
-    // =========================================================================
-    // Settings Accessors
-    // =========================================================================
-
-    public int getPort() {
-        return subappSettings != null ? subappSettings.getPort() : PORT_DEFAULT;
-    }
-
-    public String getExternalUrl() {
-        return subappSettings != null ? subappSettings.getExternalUrl() : EXTERNAL_URL_DEFAULT;
-    }
-
-    public String getRegistrationSecret() {
-        return subappSettings != null ? subappSettings.getRegistrationSecret() : Globals.MAYAK_SECRET_DEFAULT;
-    }
-
-    public String getClientId() {
-        return subappSettings != null ? subappSettings.getClientId() : CLIENT_ID_DEFAULT;
-    }
-
-    public String getClientSecret() {
-        return subappSettings != null ? subappSettings.getClientSecret() : CLIENT_SECRET_DEFAULT;
-    }
-
-    public boolean shouldAutoStart() {
-        return subappSettings != null ? subappSettings.isAutoStart() : AUTO_START_DEFAULT;
-    }
-
-    // =========================================================================
-    // Subapp Interface
-    // =========================================================================
 
     @Override
     public int getCleanupAgeDays() {
@@ -222,10 +181,6 @@ public class MayakSubapp implements Subapp {
     // Settings
     // =========================================================================
 
-    public MayakSubappSettings getSubappSettings() {
-        return subappSettings;
-    }
-
     @Override
     public void saveSubapp() {
     }
@@ -244,40 +199,19 @@ public class MayakSubapp implements Subapp {
 
     }
 
-
-    // =========================================================================
-    // Settings Class
-    // =========================================================================
-
-    private class MayakProxySettingsCfg extends McpProxySettingsCfg {
-        @Override
-        public int getMcpPort() {
-            return getPort();
-        }
-
-        @Override
-        public String getRegistrationSecret() {
-            return MayakSubapp.this.getRegistrationSecret();
-        }
-
-        @Override
-        public String getExternalUrl() {
-            return MayakSubapp.this.getExternalUrl();
-        }
-
-        @Override
-        public boolean isAuthEnabled() {
-            return true;  // OAuth always enabled
-        }
-
-        @Override
-        public String getAuthClientId() {
-            return getClientId();
-        }
-
-        @Override
-        public String getAuthClientSecret() {
-            return MayakSubapp.this.getClientSecret();
-        }
+    @Override
+    public CfgUI createOptionsDlgCfgUI(Composite parent) {
+        return new McpServerCfgUI(parent, mayakProxySettingsCfg, server.isRunning(), autoStart,
+                this::startServer, this::stopServer);
     }
+
+    public McpProxySettingsCfg getMayakProxySettingsCfg() {
+        return mayakProxySettingsCfg;
+    }
+
+    public void setMayakProxySettingsCfg(McpProxySettingsCfg mayakProxySettingsCfg) {
+        this.mayakProxySettingsCfg = mayakProxySettingsCfg;
+    }
+
+
 }

@@ -32,8 +32,6 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
 
     protected McpServerStandalone<McpSettingsCfg> mcpServerStandalone;
 
-    private boolean isRunning = false;
-
     public DemoMcpSubapp(App app) {
         this.app = app;
         mcpSettingsCfg.setMcpPort(8079);
@@ -41,14 +39,13 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
 
     @Override
     public CfgUI createOptionsDlgCfgUI(Composite parent) {
-        return new McpServerCfgUI(parent, mcpSettingsCfg, isRunning, autoStart,
+        return new McpServerCfgUI(parent, mcpSettingsCfg, mcpServerStandalone.isRunning(), autoStart,
             this::startService, this::stopService);
     }
 
     private void startService() {
         try {
             mcpServerStandalone.start();
-            isRunning = true;
         } catch (IOException e) {
             log.error("Cannot start mcp server", e);
         }
@@ -57,7 +54,6 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
     private void stopService() {
         if (mcpServerStandalone.isRunning()) {
             mcpServerStandalone.stop();
-            isRunning = false;
         }
     }
 
