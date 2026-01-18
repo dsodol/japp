@@ -66,6 +66,8 @@ public class RedaktorMcpSubapp implements Subapp, DS_SingleRowCfg {
     public RedaktorMcpSubapp(App app) throws IOException {
         //super(new RedaktorMcpSubappSettingsCfg(), app.getBuildNumber());
         this.app = app;
+        mcpSettingsCfg.setBackendName("redaktor");
+        mcpSettingsCfg.setMcpPort(8081);
     }
 
     // =========================================================================
@@ -465,14 +467,40 @@ public class RedaktorMcpSubapp implements Subapp, DS_SingleRowCfg {
 
     @Override
     public CfgUI createOptionsDlgCfgUI(Composite parent) {
-        return new McpServerCfgUI(parent, mcpSettingsCfg, server.isRunning(), autoStart,
+        FileRootsCfgUI fileRootsUI = new FileRootsCfgUI(parent, fileRoots);
+        McpServerCfgUI serverUI = new McpServerCfgUI(parent, mcpSettingsCfg, server.isRunning(), autoStart,
                 this::startService, this::stopService);
+        return new RedaktorOptionsCfgUI(fileRootsUI, serverUI);
+    }
+
+    private static class RedaktorOptionsCfgUI extends CfgUI {
+        final FileRootsCfgUI fileRootsUI;
+        final McpServerCfgUI serverUI;
+
+        RedaktorOptionsCfgUI(FileRootsCfgUI fileRootsUI, McpServerCfgUI serverUI) {
+            super(fileRootsUI, serverUI);
+            this.fileRootsUI = fileRootsUI;
+            this.serverUI = serverUI;
+        }
     }
 
     public void startService() {
     }
 
     public void stopService() {
+    }
+
+    @Override
+    public void onOptionsDlgApply(CfgUI cfgUI) {
+        RedaktorOptionsCfgUI optionsUI = (RedaktorOptionsCfgUI) cfgUI;
+        this.autoStart = optionsUI.serverUI.isAutoStart();
+        boolean shouldRestart = server.isRunning();
+        stopService();
+        Subapp.super.onOptionsDlgApply(cfgUI);
+        this.saveCfg();
+        if (shouldRestart) {
+            startService();
+        }
     }
 
 }

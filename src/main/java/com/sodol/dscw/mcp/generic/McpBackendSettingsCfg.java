@@ -19,7 +19,7 @@ public class McpBackendSettingsCfg extends McpSettingsCfg implements DS_Cfg {
     @DS_ORM protected String proxySecret;
 
     public McpBackendSettingsCfg() {
-        isStandaloneMode = true;
+        isStandaloneMode = false;
         backendName = "backend";
         proxyUrl = "192.168.1.55:8080";
         proxySecret = "mayak-secret-change-me";

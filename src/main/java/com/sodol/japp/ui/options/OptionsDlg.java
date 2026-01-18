@@ -240,11 +240,15 @@ public class OptionsDlg extends Dialog {
 
     private void handleOk() {
         // Call onApply for each producer's CfgUI
-        for (Map.Entry<OptionsDlgTabProducer, CfgUI> entry : cfgUIMap.entrySet()) {
-            OptionsDlgTabProducer producer = entry.getKey();
-            CfgUI cfgUI = entry.getValue();
-            producer.onOptionsDlgApply(cfgUI);
-            log.debug("Applied CfgUI for tab: {}", producer.getOptionsDlgTabName());
+        try {
+            for (Map.Entry<OptionsDlgTabProducer, CfgUI> entry : cfgUIMap.entrySet()) {
+                OptionsDlgTabProducer producer = entry.getKey();
+                CfgUI cfgUI = entry.getValue();
+                producer.onOptionsDlgApply(cfgUI);
+                log.debug("Applied CfgUI for tab: {}", producer.getOptionsDlgTabName());
+            }
+        } catch (Exception e) {
+            log.error("Error on OptionsDlg ok", e);
         }
 
         okPressed = true;

@@ -10,7 +10,6 @@ import com.sodol.japp.core.cfg.DS_ORM;
  *
  * Each row represents a sandboxed directory that MCP clients can access.
  *
- * @see RedaktorFileRootsSettings Collection class
  */
 public class RedaktorFileRootRowCfg implements DS_Cfg {
 
