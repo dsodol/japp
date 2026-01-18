@@ -44,12 +44,12 @@ public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
     private RedaktorMcpMonitorFrame monitorFrame;
 
     // Settings (same object as getSettings(), cast for Redaktor-specific access)
-    private final RedaktorMcpSubappSettings subappSettings;
+    private final RedaktorMcpSubappSettingsCfg subappSettings;
 
     public RedaktorMcpSubapp(App app) throws IOException {
-        super(new RedaktorMcpSubappSettings(), app.getBuildNumber());
+        super(new RedaktorMcpSubappSettingsCfg(), app.getBuildNumber());
         this.app = app;
-        this.subappSettings = (RedaktorMcpSubappSettings) getSettings();
+        this.subappSettings = (RedaktorMcpSubappSettingsCfg) getSettings();
     }
 
     // =========================================================================
@@ -88,7 +88,7 @@ public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
         sandboxRegistry = new SandboxRegistryVirtual();
 
         // Use getSettings() since this is called during super() before subappSettings field is set
-        if (getSettings() instanceof RedaktorMcpSubappSettings settings) {
+        if (getSettings() instanceof RedaktorMcpSubappSettingsCfg settings) {
             for (RedaktorFileRootRow root : settings.getFileRoots().getRows()) {
                 try {
                     sandboxRegistry.addRoot(root.getAlias(), Paths.get(root.getPath()));
@@ -418,7 +418,7 @@ public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
     // Settings
     // =========================================================================
 
-    public RedaktorMcpSubappSettings getSubappSettings() {
+    public RedaktorMcpSubappSettingsCfg getSubappSettings() {
         return subappSettings;
     }
 

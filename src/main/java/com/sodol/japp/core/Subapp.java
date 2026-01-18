@@ -1,5 +1,6 @@
 package com.sodol.japp.core;
 
+import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.ui.options.OptionsDlgTabProducer;
 
 public interface Subapp {
@@ -63,10 +64,11 @@ public interface Subapp {
 
     /**
      * Return a TabProducer for subapp-specific options.
-     * Called after initSubapp(). Returns null if no options.
+     * Default: auto-generates UI if subapp implements DS_SingleRowCfg.
      */
     default OptionsDlgTabProducer getOptionsTabProducer() {
-        return null;
+        if (!(this instanceof DS_SingleRowCfg cfg)) return null;
+        return OptionsDlgTabProducer.of(getClass().getSimpleName().replace("Subapp", ""), cfg);
     }
 
     // =========================================================================

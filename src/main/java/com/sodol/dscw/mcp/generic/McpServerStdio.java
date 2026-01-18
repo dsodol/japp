@@ -35,7 +35,7 @@ public class McpServerStdio extends McpServerBackend {
      * Constructor without ThreadFactory — uses default.
      * For standalone/CLI servers.
      */
-    public McpServerStdio(McpBackendSettings settings, String serverName,
+    public McpServerStdio(McpBackendSettingsCfg settings, String serverName,
                           String serverVersion, String instructions) {
         super(settings, serverName, serverVersion, instructions);
         super.getOrCreateContext("");  // Create the single context
@@ -45,7 +45,7 @@ public class McpServerStdio extends McpServerBackend {
      * Constructor with explicit ThreadFactory.
      * For UI-hosted servers that want DSThread tracking.
      */
-    public McpServerStdio(McpBackendSettings settings, String serverName,
+    public McpServerStdio(McpBackendSettingsCfg settings, String serverName,
                           String serverVersion, String instructions, ThreadFactory threadFactory) {
         super(settings, serverName, serverVersion, instructions, threadFactory);
         super.getOrCreateContext("");  // Create the single context

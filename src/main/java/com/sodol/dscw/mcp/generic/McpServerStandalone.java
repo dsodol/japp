@@ -1,6 +1,5 @@
 package com.sodol.dscw.mcp.generic;
 
-import ch.qos.logback.classic.Level;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -67,7 +66,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * @see McpServerProxy for proxy mode (accepts backend registrations)
  * @see McpServerStdio for stdio transport
  */
-public class McpServerStandalone<S extends McpSettings> {
+public class McpServerStandalone<S extends McpSettingsCfg> {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
@@ -436,7 +435,7 @@ public class McpServerStandalone<S extends McpSettings> {
 
         try {
             // Create settings with OAuth enabled
-            McpSettings settings = new McpSettings() {
+            McpSettingsCfg settings = new McpSettingsCfg() {
                 @Override
                 public int getMcpPort() { return 8080; }
                 @Override

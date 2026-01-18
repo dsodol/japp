@@ -32,7 +32,7 @@ public class McpOAuthHandler {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private final McpSettings settings;
+    private final McpSettingsCfg settings;
     private final String logName;
 
     // OAuth state
@@ -44,7 +44,7 @@ public class McpOAuthHandler {
     private record AuthCode(String clientId, String redirectUri, String codeChallenge, Instant expiry) {}
     private record TokenInfo(String clientId, Instant expiry) {}
 
-    public McpOAuthHandler(McpSettings settings, String logName) {
+    public McpOAuthHandler(McpSettingsCfg settings, String logName) {
         this.settings = settings;
         this.logName = logName;
     }

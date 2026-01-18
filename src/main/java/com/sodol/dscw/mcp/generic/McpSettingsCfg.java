@@ -7,7 +7,7 @@ import com.sodol.japp.core.cfg.DS_ORM;
  * MCP server configuration base class.
  * Provides defaults. Subclasses override to read from their configuration source.
  */
-public class McpSettings implements DS_Cfg {
+public class McpSettingsCfg implements DS_Cfg {
 
     @DS_ORM
     protected int mcpPort;
@@ -15,7 +15,7 @@ public class McpSettings implements DS_Cfg {
     @DS_ORM protected String authClientId;
     @DS_ORM protected String authClientSecret;
 
-    public McpSettings() {
+    public McpSettingsCfg() {
         mcpPort = 43875;
         isAuthEnabled = true;
         authClientId = "ds";

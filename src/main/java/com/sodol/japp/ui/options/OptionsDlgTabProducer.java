@@ -5,12 +5,22 @@ import org.eclipse.swt.widgets.Composite;
 
 /**
  * Interface for providing tabs to the OptionsDialog.
- * 
+ *
  * Implementers can either:
  * - Return a DS_Cfg from getCfg() for auto-generated UI
  * - Override createContent() for custom UI (takes precedence)
  */
 public interface OptionsDlgTabProducer {
+
+    /**
+     * Create a simple tab producer for auto-generated UI from a DS_Cfg.
+     */
+    static OptionsDlgTabProducer of(String tabName, DS_Cfg cfg) {
+        return new OptionsDlgTabProducer() {
+            @Override public String getTabName() { return tabName; }
+            @Override public DS_Cfg getCfg() { return cfg; }
+        };
+    }
     
     /**
      * The name displayed on the tab.

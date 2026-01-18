@@ -84,7 +84,7 @@ public class DevMcp extends McpServerStdio {
 
     private final SandboxRegistryRealPaths registry;
 
-    public DevMcp(DevMcpSettings settings, SandboxRegistryRealPaths registry) {
+    public DevMcp(DevMcpSettingsCfg settings, SandboxRegistryRealPaths registry) {
         super(settings, "DevMcp", VERSION, "File operations MCP server for development");
         this.registry = registry;
         registerTools();

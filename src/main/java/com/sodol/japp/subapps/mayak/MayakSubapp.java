@@ -1,6 +1,6 @@
 package com.sodol.japp.subapps.mayak;
 
-import com.sodol.dscw.mcp.generic.McpProxySettings;
+import com.sodol.dscw.mcp.generic.McpProxySettingsCfg;
 import com.sodol.dscw.mcp.generic.McpServerProxy;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
@@ -122,7 +122,7 @@ public class MayakSubapp implements Subapp {
         }
 
         try {
-            MayakProxySettings settings = new MayakProxySettings();
+            MayakProxySettingsCfg settings = new MayakProxySettingsCfg();
 
             // Create thread factory for DSThread tracking
             AtomicInteger counter = new AtomicInteger(1);
@@ -249,7 +249,7 @@ public class MayakSubapp implements Subapp {
     // Settings Class
     // =========================================================================
 
-    private class MayakProxySettings extends McpProxySettings {
+    private class MayakProxySettingsCfg extends McpProxySettingsCfg {
         @Override
         public int getMcpPort() {
             return getPort();

@@ -4,7 +4,7 @@ package com.sodol.dscw.mcp.generic;
  * Settings for MCP servers running in proxy mode.
  * Proxy servers accept backend registrations and forward tool calls.
  */
-public class McpProxySettings extends McpSettings {
+public class McpProxySettingsCfg extends McpSettingsCfg {
 
     /**
      * Get the secret required for backend registration.

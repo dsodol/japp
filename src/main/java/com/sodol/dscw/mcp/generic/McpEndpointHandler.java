@@ -31,7 +31,7 @@ public class McpEndpointHandler {
     private final String instructions;
     private final McpOAuthHandler oauthHandler;
     private final McpHttpLoggingService loggingService;
-    private final McpSettings settings;
+    private final McpSettingsCfg settings;
 
     private McpEventListener eventListener;
 
@@ -39,7 +39,7 @@ public class McpEndpointHandler {
                               String instructions,
                               McpOAuthHandler oauthHandler,
                               McpHttpLoggingService loggingService,
-                              McpSettings settings) {
+                              McpSettingsCfg settings) {
         this.server = server;
         this.serverName = serverName;
         this.serverVersion = serverVersion;

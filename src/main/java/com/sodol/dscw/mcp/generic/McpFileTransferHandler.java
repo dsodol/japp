@@ -44,7 +44,7 @@ public class McpFileTransferHandler {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final long TOKEN_EXPIRY_MINUTES = 5;
 
-    private final McpSettings settings;
+    private final McpSettingsCfg settings;
     private final String logName;
     private final FilePathValidator pathValidator;
     private final FileTransferListener listener;
@@ -58,16 +58,16 @@ public class McpFileTransferHandler {
 
     private record FileToken(String virtualPath, Path realPath, Instant expiry, boolean isUpload) {}
 
-    public McpFileTransferHandler(McpSettings settings, String logName,
-                                   FilePathValidator pathValidator,
-                                   FileTransferListener listener) {
+    public McpFileTransferHandler(McpSettingsCfg settings, String logName,
+                                  FilePathValidator pathValidator,
+                                  FileTransferListener listener) {
         this(settings, logName, pathValidator, listener, "");
     }
 
-    public McpFileTransferHandler(McpSettings settings, String logName,
-                                   FilePathValidator pathValidator,
-                                   FileTransferListener listener,
-                                   String fileEndpointPrefix) {
+    public McpFileTransferHandler(McpSettingsCfg settings, String logName,
+                                  FilePathValidator pathValidator,
+                                  FileTransferListener listener,
+                                  String fileEndpointPrefix) {
         this.settings = settings;
         this.logName = logName;
         this.pathValidator = pathValidator;

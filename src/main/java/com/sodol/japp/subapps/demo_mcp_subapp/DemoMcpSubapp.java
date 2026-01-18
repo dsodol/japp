@@ -1,13 +1,18 @@
 package com.sodol.japp.subapps.demo_mcp_subapp;
 
+import com.sodol.dscw.mcp.generic.McpSettingsCfg;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 
 public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
 
     protected final App app;
+
+    @DS_ORM
+    protected McpSettingsCfg mcpSettingsCfg = new McpSettingsCfg();
 
     public DemoMcpSubapp(App app) {
         this.app = app;

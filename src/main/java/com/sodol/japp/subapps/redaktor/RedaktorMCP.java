@@ -3,7 +3,7 @@ package com.sodol.japp.subapps.redaktor;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodol.dscw.mcp.generic.FileTransferListener;
 import com.sodol.dscw.mcp.generic.McpServerBackend;
-import com.sodol.dscw.mcp.generic.McpBackendSettings;
+import com.sodol.dscw.mcp.generic.McpBackendSettingsCfg;
 import com.sodol.dscw.mcp.tools.McpTool;
 import com.sodol.dscw.mcp.tools.file_tools.*;
 // Settings persistence removed - using hard-coded defaults
@@ -42,10 +42,10 @@ public class RedaktorMCP extends McpServerBackend {
     protected final List<HttpLogPanel_HttpExchange> exchangeHistory = new ArrayList<>();
 
     public RedaktorMCP(String buildNumber) {
-        this(new McpBackendSettings(), buildNumber);
+        this(new McpBackendSettingsCfg(), buildNumber);
     }
 
-    public RedaktorMCP(McpBackendSettings settings, String buildNumber) {
+    public RedaktorMCP(McpBackendSettingsCfg settings, String buildNumber) {
         super(settings, "RedaktorMCP", buildNumber);
         initSandboxRegistry();
         registerTools();

@@ -39,7 +39,7 @@ import java.util.concurrent.ThreadFactory;
  * @see McpServerStandalone for standalone mode
  * @see McpServerBackend for backend mode
  */
-public class McpServerProxy extends McpServerStandalone<McpProxySettings> {
+public class McpServerProxy extends McpServerStandalone<McpProxySettingsCfg> {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
@@ -57,7 +57,7 @@ public class McpServerProxy extends McpServerStandalone<McpProxySettings> {
      * Constructor without ThreadFactory — uses default.
      * For standalone/CLI servers.
      */
-    public McpServerProxy(McpProxySettings settings, String serverName, String serverVersion,
+    public McpServerProxy(McpProxySettingsCfg settings, String serverName, String serverVersion,
                           String instructions, Path workingDirectory) {
         super(settings, serverName, serverVersion, instructions);
         this.workingDirectory = workingDirectory;
@@ -69,7 +69,7 @@ public class McpServerProxy extends McpServerStandalone<McpProxySettings> {
      * Constructor with explicit ThreadFactory.
      * For UI-hosted servers that want DSThread tracking.
      */
-    public McpServerProxy(McpProxySettings settings, String serverName, String serverVersion,
+    public McpServerProxy(McpProxySettingsCfg settings, String serverName, String serverVersion,
                           String instructions, Path workingDirectory,
                           ThreadFactory threadFactory) {
         super(settings, serverName, serverVersion, instructions, threadFactory);

@@ -113,6 +113,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         }
 
         // Initialize all subapps (after all are in map)
+        new MenuItem(appMenu.getOptionsMenu(), SWT.SEPARATOR);
         for (Map.Entry<String, Subapp> entry : subapps.entrySet()) {
             entry.getValue().initSubapp();
             createSubappOptionsMenuItem(entry.getKey(), entry.getValue());

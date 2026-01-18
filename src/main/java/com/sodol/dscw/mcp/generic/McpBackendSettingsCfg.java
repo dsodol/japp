@@ -10,7 +10,7 @@ import com.sodol.japp.core.cfg.DS_ORM;
  * <p>
  * Can also run in standalone mode (no proxy registration) via {@link #isStandaloneMode()}.
  */
-public class McpBackendSettings extends McpSettings implements DS_Cfg {
+public class McpBackendSettingsCfg extends McpSettingsCfg implements DS_Cfg {
 
     @DS_ORM
     protected boolean isStandaloneMode;
@@ -18,7 +18,7 @@ public class McpBackendSettings extends McpSettings implements DS_Cfg {
     @DS_ORM protected String proxyUrl;
     @DS_ORM protected String proxySecret;
 
-    public McpBackendSettings() {
+    public McpBackendSettingsCfg() {
         isStandaloneMode = true;
         backendName = "backend";
         proxyUrl = "192.168.1.55:8080";

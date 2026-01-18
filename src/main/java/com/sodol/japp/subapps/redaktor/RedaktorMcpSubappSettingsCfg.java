@@ -1,6 +1,6 @@
 package com.sodol.japp.subapps.redaktor;
 
-import com.sodol.dscw.mcp.generic.McpBackendSettings;
+import com.sodol.dscw.mcp.generic.McpBackendSettingsCfg;
 import com.sodol.japp.core.cfg.*;
 
 /**
@@ -15,12 +15,12 @@ import com.sodol.japp.core.cfg.*;
  *   <li>{@code fileRoots} — sandboxed directories (nested collection)</li>
  * </ul>
  */
-public class RedaktorMcpSubappSettings extends McpBackendSettings implements DS_SingleRowCfg {
+public class RedaktorMcpSubappSettingsCfg extends McpBackendSettingsCfg implements DS_SingleRowCfg {
 
     @DS_ORM protected boolean autoStart = false;
     @DS_ORM protected RedaktorFileRootsSettings fileRoots = new RedaktorFileRootsSettings();
 
-    public RedaktorMcpSubappSettings() {
+    public RedaktorMcpSubappSettingsCfg() {
         super();
         // Override inherited defaults for Redaktor
         mcpPort = 43877;

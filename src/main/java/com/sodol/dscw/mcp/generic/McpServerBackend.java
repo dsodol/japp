@@ -19,7 +19,7 @@ import java.util.concurrent.ThreadFactory;
 /**
  * MCP Server that can register with a proxy on startup.
  * <p>
- * Supports two modes via {@link McpBackendSettings#isStandaloneMode()}:
+ * Supports two modes via {@link McpBackendSettingsCfg#isStandaloneMode()}:
  * <ul>
  *   <li><b>Standalone mode</b>: Auth enabled, no proxy registration. Direct client access.</li>
  *   <li><b>Backend mode</b>: Auth disabled (proxy handles), registers with proxy on startup.</li>
@@ -28,7 +28,7 @@ import java.util.concurrent.ThreadFactory;
  * @see McpServerStandalone for the base implementation
  * @see McpServerProxy for proxy mode
  */
-public class McpServerBackend extends McpServerStandalone<McpBackendSettings> {
+public class McpServerBackend extends McpServerStandalone<McpBackendSettingsCfg> {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
@@ -58,7 +58,7 @@ public class McpServerBackend extends McpServerStandalone<McpBackendSettings> {
      * Constructor without ThreadFactory — uses default.
      * For standalone/CLI servers.
      */
-    public McpServerBackend(McpBackendSettings settings, String serverName, String serverVersion) {
+    public McpServerBackend(McpBackendSettingsCfg settings, String serverName, String serverVersion) {
         super(settings, serverName, serverVersion);
         this.standaloneMode = settings.isStandaloneMode();
     }
@@ -67,7 +67,7 @@ public class McpServerBackend extends McpServerStandalone<McpBackendSettings> {
      * Constructor with instructions but no ThreadFactory — uses default.
      * For standalone/CLI servers.
      */
-    public McpServerBackend(McpBackendSettings settings, String serverName, String serverVersion,
+    public McpServerBackend(McpBackendSettingsCfg settings, String serverName, String serverVersion,
                             String instructions) {
         super(settings, serverName, serverVersion, instructions);
         this.standaloneMode = settings.isStandaloneMode();
@@ -77,7 +77,7 @@ public class McpServerBackend extends McpServerStandalone<McpBackendSettings> {
      * Constructor with explicit ThreadFactory.
      * For UI-hosted servers that want DSThread tracking.
      */
-    public McpServerBackend(McpBackendSettings settings, String serverName, String serverVersion,
+    public McpServerBackend(McpBackendSettingsCfg settings, String serverName, String serverVersion,
                             String instructions, ThreadFactory threadFactory) {
         super(settings, serverName, serverVersion, instructions, threadFactory);
         this.standaloneMode = settings.isStandaloneMode();

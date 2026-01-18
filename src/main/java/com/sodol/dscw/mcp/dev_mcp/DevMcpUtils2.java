@@ -163,11 +163,11 @@ public class DevMcpUtils2 {
      * @param config Parsed configuration
      * @return Settings instance with values from config
      */
-    public static DevMcpSettings createSettings(Config config) {
+    public static DevMcpSettingsCfg createSettings(Config config) {
         final int port = config.port();
         final boolean connectToProxy = config.connectToProxy();
 
-        return new DevMcpSettings() {
+        return new DevMcpSettingsCfg() {
             @Override
             public int getMcpPort() {
                 return port;
