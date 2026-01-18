@@ -141,7 +141,11 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         // Initialize remaining subapps
         for (Map.Entry<String, Subapp> entry : subapps.entrySet()) {
             if (entry.getValue() != defaultSubapp) {
-                entry.getValue().initSubapp();
+                try {
+                    entry.getValue().initSubapp();
+                } catch (Exception e) {
+                    log.error("Cannot initialize subapp: "+ entry.getKey(), e);
+                }
             }
         }
 

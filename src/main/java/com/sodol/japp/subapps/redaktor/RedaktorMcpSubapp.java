@@ -108,7 +108,8 @@ public class RedaktorMcpSubapp implements Subapp, DS_SingleRowCfg {
 
     @Override
     public void stopSubapp() {
-/*
+        stopService();
+        /*
         super.stop();
 
         if (monitorFrame != null && !monitorFrame.isDisposed()) {
