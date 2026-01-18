@@ -38,7 +38,7 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
     }
 
     @Override
-    public CfgUI createCfgUI(Composite parent) {
+    public CfgUI createOptionsDlgCfgUI(Composite parent) {
         return new McpServerCfgUI(parent, mcpSettingsCfg, isRunning, autoStart,
             this::startService, this::stopService);
     }
@@ -102,12 +102,12 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
     }
 
     @Override
-    public void onApply(CfgUI cfgUI) {
+    public void onOptionsDlgApply(CfgUI cfgUI) {
         McpServerCfgUI mcpServerCfgUI = (McpServerCfgUI)cfgUI;
         this.autoStart = mcpServerCfgUI.isAutoStart();
         boolean shouldRestart = mcpServerStandalone.isRunning();
         stopService();
-        Subapp.super.onApply(cfgUI);
+        Subapp.super.onOptionsDlgApply(cfgUI);
         this.saveCfg();
         if (shouldRestart) {
             startService();

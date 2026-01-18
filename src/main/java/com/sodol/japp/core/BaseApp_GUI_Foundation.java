@@ -13,7 +13,7 @@ import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.ui.options.CfgEditUtils;
 import com.sodol.japp.ui.options.CfgUI;
 import com.sodol.japp.ui.options.LoggingTabProducer;
-import com.sodol.japp.ui.options.OptionsDialog;
+import com.sodol.japp.ui.options.OptionsDlg;
 import com.sodol.japp.ui.options.OptionsDlgTabProducer;
 import org.eclipse.swt.SWTException;
 import org.eclipse.swt.events.ShellEvent;
@@ -31,7 +31,6 @@ import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.layout.*;
 import org.eclipse.swt.widgets.*;
 
-import java.awt.*;
 import java.lang.foreign.MemorySegment;
 import java.lang.invoke.MethodHandles;
 
@@ -238,9 +237,9 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         appMenu = new BaseAppMenu(shell);
 
         // Register tab producers (for potential future use)
-        OptionsDialog.addTabProducer(this);
+        OptionsDlg.addTabProducer(this);
         loggingTabProducer = new LoggingTabProducer(loggingCfg, loggingClassLevels, () -> appClasses);
-        OptionsDialog.addTabProducer(loggingTabProducer);
+        OptionsDlg.addTabProducer(loggingTabProducer);
 
         // Wire Options menu items
         appMenu.getGeneralItem().addListener(SWT.Selection, e -> openGeneralOptions());
@@ -521,17 +520,17 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     // =========================================================================
 
     @Override
-    public String getTabName() {
+    public String getOptionsDlgTabName() {
         return "General";
     }
 
     @Override
-    public CfgUI createCfgUI(Composite parent) {
+    public CfgUI createOptionsDlgCfgUI(Composite parent) {
         return CfgEditUtils.generateUIFromCfg(parent, "General", this);
     }
 
     @Override
-    public void onApply(CfgUI cfgUI) {
+    public void onOptionsDlgApply(CfgUI cfgUI) {
         cfgUI.apply();
         // Update fonts on toolbar and status bar
         FontData appFont = appFontDataCfg.toFontData();
@@ -543,7 +542,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
      * Open the General Options dialog.
      */
     protected void openGeneralOptions() {
-        OptionsDialog dialog = new OptionsDialog(shell, this);
+        OptionsDlg dialog = new OptionsDlg(shell, this);
         if (dialog.open()) {
             this.saveCfg();
             log.info("General options saved");
@@ -554,7 +553,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
      * Open the Logging Options dialog.
      */
     protected void openLoggingOptions() {
-        OptionsDialog dialog = new OptionsDialog(shell, loggingTabProducer);
+        OptionsDlg dialog = new OptionsDlg(shell, loggingTabProducer);
         if (dialog.open()) {
             loggingCfg.saveCfg();
             saveLoggingClassLevels();

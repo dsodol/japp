@@ -12,7 +12,7 @@ public interface OptionsDlgTabProducer {
     /**
      * The name displayed on the tab.
      */
-    String getTabName();
+    String getOptionsDlgTabName();
 
     /**
      * Create content using the CfgUI approach.
@@ -21,7 +21,7 @@ public interface OptionsDlgTabProducer {
      * @param parent The parent composite to create content in
      * @return CfgUI wrapping the panel, or null if no configuration available
      */
-    CfgUI createCfgUI(Composite parent);
+    CfgUI createOptionsDlgCfgUI(Composite parent);
 
     /**
      * Called on OK with the CfgUI to apply changes.
@@ -30,7 +30,7 @@ public interface OptionsDlgTabProducer {
      *
      * @param cfgUI The CfgUI returned from createCfgUI()
      */
-    default void onApply(CfgUI cfgUI) {
+    default void onOptionsDlgApply(CfgUI cfgUI) {
         if (cfgUI != null) {
             cfgUI.apply();
         }

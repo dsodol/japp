@@ -3,7 +3,7 @@ package com.sodol.japp.subapps.default_subapp;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
-import com.sodol.japp.ui.options.OptionsDialog;
+import com.sodol.japp.ui.options.OptionsDlg;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.MenuItem;
 import org.slf4j.Logger;
@@ -11,9 +11,7 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
 public class DefaultSubapp implements Subapp {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -68,13 +66,13 @@ public class DefaultSubapp implements Subapp {
     @Override
     public void initSubapp() {
         logViewTabProducer = new LogViewTabProducer(logFrame, () -> getApp().getAppClasses());
-        OptionsDialog.addTabProducer(logViewTabProducer);
+        OptionsDlg.addTabProducer(logViewTabProducer);
 
         // Add Options menu item for Log View
         MenuItem logViewItem = new MenuItem(app.getMenu().getOptionsMenu(), SWT.PUSH);
         logViewItem.setText("Log &View...");
         logViewItem.addListener(SWT.Selection, e -> {
-            OptionsDialog dialog = new OptionsDialog(app.getShell(), logViewTabProducer);
+            OptionsDlg dialog = new OptionsDlg(app.getShell(), logViewTabProducer);
             dialog.open();
         });
     }

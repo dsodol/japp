@@ -55,12 +55,12 @@ public class LoggingTabProducer implements OptionsDlgTabProducer {
     }
 
     @Override
-    public String getTabName() {
+    public String getOptionsDlgTabName() {
         return "Logging";
     }
 
     @Override
-    public CfgUI createCfgUI(Composite parent) {
+    public CfgUI createOptionsDlgCfgUI(Composite parent) {
         // Reset pending changes
         pendingDefaultLevel = loggingCfg.getLoggingLevel();
         pendingChanges.clear();

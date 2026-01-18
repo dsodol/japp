@@ -74,7 +74,7 @@ public interface Subapp extends OptionsDlgTabProducer {
      * Tab name derived from class name: "DemoMcpSubapp" → "Demo Mcp"
      */
     @Override
-    default String getTabName() {
+    default String getOptionsDlgTabName() {
         String name = getClass().getSimpleName();
 /*
         if (name.endsWith("Subapp")) {
@@ -90,9 +90,9 @@ public interface Subapp extends OptionsDlgTabProducer {
      * Override for custom UI with buttons, etc.
      */
     @Override
-    default CfgUI createCfgUI(Composite parent) {
+    default CfgUI createOptionsDlgCfgUI(Composite parent) {
         if (this instanceof DS_SingleRowCfg cfg) {
-            return CfgEditUtils.generateUIFromCfg(parent, getTabName(), cfg);
+            return CfgEditUtils.generateUIFromCfg(parent, getOptionsDlgTabName(), cfg);
         }
         return null;
     }

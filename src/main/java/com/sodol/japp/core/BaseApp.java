@@ -3,17 +3,14 @@ package com.sodol.japp.core;
 import com.sodol.infra.AppLogger;
 import com.sodol.infra.ErrorCollector;
 import com.sodol.infra.UIAppender;
-import com.sodol.infra.windows.User32;
 import com.sodol.japp.core.cfg.AppCfgJson;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_ORM_POLY;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.core.layouts.*;
-import com.sodol.japp.ui.options.OptionsDlgTabProducer;
-import com.sodol.japp.ui.options.OptionsDialog;
+import com.sodol.japp.ui.options.OptionsDlg;
 import com.sodol.japp.ui.options.SubappsTabProducer;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.SWTException;
 import org.eclipse.swt.custom.CTabItem;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Image;
@@ -24,7 +21,6 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
-import java.nio.file.Path;
 import java.util.*;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -115,7 +111,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         // Create producer and register
         subappsTabProducer = new SubappsTabProducer(subappInfo);
-        OptionsDialog.addTabProducer(subappsTabProducer);
+        OptionsDlg.addTabProducer(subappsTabProducer);
 
         // Add menu item
         MenuItem subappsItem = new MenuItem(appMenu.getOptionsMenu(), SWT.PUSH);
@@ -386,7 +382,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
      * Open the Subapps Options dialog.
      */
     protected void openSubappsOptions() {
-        OptionsDialog dialog = new OptionsDialog(shell, subappsTabProducer);
+        OptionsDlg dialog = new OptionsDlg(shell, subappsTabProducer);
         if (dialog.open()) {
             // Handle immediate enable/disable
             for (SubappInfoRowCfg row : subappInfo.values()) {
@@ -439,9 +435,9 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
      */
     private void createSubappOptionsMenuItem(String className, Subapp subapp) {
         MenuItem item = new MenuItem(appMenu.getOptionsMenu(), SWT.PUSH);
-        item.setText(subapp.getTabName() + "...");
+        item.setText(subapp.getOptionsDlgTabName() + "...");
         item.addListener(SWT.Selection, e -> {
-            OptionsDialog dialog = new OptionsDialog(shell, subapp);
+            OptionsDlg dialog = new OptionsDlg(shell, subapp);
             dialog.open();
         });
         subappMenuItems.put(className, item);

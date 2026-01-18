@@ -23,7 +23,7 @@ import java.util.Map;
  * it creates a tab for each producer. Producers return CfgUI from createCfgUI().
  * On OK, producer.onApply(cfgUI) is called.
  */
-public class OptionsDialog extends Dialog {
+public class OptionsDlg extends Dialog {
     
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
     
@@ -35,7 +35,7 @@ public class OptionsDialog extends Dialog {
      */
     public static void addTabProducer(OptionsDlgTabProducer producer) {
         producers.add(producer);
-        log.debug("Added tab producer: {}", producer.getTabName());
+        log.debug("Added tab producer: {}", producer.getOptionsDlgTabName());
     }
 
     /**
@@ -43,7 +43,7 @@ public class OptionsDialog extends Dialog {
      */
     public static void removeTabProducer(OptionsDlgTabProducer producer) {
         producers.remove(producer);
-        log.debug("Removed tab producer: {}", producer.getTabName());
+        log.debug("Removed tab producer: {}", producer.getOptionsDlgTabName());
     }
 
     /**
@@ -65,7 +65,7 @@ public class OptionsDialog extends Dialog {
     /**
      * Create dialog showing all registered tab producers.
      */
-    public OptionsDialog(Shell parent) {
+    public OptionsDlg(Shell parent) {
         super(parent, SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL | SWT.RESIZE);
         this.singleProducer = null;
     }
@@ -73,7 +73,7 @@ public class OptionsDialog extends Dialog {
     /**
      * Create dialog showing a single producer (no tabs).
      */
-    public OptionsDialog(Shell parent, OptionsDlgTabProducer producer) {
+    public OptionsDlg(Shell parent, OptionsDlgTabProducer producer) {
         super(parent, SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL | SWT.RESIZE);
         this.singleProducer = producer;
     }
@@ -86,7 +86,7 @@ public class OptionsDialog extends Dialog {
 
         dialogShell = new Shell(parent, getStyle());
         if (singleProducer != null) {
-            dialogShell.setText(singleProducer.getTabName() + " Options");
+            dialogShell.setText(singleProducer.getOptionsDlgTabName() + " Options");
         } else {
             dialogShell.setText("Options");
         }
@@ -177,7 +177,7 @@ public class OptionsDialog extends Dialog {
     
     private void createTab(OptionsDlgTabProducer producer) {
         TabItem tabItem = new TabItem(tabFolder, SWT.NONE);
-        tabItem.setText(producer.getTabName());
+        tabItem.setText(producer.getOptionsDlgTabName());
 
         // Scrollable container for tab content
         ScrolledComposite scrolled = new ScrolledComposite(tabFolder, SWT.V_SCROLL | SWT.H_SCROLL);
@@ -190,7 +190,7 @@ public class OptionsDialog extends Dialog {
         contentLayout.marginHeight = 10;
         content.setLayout(contentLayout);
 
-        CfgUI cfgUI = producer.createCfgUI(content);
+        CfgUI cfgUI = producer.createOptionsDlgCfgUI(content);
         if (cfgUI != null) {
             cfgUIMap.put(producer, cfgUI);
         } else {
@@ -223,7 +223,7 @@ public class OptionsDialog extends Dialog {
         contentLayout.marginHeight = 10;
         content.setLayout(contentLayout);
 
-        CfgUI cfgUI = producer.createCfgUI(content);
+        CfgUI cfgUI = producer.createOptionsDlgCfgUI(content);
         if (cfgUI != null) {
             cfgUIMap.put(producer, cfgUI);
         } else {
@@ -243,8 +243,8 @@ public class OptionsDialog extends Dialog {
         for (Map.Entry<OptionsDlgTabProducer, CfgUI> entry : cfgUIMap.entrySet()) {
             OptionsDlgTabProducer producer = entry.getKey();
             CfgUI cfgUI = entry.getValue();
-            producer.onApply(cfgUI);
-            log.debug("Applied CfgUI for tab: {}", producer.getTabName());
+            producer.onOptionsDlgApply(cfgUI);
+            log.debug("Applied CfgUI for tab: {}", producer.getOptionsDlgTabName());
         }
 
         okPressed = true;

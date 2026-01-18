@@ -44,12 +44,12 @@ public class SubappsTabProducer implements OptionsDlgTabProducer {
     }
 
     @Override
-    public String getTabName() {
+    public String getOptionsDlgTabName() {
         return "Subapps";
     }
 
     @Override
-    public CfgUI createCfgUI(Composite parent) {
+    public CfgUI createOptionsDlgCfgUI(Composite parent) {
         // Reset pending changes and build edit rows (direct map access)
         pendingChanges.clear();
         for (SubappInfoRowCfg row : subappInfo.values()) {

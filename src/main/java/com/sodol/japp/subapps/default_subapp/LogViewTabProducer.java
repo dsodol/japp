@@ -67,12 +67,12 @@ public class LogViewTabProducer implements OptionsDlgTabProducer {
     }
 
     @Override
-    public String getTabName() {
+    public String getOptionsDlgTabName() {
         return "Log View";
     }
 
     @Override
-    public CfgUI createCfgUI(Composite parent) {
+    public CfgUI createOptionsDlgCfgUI(Composite parent) {
         // Initialize pending values from current LogFrame fields
         pendingShowTimestamp = logFrame.isShowTimestamp();
         pendingShowLevel = logFrame.isShowLevel();

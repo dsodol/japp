@@ -8,7 +8,7 @@ import com.sodol.japp.core.*;
 import com.sodol.japp.core.cfg.AppCfgJson;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
-import com.sodol.japp.ui.options.OptionsDialog;
+import com.sodol.japp.ui.options.OptionsDlg;
 import com.sodol.infra.UIAppender;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.StyleRange;
@@ -29,7 +29,6 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -687,7 +686,7 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
     private void openViewSettingsDialog() {
         DefaultSubapp subapp = (DefaultSubapp) getOwnerSubapp();
         LogViewTabProducer producer = subapp.getLogViewTabProducer();
-        OptionsDialog dialog = new OptionsDialog(getShell(), producer);
+        OptionsDlg dialog = new OptionsDlg(getShell(), producer);
         dialog.open();
     }
 
