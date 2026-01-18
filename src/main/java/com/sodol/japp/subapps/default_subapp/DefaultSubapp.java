@@ -21,6 +21,7 @@ public class DefaultSubapp implements Subapp {
     protected LogViewTabProducer logViewTabProducer;
     protected MCPInspectorFrame mcpInspectorFrame;
     protected IconGeneratorFrame iconGeneratorFrame;
+    protected TOCFrame tocFrame;
 
     /*
     protected AppInfoFrame appInfoFrame;
@@ -29,7 +30,6 @@ public class DefaultSubapp implements Subapp {
     protected ReferenceSingletonContentFrame referenceFrame;
     protected CursorInfoFrame cursorInfoFrame;
     protected TestChatInputFrame testChatInputFrame;
-    protected TOCFrame tocFrame;
     protected DiffViewerFrame diffViewerFrame;
 */
 
@@ -56,6 +56,9 @@ public class DefaultSubapp implements Subapp {
 
         iconGeneratorFrame = new IconGeneratorFrame(this);
         addFrame(iconGeneratorFrame);
+
+        tocFrame = new TOCFrame(this);
+        addFrame(tocFrame);
     }
 
     @Override
@@ -104,5 +107,13 @@ public class DefaultSubapp implements Subapp {
 
     public LogViewTabProducer getLogViewTabProducer() {
         return logViewTabProducer;
+    }
+
+    public FileBrowser2Frame getFileBrowserFrame() {
+        return fileBrowserFrame;
+    }
+
+    public TOCFrame getTocFrame() {
+        return this.tocFrame;
     }
 }

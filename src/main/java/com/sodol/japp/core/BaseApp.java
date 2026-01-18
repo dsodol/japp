@@ -8,6 +8,7 @@ import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_ORM_POLY;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.core.layouts.*;
+import com.sodol.japp.subapps.default_subapp.DefaultSubapp;
 import com.sodol.japp.ui.options.OptionsDlg;
 import com.sodol.japp.ui.options.SubappsTabProducer;
 import org.eclipse.swt.SWT;
@@ -45,7 +46,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
     protected SubappsTabProducer subappsTabProducer;
 
-    protected Subapp defaultSubapp;
+    protected DefaultSubapp defaultSubapp;
     protected Map<String, Subapp> subapps = new LinkedHashMap<>();
     private Map<Subapp, MenuItem> subappMenuItems = new HashMap<>();
 
@@ -102,7 +103,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
                 if (subapp != null) {
                     subapps.put(row.getClassName(), subapp);
                     if (row.getClassName().equals(DEFAULT_SUBAPP_CLASS)) {
-                        defaultSubapp = subapp;
+                        defaultSubapp = (DefaultSubapp) subapp;
                     }
                 }
             }
@@ -665,5 +666,8 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         new BaseApp().run(args);
     }
 
-
+    @Override
+    public DefaultSubapp getdefaultSubapp() {
+        return this.defaultSubapp;
+    }
 }
