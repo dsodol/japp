@@ -34,6 +34,7 @@ import java.util.Map;
  */
 public class RedaktorMCP extends McpServerBackend {
 
+
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
     protected static final ObjectMapper JSON = new ObjectMapper();
 
@@ -154,6 +155,7 @@ public class RedaktorMCP extends McpServerBackend {
     public List<HttpLogPanel_HttpExchange> getExchangeHistory() {
         return new ArrayList<>(exchangeHistory);
     }
+
 
 
 }

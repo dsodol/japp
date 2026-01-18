@@ -107,6 +107,7 @@ public class RedaktorMcpMonitorFrame extends SingletonFrame {
     // =========================================================================
 
     private void toggleServer() {
+/*
         if (subapp.isRunning()) {
             subapp.stopSubapp();
         } else {
@@ -118,9 +119,11 @@ public class RedaktorMcpMonitorFrame extends SingletonFrame {
         }
         updateServerStatus();
         updateStartStopButton();
+*/
     }
 
     public void updateServerStatus() {
+/*
         if (statusLabel == null || statusLabel.isDisposed()) return;
 
         Display.getDefault().asyncExec(() -> {
@@ -133,9 +136,11 @@ public class RedaktorMcpMonitorFrame extends SingletonFrame {
             }
             updateStartStopButton();
         });
+*/
     }
 
     private void updateStartStopButton() {
+/*
         if (startStopButton == null || startStopButton.isDisposed()) return;
 
         if (subapp.isRunning()) {
@@ -143,9 +148,11 @@ public class RedaktorMcpMonitorFrame extends SingletonFrame {
         } else {
             startStopButton.setText("Start");
         }
+*/
     }
 
     private void updateRootsList() {
+/*
         if (rootsList == null || rootsList.isDisposed()) return;
 
         rootsList.removeAll();
@@ -158,6 +165,7 @@ public class RedaktorMcpMonitorFrame extends SingletonFrame {
         if (rootsList.getItemCount() == 0) {
             rootsList.add("(No roots configured)");
         }
+*/
     }
 
     // =========================================================================
@@ -183,6 +191,7 @@ public class RedaktorMcpMonitorFrame extends SingletonFrame {
     @Override
     public void onFrameStateChanged(FrameState oldState, FrameState newState) {
         // Became visible (tab selected): sync with subapp history
+/*
         boolean becameVisible = (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS)
                 && (oldState == FrameState.STAGING || oldState == FrameState.ROUTED_BACKGROUND);
 
@@ -199,5 +208,6 @@ public class RedaktorMcpMonitorFrame extends SingletonFrame {
 
             log.debug("Redaktor monitor became visible, synced {} exchanges", history.size());
         }
+*/
     }
 }

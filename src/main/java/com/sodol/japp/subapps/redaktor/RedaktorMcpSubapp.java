@@ -1,11 +1,17 @@
 package com.sodol.japp.subapps.redaktor;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sodol.dscw.mcp.generic.McpBackendSettingsCfg;
+import com.sodol.dscw.mcp.generic.McpSettingsCfg;
 import com.sodol.dscw.mcp.tools.FileTool;
 import com.sodol.dscw.mcp.tools.McpTool;
 import com.sodol.japp.core.*;
 import com.sodol.infra.SandboxRegistryVirtual;
+import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.ui.HttpLogPanel_HttpExchange;
+import com.sodol.japp.ui.options.CfgUI;
+import com.sodol.japp.ui.options.McpServerCfgUI;
 import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.GC;
 import org.eclipse.swt.widgets.*;
@@ -16,6 +22,8 @@ import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -31,11 +39,22 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * @see RedaktorMCP
  */
-public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
+public class RedaktorMcpSubapp implements Subapp, DS_SingleRowCfg {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected final App app;
+
+    @DS_ORM
+    protected McpBackendSettingsCfg mcpSettingsCfg = new McpBackendSettingsCfg();
+
+    @DS_ORM
+    protected boolean autoStart = false;
+
+    protected RedaktorMCP server;
+
+    @DS_ORM(elementClass = RedaktorFileRootRowCfg.class)
+    protected Map<String, RedaktorFileRootRowCfg> fileRoots = new TreeMap<>();
 
     @Override
     public App getApp() {
@@ -44,13 +63,9 @@ public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
 
     private RedaktorMcpMonitorFrame monitorFrame;
 
-    // Settings (same object as getSettings(), cast for Redaktor-specific access)
-    private final RedaktorMcpSubappSettingsCfg subappSettings;
-
     public RedaktorMcpSubapp(App app) throws IOException {
-        super(new RedaktorMcpSubappSettingsCfg(), app.getBuildNumber());
+        //super(new RedaktorMcpSubappSettingsCfg(), app.getBuildNumber());
         this.app = app;
-        this.subappSettings = (RedaktorMcpSubappSettingsCfg) getSettings();
     }
 
     // =========================================================================
@@ -59,16 +74,19 @@ public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
 
     @Override
     public void initSubapp() {
-        // Settings already loaded in constructor and passed to parent
 
+        this.loadCfg();
+        this.server = new RedaktorMCP(mcpSettingsCfg, "1.01");
+        
         createMonitorFrame();
         // Set up DSThread factory for thread tracking
         AtomicInteger counter = new AtomicInteger(1);
-        ThreadFactory tf = r -> new DSThread(monitorFrame, r, "Redaktor-" + counter.getAndIncrement());
-        setThreadFactory(tf);
+        ThreadFactory tf = r -> new DSThread(this, r, "Redaktor-" + counter.getAndIncrement());
+        //setThreadFactory(tf);
         //initStatusBar();
 
-        if (subappSettings.isAutoStart()) {
+        if (autoStart) {
+/*
             try {
                 start();
                 if (monitorFrame != null && !monitorFrame.isDisposed()) {
@@ -79,18 +97,19 @@ public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
                 log.error("Failed to auto-start Redaktor server: {}", e.getMessage(), e);
                 addExchange(HttpLogPanel_HttpExchange.error("Failed to start server: " + e.getMessage()));
             }
+*/
         }
 
         log.debug("RedaktorMcpSubapp initialized");
     }
 
-    @Override
     protected void initSandboxRegistry() {
+/*
         sandboxRegistry = new SandboxRegistryVirtual();
 
         // Use getSettings() since this is called during super() before subappSettings field is set
         if (getSettings() instanceof RedaktorMcpSubappSettingsCfg settings) {
-            for (RedaktorFileRootRow root : settings.getFileRoots().getRows()) {
+            for (RedaktorFileRootRowCfg root : settings.getFileRoots().getRows()) {
                 try {
                     sandboxRegistry.addRoot(root.getAlias(), Paths.get(root.getPath()));
                 } catch (Exception e) {
@@ -101,10 +120,12 @@ public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
         } else {
             log.info("Initialized empty sandbox registry");
         }
+*/
     }
 
     @Override
     public void stopSubapp() {
+/*
         super.stop();
 
         if (monitorFrame != null && !monitorFrame.isDisposed()) {
@@ -117,6 +138,7 @@ public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
 
         exchangeHistory.clear();
         log.debug("Stopped RedaktorMcpSubapp");
+*/
     }
 
     // =========================================================================
@@ -124,6 +146,7 @@ public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
     // =========================================================================
 
     protected void addExchange(HttpLogPanel_HttpExchange exchange) {
+/*
         super.addExchange(exchange);
 
         Display.getDefault().asyncExec(() -> {
@@ -133,6 +156,7 @@ public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
         });
 
         flashActivity();
+*/
     }
 
     // =========================================================================
@@ -244,12 +268,15 @@ public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
 */
     }
 
+/*
     @Override
     protected void onRegistrationChanged() {
         Display.getDefault().asyncExec(this::updateStatusBar);
     }
+*/
 
     private void updateStatusBar() {
+/*
         if (statusIcon == null || statusIcon.isDisposed()) return;
 
         String icon, text;
@@ -270,6 +297,7 @@ public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
         statusIcon.setText(icon);
         statusText.setText(text);
         statusSection.layout(true);
+*/
     }
 
     private void flashActivity() {
@@ -291,6 +319,7 @@ public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
     // Tool Execution Listener
     // =========================================================================
 
+/*
     @Override
     protected void onToolExecuted(McpTool tool) {
         if (!(tool instanceof FileTool fileTool)) return;
@@ -308,6 +337,7 @@ public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
             }
         });
     }
+*/
 
     private void setFilePath(String path) {
         this.fullFilePath = path;
@@ -415,14 +445,6 @@ public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
         return null;
     }
 
-    // =========================================================================
-    // Settings
-    // =========================================================================
-
-    public RedaktorMcpSubappSettingsCfg getSubappSettings() {
-        return subappSettings;
-    }
-
     @Override
     public void saveSubapp() {
 /*
@@ -440,4 +462,17 @@ public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
     public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
         return null;
     }
+
+    @Override
+    public CfgUI createOptionsDlgCfgUI(Composite parent) {
+        return new McpServerCfgUI(parent, mcpSettingsCfg, server.isRunning(), autoStart,
+                this::startService, this::stopService);
+    }
+
+    public void startService() {
+    }
+
+    public void stopService() {
+    }
+
 }

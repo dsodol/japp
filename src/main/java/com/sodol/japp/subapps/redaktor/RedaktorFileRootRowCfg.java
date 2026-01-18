@@ -2,6 +2,7 @@ package com.sodol.japp.subapps.redaktor;
 
 
 import com.sodol.japp.core.cfg.DS_Cfg;
+import com.sodol.japp.core.cfg.DS_Key;
 import com.sodol.japp.core.cfg.DS_ORM;
 
 /**
@@ -11,15 +12,15 @@ import com.sodol.japp.core.cfg.DS_ORM;
  *
  * @see RedaktorFileRootsSettings Collection class
  */
-public class RedaktorFileRootRow implements DS_Cfg {
+public class RedaktorFileRootRowCfg implements DS_Cfg {
 
-    @DS_ORM protected String alias = "";
+    @DS_ORM @DS_Key protected String alias = "";
     @DS_ORM
     protected String path = "";
 
-    public RedaktorFileRootRow() {}
+    public RedaktorFileRootRowCfg() {}
 
-    public RedaktorFileRootRow(String alias, String path) {
+    public RedaktorFileRootRowCfg(String alias, String path) {
         this.alias = alias;
         this.path = path;
     }
