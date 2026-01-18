@@ -64,7 +64,11 @@ public class DefaultSubapp implements Subapp {
 
     @Override
     public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
-        return frames.get(frameClassName);
+        ContentFrame frame = frames.get(frameClassName);
+        if (frame != null && suffix != null) {
+            frame.loadPersistenceSuffix(suffix);
+        }
+        return frame;
     }
 
     @Override

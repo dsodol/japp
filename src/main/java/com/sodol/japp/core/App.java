@@ -8,6 +8,7 @@ package com.sodol.japp.core;
 // import com.sodol.infra.DebugSettings;
 import com.sodol.infra.ErrorCollector;
 
+import com.sodol.japp.core.cfg.FilePathFavoritesCfg;
 import com.sodol.japp.core.layouts.DSLayout;
 import com.sodol.japp.subapps.default_subapp.DefaultSubapp;
 import com.sodol.japp.subapps.texteditor.TextEditorFrame;
@@ -82,6 +83,10 @@ public interface App {
     public Font createFont();
 
     public String getCloudStoragePath();
+
+    public String getPerMachineStoragePathDir();
+
+    public FilePathFavoritesCfg getFilePathFavorites();
 
     //public void notifyFileSelected(Path path);
 

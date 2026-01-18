@@ -231,6 +231,31 @@ public class AppCfgJson {
     }
 
     /**
+     * Load settings from explicit JSON file path into POJO.
+     *
+     * @param pojo Settings POJO instance with defaults set in constructor
+     * @param filePath Explicit file path to load from
+     * @return The same instance, populated with JSON values
+     */
+    public static synchronized <T extends DS_Cfg> T load(T pojo, Path filePath) {
+        try {
+            if (!Files.exists(filePath)) {
+                log.trace("File does not exist, using defaults: {}", filePath);
+                return pojo;
+            }
+
+            JsonNode root = mapper.readTree(filePath.toFile());
+            loadObjectFromNode(pojo, root, null);
+
+            log.debug("Loaded {} from {}", pojo.getClass().getSimpleName(), filePath.getFileName());
+            return pojo;
+
+        } catch (IOException e) {
+            throw new CfgException("Failed to load " + pojo.getClass().getSimpleName(), e);
+        }
+    }
+
+    /**
      * Load data from JSON file into a collection.
      * The collection is populated in place.
      *
@@ -570,6 +595,23 @@ public class AppCfgJson {
     public static synchronized void save(DS_Cfg pojo) {
         ensureInitialized();
         savePojo(pojo);
+    }
+
+    /**
+     * Save a POJO to explicit JSON file path.
+     *
+     * @param pojo DS_Cfg POJO instance to save
+     * @param filePath Explicit file path to save to
+     */
+    public static synchronized void save(DS_Cfg pojo, Path filePath) {
+        try {
+            ensureDirectoryExists(filePath.getParent());
+            ObjectNode root = objectToNode(pojo);
+            writeJson(filePath, root);
+            log.debug("Saved {} to {}", pojo.getClass().getSimpleName(), filePath.getFileName());
+        } catch (IOException e) {
+            throw new CfgException("Failed to save " + pojo.getClass().getSimpleName(), e);
+        }
     }
 
     /**

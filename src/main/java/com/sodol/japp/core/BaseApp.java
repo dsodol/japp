@@ -7,6 +7,7 @@ import com.sodol.japp.core.cfg.AppCfgJson;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_ORM_POLY;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
+import com.sodol.japp.core.cfg.FilePathFavoritesCfg;
 import com.sodol.japp.core.layouts.*;
 import com.sodol.japp.subapps.default_subapp.DefaultSubapp;
 import com.sodol.japp.ui.options.OptionsDlg;
@@ -22,6 +23,7 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -59,6 +61,9 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     // Error collector for UI alert system
     protected ErrorCollector errorCollector = new ErrorCollector();
 
+    // Shared file path favorites (loaded on startup, saved on shutdown)
+    protected FilePathFavoritesCfg filePathFavorites;
+
     public BaseApp() {
         super();
 
@@ -67,6 +72,15 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     @Override
     public ErrorCollector getErrorCollector() {
         return errorCollector;
+    }
+
+    @Override
+    public FilePathFavoritesCfg getFilePathFavorites() {
+        return filePathFavorites;
+    }
+
+    private Path getFilePathFavoritesPath() {
+        return Path.of(getPerMachineStoragePathDir()).resolve("file_path_favorites.json");
     }
 
     public void updateLayoutCombo() {
@@ -230,6 +244,10 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         Globals.app = this;
 
         super.init(args);
+
+        // Load file path favorites (before subapps need it)
+        filePathFavorites = new FilePathFavoritesCfg();
+        filePathFavorites.loadCfg(getFilePathFavoritesPath());
 
         initBaseAppPhase01();
 
@@ -658,6 +676,9 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         // Save directly using row class
         AppCfgJson.save(pinnedFrames, PinnedFrameRowCfg.class);
+
+        // Save file path favorites
+        filePathFavorites.saveCfg(getFilePathFavoritesPath());
 
         stopSubapps();
     }

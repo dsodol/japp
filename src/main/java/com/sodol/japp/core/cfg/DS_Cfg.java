@@ -3,6 +3,8 @@ package com.sodol.japp.core.cfg;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import java.nio.file.Path;
+
 /**
  * Base marker interface for all settings POJOs.
  * Implement DS_SingleRowSettings or DS_MultiRowSettings, not this directly.
@@ -17,8 +19,16 @@ public interface DS_Cfg {
         AppCfgJson.load(this);
     }
 
+    default void loadCfg(Path filePath) {
+        AppCfgJson.load(this, filePath);
+    }
+
     default void saveCfg() {
         AppCfgJson.save(this);
+    }
+
+    default void saveCfg(Path filePath) {
+        AppCfgJson.save(this, filePath);
     }
 
     // =========================================================================

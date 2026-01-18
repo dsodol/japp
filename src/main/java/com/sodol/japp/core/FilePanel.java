@@ -45,6 +45,8 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
+import com.sodol.japp.core.cfg.FilePathFavoritesCfg;
+
 /**
  * Reusable file panel component with table listing, floating tree navigation,
  * and favorites. Used by FileBrowser2Frame (single panel) and FarFrame (dual panels).
@@ -68,7 +70,6 @@ public class FilePanel extends Composite {
     private SashForm treePanelSash;
     private Tree directoryTree;
     private Table favoritesTable;
-    private List<File> favorites = new ArrayList<>();
 
     // Icons
     private Image folderIcon;
@@ -106,9 +107,6 @@ public class FilePanel extends Composite {
     private final List<Consumer<Path>> directoryChangedCallbacks = new ArrayList<>();
     private final List<BiConsumer<Menu, Path>> contextMenuExtenders = new ArrayList<>();
 
-    // Favorites persistence callback
-    //private FavoritesProvider favoritesProvider;
-
     // Settings key prefix for persistence
     private String settingsKeyPrefix = "filePanel";
 
@@ -121,6 +119,12 @@ public class FilePanel extends Composite {
         return app;
     }
 
+    /**
+     * Get shared file path favorites from app.
+     */
+    private FilePathFavoritesCfg getFavorites() {
+        return app.getFilePathFavorites();
+    }
 
     /**
      * Create a FilePanel.
@@ -996,7 +1000,7 @@ public class FilePanel extends Composite {
         int panelHeight = treePanel.getSize().y;
         int titleHeight = 24;
         int itemHeight = favoritesTable.getItemHeight();
-        int itemCount = favorites.size();
+        int itemCount = (getFavorites() != null) ? getFavorites().getFavoritePaths().size() : 0;
 
         int neededHeight = titleHeight + (itemCount * itemHeight) + 8;
         int maxHeight = panelHeight / 2;
@@ -1112,66 +1116,48 @@ public class FilePanel extends Composite {
     // =========================================================================
 
     private void addToFavorites(File file) {
-        if (file != null && file.isDirectory() && !favorites.contains(file)) {
-            favorites.add(file);
-            saveFavorites();
+        FilePathFavoritesCfg favorites = getFavorites();
+        if (favorites == null) return;
+        String path = file.getAbsolutePath();
+        if (file.isDirectory() && !favorites.containsFavorite(path)) {
+            favorites.addFavorite(path);
             refreshFavoritesTable();
-            log.debug("Added to favorites: {}", file.getAbsolutePath());
+            log.debug("Added to favorites: {}", path);
         }
     }
 
     private void removeSelectedFavorite() {
-        if (favoritesTable == null) return;
+        FilePathFavoritesCfg favorites = getFavorites();
+        if (favoritesTable == null || favorites == null) return;
         TableItem[] sel = favoritesTable.getSelection();
         if (sel.length > 0) {
             File file = (File) sel[0].getData();
-            favorites.remove(file);
-            saveFavorites();
+            String path = file.getAbsolutePath();
+            favorites.removeFavorite(path);
             refreshFavoritesTable();
-            log.debug("Removed from favorites: {}", file.getAbsolutePath());
+            log.debug("Removed from favorites: {}", path);
         }
     }
 
     private void refreshFavoritesTable() {
         if (favoritesTable == null || favoritesTable.isDisposed()) return;
         favoritesTable.removeAll();
-        for (File fav : favorites) {
-            TableItem item = new TableItem(favoritesTable, SWT.NONE);
-            item.setText(fav.getName());
-            item.setImage(folderIcon);
-            item.setData(fav);
+        FilePathFavoritesCfg favorites = getFavorites();
+        if (favorites == null) return;
+        for (String path : favorites.getFavoritePaths()) {
+            File fav = new File(path);
+            if (fav.isDirectory()) {
+                TableItem item = new TableItem(favoritesTable, SWT.NONE);
+                item.setText(fav.getName());
+                item.setImage(folderIcon);
+                item.setData(fav);
+            }
         }
     }
 
     private void loadFavorites() {
-        favorites.clear();
-/*
-        if (favoritesProvider != null) {
-            String saved = favoritesProvider.getFavorites();
-            if (saved != null && !saved.isEmpty()) {
-                for (String path : saved.split("\\|")) {
-                    File file = new File(path.trim());
-                    if (file.isDirectory()) {
-                        favorites.add(file);
-                    }
-                }
-            }
-        }
-*/
+        // Favorites loaded by BaseApp on startup, just refresh table
         refreshFavoritesTable();
-    }
-
-    private void saveFavorites() {
-/*
-        if (favoritesProvider != null) {
-            StringBuilder sb = new StringBuilder();
-            for (File fav : favorites) {
-                if (sb.length() > 0) sb.append("|");
-                sb.append(fav.getAbsolutePath());
-            }
-            favoritesProvider.setFavorites(sb.toString());
-        }
-*/
     }
 
     private void loadTreeChildren(TreeItem parent) {

@@ -1,6 +1,8 @@
 package com.sodol.japp.subapps.default_subapp;
 
 import com.sodol.japp.core.*;
+import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.layout.FillLayout;
@@ -18,10 +20,14 @@ import java.util.function.Consumer;
  * Table-based file browser singleton frame.
  * Thin wrapper around FilePanel that integrates with the framework.
  */
-public class FileBrowser2Frame extends SingletonFrame {
+public class FileBrowser2Frame extends SingletonFrame implements DS_SingleRowCfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private static final String SETTINGS_PREFIX = "frame.FileBrowser2Frame";
+
+    // Persisted via getPersistenceSuffix()
+    @DS_ORM protected Path currentDirectory;
+    @DS_ORM protected String selectedFileName;
 
     private FilePanel filePanel;
 
@@ -80,31 +86,20 @@ public class FileBrowser2Frame extends SingletonFrame {
         filePanel = new FilePanel(this, SWT.NONE, this, getApp());
         filePanel.setSettingsKeyPrefix(SETTINGS_PREFIX);
 
-        // Set favorites persistence provider (shared via DefaultSubapp)
-        DefaultSubapp subapp = (DefaultSubapp) ownerSubapp;
-/*
-        FavoritesSettings favSettings = subapp.getFavoritesSettings();
-        filePanel.setFavoritesProvider(new FavoritesProvider() {
-            @Override
-            public String getFavorites() { return favSettings.getFavorites(); }
-            @Override
-            public void setFavorites(String favorites) { favSettings.setFavorites(favorites); }
+        // Track directory and selection changes for persistence
+        filePanel.addOnDirectoryChanged(path -> {
+            if (path != null) {
+                this.currentDirectory = path;
+            }
         });
 
-        // Hook up to FrameManager for QuickView integration
         filePanel.addOnSelectionChanged(path -> {
-            this.getApp().notifyFileSelected(path);
+            if (path != null) {
+                this.selectedFileName = path.getFileName().toString();
+            } else {
+                this.selectedFileName = null;
+            }
         });
-*/
-
-        // Apply sort and column settings (but don't navigate yet - wait until visible)
-/*
-        filePanel.setSortColumn(settings.getSortColumn());
-        filePanel.setSortAscending(settings.isSortAscending());
-        filePanel.setNameColumnWidth(settings.getNameColumnWidth());
-        filePanel.setSizeColumnWidth(settings.getSizeColumnWidth());
-        filePanel.setModifiedColumnWidth(settings.getModifiedColumnWidth());
-*/
 
         log.debug("FileBrowser2Frame created");
     }
@@ -117,14 +112,18 @@ public class FileBrowser2Frame extends SingletonFrame {
                 // Navigate on first activation
                 if (!initialized) {
                     initialized = true;
-                    //String dirPath = settings.getCurrentDirectory();
-                    String dirPath = ".";
-                    File dir = new File(dirPath);
-                    if (dir.isDirectory()) {
-                        filePanel.navigateTo(dir);
-                    } else {
-                        filePanel.navigateTo(new File(System.getProperty("user.home")));
+                    File dir = null;
+                    // Restore from persisted state
+                    if (currentDirectory != null) {
+                        dir = currentDirectory.toFile();
                     }
+                    if (dir == null || !dir.isDirectory()) {
+                        dir = new File(System.getProperty("user.home"));
+                    }
+                    File selectFile = (selectedFileName != null && currentDirectory != null)
+                        ? currentDirectory.resolve(selectedFileName).toFile()
+                        : null;
+                    filePanel.navigateTo(dir, selectFile);
                 }
                 filePanel.onActivated();
                 filePanel.focusTable();

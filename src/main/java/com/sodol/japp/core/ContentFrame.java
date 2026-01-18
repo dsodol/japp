@@ -250,6 +250,17 @@ public abstract class ContentFrame extends Composite {
         return AppCfgJson.createEmptyNode();
     }
 
+    /**
+     * Load this frame's state from a persistence suffix.
+     * Called during frame restoration.
+     *
+     * @param suffix JSON object containing frame state
+     */
+    public void loadPersistenceSuffix(ObjectNode suffix) {
+        if (this instanceof DS_Cfg cfg && suffix != null) {
+            cfg.loadFromNode(suffix, null);
+        }
+    }
 
     /**
      * Get the display title for this frame (shown in tab).
