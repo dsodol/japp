@@ -103,6 +103,8 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
 
     @Override
     public void onApply(CfgUI cfgUI) {
+        McpServerCfgUI mcpServerCfgUI = (McpServerCfgUI)cfgUI;
+        this.autoStart = mcpServerCfgUI.isAutoStart();
         boolean shouldRestart = mcpServerStandalone.isRunning();
         stopService();
         Subapp.super.onApply(cfgUI);
