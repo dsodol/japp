@@ -47,7 +47,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
     protected Subapp defaultSubapp;
     protected Map<String, Subapp> subapps = new LinkedHashMap<>();
-    private Map<String, MenuItem> subappMenuItems = new HashMap<>();
+    private Map<Subapp, MenuItem> subappMenuItems = new HashMap<>();
 
     // Currently active frame (null if none)
     protected ContentFrame activeFrame = null;
@@ -123,23 +123,21 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         new MenuItem(appMenu.getOptionsMenu(), SWT.SEPARATOR);
 
-        createSubappOptionsMenuItem(DEFAULT_SUBAPP_CLASS, defaultSubapp);
-
         // Initialize remaining subapps
         for (Map.Entry<String, Subapp> entry : subapps.entrySet()) {
             if (entry.getValue() != defaultSubapp) {
                 entry.getValue().initSubapp();
-                createSubappOptionsMenuItem(entry.getKey(), entry.getValue());
             }
         }
 
+        // Create menu items for all subapps (sorted)
+        rebuildSubappMenuItems();
     }
 
     protected void stopSubapps() {
         for (Map.Entry<String, Subapp> entry : subapps.entrySet()) {
             if (entry.getValue() != defaultSubapp) {
                 entry.getValue().stopSubapp();
-                createSubappOptionsMenuItem(entry.getKey(), entry.getValue());
             }
         }
 
@@ -403,23 +401,23 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
                 boolean nowEnabled = row.isEnabled();
 
                 if (wasEnabled && !nowEnabled) {
-                    // Disable: remove menu item, stop and remove subapp
-                    removeSubappOptionsMenuItem(className);
+                    // Disable: stop and remove subapp
                     Subapp subapp = subapps.remove(className);
                     subapp.saveSubapp();
                     subapp.stopSubapp();
                     log.info("Disabled subapp: {}", className);
                 } else if (!wasEnabled && nowEnabled) {
-                    // Enable: instantiate, init and create menu item
+                    // Enable: instantiate and init
                     Subapp subapp = instantiateSubapp(className);
                     if (subapp != null) {
                         subapps.put(className, subapp);
                         subapp.initSubapp();
-                        createSubappOptionsMenuItem(className, subapp);
                         log.info("Enabled subapp: {}", className);
                     }
                 }
             }
+
+            rebuildSubappMenuItems();
 
             // Save directly using row class
             AppCfgJson.save(subappInfo, SubappInfoRowCfg.class);
@@ -442,27 +440,29 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     }
 
     /**
-     * Create Options menu item for a subapp.
-     * Subapp IS the producer (extends OptionsDlgTabProducer).
+     * Rebuild all subapp menu items in sorted order.
      */
-    private void createSubappOptionsMenuItem(String className, Subapp subapp) {
-        MenuItem item = new MenuItem(appMenu.getOptionsMenu(), SWT.PUSH);
-        item.setText(subapp.getOptionsDlgTabName() + "...");
-        item.addListener(SWT.Selection, e -> {
-            OptionsDlg dialog = new OptionsDlg(shell, subapp);
-            dialog.open();
-        });
-        subappMenuItems.put(className, item);
-    }
-
-    /**
-     * Remove Options menu item for a subapp.
-     */
-    private void removeSubappOptionsMenuItem(String className) {
-        MenuItem item = subappMenuItems.remove(className);
-        if (item != null && !item.isDisposed()) {
-            item.dispose();
+    private void rebuildSubappMenuItems() {
+        // Dispose existing
+        for (MenuItem item : subappMenuItems.values()) {
+            if (!item.isDisposed()) {
+                item.dispose();
+            }
         }
+        subappMenuItems.clear();
+
+        // Create sorted by tab name
+        subapps.values().stream()
+                .sorted(Comparator.comparing(Subapp::getOptionsDlgTabName))
+                .forEach(subapp -> {
+                    MenuItem item = new MenuItem(appMenu.getOptionsMenu(), SWT.PUSH);
+                    item.setText(subapp.getOptionsDlgTabName() + "...");
+                    item.addListener(SWT.Selection, e -> {
+                        OptionsDlg dialog = new OptionsDlg(shell, subapp);
+                        dialog.open();
+                    });
+                    subappMenuItems.put(subapp, item);
+                });
     }
 
     /**

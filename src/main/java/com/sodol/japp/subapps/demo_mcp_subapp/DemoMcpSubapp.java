@@ -1,7 +1,9 @@
 package com.sodol.japp.subapps.demo_mcp_subapp;
 
+import com.sodol.dscw.mcp.generic.McpContext;
 import com.sodol.dscw.mcp.generic.McpServerStandalone;
 import com.sodol.dscw.mcp.generic.McpSettingsCfg;
+import com.sodol.dscw.mcp.tools.EchoTool;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
@@ -70,6 +72,8 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
         this.loadCfg();
 
         mcpServerStandalone = new McpServerStandalone<>(mcpSettingsCfg, "demo_mcp", "1.0");
+        McpContext defaultCtx = mcpServerStandalone.getOrCreateContext("");
+        defaultCtx.addTool(EchoTool::new, EchoTool.schema());
 
         if (autoStart) {
             startService();

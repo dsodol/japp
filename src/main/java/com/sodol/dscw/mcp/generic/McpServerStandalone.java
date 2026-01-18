@@ -409,6 +409,7 @@ public class McpServerStandalone<S extends McpSettingsCfg> {
      * Create the standard echo tool schema.
      * Utility method for subclasses.
      */
+/*
     public static ToolSchema createEchoSchema() {
         ObjectNode props = JSON.createObjectNode();
         ObjectNode messageProp = props.putObject("message");
@@ -422,6 +423,7 @@ public class McpServerStandalone<S extends McpSettingsCfg> {
 
         return new ToolSchema("echo", "Echoes back the provided message", inputSchema);
     }
+*/
 
     // ======================== Main ========================
 
@@ -452,11 +454,11 @@ public class McpServerStandalone<S extends McpSettingsCfg> {
 
             // Explicitly create default context at /mcp
             McpContext defaultCtx = server.getOrCreateContext("");
-            defaultCtx.addTool(EchoTool::new, createEchoSchema());
+            defaultCtx.addTool(EchoTool::new, EchoTool.schema());
 
             // Explicitly create test context at /test/mcp
             McpContext testCtx = server.getOrCreateContext("test");
-            testCtx.addTool(EchoTool::new, createEchoSchema());
+            testCtx.addTool(EchoTool::new, EchoTool.schema());
 
             // Start server
             log.info("Starting MCP Server on port {}", settings.getMcpPort());

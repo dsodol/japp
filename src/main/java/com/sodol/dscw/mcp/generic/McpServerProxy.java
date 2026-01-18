@@ -91,11 +91,11 @@ public class McpServerProxy extends McpServerStandalone<McpProxySettingsCfg> {
 
         // Explicitly create default context for proxy diagnostics
         McpContext defaultCtx = getOrCreateContext("");
-        defaultCtx.addTool(EchoTool::new, createEchoSchema());
+        defaultCtx.addTool(EchoTool::new, EchoTool.schema());
 
         // Explicitly create test context
         McpContext testCtx = getOrCreateContext("test");
-        testCtx.addTool(EchoTool::new, createEchoSchema());
+        testCtx.addTool(EchoTool::new,EchoTool.schema());
     }
 
     @Override
