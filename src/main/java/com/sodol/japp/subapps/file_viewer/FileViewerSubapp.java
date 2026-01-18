@@ -1,5 +1,6 @@
 package com.sodol.japp.subapps.file_viewer;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
@@ -130,11 +131,10 @@ public class FileViewerSubapp implements Subapp {
 
     /**
      * Create a new FileViewerFrame for a path.
-     * Note: createContent() is called by FrameManager.register(), not here.
      */
     private FileViewerFrame createFrame(Path path) {
-        FileViewerFrame frame = new FileViewerFrame(this);
-        frame.setFilePath(path);
+        FileViewerFrame frame = new FileViewerFrame(this, path);
+        frame.createContent();
         openFrames.put(path.toString(), frame);
         return frame;
     }
@@ -244,11 +244,33 @@ public class FileViewerSubapp implements Subapp {
 
     @Override
     public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
+        if (!frameClassName.endsWith("FileViewerFrame")) {
+            return null;
+        }
+        if (suffix == null) {
+            return null;
+        }
+        JsonNode filePathNode = suffix.get("filePath");
+        if (filePathNode != null && !filePathNode.isNull()) {
+            Path path = Path.of(filePathNode.asText());
+            if (!Files.exists(path)) {
+                log.warn("Cannot restore FileViewer frame - file not found: {}", path);
+                return null;
+            }
+            openFile(path);
+            return openFrames.get(path.toString());
+        }
         return null;
     }
 
     @Override
     public void onFrameClosed(ContentFrame frame) {
-
+        if (frame instanceof FileViewerFrame fvf) {
+            Path path = fvf.getFilePath();
+            if (path != null) {
+                openFrames.remove(path.toString());
+            }
+            log.debug("FileViewer frame closed: {}", frame.getTitle());
+        }
     }
 }

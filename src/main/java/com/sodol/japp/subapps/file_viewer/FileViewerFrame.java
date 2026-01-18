@@ -3,6 +3,8 @@ package com.sodol.japp.subapps.file_viewer;
 import com.sodol.japp.renderers.*;
 import com.sodol.infra.FileEncodingUtils;
 import com.sodol.japp.core.*;
+import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.subapps.default_subapp.TOCFrame;
 import com.sodol.japp.ui.*;
 import com.sodol.japp.ui.FileChangeWatcher;
@@ -33,10 +35,11 @@ import java.nio.file.Path;
  *
  * Frame ID pattern: FileViewerSubapp:C:/path/to/file.txt
  */
-public class FileViewerFrame extends ContentFrame {
+public class FileViewerFrame extends ContentFrame implements DS_SingleRowCfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private FileViewerFrameSettings settings;
+    @DS_ORM
     private Path filePath;
 
     private Composite headerBar;
@@ -63,16 +66,10 @@ public class FileViewerFrame extends ContentFrame {
     private Label findStatus;
     private boolean findBarVisible = false;
 
-    public FileViewerFrame(Subapp owner) {
+    public FileViewerFrame(Subapp owner, Path filePath) {
         super(owner);
-    }
-
-    /**
-     * Set the file path to view.
-     * Must be called before createContent().
-     */
-    public void setFilePath(Path filePath) {
         this.filePath = filePath;
+        updateTabText();
     }
 
     /**
@@ -88,6 +85,9 @@ public class FileViewerFrame extends ContentFrame {
 
     @Override
     public String getTitle() {
+        if (filePath == null) {
+            return "(no file)";
+        }
         return filePath.getFileName().toString();
     }
 
