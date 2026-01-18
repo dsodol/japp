@@ -1,5 +1,6 @@
 package com.sodol.japp.subapps.mayak;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.dscw.mcp.generic.McpProxySettingsCfg;
 import com.sodol.dscw.mcp.generic.McpServerProxy;
 import com.sodol.japp.core.App;
@@ -195,7 +196,7 @@ public class MayakSubapp implements Subapp, DS_SingleRowCfg {
     // =========================================================================
 
     @Override
-    public ContentFrame getOrCreateFrame(String frameClassName, String persistenceSuffix) {
+    public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
         return null;
     }
 

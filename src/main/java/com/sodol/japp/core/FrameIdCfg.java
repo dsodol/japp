@@ -1,5 +1,7 @@
 package com.sodol.japp.core;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sodol.japp.core.cfg.AppCfgJson;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_ORM;
 
@@ -16,14 +18,14 @@ import java.util.Objects;
  * <ul>
  *   <li>subappClass - the owning subapp's class name</li>
  *   <li>frameClass - the frame's class name</li>
- *   <li>id - distinguishing string (null for singletons, file path for file-based, etc.)</li>
+ *   <li>id - JSON object containing frame identity/configuration</li>
  * </ul>
  */
 public class FrameIdCfg implements DS_Cfg {
 
     @DS_ORM protected String subappClass = "";
     @DS_ORM protected String frameClass = "";
-    @DS_ORM protected String id = "";
+    @DS_ORM protected ObjectNode id = AppCfgJson.createEmptyNode();
 
     public FrameIdCfg() {
     }
@@ -39,7 +41,7 @@ public class FrameIdCfg implements DS_Cfg {
         FrameIdCfg cfg = new FrameIdCfg();
         cfg.subappClass = frame.getOwnerSubapp().getClass().getName();
         cfg.frameClass = frame.getClass().getName();
-        cfg.id = frame.getPersistenceSuffix();  // may be null for singletons
+        cfg.id = frame.getPersistenceSuffix();
         return cfg;
     }
 
@@ -51,7 +53,7 @@ public class FrameIdCfg implements DS_Cfg {
         return frameClass;
     }
 
-    public String getId() {
+    public ObjectNode getId() {
         return id;
     }
 

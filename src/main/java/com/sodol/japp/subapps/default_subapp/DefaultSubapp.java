@@ -1,5 +1,6 @@
 package com.sodol.japp.subapps.default_subapp;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
@@ -62,7 +63,7 @@ public class DefaultSubapp implements Subapp {
     }
 
     @Override
-    public ContentFrame getOrCreateFrame(String frameClassName, String id) {
+    public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
         return frames.get(frameClassName);
     }
 

@@ -1,5 +1,7 @@
 package com.sodol.japp.subapps.texteditor;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.*;
 
 import org.eclipse.swt.SWT;
@@ -131,24 +133,29 @@ public class TextEditorSubapp implements Subapp {
     // =========================================================================
 
     @Override
-    public ContentFrame getOrCreateFrame(String frameClassName, String id) {
+    public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
         // Only handle TextEditorFrame
         if (!frameClassName.endsWith("TextEditorFrame")) {
             return null;
         }
 
-        if (id == null || id.startsWith("new:")) {
-            // Untitled file - can't restore
+        if (suffix == null) {
             return null;
         }
 
-        Path path = Path.of(id);
-        if (!java.nio.file.Files.exists(path)) {
-            log.warn("Cannot restore TextEditor frame - file not found: {}", path);
-            return null;
+        // Extract filePath from suffix
+        JsonNode filePathNode = suffix.get("filePath");
+        if (filePathNode != null && !filePathNode.isNull()) {
+            Path path = Path.of(filePathNode.asText());
+            if (!java.nio.file.Files.exists(path)) {
+                log.warn("Cannot restore TextEditor frame - file not found: {}", path);
+                return null;
+            }
+            return openFile(path);
         }
 
-        return openFile(path);
+        // Untitled frames (have untitledNumber but no filePath) - don't restore
+        return null;
     }
 
 /*

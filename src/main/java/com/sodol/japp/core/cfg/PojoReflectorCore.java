@@ -3,11 +3,14 @@ package com.sodol.japp.core.cfg;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -153,6 +156,8 @@ public class PojoReflectorCore {
                type == String.class ||
                type == Integer.class || type == Long.class ||
                type == Boolean.class || type == Double.class ||
+               type == Path.class ||
+               type == ObjectNode.class ||
                type.isEnum() ||
                Class.class.isAssignableFrom(type);
     }

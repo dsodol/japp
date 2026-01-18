@@ -1,5 +1,6 @@
 package com.sodol.japp.subapps.demo_mcp_subapp;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.dscw.mcp.generic.McpContext;
 import com.sodol.dscw.mcp.generic.McpServerStandalone;
 import com.sodol.dscw.mcp.generic.McpSettingsCfg;
@@ -58,7 +59,7 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
     }
 
     @Override
-    public ContentFrame getOrCreateFrame(String frameClassName, String persistenceSuffix) {
+    public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
         return null;
     }
 

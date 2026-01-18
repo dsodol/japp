@@ -31,10 +31,10 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
     protected AppArgs appArgs;
 
     @DS_ORM
-    protected String cloudStoragePath = System.getProperty("user.home")+"\\OneDrive\\.japp";
+    protected String cloudStoragePathDir = System.getProperty("user.home")+"\\OneDrive\\.japp";
 
     @DS_ORM
-    protected String perMachineStoragePath = System.getProperty("user.home")+"\\.japp";
+    protected String perMachineStoragePathDir = System.getProperty("user.home")+"\\.japp";
 
     // Single-instance enforcement (held for process lifetime)
     private static Arena mutexArena;
@@ -236,11 +236,11 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
     }
 
     public String getCloudStoragePath() {
-        return cloudStoragePath;
+        return cloudStoragePathDir;
     }
 
-    public String getPerMachineStoragePath() {
-        return perMachineStoragePath;
+    public String getPerMachineStoragePathDir() {
+        return perMachineStoragePathDir;
     }
 
     /**

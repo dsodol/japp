@@ -137,6 +137,14 @@ public class AppCfgJson {
     }
 
     /**
+     * Create an empty ObjectNode.
+     * Utility for frames that don't implement DS_Cfg.
+     */
+    public static ObjectNode createEmptyNode() {
+        return mapper.createObjectNode();
+    }
+
+    /**
      * Guard method: throws if not initialized.
      */
     private static void ensureInitialized() {
@@ -529,6 +537,13 @@ public class AppCfgJson {
         if (type == double.class || type == Double.class) {
             return node.asDouble();
         }
+        if (type == Path.class) {
+            String s = node.asText();
+            return (s != null && !s.isEmpty()) ? Path.of(s) : null;
+        }
+        if (type == ObjectNode.class) {
+            return node.isObject() ? (ObjectNode) node : null;
+        }
         if (isEnum) {
             return Enum.valueOf((Class<Enum>) type, node.asText());
         }
@@ -754,6 +769,10 @@ public class AppCfgJson {
             node.put(fieldName, (Boolean) value);
         } else if (type == double.class || type == Double.class) {
             node.put(fieldName, (Double) value);
+        } else if (type == Path.class) {
+            node.put(fieldName, ((Path) value).toString());
+        } else if (ObjectNode.class.isAssignableFrom(type)) {
+            node.set(fieldName, (ObjectNode) value);
         } else if (isEnum) {
             node.put(fieldName, ((Enum<?>) value).name());
         } else if (isClass) {

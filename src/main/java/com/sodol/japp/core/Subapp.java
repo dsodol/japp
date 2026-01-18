@@ -1,5 +1,6 @@
 package com.sodol.japp.core;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.ui.options.CfgEditUtils;
 import com.sodol.japp.ui.options.CfgUI;
@@ -21,10 +22,10 @@ public interface Subapp extends OptionsDlgTabProducer {
      * Called during startup restoration.
      *
      * @param frameClassName The frame class name (e.g., "TextEditorFrame")
-     * @param persistenceSuffix The distinguishing id (null for singletons, file path for file-based, etc.)
+     * @param suffix JSON object containing frame identity/configuration
      * @return The created frame, or null if invalid (e.g., file deleted)
      */
-    ContentFrame getOrCreateFrame(String frameClassName, String persistenceSuffix);
+    ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix);
 
     /**
      * Check if a frame with this identity is already open.

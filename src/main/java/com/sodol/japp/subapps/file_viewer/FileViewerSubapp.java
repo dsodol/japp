@@ -1,5 +1,6 @@
 package com.sodol.japp.subapps.file_viewer;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
@@ -242,7 +243,7 @@ public class FileViewerSubapp implements Subapp {
     }
 
     @Override
-    public ContentFrame getOrCreateFrame(String frameClassName, String persistenceSuffix) {
+    public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
         return null;
     }
 

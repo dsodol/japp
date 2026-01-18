@@ -1,5 +1,8 @@
 package com.sodol.japp.subapps.texteditor;
+
 import com.sodol.japp.core.*;
+import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.StyledText;
 import org.eclipse.swt.graphics.Font;
@@ -17,15 +20,15 @@ import java.util.Deque;
 
 /**
  * Text editor frame - demonstrates stateful frame with dirty tracking.
+ * Implements DS_SingleRowCfg for automatic persistence suffix serialization.
  */
-public class TextEditorFrame extends ContentFrame {
+public class TextEditorFrame extends ContentFrame implements DS_SingleRowCfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private static int untitledCounter = 0;
 
-    //private final TextEditorSubapp subapp;
-    private Path filePath;
-    private int untitledNumber;
+    @DS_ORM private Path filePath;
+    @DS_ORM private int untitledNumber;
     private StyledText textWidget;
     private String savedContent = "";
     private boolean dirty = false;
@@ -48,15 +51,6 @@ public class TextEditorFrame extends ContentFrame {
     // =========================================================================
     // ContentFrame Implementation
     // =========================================================================
-
-    @Override
-    public String getPersistenceSuffix() {
-        if (filePath != null) {
-            return filePath.toString();
-        } else {
-            return "new:" + untitledNumber;
-        }
-    }
 
     @Override
     public String getTitle() {

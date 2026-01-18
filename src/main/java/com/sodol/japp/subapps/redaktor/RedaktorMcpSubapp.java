@@ -1,5 +1,6 @@
 package com.sodol.japp.subapps.redaktor;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.dscw.mcp.tools.FileTool;
 import com.sodol.dscw.mcp.tools.McpTool;
 import com.sodol.japp.core.*;
@@ -436,7 +437,7 @@ public class RedaktorMcpSubapp extends RedaktorMCP implements Subapp {
     // =========================================================================
 
     @Override
-    public ContentFrame getOrCreateFrame(String frameClassName, String persistenceSuffix) {
+    public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
         return null;
     }
 }

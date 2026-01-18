@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -176,6 +177,8 @@ public class CfgEditUtils {
             createLongEditor(parent, fieldInfo);
         } else if (type == boolean.class || type == Boolean.class) {
             createBooleanEditor(parent, fieldInfo);
+        } else if (type == Path.class) {
+            createPathTypeEditor(parent, fieldInfo);
         } else if (type.isEnum()) {
             createEnumEditor(parent, fieldInfo);
         } else {
@@ -245,6 +248,77 @@ public class CfgEditUtils {
                 if (selected != null) {
                     pathText.setText(selected);
                     fieldInfo.setEditedValue(selected);
+                }
+            }
+        });
+    }
+
+    /**
+     * Create editor for Path type fields.
+     * Field name ending with "Dir" uses DirectoryDialog, otherwise FileDialog.
+     */
+    private static void createPathTypeEditor(Composite parent, FieldEditInfo fieldInfo) {
+        Label label = new Label(parent, SWT.NONE);
+        label.setText(fieldInfo.getLabel() + ":");
+        label.setLayoutData(new GridData(SWT.RIGHT, SWT.CENTER, false, false));
+
+        Composite pathComp = new Composite(parent, SWT.NONE);
+        GridLayout gl = new GridLayout(2, false);
+        gl.marginWidth = 0;
+        gl.marginHeight = 0;
+        pathComp.setLayout(gl);
+        pathComp.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+
+        Text pathText = new Text(pathComp, SWT.BORDER);
+        GridData textGd = new GridData(SWT.FILL, SWT.CENTER, true, false);
+        textGd.minimumWidth = 250;
+        pathText.setLayoutData(textGd);
+
+        Path value = (Path) fieldInfo.getCurrentValue();
+        if (value != null) {
+            pathText.setText(value.toString());
+        }
+
+        pathText.addModifyListener(e -> {
+            String text = pathText.getText();
+            fieldInfo.setEditedValue(text.isEmpty() ? null : Path.of(text));
+        });
+
+        Button browseBtn = new Button(pathComp, SWT.PUSH);
+        browseBtn.setText("...");
+
+        boolean isDir = fieldInfo.getFieldName().endsWith("Dir");
+        browseBtn.addSelectionListener(new org.eclipse.swt.events.SelectionAdapter() {
+            @Override
+            public void widgetSelected(org.eclipse.swt.events.SelectionEvent e) {
+                String currentPath = pathText.getText();
+                String selected;
+
+                if (isDir) {
+                    DirectoryDialog dialog = new DirectoryDialog(parent.getShell());
+                    dialog.setText("Select Directory");
+                    if (!currentPath.isEmpty()) {
+                        dialog.setFilterPath(currentPath);
+                    }
+                    selected = dialog.open();
+                } else {
+                    FileDialog dialog = new FileDialog(parent.getShell(), SWT.OPEN);
+                    dialog.setText("Select File");
+                    if (!currentPath.isEmpty()) {
+                        Path p = Path.of(currentPath);
+                        if (p.getParent() != null) {
+                            dialog.setFilterPath(p.getParent().toString());
+                        }
+                        if (p.getFileName() != null) {
+                            dialog.setFileName(p.getFileName().toString());
+                        }
+                    }
+                    selected = dialog.open();
+                }
+
+                if (selected != null) {
+                    pathText.setText(selected);
+                    fieldInfo.setEditedValue(Path.of(selected));
                 }
             }
         });

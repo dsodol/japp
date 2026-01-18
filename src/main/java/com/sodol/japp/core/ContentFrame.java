@@ -1,5 +1,8 @@
 package com.sodol.japp.core;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sodol.japp.core.cfg.AppCfgJson;
+import com.sodol.japp.core.cfg.DS_Cfg;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.CTabItem;
 import org.eclipse.swt.graphics.Font;
@@ -227,23 +230,24 @@ public abstract class ContentFrame extends Composite {
     // =========================================================================
 
     /**
-     * Get the distinguishing identifier for this frame instance.
+     * Get the persistence suffix as a JSON object.
      *
-     * <p>Returns null for singleton frames (only one instance per class).
-     * Override to return a distinguishing string for multi-instance frames:
-     * <ul>
-     *   <li>File-based frames: return the file path</li>
-     *   <li>Numbered instances: return "new:N" or similar</li>
-     * </ul>
+     * <p>Default implementation: if frame implements DS_Cfg, returns its
+     * serialized @DS_ORM fields. Otherwise returns empty {}.
      *
-     * <p>Combined with the frame's class (from getClass()), this uniquely
-     * identifies the frame for persistence and deduplication.
+     * <p>Frames that implement DS_SingleRowCfg get automatic serialization.
+     * Frames with custom needs can override to return any JSON structure.
      *
-     * @return Distinguishing string, or null for singletons
+     * <p>The suffix is never null. Combined with the frame's class, this
+     * uniquely identifies the frame for persistence.
+     *
+     * @return JSON object containing frame identity and/or configuration
      */
-
-    public String getPersistenceSuffix() {
-        return null;  // Default: singleton (no distinguishing id needed)
+    public ObjectNode getPersistenceSuffix() {
+        if (this instanceof DS_Cfg cfg) {
+            return cfg.saveToNode();
+        }
+        return AppCfgJson.createEmptyNode();
     }
 
 
