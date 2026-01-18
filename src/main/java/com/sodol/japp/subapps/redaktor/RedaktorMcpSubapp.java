@@ -20,6 +20,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
@@ -79,50 +80,30 @@ public class RedaktorMcpSubapp implements Subapp, DS_SingleRowCfg {
 
         this.loadCfg();
         this.server = new RedaktorMCP(mcpSettingsCfg, "1.01");
-        
+
+        applyFileRootsToSandbox();
+
         createMonitorFrame();
         // Set up DSThread factory for thread tracking
         AtomicInteger counter = new AtomicInteger(1);
         ThreadFactory tf = r -> new DSThread(this, r, "Redaktor-" + counter.getAndIncrement());
-        //setThreadFactory(tf);
+        server.setThreadFactory(tf);
+
         //initStatusBar();
 
         if (autoStart) {
-/*
-            try {
-                start();
-                if (monitorFrame != null && !monitorFrame.isDisposed()) {
-                    monitorFrame.updateServerStatus();
-                }
-                updateStatusBar();
-            } catch (IOException e) {
-                log.error("Failed to auto-start Redaktor server: {}", e.getMessage(), e);
-                addExchange(HttpLogPanel_HttpExchange.error("Failed to start server: " + e.getMessage()));
-            }
-*/
+            startService();
         }
 
         log.debug("RedaktorMcpSubapp initialized");
     }
 
-    protected void initSandboxRegistry() {
-/*
-        sandboxRegistry = new SandboxRegistryVirtual();
-
-        // Use getSettings() since this is called during super() before subappSettings field is set
-        if (getSettings() instanceof RedaktorMcpSubappSettingsCfg settings) {
-            for (RedaktorFileRootRowCfg root : settings.getFileRoots().getRows()) {
-                try {
-                    sandboxRegistry.addRoot(root.getAlias(), Paths.get(root.getPath()));
-                } catch (Exception e) {
-                    log.warn("Failed to add root {}: {}", root.getAlias(), e.getMessage());
-                }
-            }
-            log.info("Initialized sandbox registry with {} roots", settings.getFileRoots().getRows().size());
-        } else {
-            log.info("Initialized empty sandbox registry");
+    protected void applyFileRootsToSandbox() {
+        server.getSandboxRegistry().clear();
+        for (String alias:fileRoots.keySet()) {
+            RedaktorFileRootRowCfg redaktorFileRootRowCfg = fileRoots.get(alias);
+            server.getSandboxRegistry().addRoot(redaktorFileRootRowCfg.alias, Path.of(redaktorFileRootRowCfg.path));
         }
-*/
     }
 
     @Override
@@ -485,9 +466,15 @@ public class RedaktorMcpSubapp implements Subapp, DS_SingleRowCfg {
     }
 
     public void startService() {
+        try {
+            server.start();
+        } catch (IOException e) {
+            log.error("Cannot start", e);
+        }
     }
 
     public void stopService() {
+        server.stop();
     }
 
     @Override
@@ -496,7 +483,11 @@ public class RedaktorMcpSubapp implements Subapp, DS_SingleRowCfg {
         this.autoStart = optionsUI.serverUI.isAutoStart();
         boolean shouldRestart = server.isRunning();
         stopService();
-        Subapp.super.onOptionsDlgApply(cfgUI);
+
+        cfgUI.apply();
+
+        applyFileRootsToSandbox();
+
         this.saveCfg();
         if (shouldRestart) {
             startService();
