@@ -21,7 +21,7 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
     @DS_ORM
     protected boolean autoStart = false;
 
-    protected McpServerStandalone mcpServerStandalone;
+    protected McpServerStandalone<McpSettingsCfg> mcpServerStandalone;
 
     private boolean isRunning = false;
 
