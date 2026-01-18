@@ -218,5 +218,18 @@ public class MayakSubapp implements Subapp, DS_SingleRowCfg {
         this.mayakProxySettingsCfg = mayakProxySettingsCfg;
     }
 
+    @Override
+    public void onOptionsDlgApply(CfgUI cfgUI) {
+        McpServerCfgUI mcpServerCfgUI = (McpServerCfgUI)cfgUI;
+        this.autoStart = mcpServerCfgUI.isAutoStart();
+        boolean shouldRestart = server.isRunning();
+        stopServer();
+        Subapp.super.onOptionsDlgApply(cfgUI);
+        this.saveCfg();
+        if (shouldRestart) {
+            startServer();
+        }
+    }
+
 
 }
