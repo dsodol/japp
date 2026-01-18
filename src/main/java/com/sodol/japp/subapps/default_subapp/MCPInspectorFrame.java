@@ -7,6 +7,7 @@ import com.sodol.japp.core.DSThread;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.ui.HttpLogPanel;
@@ -46,12 +47,10 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
     private Button connectButton;
     private HttpLogPanel logPanel;
 
-    // State
-    private java.util.List<McpServerEntry> servers = new ArrayList<>();
-
     // Persisted settings (via DS_SingleRowCfg)
+    @DS_ORM(elementClass = McpServerEntry.class)
+    protected Map<String, McpServerEntry> servers = new LinkedHashMap<>();
     @DS_ORM protected int selectedServerIndex = 0;
-    @DS_ORM protected String lastManualUrl = "http://localhost:8079/mcp";
     @DS_ORM protected String detailLevel = "MEDIUM";
 
     public MCPInspectorFrame(Subapp owner) {
@@ -73,7 +72,6 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
     public void saveInnerUISettings() {
         // Copy current state to fields
         selectedServerIndex = serverCombo.getSelectionIndex();
-        lastManualUrl = urlText.getText();
         detailLevel = logPanel.getDetailLevel().name();
         saveCfg();
     }
@@ -110,10 +108,8 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
         removeButton.setText("-");
         removeButton.addListener(SWT.Selection, e -> removeServer());
 
-        urlText = new Text(row1, SWT.BORDER);
+        urlText = new Text(row1, SWT.BORDER | SWT.READ_ONLY);
         urlText.setLayoutData(new RowData(250, SWT.DEFAULT));
-        // Restore last manual URL
-        urlText.setText(lastManualUrl != null && !lastManualUrl.isEmpty() ? lastManualUrl : "http://localhost:43875/mcp");
 
         connectButton = new Button(row1, SWT.PUSH);
         connectButton.setText("Connect");
@@ -152,19 +148,19 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
     // ======================== Server Management ========================
 
     protected void loadServers() {
-        servers = new ArrayList<>();
-        // Persistence removed - always create default server
-        servers.add(new McpServerEntry("Local DS", "http://localhost:8079/mcp", "ds", "sdfhgdgfhdf"));
+        // Create defaults if empty (first run)
+        if (servers.isEmpty()) {
+            servers.put("Local 8079", new McpServerEntry("Local 8079", "http://localhost:8079/mcp", "ds", "sdfhgdgfhdf"));
+            servers.put("Local 8080", new McpServerEntry("Local 8080", "http://localhost:8080/mcp", "ds", "sdfhgdgfhdf"));
+            servers.put("Local 8081", new McpServerEntry("Local 8081", "http://localhost:8081/mcp", "ds", "sdfhgdgfhdf"));
+            servers.put("sodol.org", new McpServerEntry("sodol.org", "https://sodol.org/mcp", "ds", "sdfhgdgfhdf"));
+        }
         refreshServerCombo();
-    }
-
-    protected void saveServers() {
-        // Persistence removed - no-op
     }
 
     protected void refreshServerCombo() {
         serverCombo.removeAll();
-        for (McpServerEntry server : servers) {
+        for (McpServerEntry server : servers.values()) {
             serverCombo.add(server.getName());
         }
         if (!servers.isEmpty()) {
@@ -178,14 +174,24 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
         }
     }
 
+    protected McpServerEntry getServerAt(int index) {
+        if (index < 0 || index >= servers.size()) return null;
+        int i = 0;
+        for (McpServerEntry entry : servers.values()) {
+            if (i == index) return entry;
+            i++;
+        }
+        return null;
+    }
+
     protected void onServerSelected() {
         onServerSelected(true);
     }
 
     protected void onServerSelected(boolean persist) {
         int idx = serverCombo.getSelectionIndex();
-        if (idx >= 0 && idx < servers.size()) {
-            McpServerEntry server = servers.get(idx);
+        McpServerEntry server = getServerAt(idx);
+        if (server != null) {
             urlText.setText(server.getUrl());
             if (persist) {
                 selectedServerIndex = idx;
@@ -197,8 +203,7 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
         AddServerDialog dialog = new AddServerDialog(getShell());
         McpServerEntry entry = dialog.open();
         if (entry != null) {
-            servers.add(entry);
-            saveServers();
+            servers.put(entry.getName(), entry);
             refreshServerCombo();
             serverCombo.select(servers.size() - 1);
             onServerSelected();
@@ -208,11 +213,11 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
 
     protected void removeServer() {
         int idx = serverCombo.getSelectionIndex();
-        if (idx >= 0 && idx < servers.size()) {
-            McpServerEntry removed = servers.remove(idx);
-            saveServers();
+        McpServerEntry server = getServerAt(idx);
+        if (server != null) {
+            servers.remove(server.getName());
             refreshServerCombo();
-            addInfoExchange("Removed server: " + removed.getName());
+            addInfoExchange("Removed server: " + server.getName());
         }
     }
 
@@ -220,12 +225,11 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
 
     protected void doConnect() {
         int idx = serverCombo.getSelectionIndex();
-        if (idx < 0 || idx >= servers.size()) {
+        McpServerEntry server = getServerAt(idx);
+        if (server == null) {
             addErrorExchange("Select a server first");
             return;
         }
-
-        McpServerEntry server = servers.get(idx);
         connectButton.setEnabled(false);
         logPanel.setExchanges(new ArrayList<>());  // Clear previous
 
@@ -482,12 +486,12 @@ public class MCPInspectorFrame extends SingletonFrame implements DS_SingleRowCfg
         }
     }
 
-    public class McpServerEntry {
+    public static class McpServerEntry implements DS_Cfg {
 
-        private String name;
-        private String url;
-        private String clientId;
-        private String clientSecret;
+        @DS_ORM protected String name = "";
+        @DS_ORM protected String url = "";
+        @DS_ORM protected String clientId = "";
+        @DS_ORM protected String clientSecret = "";
 
         public McpServerEntry() {
         }
