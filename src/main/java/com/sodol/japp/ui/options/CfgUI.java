@@ -1,22 +1,40 @@
 package com.sodol.japp.ui.options;
 
+import com.sodol.japp.core.cfg.DS_Cfg;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Group;
 
+import java.util.List;
+
 /**
- * Wrapper for auto-generated config UI.
- * Contains the beveled panel and working copy (editInfo).
- * Producer creates via CfgEditUtils.generateUIFromCfg(), returns to dialog.
- * Dialog passes back on OK, producer calls apply().
+ * Wrapper for config UI panels.
+ * Can wrap a single generated config panel, or compose multiple CfgUI children.
  */
 public class CfgUI {
-    private final Group panel;
-    private final CfgEditInfo editInfo;
+    private final Composite panel;
+    private final CfgEditInfo editInfo;  // nullable
+    private final List<CfgUI> children;  // for composition
 
+    // Existing constructor (for generated config UI)
     CfgUI(Group panel, CfgEditInfo editInfo) {
         this.panel = panel;
         this.editInfo = editInfo;
+        this.children = List.of();
+    }
+
+    // For subclasses like StartableStoppableServiceCfgUI
+    protected CfgUI(Composite panel) {
+        this.panel = panel;
+        this.editInfo = null;
+        this.children = List.of();
+    }
+
+    // For composition
+    public CfgUI(CfgUI... children) {
+        this.panel = null;
+        this.editInfo = null;
+        this.children = List.of(children);
     }
 
     public Composite getPanel() {
@@ -27,14 +45,24 @@ public class CfgUI {
      * Apply edited values back to the config object.
      */
     public void apply() {
-        CfgEditUtils.applyEdits((com.sodol.japp.core.cfg.DS_Cfg) editInfo.getSourceObject(), editInfo);
+        if (editInfo != null) {
+            CfgEditUtils.applyEdits((DS_Cfg) editInfo.getSourceObject(), editInfo);
+        }
+        for (CfgUI child : children) {
+            child.apply();
+        }
     }
 
     /**
      * Enable or disable all fields in the panel.
      */
     public void setEnabled(boolean enabled) {
-        setEnabledRecursive(panel, enabled);
+        if (panel != null) {
+            setEnabledRecursive(panel, enabled);
+        }
+        for (CfgUI child : children) {
+            child.setEnabled(enabled);
+        }
     }
 
     private void setEnabledRecursive(Control control, boolean enabled) {
