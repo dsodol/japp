@@ -465,11 +465,16 @@ public class MayakMonitorFrame extends SingletonFrame {
                 ctxItem.setText(COL_HEALTH, "");  // Health is for backend rows
                 ctxItem.setText(COL_ADDRESS, "");  // Address is for backend rows
 
-                // Context URL (full external URL)
-                String externalUrl = subapp.getMayakProxySettingsCfg().getExternalUrl();
-                String ctxPath = ctxData.name().isEmpty()
-                    ? externalUrl + "/ds_proxy/" + backendName + "/mcp"
-                    : externalUrl + "/ds_proxy/" + backendName + "/" + ctxData.name() + "/mcp";
+                // Context URL (from actual proxy context)
+                String extUrl = subapp.getMayakProxySettingsCfg().getExternalUrl();
+                String ctxName = ctxData.name().isEmpty()
+                    ? backendName
+                    : backendName + "/" + ctxData.name();
+                McpServerProxy proxyServer = subapp.getServer();
+                McpContext mcpCtx = proxyServer != null ? proxyServer.getContexts().get(ctxName) : null;
+                String ctxPath = mcpCtx != null
+                    ? extUrl + mcpCtx.getPath()
+                    : extUrl + "/" + ctxName + "/mcp";
                 ctxItem.setText(COL_URL, ctxPath);
 
                 ctxItem.setText(COL_TOOLS, String.valueOf(toolCount));
