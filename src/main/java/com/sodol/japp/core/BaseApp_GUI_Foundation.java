@@ -55,8 +55,11 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     @DS_ORM @DS_Label("Application Font")
     protected FontDataCfg appFontDataCfg = new FontDataCfg();
 
-    @DS_ORM @DS_Label("Editor Font")
-    protected FontDataCfg appEditorFontDataCfg = new FontDataCfg();
+    @DS_ORM @DS_Label("Default editor font")
+    protected FontDataCfg defaultEditorFontDataCfg = new FontDataCfg();
+
+    @DS_ORM @DS_Label("Default monospaced font")
+    protected FontDataCfg defaultMonospacedFontDataCfg = new FontDataCfg();
 
     @DS_ORM @DS_No_UI_Gen
     protected RectangleCfg windowBounds = new RectangleCfg();
@@ -758,8 +761,8 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         return appFontDataCfg;
     }
 
-    public FontDataCfg getAppEditorFontDataCfg() {
-        return appEditorFontDataCfg;
+    public FontDataCfg getDefaultEditorFontDataCfg() {
+        return defaultEditorFontDataCfg;
     }
 
     public BaseAppMenu getAppMenu() {

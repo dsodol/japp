@@ -1,6 +1,8 @@
 package com.sodol.japp.shared;
 
 import com.sodol.japp.core.App;
+import com.sodol.japp.core.FontDataCfg;
+import com.sodol.japp.core.Global_UI_Utils;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Image;
@@ -66,9 +68,10 @@ public class ChatInputArea extends Composite {
         inputText = new StyledText(this, SWT.BORDER | SWT.MULTI | SWT.WRAP | SWT.V_SCROLL);
         inputText.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        // Apply font from app settings
-        Font chatFont = app.createFont();
-        if (chatFont != null) {
+        // Apply editor font from app settings
+        FontDataCfg editorFontCfg = app.getDefaultEditorFontDataCfg();
+        if (editorFontCfg != null) {
+            Font chatFont = Global_UI_Utils.createFont(editorFontCfg.toFontData());
             inputText.setFont(chatFont);
         }
 

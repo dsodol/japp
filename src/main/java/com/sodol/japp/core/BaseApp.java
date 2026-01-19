@@ -182,6 +182,12 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         }
     }
 
+    @Override
+    public void onOptionsDlgApply(com.sodol.japp.ui.options.CfgUI cfgUI) {
+        super.onOptionsDlgApply(cfgUI);
+        notifyAppConfigChanged();
+    }
+
     public ContentFrame getExistingSingleton(String frameClassName) {
 
         try {

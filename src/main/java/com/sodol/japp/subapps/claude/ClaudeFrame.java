@@ -10,6 +10,7 @@ import com.sodol.japp.subapps.default_subapp.snippets.SnippetsFrame;
 import com.sodol.japp.core.swt.DS_SashForm;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.browser.Browser;
+import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
@@ -529,6 +530,17 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
             // Unregister as snippet target when frame is deactivated
             if (SnippetsFrame.getSnippetTarget() == this) {
                 SnippetsFrame.registerSnippetTarget(null);
+            }
+        }
+    }
+
+    @Override
+    public void onAppConfigChanged() {
+        if (chatInputArea != null && !chatInputArea.isDisposed()) {
+            FontDataCfg editorFontCfg = getApp().getDefaultEditorFontDataCfg();
+            if (editorFontCfg != null) {
+                Font font = Global_UI_Utils.createFont(editorFontCfg.toFontData());
+                chatInputArea.applyFont(font);
             }
         }
     }
