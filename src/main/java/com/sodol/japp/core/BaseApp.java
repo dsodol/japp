@@ -171,6 +171,19 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         defaultSubapp.stopSubapp();
     }
 
+    public ContentFrame getExistingSingleton(String frameClassName) {
+
+        try {
+            Class<?> frameClass = Class.forName(frameClassName);
+            if (SingletonFrame.class.isAssignableFrom(frameClass)) {
+                ContentFrame existing = findFrameByClass(frameClassName);
+                return existing;
+            }
+        } catch (ClassNotFoundException e) {
+            log.warn("Frame class not found: {}", frameClassName);
+        }
+        return null;
+    }
 
     protected void restorePinnedFrames() {
         // Load directly using row class
@@ -186,26 +199,12 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             }
         });
 
+        Map<DSPanel, ContentFrame> selectedFrames = new HashMap<>();
 
         for (PinnedFrameRowCfg pinnedFrameRowCfg: sorted) {
             try {
                 FrameIdCfg cfg = pinnedFrameRowCfg.getFrameId();
                 String frameClassName = cfg.getFrameClass();
-
-                // Check if singleton frame already exists
-                try {
-                    Class<?> frameClass = Class.forName(frameClassName);
-                    if (SingletonFrame.class.isAssignableFrom(frameClass)) {
-                        ContentFrame existing = findFrameByClass(frameClassName);
-                        if (existing != null) {
-                            existing.setPinned(true);
-                            route(existing, pinnedFrameRowCfg.panel);
-                            continue;
-                        }
-                    }
-                } catch (ClassNotFoundException e) {
-                    log.warn("Frame class not found: {}", frameClassName);
-                }
 
                 // Multi-instance or singleton not found - ask subapp
                 Subapp subapp = subapps.get(cfg.getSubappClass());
@@ -214,7 +213,13 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
                     continue;
                 }
 
-                ContentFrame frame = subapp.getOrCreateFrame(frameClassName, cfg.getId());
+                ContentFrame frame;
+
+                frame = getExistingSingleton(frameClassName);
+                if (frame == null) {
+                    frame = subapp.getOrCreateFrame(frameClassName, cfg.getId());
+                }
+
                 if (frame == null) {
                     log.warn("Could not create frame from: {}", cfg);
                     continue;
@@ -224,9 +229,17 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
                 route(frame, pinnedFrameRowCfg.panel);
 
+                if (pinnedFrameRowCfg.isSelected()) {
+                    selectedFrames.put(frame.panel, frame);
+                }
+
             } catch (Exception e) {
                 log.error("Cannot restore pinned frame: {}", pinnedFrameRowCfg.getFrameId(), e);
             }
+        }
+
+        for (Map.Entry<DSPanel, ContentFrame> entry : selectedFrames.entrySet()) {
+            entry.getKey().setSelection(entry.getValue().getTabIndex());
         }
 
     }
@@ -714,6 +727,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
                 pinnedFrameRowCfg.frameId = frameIdCfg;
                 pinnedFrameRowCfg.panel = frame.getPanel().getName();
                 pinnedFrameRowCfg.tabIndex = frame.getTabIndex();
+                pinnedFrameRowCfg.selected = (frame.getTabItem() == frame.getPanel().getSelection());
                 pinnedFrames.put(frameIdCfg, pinnedFrameRowCfg);
             }
         }

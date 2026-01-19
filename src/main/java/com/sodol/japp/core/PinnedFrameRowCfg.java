@@ -18,6 +18,8 @@ public class PinnedFrameRowCfg implements DS_Cfg, Comparable<PinnedFrameRowCfg> 
 
     @DS_ORM protected int tabIndex = 0;
 
+    @DS_ORM protected boolean selected;
+
     public PinnedFrameRowCfg() {
     }
 
@@ -39,6 +41,14 @@ public class PinnedFrameRowCfg implements DS_Cfg, Comparable<PinnedFrameRowCfg> 
 
     public void setTabIndex(int tabIndex) {
         this.tabIndex = tabIndex;
+    }
+
+    public boolean isSelected() {
+        return selected;
+    }
+
+    public void setSelected(boolean selected) {
+        this.selected = selected;
     }
 
     @Override
