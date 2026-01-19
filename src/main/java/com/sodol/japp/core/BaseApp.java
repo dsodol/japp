@@ -3,11 +3,7 @@ package com.sodol.japp.core;
 import com.sodol.infra.AppLogger;
 import com.sodol.infra.ErrorCollector;
 import com.sodol.infra.UIAppender;
-import com.sodol.japp.core.cfg.AppCfgJson;
-import com.sodol.japp.core.cfg.DS_ORM;
-import com.sodol.japp.core.cfg.DS_ORM_POLY;
-import com.sodol.japp.core.cfg.DS_SingleRowCfg;
-import com.sodol.japp.core.cfg.FilePathFavoritesCfg;
+import com.sodol.japp.core.cfg.*;
 import com.sodol.japp.core.layouts.*;
 import com.sodol.japp.subapps.default_subapp.DefaultSubapp;
 import com.sodol.japp.ui.options.OptionsDlg;
@@ -34,6 +30,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     private static final String DEFAULT_SUBAPP_CLASS = "com.sodol.japp.subapps.default_subapp.DefaultSubapp";
 
     @DS_ORM
+    @DS_No_UI_Gen
     @DS_ORM_POLY(args = {"contentArea"})
     protected DSLayout layout;
 
