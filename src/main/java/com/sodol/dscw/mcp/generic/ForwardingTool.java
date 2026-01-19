@@ -87,10 +87,11 @@ public class ForwardingTool extends McpTool {
         );
 
         String uri = "http://" + backendAddress + contextPath;
-        log.debug("Forwarding tool '{}' to {}", toolName, uri);
 
         try {
             String requestBody = JSON.writeValueAsString(request);
+            log.trace("Forwarding tool '{}' to {}", toolName, uri);
+            log.trace("Request: {}", requestBody);
 
             HttpRequest httpRequest = HttpRequest.newBuilder()
                 .uri(URI.create(uri))
@@ -100,9 +101,10 @@ public class ForwardingTool extends McpTool {
                 .build();
 
             HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+            log.trace("Response: {} {}", response.statusCode(), response.body());
 
             if (response.statusCode() != 200) {
-                log.warn("Backend returned status {}: {}", response.statusCode(), response.body());
+                log.trace("Backend returned error status {}", response.statusCode());
                 return ToolResult.error("Backend returned status " + response.statusCode());
             }
 
@@ -137,13 +139,13 @@ public class ForwardingTool extends McpTool {
             return isError ? ToolResult.error(text) : ToolResult.success(text);
 
         } catch (java.net.ConnectException e) {
-            log.debug("Backend {} unreachable: {}", backendAddress, e.getMessage());
+            log.trace("Backend {} unreachable: {}", uri, e.getMessage());
             return ToolResult.error("I am on coffee break. Come later.");
         } catch (java.net.http.HttpTimeoutException e) {
-            log.debug("Backend {} timeout: {}", backendAddress, e.getMessage());
+            log.trace("Backend {} timeout: {}", uri, e.getMessage());
             return ToolResult.error("Backend is taking too long. Try again later.");
         } catch (Exception e) {
-            log.warn("Error forwarding to {}: {}", backendAddress, e.getMessage(), e);
+            log.trace("Error forwarding to {}: {}", uri, e.getMessage(), e);
             return ToolResult.error("I am on coffee break. Come later. (" + e.getMessage() + ")");
         }
     }

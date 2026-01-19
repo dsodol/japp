@@ -355,13 +355,22 @@ public class McpServerProxy extends McpServerStandalone<McpProxySettingsCfg> {
         try {
             JsonNode json = JSON.readTree(body);
             String backendName = json.has("name") ? json.get("name").asText() : null;
-            String address = json.has("address") ? json.get("address").asText() : null;
+            String claimedAddress = json.has("address") ? json.get("address").asText() : null;
             JsonNode contextsNode = json.get("contexts");
 
-            if (backendName == null || address == null) {
+            if (backendName == null || claimedAddress == null) {
                 sendJson(ex, 400, Map.of("error", "name and address required"));
                 return;
             }
+
+            // Extract real IP from connection, combine with port from claimed address
+            String realIp = ex.getRemoteAddress().getAddress().getHostAddress();
+            String port = claimedAddress.contains(":")
+                ? claimedAddress.substring(claimedAddress.indexOf(':') + 1)
+                : claimedAddress;
+            String address = realIp + ":" + port;
+            log.info("[{}] Backend '{}' connecting from {} (claimed: {})",
+                getServerName(), backendName, address, claimedAddress);
 
             // Parse contexts array
             List<ProxyRegistrationStore.ContextData> contextDataList = new ArrayList<>();

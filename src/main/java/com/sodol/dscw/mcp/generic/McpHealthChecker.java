@@ -49,10 +49,11 @@ public class McpHealthChecker {
                 for (var entry : registrationStore.getAll().entrySet()) {
                     String name = entry.getKey();
                     String address = entry.getValue().address();
+                    String healthUrl = "http://" + address + "/_health";
                     try {
                         HttpResponse<Void> response = httpClient.send(
                             HttpRequest.newBuilder()
-                                .uri(URI.create("http://" + address + "/_health"))
+                                .uri(URI.create(healthUrl))
                                 .GET()
                                 .timeout(Duration.ofSeconds(5))
                                 .build(),
@@ -61,12 +62,19 @@ public class McpHealthChecker {
                         String status = response.statusCode() == 200 ? "HEALTHY" : "UNHEALTHY";
                         String prev = backendHealth.put(name, status);
                         if (!status.equals(prev)) {
-                            log.info("[{}] Backend '{}' is now {}", logName, name, status);
+                            log.info("[{}] Backend '{}' is now {} (URL: {})", logName, name, status, healthUrl);
                         }
                     } catch (Exception e) {
                         String prev = backendHealth.put(name, "UNHEALTHY");
                         if (!"UNHEALTHY".equals(prev)) {
-                            log.info("[{}] Backend '{}' is now UNHEALTHY: {}", logName, name, e.getMessage());
+                            String reason = e.getMessage();
+                            if (reason == null && e.getCause() != null) {
+                                reason = e.getCause().getMessage();
+                            }
+                            if (reason == null) {
+                                reason = e.toString();
+                            }
+                            log.info("[{}] Backend '{}' is now UNHEALTHY: {} (URL: {})", logName, name, reason, healthUrl);
                         }
                     }
                 }
