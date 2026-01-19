@@ -19,11 +19,9 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 
-public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
+public class DemoMcpSubapp extends Subapp implements DS_SingleRowCfg {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
-
-    protected final App app;
 
     @DS_ORM
     protected McpSettingsCfg mcpSettingsCfg = new McpSettingsCfg();
@@ -34,7 +32,7 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
     protected McpServerStandalone<McpSettingsCfg> mcpServerStandalone;
 
     public DemoMcpSubapp(App app) {
-        this.app = app;
+        super(app);
         mcpSettingsCfg.setMcpPort(8079);
     }
 
@@ -59,11 +57,6 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
     }
 
     @Override
-    public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
-        return null;
-    }
-
-    @Override
     public void initSubapp() {
 
         this.loadCfg();
@@ -78,28 +71,8 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
     }
 
     @Override
-    public void onFrameClosed(ContentFrame frame) {
-
-    }
-
-    @Override
-    public boolean canCreateNew() {
-        return false;
-    }
-
-    @Override
-    public String getMenuLabel() {
-        return "Demo Mcp";
-    }
-
-    @Override
     public void stopSubapp() {
         stopService();
-    }
-
-    @Override
-    public App getApp() {
-        return app;
     }
 
     @Override
@@ -108,7 +81,7 @@ public class DemoMcpSubapp implements Subapp, DS_SingleRowCfg {
         this.autoStart = mcpServerCfgUI.isAutoStart();
         boolean shouldRestart = mcpServerStandalone.isRunning();
         stopService();
-        Subapp.super.onOptionsDlgApply(cfgUI);
+        super.onOptionsDlgApply(cfgUI);
         this.saveCfg();
         if (shouldRestart) {
             startService();

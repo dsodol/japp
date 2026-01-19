@@ -665,7 +665,7 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
         }
 
         String currentText = chatInputArea.getText();
-        if (currentText != null && !currentText.equals(lastBackedUpText)) {
+        if (currentText != null && !currentText.isEmpty() && !currentText.equals(lastBackedUpText)) {
             saveInputBackup(currentText);
             lastBackedUpText = currentText;
         }

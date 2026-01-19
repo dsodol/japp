@@ -39,16 +39,9 @@ import com.sodol.japp.core.*;
  * - OAuth client credentials
  * - Auto-start option
  */
-public class MayakSubapp implements Subapp, DS_SingleRowCfg {
+public class MayakSubapp extends Subapp implements DS_SingleRowCfg {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
-
-    protected final App app;
-
-    @Override
-    public App getApp() {
-        return app;
-    }
 
     @DS_ORM
     protected McpProxySettingsCfg mayakProxySettingsCfg = new McpProxySettingsCfg();
@@ -61,7 +54,7 @@ public class MayakSubapp implements Subapp, DS_SingleRowCfg {
     private MayakMonitorFrame monitorFrame;
 
     public MayakSubapp(App app) {
-        this.app = app;
+        super(app);
     }
 
     // =========================================================================
@@ -180,28 +173,6 @@ public class MayakSubapp implements Subapp, DS_SingleRowCfg {
         return "Mayak Monitor";
     }
 
-    // =========================================================================
-    // Settings
-    // =========================================================================
-
-    @Override
-    public void saveSubapp() {
-    }
-
-    // =========================================================================
-    // Options Page
-    // =========================================================================
-
-    @Override
-    public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
-        return null;
-    }
-
-    @Override
-    public void onFrameClosed(ContentFrame frame) {
-
-    }
-
     @Override
     public CfgUI createOptionsDlgCfgUI(Composite parent) {
         return new McpServerCfgUI(parent, mayakProxySettingsCfg, server.isRunning(), autoStart,
@@ -222,7 +193,7 @@ public class MayakSubapp implements Subapp, DS_SingleRowCfg {
         this.autoStart = mcpServerCfgUI.isAutoStart();
         boolean shouldRestart = server.isRunning();
         stopServer();
-        Subapp.super.onOptionsDlgApply(cfgUI);
+        super.onOptionsDlgApply(cfgUI);
         this.saveCfg();
         if (shouldRestart) {
             startServer();

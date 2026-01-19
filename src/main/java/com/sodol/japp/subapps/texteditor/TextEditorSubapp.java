@@ -25,15 +25,8 @@ import java.util.Map;
  * - Save prompt on close
  * - Frame restoration from file path
  */
-public class TextEditorSubapp implements Subapp {
+public class TextEditorSubapp extends Subapp {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
-
-    protected final App app;
-
-    @Override
-    public App getApp() {
-        return app;
-    }
 
     private final Map<Path, TextEditorFrame> openFrames = new HashMap<>();
 
@@ -41,7 +34,7 @@ public class TextEditorSubapp implements Subapp {
     private MenuItem menuItem;
 
     public TextEditorSubapp(App app) {
-        this.app = app;
+        super(app);
     }
 
     @Override
@@ -201,14 +194,6 @@ public class TextEditorSubapp implements Subapp {
     @Override
     public String getMenuLabel() {
         return "Text File";
-    }
-
-    // =========================================================================
-    // Settings
-    // =========================================================================
-
-    @Override
-    public void saveSubapp() {
     }
 
     @Override

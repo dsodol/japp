@@ -29,15 +29,8 @@ import java.util.function.Consumer;
  * - Deduplication (same file = activate existing)
  * - Restoration from persisted state
  */
-public class FileViewerSubapp implements Subapp {
+public class FileViewerSubapp extends Subapp {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
-
-    protected final App app;
-
-    @Override
-    public App getApp() {
-        return app;
-    }
 
     // filePath <-> FileViewerFrame
     private final Map<String, FileViewerFrame> openFrames = new HashMap<>();
@@ -49,7 +42,7 @@ public class FileViewerSubapp implements Subapp {
     private FileViewerSubappSettings subappSettings;
 
     public FileViewerSubapp(App app) {
-        this.app = app;
+        super(app);
     }
 
     @Override
@@ -181,38 +174,9 @@ public class FileViewerSubapp implements Subapp {
     }
 */
 
-    // =========================================================================
-    // Menu Integration
-    // =========================================================================
-
-    @Override
-    public boolean canCreateNew() {
-        return false;  // FileViewer opens existing files via double-click
-    }
-
-    @Override
-    public String getMenuLabel() {
-        return null;  // Not used since canCreateNew() returns false
-    }
-
-    // =========================================================================
-    // Settings
-    // =========================================================================
-
     public FileViewerSubappSettings getSubappSettings() {
         return subappSettings;
     }
-
-    @Override
-    public void saveSubapp() {
-        if (subappSettings != null) {
-            //AppSettings2.save(subappSettings);
-        }
-    }
-
-    // =========================================================================
-    // Stop
-    // =========================================================================
 
     @Override
     public void stopSubapp() {

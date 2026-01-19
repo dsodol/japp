@@ -40,11 +40,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * @see RedaktorMCP
  */
-public class RedaktorMcpSubapp implements Subapp, DS_SingleRowCfg {
+public class RedaktorMcpSubapp extends Subapp implements DS_SingleRowCfg {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
-
-    protected final App app;
 
     @DS_ORM
     protected McpBackendSettingsCfg mcpSettingsCfg = new McpBackendSettingsCfg();
@@ -57,16 +55,10 @@ public class RedaktorMcpSubapp implements Subapp, DS_SingleRowCfg {
     @DS_ORM(elementClass = RedaktorFileRootRowCfg.class)
     protected Map<String, RedaktorFileRootRowCfg> fileRoots = new TreeMap<>();
 
-    @Override
-    public App getApp() {
-        return app;
-    }
-
     private RedaktorMcpMonitorFrame monitorFrame;
 
     public RedaktorMcpSubapp(App app) throws IOException {
-        //super(new RedaktorMcpSubappSettingsCfg(), app.getBuildNumber());
-        this.app = app;
+        super(app);
         mcpSettingsCfg.setBackendName("redaktor");
         mcpSettingsCfg.setMcpPort(8081);
     }
@@ -409,34 +401,6 @@ public class RedaktorMcpSubapp implements Subapp, DS_SingleRowCfg {
     @Override
     public int getCleanupAgeDays() {
         return 0;
-    }
-
-    @Override
-    public boolean canCreateNew() {
-        return false;
-    }
-
-    @Override
-    public String getMenuLabel() {
-        return null;
-    }
-
-    @Override
-    public void saveSubapp() {
-/*
-        if (subappSettings != null) {
-            AppSettings2.save(subappSettings);
-        }
-*/
-    }
-
-    // =========================================================================
-    // Options Page
-    // =========================================================================
-
-    @Override
-    public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
-        return null;
     }
 
     @Override

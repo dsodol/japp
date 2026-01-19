@@ -30,15 +30,8 @@ import java.util.UUID;
  *
  * All instances share the same Claude.ai login (shared WebView2 data dir).
  */
-public class ClaudeSubapp implements Subapp, DS_SingleRowCfg {
+public class ClaudeSubapp extends Subapp implements DS_SingleRowCfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
-
-    protected final App app;
-
-    @Override
-    public App getApp() {
-        return app;
-    }
 
     private final Map<String, ClaudeFrame> openFrames = new HashMap<>();
     private int nextDisplayNumber = 1;
@@ -53,7 +46,7 @@ public class ClaudeSubapp implements Subapp, DS_SingleRowCfg {
     @DS_ORM protected String sendKeyMode = "Ctrl+Enter";
 
     public ClaudeSubapp(App app) {
-        this.app = app;
+        super(app);
     }
 
     @Override
@@ -146,7 +139,7 @@ public class ClaudeSubapp implements Subapp, DS_SingleRowCfg {
 
     @Override
     public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
-        if (!frameClassName.equals(ClaudeFrame.class.getSimpleName())) {
+        if (!frameClassName.equals(ClaudeFrame.class.getName())) {
             return null;
         }
 
@@ -185,15 +178,6 @@ public class ClaudeSubapp implements Subapp, DS_SingleRowCfg {
             openFrames.remove(cf.getFrameUuid());
             log.debug("Closed Claude #{} (uuid={})", cf.getDisplayNumber(), cf.getFrameUuid());
         }
-    }
-
-    // =========================================================================
-    // Policies
-    // =========================================================================
-
-    @Override
-    public int getCleanupAgeDays() {
-        return 30;  // Persist pinned frame settings for 30 days
     }
 
     // =========================================================================

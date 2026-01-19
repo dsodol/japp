@@ -15,7 +15,7 @@ import java.lang.invoke.MethodHandles;
 import java.util.HashMap;
 import java.util.Map;
 
-public class DefaultSubapp implements Subapp {
+public class DefaultSubapp extends Subapp {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected FileBrowser2Frame fileBrowserFrame;
@@ -36,8 +36,6 @@ public class DefaultSubapp implements Subapp {
     protected DiffViewerFrame diffViewerFrame;
 */
 
-    protected final App app;
-
     protected final Map<String, ContentFrame> frames = new HashMap<>();
 
     protected void addFrame(ContentFrame frame) {
@@ -45,7 +43,7 @@ public class DefaultSubapp implements Subapp {
     }
 
     public DefaultSubapp(App app) {
-        this.app = app;
+        super(app);
 
         fileBrowserFrame = new FileBrowser2Frame(this);
         addFrame(fileBrowserFrame);
@@ -91,28 +89,7 @@ public class DefaultSubapp implements Subapp {
     }
 
     @Override
-    public void onFrameClosed(ContentFrame frame) {
-
-    }
-
-    @Override
-    public boolean canCreateNew() {
-        return false;
-    }
-
-    @Override
-    public String getMenuLabel() {
-        return "";
-    }
-
-    @Override
     public void stopSubapp() {
-
-    }
-
-    @Override
-    public App getApp() {
-        return app;
     }
 
     public LogViewTabProducer getLogViewTabProducer() {
