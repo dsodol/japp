@@ -19,6 +19,10 @@ public class Globals {
     public static final DateTimeFormatter TIMESTAMP_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
 
+    // Filename-safe timestamp format (underscores only)
+    public static final DateTimeFormatter FILENAME_TIMESTAMP_FORMAT =
+            DateTimeFormatter.ofPattern("yyyy_MM_dd_HH_mm_ss");
+
     static App app;
 
     public static App getApp() {

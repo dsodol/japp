@@ -32,6 +32,7 @@ public class TOCFrame extends SingletonFrame {
 
     public TOCFrame(Subapp owner) {
         super(owner);
+        createContent();
     }
 
 /*

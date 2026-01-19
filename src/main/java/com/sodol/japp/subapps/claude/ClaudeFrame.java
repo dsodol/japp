@@ -16,8 +16,11 @@ import org.eclipse.swt.widgets.Composite;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.lang.invoke.MethodHandles;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,6 +46,11 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
     private ClaudeChatInputArea chatInputArea;
     private boolean isActive = false;
     private final List<HistoryDialog.HistoryEntry> history = new ArrayList<>();
+
+    // Input backup
+    private static final int BACKUP_INTERVAL_MS = 10_000;
+    private String lastBackedUpText = "";
+    private boolean backupTimerActive = false;
 
     /**
      * Create a Claude frame.
@@ -624,5 +632,59 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
 
         // Set fill layout so sashForm fills the frame
         setLayout(new org.eclipse.swt.layout.FillLayout());
+
+        // Input backup: start timer on focus, stop on focus lost
+        chatInputArea.getInputText().addListener(SWT.FocusIn, e -> startBackupTimer());
+        chatInputArea.getInputText().addListener(SWT.FocusOut, e -> stopBackupTimer());
+    }
+
+    // =========================================================================
+    // Input Backup
+    // =========================================================================
+
+    private void startBackupTimer() {
+        if (backupTimerActive) return;
+        backupTimerActive = true;
+        scheduleBackupCheck();
+        log.trace("Input backup timer started");
+    }
+
+    private void stopBackupTimer() {
+        backupTimerActive = false;
+        log.trace("Input backup timer stopped");
+    }
+
+    private void scheduleBackupCheck() {
+        if (!backupTimerActive || isDisposed()) return;
+        getDisplay().timerExec(BACKUP_INTERVAL_MS, this::checkAndBackupInput);
+    }
+
+    private void checkAndBackupInput() {
+        if (!backupTimerActive || isDisposed() || chatInputArea == null || chatInputArea.isDisposed()) {
+            return;
+        }
+
+        String currentText = chatInputArea.getText();
+        if (currentText != null && !currentText.equals(lastBackedUpText)) {
+            saveInputBackup(currentText);
+            lastBackedUpText = currentText;
+        }
+
+        scheduleBackupCheck();
+    }
+
+    private void saveInputBackup(String text) {
+        try {
+            Path backupDir = getApp().getWorkingDirectory().resolve("data_runtime").resolve("claude_input_backup");
+            Files.createDirectories(backupDir);
+
+            String timestamp = LocalDateTime.now().format(Globals.FILENAME_TIMESTAMP_FORMAT);
+            Path backupFile = backupDir.resolve(timestamp + ".txt");
+
+            Files.writeString(backupFile, text);
+            log.trace("Input backed up to {}", backupFile.getFileName());
+        } catch (IOException e) {
+            log.warn("Failed to backup input: {}", e.getMessage());
+        }
     }
 }
