@@ -2,6 +2,7 @@ package com.sodol.japp.subapps.default_subapp;
 
 import com.sodol.japp.core.DS_LoggingLevel;
 import com.sodol.japp.core.LogFrameViewClassLevelRowCfg;
+import com.sodol.japp.core.cfg.AppCfgJson;
 import com.sodol.japp.ui.dstree.DSTree;
 import com.sodol.japp.ui.dstree.DSTreeColumn;
 import com.sodol.japp.ui.dstree.DSTreeColumnType;
@@ -214,6 +215,7 @@ public class LogViewTabProducer implements OptionsDlgTabProducer {
                     pendingBufferLimit
                 );
                 logFrame.applyClassViewLevels(newLevels);
+                AppCfgJson.save(logFrame.getClassLevels(), LogFrameViewClassLevelRowCfg.class);
 
                 log.info("Log view settings updated: {} class-level changes", pendingClassLevels.size());
             }
