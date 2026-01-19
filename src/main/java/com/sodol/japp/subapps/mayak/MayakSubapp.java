@@ -103,14 +103,11 @@ public class MayakSubapp implements Subapp, DS_SingleRowCfg {
     // =========================================================================
 
     private void createMonitorFrame() {
-/*
-        FrameManager fm = this.getApp().getFrameManager();
 
         monitorFrame = new MayakMonitorFrame(this);
-        fm.register(monitorFrame);
 
-        log.debug("Created Mayak monitor frame (hidden in staging)");
-*/
+        //log.debug("Created Mayak monitor frame (hidden in staging)");
+
     }
 
     // =========================================================================

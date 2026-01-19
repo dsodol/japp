@@ -5,6 +5,7 @@ import com.sodol.dscw.mcp.generic.McpServerProxy;
 import com.sodol.dscw.mcp.generic.ProxyRegistrationStore;
 import com.sodol.dscw.mcp.generic.ProxyRegistrationStore.ContextData;
 import com.sodol.dscw.mcp.generic.ProxyRegistrationStore.Registration;
+import com.sodol.japp.core.FrameState;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import org.eclipse.swt.SWT;
@@ -80,6 +81,7 @@ public class MayakMonitorFrame extends SingletonFrame {
     public MayakMonitorFrame(MayakSubapp subapp) {
         super(subapp);
         this.subapp = subapp;
+        createContent();
     }
 
 
@@ -578,18 +580,18 @@ public class MayakMonitorFrame extends SingletonFrame {
     // Lifecycle Callbacks
     // =========================================================================
 
-/*
+
     @Override
     public void onFrameStateChanged(FrameState oldState, FrameState newState) {
-        if (newState == FrameState.ROUTED_VISIBLE) {
+        if (newState == FrameState.ROUTED_FOREGROUND) {
             updateStatus();
             refreshBackendsTree();
             scheduleRefresh();
             log.debug("Mayak monitor activated, refresh started");
-        } else if (oldState == FrameState.ROUTED_VISIBLE) {
+        } else if (oldState == FrameState.ROUTED_FOREGROUND) {
             stopRefresh();
             log.debug("Mayak monitor deactivated, refresh stopped");
         }
     }
-*/
+
 }
