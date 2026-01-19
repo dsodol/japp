@@ -176,6 +176,12 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         defaultSubapp.stopSubapp();
     }
 
+    protected void notifyAppConfigChanged() {
+        for (Subapp subapp : subapps.values()) {
+            subapp.onAppConfigChanged();
+        }
+    }
+
     public ContentFrame getExistingSingleton(String frameClassName) {
 
         try {

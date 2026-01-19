@@ -153,10 +153,10 @@ public class FileBrowser2Frame extends SingletonFrame implements DS_SingleRowCfg
     }
 
     @Override
-    public void onGlobalFontChanged(Font font) {
+    public void onAppConfigChanged() {
         if (isDisposed()) return;
         if (filePanel != null) {
-            filePanel.applyFont(font);
+            filePanel.applyFont(getApp().createFont());
         }
     }
 

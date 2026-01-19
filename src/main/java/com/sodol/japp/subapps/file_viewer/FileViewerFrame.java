@@ -750,7 +750,8 @@ public class FileViewerFrame extends ContentFrame implements DS_SingleRowCfg {
     }
 
     @Override
-    public void onGlobalFontChanged(Font font) {
+    public void onAppConfigChanged() {
+        Font font = getApp().createFont();
         if (font == null || font.isDisposed()) {
             return;
         }

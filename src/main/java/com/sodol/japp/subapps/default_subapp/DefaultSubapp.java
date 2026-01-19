@@ -1,8 +1,6 @@
 package com.sodol.japp.subapps.default_subapp;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.App;
-import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.subapps.default_subapp.snippets.SnippetsFrame;
 import com.sodol.japp.ui.options.OptionsDlg;
@@ -12,8 +10,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
-import java.util.HashMap;
-import java.util.Map;
 
 public class DefaultSubapp extends Subapp {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -36,42 +32,14 @@ public class DefaultSubapp extends Subapp {
     protected DiffViewerFrame diffViewerFrame;
 */
 
-    protected final Map<String, ContentFrame> frames = new HashMap<>();
-
-    protected void addFrame(ContentFrame frame) {
-        frames.put(frame.getClass().getName(), frame);
-    }
-
     public DefaultSubapp(App app) {
         super(app);
-
         fileBrowserFrame = new FileBrowser2Frame(this);
-        addFrame(fileBrowserFrame);
-
         logFrame = new LogFrame(this);
-        addFrame(logFrame);
-
         mcpInspectorFrame = new MCPInspectorFrame(this);
-        addFrame(mcpInspectorFrame);
-
-
         iconGeneratorFrame = new IconGeneratorFrame(this);
-        addFrame(iconGeneratorFrame);
-
         tocFrame = new TOCFrame(this);
-        addFrame(tocFrame);
-
         snippetsFrame = new SnippetsFrame(this);
-        addFrame(snippetsFrame);
-    }
-
-    @Override
-    public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
-        ContentFrame frame = frames.get(frameClassName);
-        if (frame != null && suffix != null) {
-            frame.loadPersistenceSuffix(suffix);
-        }
-        return frame;
     }
 
     @Override

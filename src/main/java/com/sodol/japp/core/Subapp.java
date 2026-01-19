@@ -7,6 +7,11 @@ import com.sodol.japp.ui.options.CfgUI;
 import com.sodol.japp.ui.options.OptionsDlgTabProducer;
 import org.eclipse.swt.widgets.Composite;
 
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
 /**
  * Base class for subapps. Subapps are optional modules that can be enabled/disabled.
  * Implements OptionsDlgTabProducer — subapp IS its own options producer.
@@ -14,6 +19,12 @@ import org.eclipse.swt.widgets.Composite;
 public abstract class Subapp implements OptionsDlgTabProducer {
 
     protected final App app;
+
+    // All frames owned by this subapp
+    protected final Set<ContentFrame> frames = new HashSet<>();
+
+    // Singleton frames indexed by class name (for restoration)
+    protected final Map<String, ContentFrame> singletonFrames = new HashMap<>();
 
     protected Subapp(App app) {
         this.app = app;
@@ -24,20 +35,41 @@ public abstract class Subapp implements OptionsDlgTabProducer {
     }
 
     // =========================================================================
+    // Frame Tracking
+    // =========================================================================
+
+    /**
+     * Register a frame with this subapp.
+     * Called automatically from ContentFrame constructor.
+     * Singleton frames are also indexed by class name for restoration.
+     */
+    protected void addFrame(ContentFrame frame) {
+        frames.add(frame);
+        if (frame instanceof SingletonFrame) {
+            singletonFrames.put(frame.getClass().getName(), frame);
+        }
+    }
+
+    // =========================================================================
     // Frame Factory
     // =========================================================================
 
     /**
      * Recreate a frame from persisted identity.
      * Called during startup restoration.
-     * Default returns null (service subapps don't restore frames).
+     * Default: looks up singleton frames by class name.
+     * Multi-instance subapps should override for custom restoration.
      *
      * @param frameClassName The frame class name (e.g., "TextEditorFrame")
      * @param suffix JSON object containing frame identity/configuration
      * @return The created frame, or null if invalid (e.g., file deleted)
      */
     public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
-        return null;
+        ContentFrame frame = singletonFrames.get(frameClassName);
+        if (frame != null && suffix != null) {
+            frame.loadPersistenceSuffix(suffix);
+        }
+        return frame;
     }
 
     // =========================================================================
@@ -57,6 +89,16 @@ public abstract class Subapp implements OptionsDlgTabProducer {
      * Default does nothing.
      */
     public void onFrameClosed(ContentFrame frame) {
+    }
+
+    /**
+     * Called when app configuration changes (fonts, etc.).
+     * Propagates to all frames owned by this subapp.
+     */
+    public void onAppConfigChanged() {
+        for (ContentFrame frame : frames) {
+            frame.onAppConfigChanged();
+        }
     }
 
     // =========================================================================

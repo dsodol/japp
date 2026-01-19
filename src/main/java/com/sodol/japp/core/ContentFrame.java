@@ -54,7 +54,7 @@ public abstract class ContentFrame extends Composite {
         super(owner.getApp().getStaging(), SWT.NONE);
         this.panel = (DSPanel) getParent();
         this.ownerSubapp = owner;
-        //owner.getApp().register(this);
+        owner.addFrame(this);
         owner.getApp().getStaging().addFrame(this);
     }
 
@@ -333,17 +333,10 @@ public abstract class ContentFrame extends Composite {
     }
 
     /**
-     * Called when the global application font changes.
-     * Override to update controls with the new font.
+     * Called when app configuration changes (fonts, etc.).
+     * Override to update controls. Read current config from getApp().
      */
-    public void onGlobalFontChanged(Font font) {
-    }
-
-    /**
-     * Called when the chat input font changes.
-     * Override in frames that contain chat input areas.
-     */
-    public void onChatInputFontChanged(Font font) {
+    public void onAppConfigChanged() {
     }
 
     /**

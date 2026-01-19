@@ -157,9 +157,9 @@ public class TextEditorFrame extends ContentFrame implements DS_SingleRowCfg {
     }
 
     @Override
-    public void onGlobalFontChanged(Font font) {
+    public void onAppConfigChanged() {
         if (textWidget != null && !textWidget.isDisposed()) {
-            textWidget.setFont(font);
+            textWidget.setFont(getApp().createFont());
         }
     }
 
