@@ -319,6 +319,10 @@ See `core/Subapp.java` for the full interface. Key methods:
 
 Frames are the content areas that appear as tabs within panels. Each frame extends `ContentFrame`, which itself extends SWT `Composite`. A frame is owned by exactly one subapp, displayed in exactly one panel at a time, and progresses through a defined lifecycle.
 
+### 5.0 Singleton frames
+
+Singleton frames must extend com.sodol.japp.core.SingletonFrame.
+
 ### 5.1 Frame Lifecycle (5 States)
 
 Understanding frame states is crucial. The framework tracks where each frame is and what it should be doing. Your frame reacts to state changes — starting file watchers, grabbing menus, refreshing content.
