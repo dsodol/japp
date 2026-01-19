@@ -39,6 +39,7 @@ public class McpServerBackend extends McpServerStandalone<McpBackendSettingsCfg>
     private final boolean standaloneMode;
     private String externalUrl;
     private Thread registrationThread;
+    private volatile boolean stopRequested = false;
 
     /**
      * Registration status for backend mode servers.
@@ -105,6 +106,7 @@ public class McpServerBackend extends McpServerStandalone<McpBackendSettingsCfg>
 
     @Override
     public void start() throws IOException {
+        stopRequested = false;
         super.start();
         if (!standaloneMode) {
             registerWithProxy();
@@ -113,6 +115,7 @@ public class McpServerBackend extends McpServerStandalone<McpBackendSettingsCfg>
 
     @Override
     public void stop() {
+        stopRequested = true;
         if (registrationThread != null && registrationThread.isAlive()) {
             registrationThread.interrupt();
         }
@@ -200,10 +203,14 @@ public class McpServerBackend extends McpServerStandalone<McpBackendSettingsCfg>
                 return;
             }
 
-            for (int attempt = 1; attempt <= 10; attempt++) {
+            String registerUrl = proxyUrl + "/_register";
+
+            for (int attempt = 1; attempt <= 10 && !stopRequested; attempt++) {
+                log.info("[{}] Proxy registration attempt {}/10: {}", getServerName(), attempt, registerUrl);
+
                 try {
                     HttpRequest request = HttpRequest.newBuilder()
-                        .uri(URI.create(proxyUrl + "/_register"))
+                        .uri(URI.create(registerUrl))
                         .header("Content-Type", "application/json")
                         .header("Authorization", "Bearer " + proxySecret)
                         .POST(HttpRequest.BodyPublishers.ofString(body))
@@ -237,14 +244,27 @@ public class McpServerBackend extends McpServerStandalone<McpBackendSettingsCfg>
                         onRegistrationChanged();  // Status: CONNECTED
                         return;  // Success - exit retry loop
                     } else {
-                        log.debug("[{}] Registration attempt {}: {} {}",
-                            getServerName(), attempt, response.statusCode(), response.body());
+                        log.info("[{}] Registration attempt {} failed: HTTP {} - {} (URL: {})",
+                            getServerName(), attempt, response.statusCode(), response.body(), registerUrl);
                     }
 
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    log.debug("[{}] Registration interrupted", getServerName());
+                    return;
                 } catch (Exception e) {
-                    log.debug("[{}] Registration attempt {}: {} - {}",
-                        getServerName(), attempt, e.getClass().getSimpleName(), e.getMessage());
+                    String reason = e.getMessage();
+                    if (reason == null && e.getCause() != null) {
+                        reason = e.getCause().getMessage();
+                    }
+                    if (reason == null) {
+                        reason = e.toString();
+                    }
+                    log.info("[{}] Registration attempt {} failed: {} - {} (URL: {})",
+                        getServerName(), attempt, e.getClass().getSimpleName(), reason, registerUrl);
                 }
+
+                if (stopRequested) return;
 
                 // Wait 1 second before next attempt (unless last attempt)
                 if (attempt < 10) {
@@ -252,6 +272,7 @@ public class McpServerBackend extends McpServerStandalone<McpBackendSettingsCfg>
                         Thread.sleep(1000);
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
+                        log.debug("[{}] Registration interrupted during sleep", getServerName());
                         return;
                     }
                 }
