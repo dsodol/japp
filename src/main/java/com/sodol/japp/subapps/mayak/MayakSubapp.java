@@ -229,5 +229,11 @@ public class MayakSubapp implements Subapp, DS_SingleRowCfg {
         }
     }
 
+    public boolean isAutoStart() {
+        return autoStart;
+    }
 
+    public void setAutoStart(boolean autoStart) {
+        this.autoStart = autoStart;
+    }
 }

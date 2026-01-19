@@ -95,6 +95,11 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         return false;
     }
 
+    // to be used in BaseApp subclasses
+    protected void initSubapp(Subapp subapp) {
+        subapp.initSubapp();
+    }
+
     protected void initSubapps() {
         subappClasses = appClasses.stream().filter(s -> s.startsWith("com.sodol.japp.subapps.") && s.endsWith("Subapp")).collect(Collectors.toUnmodifiableList());
 
@@ -150,7 +155,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         for (Map.Entry<String, Subapp> entry : subapps.entrySet()) {
             if (entry.getValue() != defaultSubapp) {
                 try {
-                    entry.getValue().initSubapp();
+                    initSubapp(entry.getValue());
                 } catch (Exception e) {
                     log.error("Cannot initialize subapp: "+ entry.getKey(), e);
                 }
