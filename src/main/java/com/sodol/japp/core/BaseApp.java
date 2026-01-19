@@ -190,14 +190,31 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         for (PinnedFrameRowCfg pinnedFrameRowCfg: sorted) {
             try {
                 FrameIdCfg cfg = pinnedFrameRowCfg.getFrameId();
+                String frameClassName = cfg.getFrameClass();
 
+                // Check if singleton frame already exists
+                try {
+                    Class<?> frameClass = Class.forName(frameClassName);
+                    if (SingletonFrame.class.isAssignableFrom(frameClass)) {
+                        ContentFrame existing = findFrameByClass(frameClassName);
+                        if (existing != null) {
+                            existing.setPinned(true);
+                            route(existing, pinnedFrameRowCfg.panel);
+                            continue;
+                        }
+                    }
+                } catch (ClassNotFoundException e) {
+                    log.warn("Frame class not found: {}", frameClassName);
+                }
+
+                // Multi-instance or singleton not found - ask subapp
                 Subapp subapp = subapps.get(cfg.getSubappClass());
                 if (subapp == null) {
                     log.warn("Subapp not found for pinned frame: {}", cfg.getSubappClass());
                     continue;
                 }
 
-                ContentFrame frame = subapp.getOrCreateFrame(cfg.getFrameClass(), cfg.getId());
+                ContentFrame frame = subapp.getOrCreateFrame(frameClassName, cfg.getId());
                 if (frame == null) {
                     log.warn("Could not create frame from: {}", cfg);
                     continue;
@@ -663,6 +680,18 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
      */
     public List<ContentFrame> getAllFramesInStaging() {
         return staging.getFrames();
+    }
+
+    /**
+     * Find an existing frame by class name.
+     */
+    private ContentFrame findFrameByClass(String frameClassName) {
+        for (ContentFrame frame : getAllFrames()) {
+            if (frame.getClass().getName().equals(frameClassName)) {
+                return frame;
+            }
+        }
+        return null;
     }
 
     /**
