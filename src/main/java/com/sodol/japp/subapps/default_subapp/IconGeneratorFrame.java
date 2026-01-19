@@ -153,11 +153,15 @@ public class IconGeneratorFrame extends SingletonFrame {
 
         // Font button, label, and size spinner
         Composite fontComposite = new Composite(inputSection, SWT.NONE);
-        fontComposite.setLayout(new GridLayout(4, false));
+        fontComposite.setLayout(new GridLayout(5, false));
 
         Button fontButton = new Button(fontComposite, SWT.PUSH);
         fontButton.setText("Font...");
         fontButton.addListener(SWT.Selection, e -> pickFont());
+
+        Button browseFontsButton = new Button(fontComposite, SWT.PUSH);
+        browseFontsButton.setText("Browse...");
+        browseFontsButton.addListener(SWT.Selection, e -> openFontBrowser());
 
         fontLabel = new Label(fontComposite, SWT.NONE);
         fontLabel.setText(fontFamily);
@@ -335,6 +339,121 @@ public class IconGeneratorFrame extends SingletonFrame {
 
             fontLabel.setText(fontFamily);
             updatePreviews();
+        }
+    }
+
+    private void openFontBrowser() {
+        String text = textInput.getText();
+        if (text.isEmpty()) {
+            showError("Enter text first.");
+            return;
+        }
+
+        // Find compatible fonts
+        java.awt.GraphicsEnvironment ge = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment();
+        String[] allFonts = ge.getAvailableFontFamilyNames();
+        java.util.List<String> compatible = new java.util.ArrayList<>();
+        for (String name : allFonts) {
+            java.awt.Font font = new java.awt.Font(name, java.awt.Font.PLAIN, 12);
+            if (font.canDisplayUpTo(text) == -1) {
+                compatible.add(name);
+            }
+        }
+
+        if (compatible.isEmpty()) {
+            showError("No fonts support all characters in: " + text);
+            return;
+        }
+
+        // Create modal dialog
+        Shell dialog = new Shell(getShell(), SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL | SWT.RESIZE);
+        dialog.setText("Fonts supporting: " + (text.length() > 20 ? text.substring(0, 20) + "..." : text));
+        dialog.setLayout(new GridLayout(1, false));
+
+        // Create table
+        Table table = new Table(dialog, SWT.BORDER | SWT.FULL_SELECTION | SWT.V_SCROLL);
+        table.setHeaderVisible(true);
+        table.setLinesVisible(true);
+        table.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+
+        TableColumn colName = new TableColumn(table, SWT.NONE);
+        colName.setText("Font Name");
+        colName.setWidth(200);
+
+        TableColumn colRegular = new TableColumn(table, SWT.NONE);
+        colRegular.setText("Regular");
+        colRegular.setWidth(150);
+
+        TableColumn colBold = new TableColumn(table, SWT.NONE);
+        colBold.setText("Bold");
+        colBold.setWidth(150);
+
+        // Track fonts for disposal
+        java.util.List<org.eclipse.swt.graphics.Font> fontsToDispose = new java.util.ArrayList<>();
+
+        // Populate table
+        for (String fontName : compatible) {
+            TableItem item = new TableItem(table, SWT.NONE);
+            item.setText(0, fontName);
+            item.setText(1, text);
+            item.setText(2, text);
+            item.setData(fontName);
+
+            // Create SWT fonts for preview columns
+            org.eclipse.swt.graphics.Font regularFont = new org.eclipse.swt.graphics.Font(
+                getDisplay(), fontName, 12, SWT.NORMAL);
+            org.eclipse.swt.graphics.Font boldFont = new org.eclipse.swt.graphics.Font(
+                getDisplay(), fontName, 12, SWT.BOLD);
+
+            item.setFont(1, regularFont);
+            item.setFont(2, boldFont);
+
+            fontsToDispose.add(regularFont);
+            fontsToDispose.add(boldFont);
+        }
+
+        // Double-click to select
+        table.addListener(SWT.MouseDoubleClick, e -> {
+            TableItem[] selection = table.getSelection();
+            if (selection.length > 0) {
+                String selectedFont = (String) selection[0].getData();
+                fontFamily = selectedFont;
+                fontStyle = Font.PLAIN;
+                fontLabel.setText(fontFamily);
+                updatePreviews();
+                dialog.close();
+            }
+        });
+
+        // Escape to cancel
+        dialog.addListener(SWT.Traverse, e -> {
+            if (e.detail == SWT.TRAVERSE_ESCAPE) {
+                dialog.close();
+            }
+        });
+
+        // Dispose fonts on dialog close
+        dialog.addDisposeListener(e -> {
+            for (org.eclipse.swt.graphics.Font f : fontsToDispose) {
+                if (!f.isDisposed()) f.dispose();
+            }
+        });
+
+        // Size and position
+        dialog.setSize(550, 400);
+        dialog.setLocation(
+            getShell().getLocation().x + 50,
+            getShell().getLocation().y + 50
+        );
+
+        dialog.open();
+
+        // Modal event loop
+        Display display = getDisplay();
+        while (!dialog.isDisposed()) {
+            if (!display.readAndDispatch()) {
+                display.sleep();
+            }
         }
     }
 
