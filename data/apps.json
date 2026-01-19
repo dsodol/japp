@@ -8,6 +8,11 @@
     "mainClass": "com.sodol.japp.core.TestIconApp",
     "description": "DS base GUI app",
     "icon": "data/icons/test_icon.ico"
+  },
+  "MayakApp": {
+    "mainClass": "com.sodol.japp.apps.MayakApp",
+    "description": "Mayak MCP Proxy",
+    "icon": "data/icons/Mayak.ico"
   }
 
 }
