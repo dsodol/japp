@@ -454,4 +454,12 @@ public class RedaktorMcpSubapp extends Subapp implements DS_SingleRowCfg {
     public McpBackendSettingsCfg getMcpSettingsCfg() {
         return mcpSettingsCfg;
     }
+
+    public boolean isAutoStart() {
+        return autoStart;
+    }
+
+    public void setAutoStart(boolean autoStart) {
+        this.autoStart = autoStart;
+    }
 }

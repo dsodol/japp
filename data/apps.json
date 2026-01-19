@@ -13,6 +13,11 @@
     "mainClass": "com.sodol.japp.apps.MayakApp",
     "description": "Mayak MCP Proxy",
     "icon": "data/icons/Mayak.ico"
+  },
+  "RedaktorApp": {
+    "mainClass": "com.sodol.japp.apps.RedaktorApp",
+    "description": "Redaktor",
+    "icon": "data/icons/redaktor.ico"
   }
 
 }
