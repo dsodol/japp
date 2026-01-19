@@ -93,6 +93,11 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         }
     }
 
+    // to be used in BaseApp subclasses
+    protected boolean isSubappAlwaysEnabled(String className) {
+        return false;
+    }
+
     protected void initSubapps() {
         subappClasses = appClasses.stream().filter(s -> s.startsWith("com.sodol.japp.subapps.") && s.endsWith("Subapp")).collect(Collectors.toUnmodifiableList());
 
@@ -103,10 +108,16 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         for (String className : subappClasses) {
             if (!subappInfo.containsKey(className)) {
                 SubappInfoRowCfg row = new SubappInfoRowCfg(className);
-                if (className.equals(DEFAULT_SUBAPP_CLASS)) {
-                    row.setEnabled(true);
-                }
                 subappInfo.put(className, row);
+            }
+        }
+
+        for (SubappInfoRowCfg row:subappInfo.values()) {
+            if (row.className.equals(DEFAULT_SUBAPP_CLASS)) {
+                row.setEnabled(true);
+            }
+            else if (isSubappAlwaysEnabled(row.className)) {
+                row.setEnabled(true);
             }
         }
 
