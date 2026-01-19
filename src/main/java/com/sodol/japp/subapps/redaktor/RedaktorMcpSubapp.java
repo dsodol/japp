@@ -381,26 +381,18 @@ public class RedaktorMcpSubapp implements Subapp, DS_SingleRowCfg {
     // =========================================================================
 
     private void createMonitorFrame() {
-/*
-        FrameManager fm = this.getApp().getFrameManager();
 
         monitorFrame = new RedaktorMcpMonitorFrame(this);
-        fm.register(monitorFrame);
-
-        log.debug("Created Redaktor monitor frame (hidden in staging)");
-*/
+        //log.debug("Created Redaktor monitor frame (hidden in staging)");
     }
 
     public boolean isMonitorVisible() {
-/*
+
         if (monitorFrame == null || monitorFrame.isDisposed()) {
             return false;
         }
-        FrameManager fm = this.getApp().getFrameManager();
-        PanelName location = fm.getLocation(monitorFrame.getId());
+        PanelName location = app.getLocation(monitorFrame);
         return location != null;
-*/
-        return false;
     }
 
     // =========================================================================
@@ -469,7 +461,7 @@ public class RedaktorMcpSubapp implements Subapp, DS_SingleRowCfg {
     public void startService() {
         try {
             server.start();
-        } catch (IOException e) {
+        } catch (Exception e) {
             log.error("Cannot start", e);
         }
     }
@@ -495,4 +487,7 @@ public class RedaktorMcpSubapp implements Subapp, DS_SingleRowCfg {
         }
     }
 
+    public McpBackendSettingsCfg getMcpSettingsCfg() {
+        return mcpSettingsCfg;
+    }
 }

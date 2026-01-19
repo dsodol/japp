@@ -44,6 +44,7 @@ public class RedaktorMcpMonitorFrame extends SingletonFrame {
     public RedaktorMcpMonitorFrame(RedaktorMcpSubapp subapp) {
         super(subapp);
         this.subapp = subapp;
+        createContent();
     }
 
     @Override
@@ -107,56 +108,56 @@ public class RedaktorMcpMonitorFrame extends SingletonFrame {
     // =========================================================================
 
     private void toggleServer() {
-/*
-        if (subapp.isRunning()) {
+
+        if (subapp.server.isRunning()) {
             subapp.stopSubapp();
         } else {
             try {
-                subapp.start();
-            } catch (java.io.IOException e) {
+                subapp.startService();
+            } catch (Exception e) {
                 log.error("Failed to start server: {}", e.getMessage());
             }
         }
         updateServerStatus();
         updateStartStopButton();
-*/
+
     }
 
     public void updateServerStatus() {
-/*
+
         if (statusLabel == null || statusLabel.isDisposed()) return;
 
         Display.getDefault().asyncExec(() -> {
             if (statusLabel.isDisposed()) return;
 
-            if (subapp.isRunning()) {
-                statusLabel.setText("Running on port " + subapp.getSettings().getMcpPort());
+            if (subapp.server.isRunning()) {
+                statusLabel.setText("Running on port " + subapp.getMcpSettingsCfg().getMcpPort());
             } else {
                 statusLabel.setText("Stopped");
             }
             updateStartStopButton();
         });
-*/
+
     }
 
     private void updateStartStopButton() {
-/*
+
         if (startStopButton == null || startStopButton.isDisposed()) return;
 
-        if (subapp.isRunning()) {
+        if (subapp.server.isRunning()) {
             startStopButton.setText("Stop");
         } else {
             startStopButton.setText("Start");
         }
-*/
+
     }
 
     private void updateRootsList() {
-/*
+
         if (rootsList == null || rootsList.isDisposed()) return;
 
         rootsList.removeAll();
-        SandboxRegistryVirtual registry = subapp.getSandboxRegistry();
+        SandboxRegistryVirtual registry = subapp.server.getSandboxRegistry();
         if (registry != null) {
             for (String alias : registry.getAliases()) {
                 rootsList.add("/" + alias);
@@ -165,7 +166,7 @@ public class RedaktorMcpMonitorFrame extends SingletonFrame {
         if (rootsList.getItemCount() == 0) {
             rootsList.add("(No roots configured)");
         }
-*/
+
     }
 
     // =========================================================================
@@ -191,13 +192,13 @@ public class RedaktorMcpMonitorFrame extends SingletonFrame {
     @Override
     public void onFrameStateChanged(FrameState oldState, FrameState newState) {
         // Became visible (tab selected): sync with subapp history
-/*
+
         boolean becameVisible = (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS)
                 && (oldState == FrameState.STAGING || oldState == FrameState.ROUTED_BACKGROUND);
 
         if (becameVisible) {
             // Sync with full history from subapp
-            List<HttpLogPanel_HttpExchange> history = subapp.getExchangeHistory();
+            List<HttpLogPanel_HttpExchange> history = subapp.server.getExchangeHistory();
             if (logPanel != null && !logPanel.isDisposed()) {
                 logPanel.setExchanges(history);
             }
@@ -208,6 +209,6 @@ public class RedaktorMcpMonitorFrame extends SingletonFrame {
 
             log.debug("Redaktor monitor became visible, synced {} exchanges", history.size());
         }
-*/
+
     }
 }
