@@ -187,9 +187,53 @@ webView.addScriptToExecuteOnDocumentCreated(script, scriptId -> {
 | Frame | Feature |
 |-------|---------|
 | `VW_Interop_Test_01` | Script Injection |
-| `VW_Interop_Test_02` | Resource Interception (planned) |
+| `VW_Interop_Test_02` | Resource Interception |
 | `VW_Interop_Test_03` | DevTools Protocol (planned) |
 | `VW_Interop_Test_04` | Host Objects (planned) |
+
+### 2026-01-20: Resource Interception (Interop Phase 2)
+
+**Goal:** Intercept HTTP requests and provide custom responses from Java (virtual files).
+
+**API Added:**
+```java
+// 1. Register URL pattern to intercept (context 0 = ALL resources)
+webView.addWebResourceRequestedFilter("https://virtual.local/*", 0);
+
+// 2. Register handler for intercepted requests
+webView.addWebResourceRequested(request -> {
+    log.info("Intercepted: {} {}", request.getMethod(), request.getUri());
+
+    // Provide custom response
+    byte[] body = "{\"hello\": \"from Java\"}".getBytes(StandardCharsets.UTF_8);
+    request.setResponse(200, "OK", "application/json", body);
+});
+```
+
+**Implementation Notes:**
+- Uses `ICoreWebView2WebResourceRequestedEventHandler` for event handling
+- Creates `IStream` via `CreateStreamOnHGlobal` (from `ole32.dll`, lazy-loaded) + `IStream::Write` for response body
+- Response created via `ICoreWebView2Environment::CreateWebResourceResponse`
+- Handler callback receives `WebResourceRequestInfo` with URI, method, and `setResponse()` capability
+- **CORS headers required:** Responses must include `Access-Control-Allow-Origin: *` for fetch to work
+
+**Gotchas:**
+- `CreateStreamOnHGlobal` is in `ole32.dll`, not WebView2Loader.dll — requires manual FFM downcall via `SymbolLookup.libraryLookup()`
+- Must seek IStream back to position 0 after writing, before passing to WebView2
+- Without CORS headers, fetch() fails with "TypeError: Failed to fetch" even though interception succeeds
+
+**FFI Files Added:**
+- `ICoreWebView2WebResourceRequestedEventHandler.java` + Vtbl
+- `ICoreWebView2WebResourceRequestedEventArgs.java` + Vtbl
+- `ICoreWebView2WebResourceRequest.java` + Vtbl
+- `ICoreWebView2WebResourceResponse.java` + Vtbl
+- `IStream.java` + Vtbl
+
+**Test Frame:** `VW_Interop_Test_02` - validates resource interception by:
+1. Adding filter for `https://virtual.local/*`
+2. Registering handler that returns JSON
+3. Loading HTML page that fetches virtual URL
+4. Verifying fetch received Java-provided response
 
 ---
 
@@ -197,7 +241,7 @@ webView.addScriptToExecuteOnDocumentCreated(script, scriptId -> {
 
 - [x] Refactor `WebView2Control` to `DS_WebView2 extends DS_CustomControl` (proper SWT widget) — Done 2026-01-20
 - [x] Script Injection (`AddScriptToExecuteOnDocumentCreated`) — Done 2026-01-20
-- [ ] Resource Interception (`AddWebResourceRequestedFilter`, `add_WebResourceRequested`)
+- [x] Resource Interception (`AddWebResourceRequestedFilter`, `add_WebResourceRequested`) — Done 2026-01-20
 - [ ] DevTools Protocol (`CallDevToolsProtocolMethod`)
 - [ ] Host Objects (`AddHostObjectToScript`) — requires IDispatch COM implementation
 - [ ] Investigate if `WS_CLIPCHILDREN` window style is needed

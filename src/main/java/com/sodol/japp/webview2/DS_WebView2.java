@@ -78,6 +78,61 @@ public class DS_WebView2 extends DS_CustomControl {
     private MemorySegment webMessageHandlerVtbl;
     private final AtomicInteger webMessageHandlerRefCount = new AtomicInteger(1);
 
+    // ========== WebResourceRequested (Resource Interception) ==========
+    private WebResourceRequestedHandler resourceRequestedHandler;
+    private MemorySegment webResourceRequestedHandlerInstance;
+    private MemorySegment webResourceRequestedHandlerVtbl;
+    private final AtomicInteger webResourceRequestedHandlerRefCount = new AtomicInteger(1);
+
+    /**
+     * Handler interface for intercepted web resource requests.
+     */
+    @FunctionalInterface
+    public interface WebResourceRequestedHandler {
+        /**
+         * Called when a web resource request matches a registered filter.
+         * @param request the request info with URI, method, and ability to set response
+         */
+        void onRequest(WebResourceRequestInfo request);
+    }
+
+    /**
+     * Information about an intercepted web resource request.
+     * Call setResponse() to provide a custom response, or do nothing to let the request proceed normally.
+     */
+    public class WebResourceRequestInfo {
+        private final String uri;
+        private final String method;
+        private final MemorySegment eventArgs;
+        private boolean responseSet = false;
+
+        WebResourceRequestInfo(String uri, String method, MemorySegment eventArgs) {
+            this.uri = uri;
+            this.method = method;
+            this.eventArgs = eventArgs;
+        }
+
+        public String getUri() { return uri; }
+        public String getMethod() { return method; }
+        public boolean isResponseSet() { return responseSet; }
+
+        /**
+         * Set a custom response for this request.
+         * @param statusCode HTTP status code (e.g., 200)
+         * @param reasonPhrase HTTP reason phrase (e.g., "OK")
+         * @param contentType Content-Type header value
+         * @param body response body bytes
+         */
+        public void setResponse(int statusCode, String reasonPhrase, String contentType, byte[] body) {
+            if (responseSet) {
+                log.warn("setResponse: response already set for {}", uri);
+                return;
+            }
+            responseSet = true;
+            setResourceResponse(eventArgs, statusCode, reasonPhrase, contentType, body);
+        }
+    }
+
     // ========== Constructor ==========
 
     public DS_WebView2(Composite parent, int style) {
@@ -217,6 +272,69 @@ public class DS_WebView2 extends DS_CustomControl {
 
         int hr = ICoreWebView2Vtbl.AddScriptToExecuteOnDocumentCreated.invoke(fn, wv, toWideString(script), handler);
         log.trace("addScriptToExecuteOnDocumentCreated: hr=0x{}", Integer.toHexString(hr));
+    }
+
+    /**
+     * Add a filter for which web resource requests should be intercepted.
+     * Must be called before addWebResourceRequested() for the filter to take effect.
+     *
+     * @param uriPattern URI pattern to match (e.g., "https://virtual.local/*" or "*" for all)
+     * @param resourceContext resource context filter (0 = ALL, see COREWEBVIEW2_WEB_RESOURCE_CONTEXT_*)
+     */
+    public void addWebResourceRequestedFilter(String uriPattern, int resourceContext) {
+        long wvAddr = this.webviewAddr;
+        if (wvAddr == 0) {
+            log.warn("addWebResourceRequestedFilter: webview not ready");
+            return;
+        }
+        log.trace("addWebResourceRequestedFilter: uriPattern={}, context={}", uriPattern, resourceContext);
+
+        MemorySegment wv = MemorySegment.ofAddress(wvAddr)
+                .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
+
+        MemorySegment vtblPtr = wv.get(ValueLayout.ADDRESS, 0);
+        MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
+        MemorySegment fn = ICoreWebView2Vtbl.AddWebResourceRequestedFilter(vtbl);
+
+        int hr = ICoreWebView2Vtbl.AddWebResourceRequestedFilter.invoke(fn, wv, toWideString(uriPattern), resourceContext);
+        log.info("addWebResourceRequestedFilter: hr=0x{}", Integer.toHexString(hr));
+    }
+
+    /**
+     * Register a handler for intercepted web resource requests.
+     * Call addWebResourceRequestedFilter() first to specify which requests to intercept.
+     *
+     * @param handler callback invoked for each matching request
+     */
+    public void addWebResourceRequested(WebResourceRequestedHandler handler) {
+        long wvAddr = this.webviewAddr;
+        if (wvAddr == 0) {
+            log.warn("addWebResourceRequested: webview not ready");
+            return;
+        }
+        this.resourceRequestedHandler = handler;
+        log.trace("addWebResourceRequested: registering handler");
+
+        MemorySegment wv = MemorySegment.ofAddress(wvAddr)
+                .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
+
+        MemorySegment vtblPtr = wv.get(ValueLayout.ADDRESS, 0);
+        MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
+
+        // Create handler
+        webResourceRequestedHandlerVtbl = arena.allocate(ICoreWebView2WebResourceRequestedEventHandlerVtbl.layout());
+        ICoreWebView2WebResourceRequestedEventHandlerVtbl.QueryInterface(webResourceRequestedHandlerVtbl, createQueryInterfaceStub());
+        ICoreWebView2WebResourceRequestedEventHandlerVtbl.AddRef(webResourceRequestedHandlerVtbl, createAddRefStub(webResourceRequestedHandlerRefCount));
+        ICoreWebView2WebResourceRequestedEventHandlerVtbl.Release(webResourceRequestedHandlerVtbl, createReleaseStub(webResourceRequestedHandlerRefCount));
+        ICoreWebView2WebResourceRequestedEventHandlerVtbl.Invoke(webResourceRequestedHandlerVtbl, createWebResourceRequestedInvokeStub());
+
+        webResourceRequestedHandlerInstance = arena.allocate(ICoreWebView2WebResourceRequestedEventHandler.layout());
+        webResourceRequestedHandlerInstance.set(ValueLayout.ADDRESS, 0, webResourceRequestedHandlerVtbl);
+
+        MemorySegment tokenOut = arena.allocate(EventRegistrationToken.layout());
+        MemorySegment addFn = ICoreWebView2Vtbl.add_WebResourceRequested(vtbl);
+        int hr = ICoreWebView2Vtbl.add_WebResourceRequested.invoke(addFn, wv, webResourceRequestedHandlerInstance, tokenOut);
+        log.info("addWebResourceRequested: hr=0x{}", Integer.toHexString(hr));
     }
 
     // ========== Internal: Initialization Callbacks ==========
@@ -698,6 +816,154 @@ public class DS_WebView2 extends DS_CustomControl {
         return 0;
     }
 
+    private MemorySegment createWebResourceRequestedInvokeStub() {
+        try {
+            MethodHandle mh = MethodHandles.lookup()
+                    .findVirtual(this.getClass(), "webResourceRequestedInvoke",
+                            MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class, MemorySegment.class))
+                    .bindTo(this);
+            return Linker.nativeLinker().upcallStub(mh,
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT,
+                            ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS),
+                    arena);
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private int webResourceRequestedInvoke(MemorySegment self, MemorySegment sender, MemorySegment argsRaw) {
+        try {
+            if (resourceRequestedHandler == null) {
+                log.trace("webResourceRequestedInvoke: no handler registered");
+                return 0;
+            }
+
+            MemorySegment args = argsRaw.reinterpret(ICoreWebView2WebResourceRequestedEventArgs.layout().byteSize());
+            MemorySegment argsVtblPtr = args.get(ValueLayout.ADDRESS, 0);
+            MemorySegment argsVtbl = argsVtblPtr.reinterpret(ICoreWebView2WebResourceRequestedEventArgsVtbl.layout().byteSize());
+
+            // Get the request object
+            MemorySegment requestPtr = arena.allocate(ValueLayout.ADDRESS);
+            MemorySegment getRequestFn = ICoreWebView2WebResourceRequestedEventArgsVtbl.get_Request(argsVtbl);
+            int hr = ICoreWebView2WebResourceRequestedEventArgsVtbl.get_Request.invoke(getRequestFn, args, requestPtr);
+
+            if (hr != 0 || requestPtr.get(ValueLayout.ADDRESS, 0).address() == 0) {
+                log.error("webResourceRequestedInvoke: get_Request failed hr=0x{}", Integer.toHexString(hr));
+                return 0;
+            }
+
+            MemorySegment request = requestPtr.get(ValueLayout.ADDRESS, 0)
+                    .reinterpret(ICoreWebView2WebResourceRequest.layout().byteSize());
+            MemorySegment requestVtblPtr = request.get(ValueLayout.ADDRESS, 0);
+            MemorySegment requestVtbl = requestVtblPtr.reinterpret(ICoreWebView2WebResourceRequestVtbl.layout().byteSize());
+
+            // Get URI
+            MemorySegment uriPtr = arena.allocate(ValueLayout.ADDRESS);
+            MemorySegment getUriFn = ICoreWebView2WebResourceRequestVtbl.get_Uri(requestVtbl);
+            ICoreWebView2WebResourceRequestVtbl.get_Uri.invoke(getUriFn, request, uriPtr);
+            String uri = (uriPtr.get(ValueLayout.ADDRESS, 0).address() != 0)
+                    ? fromWideString(uriPtr.get(ValueLayout.ADDRESS, 0)) : "";
+
+            // Get Method
+            MemorySegment methodPtr = arena.allocate(ValueLayout.ADDRESS);
+            MemorySegment getMethodFn = ICoreWebView2WebResourceRequestVtbl.get_Method(requestVtbl);
+            ICoreWebView2WebResourceRequestVtbl.get_Method.invoke(getMethodFn, request, methodPtr);
+            String method = (methodPtr.get(ValueLayout.ADDRESS, 0).address() != 0)
+                    ? fromWideString(methodPtr.get(ValueLayout.ADDRESS, 0)) : "GET";
+
+            log.info("webResourceRequestedInvoke: {} {}", method, uri);
+
+            WebResourceRequestInfo info = new WebResourceRequestInfo(uri, method, args);
+            resourceRequestedHandler.onRequest(info);
+
+        } catch (Throwable t) {
+            log.error("webResourceRequestedInvoke: EXCEPTION", t);
+        }
+        return 0;
+    }
+
+    private void setResourceResponse(MemorySegment eventArgs, int statusCode, String reasonPhrase,
+                                     String contentType, byte[] body) {
+        try {
+            long envAddr = this.environmentAddr;
+            if (envAddr == 0) {
+                log.error("setResourceResponse: environment not available");
+                return;
+            }
+
+            // Create IStream using CreateStreamOnHGlobal from ole32.dll
+            MemorySegment streamPtr = arena.allocate(ValueLayout.ADDRESS);
+            int hr = createStreamOnHGlobal(MemorySegment.NULL, 1, streamPtr);
+            if (hr != 0) {
+                log.error("setResourceResponse: CreateStreamOnHGlobal failed hr=0x{}", Integer.toHexString(hr));
+                return;
+            }
+
+            MemorySegment stream = streamPtr.get(ValueLayout.ADDRESS, 0);
+            if (stream.address() == 0) {
+                log.error("setResourceResponse: CreateStreamOnHGlobal returned null stream");
+                return;
+            }
+
+            // Write body to stream using IStream::Write
+            MemorySegment streamObj = stream.reinterpret(IStream.layout().byteSize());
+            MemorySegment streamVtblPtr = streamObj.get(ValueLayout.ADDRESS, 0);
+            MemorySegment streamVtbl = streamVtblPtr.reinterpret(IStreamVtbl.layout().byteSize());
+
+            MemorySegment bodyMem = arena.allocate(body.length);
+            bodyMem.copyFrom(MemorySegment.ofArray(body));
+            MemorySegment bytesWritten = arena.allocate(ValueLayout.JAVA_INT);
+
+            MemorySegment writeFn = IStreamVtbl.Write(streamVtbl);
+            hr = IStreamVtbl.Write.invoke(writeFn, streamObj, bodyMem, body.length, bytesWritten);
+            if (hr != 0) {
+                log.error("setResourceResponse: IStream::Write failed hr=0x{}", Integer.toHexString(hr));
+                return;
+            }
+
+            // Seek back to start of stream for reading
+            MemorySegment seekFn = IStreamVtbl.Seek(streamVtbl);
+            MemorySegment zeroOffset = arena.allocate(_LARGE_INTEGER.layout());
+            _LARGE_INTEGER.QuadPart(zeroOffset, 0L);
+            IStreamVtbl.Seek.invoke(seekFn, streamObj, zeroOffset, 0, MemorySegment.NULL);
+
+            // Create response using environment
+            MemorySegment env = MemorySegment.ofAddress(envAddr)
+                    .reinterpret(ICoreWebView2Environment.layout().byteSize(), arena, null);
+            MemorySegment envVtblPtr = env.get(ValueLayout.ADDRESS, 0);
+            MemorySegment envVtbl = envVtblPtr.reinterpret(ICoreWebView2EnvironmentVtbl.layout().byteSize());
+
+            // Build headers string with CORS support
+            String headers = "Content-Type: " + contentType + "\r\n" +
+                    "Access-Control-Allow-Origin: *";
+
+            MemorySegment responsePtr = arena.allocate(ValueLayout.ADDRESS);
+            MemorySegment createFn = ICoreWebView2EnvironmentVtbl.CreateWebResourceResponse(envVtbl);
+            hr = ICoreWebView2EnvironmentVtbl.CreateWebResourceResponse.invoke(
+                    createFn, env, stream, statusCode, toWideString(reasonPhrase), toWideString(headers), responsePtr);
+
+            if (hr != 0) {
+                log.error("setResourceResponse: CreateWebResourceResponse failed hr=0x{}", Integer.toHexString(hr));
+                return;
+            }
+
+            MemorySegment response = responsePtr.get(ValueLayout.ADDRESS, 0);
+
+            // Set response on event args
+            MemorySegment argsVtblPtr = eventArgs.get(ValueLayout.ADDRESS, 0);
+            MemorySegment argsVtbl = argsVtblPtr.reinterpret(ICoreWebView2WebResourceRequestedEventArgsVtbl.layout().byteSize());
+            MemorySegment putResponseFn = ICoreWebView2WebResourceRequestedEventArgsVtbl.put_Response(argsVtbl);
+            hr = ICoreWebView2WebResourceRequestedEventArgsVtbl.put_Response.invoke(putResponseFn, eventArgs, response);
+
+            log.info("setResourceResponse: put_Response hr=0x{}, statusCode={}, contentType={}",
+                    Integer.toHexString(hr), statusCode, contentType);
+
+        } catch (Throwable t) {
+            log.error("setResourceResponse: EXCEPTION", t);
+        }
+    }
+
     // ========== Internal: Utilities ==========
 
     private MemorySegment toWideString(String s) {
@@ -717,5 +983,40 @@ public class DS_WebView2 extends DS_CustomControl {
         byte[] bytes = new byte[len * 2];
         MemorySegment.copy(unbounded, ValueLayout.JAVA_BYTE, 0, bytes, 0, bytes.length);
         return new String(bytes, StandardCharsets.UTF_16LE);
+    }
+
+    // ========== Internal: ole32.dll CreateStreamOnHGlobal (lazy loaded) ==========
+
+    private static volatile MethodHandle createStreamOnHGlobalHandle;
+
+    private static MethodHandle getCreateStreamOnHGlobalHandle() {
+        MethodHandle h = createStreamOnHGlobalHandle;
+        if (h == null) {
+            synchronized (DS_WebView2.class) {
+                h = createStreamOnHGlobalHandle;
+                if (h == null) {
+                    SymbolLookup ole32 = SymbolLookup.libraryLookup("ole32.dll", Arena.global());
+                    MemorySegment addr = ole32.findOrThrow("CreateStreamOnHGlobal");
+                    h = Linker.nativeLinker().downcallHandle(addr,
+                            FunctionDescriptor.of(ValueLayout.JAVA_INT,
+                                    ValueLayout.ADDRESS,  // HGLOBAL hGlobal
+                                    ValueLayout.JAVA_INT, // BOOL fDeleteOnRelease
+                                    ValueLayout.ADDRESS   // LPSTREAM *ppstm
+                            ));
+                    createStreamOnHGlobalHandle = h;
+                    log.trace("Loaded CreateStreamOnHGlobal from ole32.dll");
+                }
+            }
+        }
+        return h;
+    }
+
+    private static int createStreamOnHGlobal(MemorySegment hGlobal, int fDeleteOnRelease, MemorySegment ppstm) {
+        try {
+            return (int) getCreateStreamOnHGlobalHandle().invokeExact(hGlobal, fDeleteOnRelease, ppstm);
+        } catch (Throwable t) {
+            log.error("createStreamOnHGlobal: EXCEPTION", t);
+            return -1;
+        }
     }
 }
