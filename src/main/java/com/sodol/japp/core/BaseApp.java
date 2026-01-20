@@ -5,6 +5,7 @@ import com.sodol.infra.ErrorCollector;
 import com.sodol.infra.UIAppender;
 import com.sodol.japp.core.cfg.*;
 import com.sodol.japp.core.layouts.*;
+import com.sodol.japp.debug_api.DebugApiServer;
 import com.sodol.japp.subapps.default_subapp.DefaultSubapp;
 import com.sodol.japp.ui.options.OptionsDlg;
 import com.sodol.japp.ui.options.SubappsTabProducer;
@@ -303,6 +304,12 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         Globals.app = this;
 
         super.init(args);
+
+        // Create and start debug API server (if not disabled)
+        this.debugApiServer = new DebugApiServer(this);
+        if (!isNoDebugApiFlag()) {
+            debugApiServer.start();
+        }
 
         // Load file path favorites (before subapps need it)
         filePathFavorites = new FilePathFavoritesCfg();

@@ -1,7 +1,7 @@
 package com.sodol.japp.core;
 
+import com.sodol.japp.debug_api.DebugApiServer;
 // Commented out - no japp analog yet:
-// import com.sodol.dscw.debug_api.DebugApiServer;
 // import com.sodol.dscw.subapps.defaultsubapp.DefaultSubappSettings;
 // import com.sodol.infra.DebugCursor;
 // import com.sodol.infra.DebugCursorImage;
@@ -61,6 +61,8 @@ public interface App {
     public Path getWorkingDirectory();
 
     public boolean isNoDebugApiFlag();
+
+    public DebugApiServer getDebugApiServer();
 
     // Commented out - no japp analog yet:
     // public DebugSettings getDebugSettings();

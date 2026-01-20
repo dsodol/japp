@@ -1,5 +1,6 @@
 package com.sodol.japp.core;
 
+import com.sodol.japp.debug_api.DebugApiServer;
 import com.sodol.infra.AppLogger;
 import com.sodol.infra.ParentProcessTree;
 import com.sodol.infra.buildnumber.BuildNumber;
@@ -90,6 +91,8 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
     protected double dpiScaleX = 1.0;
     protected double dpiScaleY = 1.0;
+
+    protected DebugApiServer debugApiServer;
 
     public BaseApp_GUI_Foundation() {
 
@@ -775,5 +778,9 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
     public double getDpiScaleY() {
         return dpiScaleY;
+    }
+
+    public DebugApiServer getDebugApiServer() {
+        return debugApiServer;
     }
 }
