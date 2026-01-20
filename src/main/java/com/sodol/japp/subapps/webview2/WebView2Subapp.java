@@ -20,6 +20,7 @@ public class WebView2Subapp extends Subapp {
     protected DshtmlEditorPocFrame dshtmlEditorPocFrame;
     protected VW_Interop_Test_01 interopTest01;
     protected VW_Interop_Test_02 interopTest02;
+    protected VW_Interop_Test_03 interopTest03;
 
     public WebView2Subapp(App app) {
         super(app);
@@ -27,6 +28,7 @@ public class WebView2Subapp extends Subapp {
         dshtmlEditorPocFrame = new DshtmlEditorPocFrame(this);
         interopTest01 = new VW_Interop_Test_01(this);
         interopTest02 = new VW_Interop_Test_02(this);
+        interopTest03 = new VW_Interop_Test_03(this);
     }
 
     @Override

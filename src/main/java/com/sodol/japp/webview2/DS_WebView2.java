@@ -275,6 +275,38 @@ public class DS_WebView2 extends DS_CustomControl {
     }
 
     /**
+     * Call a Chrome DevTools Protocol method.
+     * See https://chromedevtools.github.io/devtools-protocol/ for available methods.
+     *
+     * @param methodName CDP method name (e.g., "Page.captureScreenshot", "DOM.getDocument")
+     * @param parametersAsJson JSON string of parameters (e.g., "{}" or "{\"format\":\"png\"}")
+     * @param onResult callback receiving JSON result string
+     */
+    public void callDevToolsProtocolMethod(String methodName, String parametersAsJson, Consumer<String> onResult) {
+        long wvAddr = this.webviewAddr;
+        if (wvAddr == 0) {
+            log.warn("callDevToolsProtocolMethod: webview not ready");
+            if (onResult != null) onResult.accept(null);
+            return;
+        }
+        log.trace("callDevToolsProtocolMethod: {} {}", methodName, parametersAsJson);
+
+        MemorySegment wv = MemorySegment.ofAddress(wvAddr)
+                .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
+
+        // Reuse ExecuteScriptCompletedHandler - same Invoke signature (HRESULT, LPCWSTR)
+        MemorySegment handler = createDevToolsProtocolMethodCompletedHandler(onResult);
+
+        MemorySegment vtblPtr = wv.get(ValueLayout.ADDRESS, 0);
+        MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
+        MemorySegment fn = ICoreWebView2Vtbl.CallDevToolsProtocolMethod(vtbl);
+
+        int hr = ICoreWebView2Vtbl.CallDevToolsProtocolMethod.invoke(fn, wv,
+                toWideString(methodName), toWideString(parametersAsJson), handler);
+        log.trace("callDevToolsProtocolMethod: hr=0x{}", Integer.toHexString(hr));
+    }
+
+    /**
      * Add a filter for which web resource requests should be intercepted.
      * Must be called before addWebResourceRequested() for the filter to take effect.
      *
@@ -611,6 +643,20 @@ public class DS_WebView2 extends DS_CustomControl {
         return instance;
     }
 
+    private MemorySegment createDevToolsProtocolMethodCompletedHandler(Consumer<String> onResult) {
+        MemorySegment vtbl = arena.allocate(ICoreWebView2CallDevToolsProtocolMethodCompletedHandlerVtbl.layout());
+
+        ICoreWebView2CallDevToolsProtocolMethodCompletedHandlerVtbl.QueryInterface(vtbl, createQueryInterfaceStub());
+        AtomicInteger refCount = new AtomicInteger(1);
+        ICoreWebView2CallDevToolsProtocolMethodCompletedHandlerVtbl.AddRef(vtbl, createAddRefStub(refCount));
+        ICoreWebView2CallDevToolsProtocolMethodCompletedHandlerVtbl.Release(vtbl, createReleaseStub(refCount));
+        ICoreWebView2CallDevToolsProtocolMethodCompletedHandlerVtbl.Invoke(vtbl, createDevToolsInvokeStub(onResult));
+
+        MemorySegment instance = arena.allocate(ICoreWebView2CallDevToolsProtocolMethodCompletedHandler.layout());
+        instance.set(ValueLayout.ADDRESS, 0, vtbl);
+        return instance;
+    }
+
     // ========== Internal: IUnknown Stubs ==========
 
     private MemorySegment createQueryInterfaceStub() {
@@ -765,6 +811,42 @@ public class DS_WebView2 extends DS_CustomControl {
             }
         } catch (Throwable t) {
             log.error("scriptInvoke: EXCEPTION", t);
+        }
+        return 0;
+    }
+
+    private MemorySegment createDevToolsInvokeStub(Consumer<String> onResult) {
+        try {
+            ScriptResultHolder holder = new ScriptResultHolder(onResult);
+            scriptResultHolders.add(holder);
+
+            MethodHandle mh = MethodHandles.lookup()
+                    .findStatic(MethodHandles.lookup().lookupClass(), "devToolsInvoke",
+                            MethodType.methodType(int.class, ScriptResultHolder.class,
+                                    MemorySegment.class, int.class, MemorySegment.class))
+                    .bindTo(holder);
+            return Linker.nativeLinker().upcallStub(mh,
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT,
+                            ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS),
+                    arena);
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static int devToolsInvoke(ScriptResultHolder holder, MemorySegment self, int errorCode, MemorySegment resultPtr) {
+        try {
+            String result = null;
+            if (errorCode == 0 && resultPtr.address() != 0) {
+                result = fromWideString(resultPtr);
+            }
+            log.info("devToolsInvoke: errorCode=0x{}, result={}", Integer.toHexString(errorCode), result);
+            if (holder.onResult() != null) {
+                holder.onResult().accept(result);
+            }
+        } catch (Throwable t) {
+            log.error("devToolsInvoke: EXCEPTION", t);
         }
         return 0;
     }

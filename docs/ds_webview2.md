@@ -188,7 +188,7 @@ webView.addScriptToExecuteOnDocumentCreated(script, scriptId -> {
 |-------|---------|
 | `VW_Interop_Test_01` | Script Injection |
 | `VW_Interop_Test_02` | Resource Interception |
-| `VW_Interop_Test_03` | DevTools Protocol (planned) |
+| `VW_Interop_Test_03` | DevTools Protocol |
 | `VW_Interop_Test_04` | Host Objects (planned) |
 
 ### 2026-01-20: Resource Interception (Interop Phase 2)
@@ -235,6 +235,45 @@ webView.addWebResourceRequested(request -> {
 3. Loading HTML page that fetches virtual URL
 4. Verifying fetch received Java-provided response
 
+### 2026-01-20: DevTools Protocol (Interop Phase 3)
+
+**Goal:** Call Chrome DevTools Protocol methods from Java.
+
+**API Added:**
+```java
+webView.callDevToolsProtocolMethod("Browser.getVersion", "{}", result -> {
+    // result is JSON string with version info
+});
+
+webView.callDevToolsProtocolMethod("DOM.getDocument", "{}", result -> {
+    // result is JSON with DOM tree
+});
+```
+
+**Implementation Notes:**
+- Uses `ICoreWebView2CallDevToolsProtocolMethodCompletedHandler` for callback
+- Handler has same `Invoke(HRESULT, LPCWSTR)` signature as ExecuteScriptCompletedHandler
+- Result is always a JSON string (CDP responses are JSON-RPC style)
+
+**Useful CDP Methods:**
+| Method | Description |
+|--------|-------------|
+| `Browser.getVersion` | Browser and V8 version info |
+| `DOM.getDocument` | DOM tree root node |
+| `Page.getFrameTree` | Frame/iframe hierarchy |
+| `Page.captureScreenshot` | Capture page as base64 PNG |
+| `Network.enable` | Start network event monitoring |
+
+**FFI Files Added:**
+- `ICoreWebView2CallDevToolsProtocolMethodCompletedHandler.java` + Vtbl
+
+**Test Frame:** `VW_Interop_Test_03` - validates DevTools Protocol by:
+1. Loading a test HTML page
+2. Calling various CDP methods (Browser.getVersion, DOM.getDocument, Page.getFrameTree)
+3. Displaying JSON results
+
+**Reference:** https://chromedevtools.github.io/devtools-protocol/
+
 ---
 
 ## 4. Known Issues / TODO
@@ -242,7 +281,7 @@ webView.addWebResourceRequested(request -> {
 - [x] Refactor `WebView2Control` to `DS_WebView2 extends DS_CustomControl` (proper SWT widget) — Done 2026-01-20
 - [x] Script Injection (`AddScriptToExecuteOnDocumentCreated`) — Done 2026-01-20
 - [x] Resource Interception (`AddWebResourceRequestedFilter`, `add_WebResourceRequested`) — Done 2026-01-20
-- [ ] DevTools Protocol (`CallDevToolsProtocolMethod`)
+- [x] DevTools Protocol (`CallDevToolsProtocolMethod`) — Done 2026-01-20
 - [ ] Host Objects (`AddHostObjectToScript`) — requires IDispatch COM implementation
 - [ ] Investigate if `WS_CLIPCHILDREN` window style is needed
 - [ ] Add navigation controls (back, forward, refresh)
