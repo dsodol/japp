@@ -146,7 +146,7 @@ public class WebView2Frame extends SingletonFrame {
         webView2.addMessageListener(editorController::handleMessage);
 
         // Load the editor HTML
-        Path editorPath = getApp().getWorkingDirectory().resolve("data_runtime/webview2/editor.html");
+        Path editorPath = getApp().getWorkingDirectory().resolve("data/webview2_test/editor.html");
         String url = editorPath.toUri().toString();
         log.info("Loading editor: {}", url);
         webView2.navigate(url);
@@ -162,7 +162,7 @@ public class WebView2Frame extends SingletonFrame {
     }
 
     private void loadSampleHtml() {
-        Path htmlPath = getApp().getWorkingDirectory().resolve("data_runtime/webview2_sample.html");
+        Path htmlPath = getApp().getWorkingDirectory().resolve("data/webview2_test/webview2_sample.html");
         String url = htmlPath.toUri().toString();
         log.info("Loading: {}", url);
         webView2.navigate(url);
