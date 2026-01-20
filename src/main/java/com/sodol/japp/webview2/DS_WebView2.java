@@ -191,6 +191,34 @@ public class DS_WebView2 extends DS_CustomControl {
         messageListeners.add(listener);
     }
 
+    /**
+     * Inject JavaScript that runs on every document created, before any page scripts.
+     * @param script JavaScript code to inject
+     * @param onScriptId callback receiving the script ID (can be used to remove later)
+     */
+    public void addScriptToExecuteOnDocumentCreated(String script, Consumer<String> onScriptId) {
+        long wvAddr = this.webviewAddr;
+        if (wvAddr == 0) {
+            log.warn("addScriptToExecuteOnDocumentCreated: webview not ready");
+            if (onScriptId != null) onScriptId.accept(null);
+            return;
+        }
+        log.trace("addScriptToExecuteOnDocumentCreated: {}", script);
+
+        MemorySegment wv = MemorySegment.ofAddress(wvAddr)
+                .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
+
+        // Reuse ExecuteScriptCompletedHandler - same Invoke signature (errorCode, LPCWSTR)
+        MemorySegment handler = createExecuteScriptCompletedHandler(onScriptId);
+
+        MemorySegment vtblPtr = wv.get(ValueLayout.ADDRESS, 0);
+        MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
+        MemorySegment fn = ICoreWebView2Vtbl.AddScriptToExecuteOnDocumentCreated(vtbl);
+
+        int hr = ICoreWebView2Vtbl.AddScriptToExecuteOnDocumentCreated.invoke(fn, wv, toWideString(script), handler);
+        log.trace("addScriptToExecuteOnDocumentCreated: hr=0x{}", Integer.toHexString(hr));
+    }
+
     // ========== Internal: Initialization Callbacks ==========
 
     private void onEnvironmentCreated(int errorCode, MemorySegment envRaw) {

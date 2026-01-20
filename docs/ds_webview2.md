@@ -163,11 +163,43 @@ Since japp calls `User32.SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER
 
 **Lesson:** When interfacing with native APIs that expect pixel coordinates (like WebView2), always use Win32 functions (`OS.GetClientRect`) rather than SWT abstractions (`getClientArea()`) which may apply DPI scaling.
 
+### 2026-01-20: Script Injection (Interop Phase 1)
+
+**Goal:** Implement `AddScriptToExecuteOnDocumentCreated` - inject JavaScript that runs before any page scripts.
+
+**API Added:**
+```java
+webView.addScriptToExecuteOnDocumentCreated(script, scriptId -> {
+    // scriptId can be used to remove the script later
+});
+```
+
+**Implementation Notes:**
+- Reused `ICoreWebView2ExecuteScriptCompletedHandlerVtbl` since both handlers have identical `Invoke(HRESULT, LPCWSTR)` signature
+- Script persists across navigations until explicitly removed
+
+**Test Frame:** `VW_Interop_Test_01` - validates script injection works by:
+1. Injecting script that sets `window.injectedValue = "INJECTED_BY_JAVA"`
+2. Loading test HTML that reads `window.injectedValue`
+3. Verifying the value was available before page scripts ran
+
+**Interop Test Frame Naming Scheme:**
+| Frame | Feature |
+|-------|---------|
+| `VW_Interop_Test_01` | Script Injection |
+| `VW_Interop_Test_02` | Resource Interception (planned) |
+| `VW_Interop_Test_03` | DevTools Protocol (planned) |
+| `VW_Interop_Test_04` | Host Objects (planned) |
+
 ---
 
 ## 4. Known Issues / TODO
 
 - [x] Refactor `WebView2Control` to `DS_WebView2 extends DS_CustomControl` (proper SWT widget) — Done 2026-01-20
+- [x] Script Injection (`AddScriptToExecuteOnDocumentCreated`) — Done 2026-01-20
+- [ ] Resource Interception (`AddWebResourceRequestedFilter`, `add_WebResourceRequested`)
+- [ ] DevTools Protocol (`CallDevToolsProtocolMethod`)
+- [ ] Host Objects (`AddHostObjectToScript`) — requires IDispatch COM implementation
 - [ ] Investigate if `WS_CLIPCHILDREN` window style is needed
 - [ ] Add navigation controls (back, forward, refresh)
 - [ ] Add navigation events (started, completed, failed)

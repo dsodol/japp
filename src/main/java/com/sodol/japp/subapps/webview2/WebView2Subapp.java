@@ -17,10 +17,14 @@ public class WebView2Subapp extends Subapp {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected VW_03_Frame vw03Frame;
+    protected DshtmlEditorPocFrame dshtmlEditorPocFrame;
+    protected VW_Interop_Test_01 interopTest01;
 
     public WebView2Subapp(App app) {
         super(app);
         vw03Frame = new VW_03_Frame(this);
+        dshtmlEditorPocFrame = new DshtmlEditorPocFrame(this);
+        interopTest01 = new VW_Interop_Test_01(this);
     }
 
     @Override
