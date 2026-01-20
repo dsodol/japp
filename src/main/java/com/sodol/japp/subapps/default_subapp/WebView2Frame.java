@@ -248,8 +248,14 @@ public class WebView2Frame extends SingletonFrame {
             MemorySegment envHandler = createEnvironmentCompletedHandler();
             log.trace("initialize: envHandler=0x{}", Long.toHexString(envHandler.address()));
 
+            // Set user data folder to avoid creating folder next to executable (e.g., BaseApp.exe.WebView2/)
+            // See: https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/user-data-folder
+            Path userDataFolder = Path.of("data_runtime/webview2_userdata");
+            MemorySegment userDataPathSeg = toWideString(userDataFolder.toAbsolutePath().toString());
+            log.trace("initialize: userDataFolder={}", userDataFolder.toAbsolutePath());
+
             int hr = WebView2.CreateCoreWebView2EnvironmentWithOptions(
-                    MemorySegment.NULL, MemorySegment.NULL, MemorySegment.NULL, envHandler);
+                    MemorySegment.NULL, userDataPathSeg, MemorySegment.NULL, envHandler);
             log.info("initialize: CreateCoreWebView2EnvironmentWithOptions hr=0x{}", Integer.toHexString(hr));
 
             if (hr != 0) {
