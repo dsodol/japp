@@ -21,6 +21,7 @@ public class DefaultSubapp extends Subapp {
     protected IconGeneratorFrame iconGeneratorFrame;
     protected TOCFrame tocFrame;
     protected SnippetsFrame snippetsFrame;
+    protected WebView2Frame webView2Frame;
 
     /*
     protected AppInfoFrame appInfoFrame;
@@ -40,6 +41,7 @@ public class DefaultSubapp extends Subapp {
         iconGeneratorFrame = new IconGeneratorFrame(this);
         tocFrame = new TOCFrame(this);
         snippetsFrame = new SnippetsFrame(this);
+        webView2Frame = new WebView2Frame(this);
     }
 
     @Override
@@ -74,5 +76,9 @@ public class DefaultSubapp extends Subapp {
 
     public SnippetsFrame getSnippetsFrame() {
         return snippetsFrame;
+    }
+
+    public WebView2Frame getWebView2Frame() {
+        return webView2Frame;
     }
 }

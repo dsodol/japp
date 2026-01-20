@@ -1,0 +1,655 @@
+package com.sodol.japp.subapps.default_subapp;
+
+import com.sodol.japp.core.FrameState;
+import com.sodol.japp.core.PanelName;
+import com.sodol.japp.core.SingletonFrame;
+import com.sodol.japp.core.Subapp;
+import dev.webview2.ffi.*;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.events.ControlListener;
+import org.eclipse.swt.graphics.Rectangle;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.Button;
+import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.ToolBar;
+import org.eclipse.swt.widgets.ToolItem;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.foreign.*;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * Singleton frame hosting a WebView2 browser control.
+ */
+public class WebView2Frame extends SingletonFrame {
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    private Composite hostComposite;
+    private WebView2Control webView2;
+    private boolean initialized = false;
+
+    public WebView2Frame(Subapp owner) {
+        super(owner);
+        createContent();
+    }
+
+    @Override
+    public String getTitle() {
+        return "WebView2";
+    }
+
+    @Override
+    public PanelName getDefaultPanel() {
+        return PanelName.CENTER_LEFT;
+    }
+
+    @Override
+    public void createContent() {
+        GridLayout layout = new GridLayout(1, false);
+        layout.marginWidth = 0;
+        layout.marginHeight = 0;
+        layout.verticalSpacing = 0;
+        setLayout(layout);
+
+        // Toolbar
+        ToolBar toolbar = new ToolBar(this, SWT.FLAT);
+        toolbar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+
+        ToolItem showButton = new ToolItem(toolbar, SWT.PUSH);
+        showButton.setText("Show");
+        showButton.addListener(SWT.Selection, e -> onShowClicked());
+
+        // Host composite for WebView2
+        hostComposite = new Composite(this, SWT.NONE);
+        hostComposite.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+
+        addDisposeListener(e -> {
+            if (webView2 != null) webView2.close();
+        });
+        log.debug("WebView2Frame created");
+    }
+
+    private void onShowClicked() {
+        if (initialized) {
+            log.info("WebView2 already initialized");
+            return;
+        }
+        initialized = true;
+        initWebView2();
+    }
+
+    private void initWebView2() {
+        log.info("Initializing WebView2...");
+        webView2 = new WebView2Control(hostComposite);
+        webView2.initialize(() -> {
+            log.info("WebView2 initialized successfully");
+            getDisplay().asyncExec(this::loadSampleHtml);
+        });
+    }
+
+    private void loadSampleHtml() {
+        Path htmlPath = getApp().getWorkingDirectory().resolve("data_runtime/webview2_sample.html");
+        String url = htmlPath.toUri().toString();
+        log.info("Loading: {}", url);
+        webView2.navigate(url);
+    }
+
+    public void navigate(String url) {
+        if (webView2 != null) webView2.navigate(url);
+    }
+
+    // ==========================================================================
+    // Inner class: WebView2Control - Encapsulates all WebView2 COM/FFM logic
+    // ==========================================================================
+
+    /**
+     * WebView2Control - Embeds Microsoft Edge WebView2 browser control using Java FFM.
+     *
+     * <h2>Overview</h2>
+     * <p>This implementation follows the official Microsoft WebView2 C++ sample line-by-line,
+     * translating COM vtable access patterns directly to Java Foreign Function &amp; Memory API.
+     * No abstraction layers - raw FFM calls matching the C++ exactly.</p>
+     *
+     * <h2>WebView2 Initialization Sequence</h2>
+     * <p>WebView2 uses asynchronous COM callbacks. The sequence is:</p>
+     * <pre>
+     * 1. CreateCoreWebView2EnvironmentWithOptions(NULL, NULL, NULL, envHandler)
+     *    └─► ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler::Invoke(hr, env)
+     *        │
+     * 2.     └─► env-&gt;CreateCoreWebView2Controller(hwnd, ctrlHandler)
+     *            └─► ICoreWebView2CreateCoreWebView2ControllerCompletedHandler::Invoke(hr, ctrl)
+     *                │
+     * 3.             └─► ctrl-&gt;get_CoreWebView2(&amp;webview)
+     *                    ctrl-&gt;put_Bounds(rect)
+     *                    webview-&gt;Navigate(url)
+     * </pre>
+     *
+     * <h2>COM Vtable Pattern</h2>
+     * <p>All COM objects have this memory layout:</p>
+     * <pre>
+     * struct ICoreWebView2Controller {
+     *     ICoreWebView2ControllerVtbl* lpVtbl;  // First 8 bytes = pointer to vtable
+     * };
+     *
+     * struct ICoreWebView2ControllerVtbl {
+     *     // IUnknown methods (offsets 0, 8, 16)
+     *     HRESULT (*QueryInterface)(self, riid, ppv);
+     *     ULONG   (*AddRef)(self);
+     *     ULONG   (*Release)(self);
+     *     // ICoreWebView2Controller methods
+     *     HRESULT (*get_IsVisible)(self, *value);
+     *     HRESULT (*put_IsVisible)(self, value);
+     *     HRESULT (*get_Bounds)(self, *bounds);
+     *     HRESULT (*put_Bounds)(self, bounds);
+     *     ...
+     * };
+     * </pre>
+     *
+     * <p>C++ syntax {@code controller->put_Bounds(rect)} translates to:</p>
+     * <pre>
+     * controller-&gt;lpVtbl-&gt;put_Bounds(controller, rect)
+     * </pre>
+     *
+     * <p>In Java FFM:</p>
+     * <pre>
+     * MemorySegment vtblPtr = controller.get(ValueLayout.ADDRESS, 0);  // read lpVtbl
+     * MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2ControllerVtbl.layout().byteSize());
+     * MemorySegment putBoundsFn = ICoreWebView2ControllerVtbl.put_Bounds(vtbl);
+     * ICoreWebView2ControllerVtbl.put_Bounds.invoke(putBoundsFn, controller, rect);
+     * </pre>
+     *
+     * <h2>References</h2>
+     * <ul>
+     *   <li><a href="https://learn.microsoft.com/en-us/microsoft-edge/webview2/get-started/win32">
+     *       Getting Started with WebView2 in Win32</a></li>
+     *   <li><a href="https://github.com/MicrosoftEdge/WebView2Samples">
+     *       Official WebView2Samples GitHub Repository</a></li>
+     *   <li><a href="https://github.com/MicrosoftEdge/WebView2Samples/blob/main/SampleApps/WebView2APISample/AppWindow.cpp">
+     *       AppWindow.cpp - Main C++ reference implementation</a></li>
+     *   <li><a href="https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2controller">
+     *       ICoreWebView2Controller API Reference</a></li>
+     *   <li><a href="https://github.com/MicrosoftEdge/WebView2Feedback/issues/1124">
+     *       Pure C Implementation Example (GitHub Issue #1124)</a></li>
+     * </ul>
+     *
+     * @see <a href="https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/win32-api-conventions">
+     *      Win32 C++ WebView2 API Conventions</a>
+     */
+    private static class WebView2Control implements AutoCloseable {
+        private static final Logger log = LoggerFactory.getLogger(WebView2Control.class);
+
+        // ========== Host ==========
+        private final Composite host;
+        private final long hwnd;
+
+        // ========== Native Memory ==========
+        private final Arena arena;
+
+        // ========== COM Object Addresses (volatile long for thread-safe cross-thread access) ==========
+        // We store raw addresses instead of MemorySegment objects to avoid any potential
+        // thread-safety issues with MemorySegment object sharing across threads.
+        // Each method creates a fresh MemorySegment from the address when needed.
+
+        /** ICoreWebView2Environment* address */
+        private volatile long environmentAddr;
+
+        /** ICoreWebView2Controller* address */
+        private volatile long controllerAddr;
+
+        /** ICoreWebView2* address */
+        private volatile long webviewAddr;
+
+        // ========== Callback Handlers (prevent GC) ==========
+        private MemorySegment envHandlerInstance;
+        private MemorySegment envHandlerVtbl;
+        private final AtomicInteger envHandlerRefCount = new AtomicInteger(1);
+
+        private MemorySegment ctrlHandlerInstance;
+        private MemorySegment ctrlHandlerVtbl;
+        private final AtomicInteger ctrlHandlerRefCount = new AtomicInteger(1);
+
+        // ========== Callback ==========
+        private Runnable onReady;
+
+        // ========== Constructor ==========
+
+        WebView2Control(Composite host) {
+            this.host = host;
+            this.hwnd = host.handle;
+            this.arena = Arena.ofShared();
+
+            host.addControlListener(ControlListener.controlResizedAdapter(this::handleResize));
+            log.trace("WebView2Control created, hwnd=0x{}", Long.toHexString(hwnd));
+        }
+
+        // ========== Initialization ==========
+
+        /**
+         * Initialize WebView2 asynchronously.
+         * @param onReady called when initialization completes successfully
+         */
+        void initialize(Runnable onReady) {
+            this.onReady = onReady;
+            log.info("initialize: starting...");
+
+            if (hwnd == 0) {
+                log.error("initialize: HWND is 0, cannot proceed");
+                return;
+            }
+
+            // Create environment handler and call CreateCoreWebView2EnvironmentWithOptions
+            MemorySegment envHandler = createEnvironmentCompletedHandler();
+            log.trace("initialize: envHandler=0x{}", Long.toHexString(envHandler.address()));
+
+            int hr = WebView2.CreateCoreWebView2EnvironmentWithOptions(
+                    MemorySegment.NULL, MemorySegment.NULL, MemorySegment.NULL, envHandler);
+            log.info("initialize: CreateCoreWebView2EnvironmentWithOptions hr=0x{}", Integer.toHexString(hr));
+
+            if (hr != 0) {
+                log.error("initialize: failed with hr=0x{}", Integer.toHexString(hr));
+            }
+        }
+
+        /** Step 2: Environment created - create controller. */
+        private void onEnvironmentCreated(int errorCode, MemorySegment envRaw) {
+            log.trace("onEnvironmentCreated: errorCode=0x{}, env=0x{}",
+                    Integer.toHexString(errorCode), Long.toHexString(envRaw.address()));
+
+            if (errorCode != 0) {
+                log.error("onEnvironmentCreated: failed hr=0x{}", Integer.toHexString(errorCode));
+                return;
+            }
+
+            // Store raw address for cross-thread access
+            this.environmentAddr = envRaw.address();
+
+            // Create local segment for immediate use in THIS callback
+            MemorySegment env = MemorySegment.ofAddress(envRaw.address())
+                    .reinterpret(ICoreWebView2Environment.layout().byteSize(), arena, null);
+
+            // env->lpVtbl->CreateCoreWebView2Controller(env, hwnd, handler)
+            MemorySegment ctrlHandler = createControllerCompletedHandler();
+            MemorySegment envVtblPtr = env.get(ValueLayout.ADDRESS, 0);
+            MemorySegment envVtbl = envVtblPtr.reinterpret(ICoreWebView2EnvironmentVtbl.layout().byteSize());
+            MemorySegment createFn = ICoreWebView2EnvironmentVtbl.CreateCoreWebView2Controller(envVtbl);
+
+            log.trace("onEnvironmentCreated: envVtblPtr=0x{}, createFn=0x{}",
+                    Long.toHexString(envVtblPtr.address()), Long.toHexString(createFn.address()));
+
+            int hr = ICoreWebView2EnvironmentVtbl.CreateCoreWebView2Controller.invoke(
+                    createFn, env, MemorySegment.ofAddress(hwnd), ctrlHandler);
+            log.trace("onEnvironmentCreated: CreateCoreWebView2Controller hr=0x{}", Integer.toHexString(hr));
+
+            if (hr != 0) {
+                log.error("onEnvironmentCreated: CreateCoreWebView2Controller failed hr=0x{}", Integer.toHexString(hr));
+            }
+        }
+
+        /** Step 3: Controller created - get webview, set bounds, notify ready. */
+        private void onControllerCreated(int errorCode, MemorySegment ctrlRaw) {
+            log.trace("onControllerCreated: errorCode=0x{}, ctrl=0x{}",
+                    Integer.toHexString(errorCode), Long.toHexString(ctrlRaw.address()));
+
+            if (errorCode != 0) {
+                log.error("onControllerCreated: failed hr=0x{}", Integer.toHexString(errorCode));
+                return;
+            }
+
+            // Create local segment for immediate use in THIS callback
+            MemorySegment ctrl = MemorySegment.ofAddress(ctrlRaw.address())
+                    .reinterpret(ICoreWebView2Controller.layout().byteSize(), arena, null);
+
+            // CRITICAL: Call AddRef to prevent COM from releasing the controller!
+            // C++ wil::com_ptr does this automatically on assignment.
+            MemorySegment ctrlVtblPtr = ctrl.get(ValueLayout.ADDRESS, 0);
+            MemorySegment ctrlVtbl = ctrlVtblPtr.reinterpret(ICoreWebView2ControllerVtbl.layout().byteSize());
+            MemorySegment addRefFn = ICoreWebView2ControllerVtbl.AddRef(ctrlVtbl);
+            int refCount = ICoreWebView2ControllerVtbl.AddRef.invoke(addRefFn, ctrl);
+            log.info("onControllerCreated: ctrlAddr=0x{}, vtblPtr=0x{}, AddRef refCount={}",
+                    Long.toHexString(ctrl.address()), Long.toHexString(ctrlVtblPtr.address()), refCount);
+
+            // Store raw address for cross-thread access (AFTER AddRef!)
+            this.controllerAddr = ctrlRaw.address();
+
+            // ctrl->lpVtbl->get_CoreWebView2(ctrl, &webview)
+            MemorySegment webviewPtr = arena.allocate(ValueLayout.ADDRESS);
+            MemorySegment getFn = ICoreWebView2ControllerVtbl.get_CoreWebView2(ctrlVtbl);
+            int hr = ICoreWebView2ControllerVtbl.get_CoreWebView2.invoke(getFn, ctrl, webviewPtr);
+            log.trace("onControllerCreated: get_CoreWebView2 hr=0x{}", Integer.toHexString(hr));
+
+            if (hr != 0) {
+                log.error("onControllerCreated: get_CoreWebView2 failed hr=0x{}", Integer.toHexString(hr));
+                return;
+            }
+
+            // Get webview and call AddRef on it too
+            MemorySegment wv = MemorySegment.ofAddress(webviewPtr.get(ValueLayout.ADDRESS, 0).address())
+                    .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
+            MemorySegment wvVtblPtr = wv.get(ValueLayout.ADDRESS, 0);
+            MemorySegment wvVtbl = wvVtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
+            MemorySegment wvAddRefFn = ICoreWebView2Vtbl.AddRef(wvVtbl);
+            int wvRefCount = ICoreWebView2Vtbl.AddRef.invoke(wvAddRefFn, wv);
+            log.info("onControllerCreated: webviewAddr=0x{}, AddRef refCount={}",
+                    Long.toHexString(wv.address()), wvRefCount);
+
+            // Store webview address for cross-thread access (AFTER AddRef!)
+            this.webviewAddr = wv.address();
+
+            // Schedule UI update on SWT thread
+            host.getDisplay().asyncExec(this::onControllerReady);
+        }
+
+        /** Called on SWT thread after controller is ready. Sets bounds and visibility. */
+        private void onControllerReady() {
+            try {
+                if (host.isDisposed()) {
+                    log.trace("onControllerReady: host disposed, skipping");
+                    return;
+                }
+
+                // Read volatile address and create fresh segment on THIS thread
+                long ctrlAddr = this.controllerAddr;
+                if (ctrlAddr == 0) {
+                    log.error("onControllerReady: controllerAddr is 0!");
+                    return;
+                }
+
+                // Create fresh segment from address
+                MemorySegment ctrl = MemorySegment.ofAddress(ctrlAddr)
+                        .reinterpret(ICoreWebView2Controller.layout().byteSize(), arena, null);
+
+                // Log to verify
+                MemorySegment vtblPtr = ctrl.get(ValueLayout.ADDRESS, 0);
+                log.info("onControllerReady: ctrlAddr=0x{}, vtblPtr=0x{}",
+                        Long.toHexString(ctrlAddr), Long.toHexString(vtblPtr.address()));
+
+                updateBounds();
+                setWebViewVisible(true);
+                log.info("onControllerReady: WebView2 ready!");
+                if (onReady != null) onReady.run();
+            } catch (Throwable t) {
+                log.error("onControllerReady: EXCEPTION", t);
+            }
+        }
+
+        // ========== Operations ==========
+
+        /** Called by SWT resize listener. Wraps updateBounds with try-catch. */
+        private void handleResize(org.eclipse.swt.events.ControlEvent e) {
+            try {
+                updateBounds();
+            } catch (Throwable t) {
+                log.error("handleResize: EXCEPTION", t);
+            }
+        }
+
+        void updateBounds() {
+            // Read volatile address and create fresh segment
+            long ctrlAddr = this.controllerAddr;
+            if (ctrlAddr == 0 || host.isDisposed()) return;
+
+            MemorySegment ctrl = MemorySegment.ofAddress(ctrlAddr)
+                    .reinterpret(ICoreWebView2Controller.layout().byteSize(), arena, null);
+
+            Rectangle r = host.getClientArea();
+            log.trace("updateBounds: {}x{}", r.width, r.height);
+
+            MemorySegment rect = arena.allocate(tagRECT.layout());
+            tagRECT.left(rect, 0);
+            tagRECT.top(rect, 0);
+            tagRECT.right(rect, r.width);
+            tagRECT.bottom(rect, r.height);
+
+            MemorySegment vtblPtr = ctrl.get(ValueLayout.ADDRESS, 0);
+            MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2ControllerVtbl.layout().byteSize());
+            MemorySegment fn = ICoreWebView2ControllerVtbl.put_Bounds(vtbl);
+            log.trace("updateBounds: vtblPtr=0x{}, fn=0x{}", Long.toHexString(vtblPtr.address()), Long.toHexString(fn.address()));
+
+            int hr = ICoreWebView2ControllerVtbl.put_Bounds.invoke(fn, ctrl, rect);
+            log.trace("updateBounds: put_Bounds hr=0x{}", Integer.toHexString(hr));
+        }
+
+        private void setWebViewVisible(boolean visible) {
+            // Read volatile address and create fresh segment
+            long ctrlAddr = this.controllerAddr;
+            if (ctrlAddr == 0) return;
+
+            MemorySegment ctrl = MemorySegment.ofAddress(ctrlAddr)
+                    .reinterpret(ICoreWebView2Controller.layout().byteSize(), arena, null);
+
+            MemorySegment vtblPtr = ctrl.get(ValueLayout.ADDRESS, 0);
+            MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2ControllerVtbl.layout().byteSize());
+            MemorySegment fn = ICoreWebView2ControllerVtbl.put_IsVisible(vtbl);
+            ICoreWebView2ControllerVtbl.put_IsVisible.invoke(fn, ctrl, visible ? 1 : 0);
+        }
+
+        void navigate(String url) {
+            // Read volatile address and create fresh segment
+            long wvAddr = this.webviewAddr;
+            if (wvAddr == 0) {
+                log.warn("navigate: webview not ready");
+                return;
+            }
+            log.trace("navigate: {}", url);
+
+            MemorySegment wv = MemorySegment.ofAddress(wvAddr)
+                    .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
+
+            MemorySegment vtblPtr = wv.get(ValueLayout.ADDRESS, 0);
+            MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
+            MemorySegment fn = ICoreWebView2Vtbl.Navigate(vtbl);
+            int hr = ICoreWebView2Vtbl.Navigate.invoke(fn, wv, toWideString(url));
+            log.trace("navigate: hr=0x{}", Integer.toHexString(hr));
+        }
+
+        @Override
+        public void close() {
+            log.trace("close: releasing resources");
+
+            // Release webview (matching AddRef in onControllerCreated)
+            long wvAddr = this.webviewAddr;
+            if (wvAddr != 0) {
+                try {
+                    MemorySegment wv = MemorySegment.ofAddress(wvAddr)
+                            .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
+                    MemorySegment vtblPtr = wv.get(ValueLayout.ADDRESS, 0);
+                    MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
+                    MemorySegment fn = ICoreWebView2Vtbl.Release(vtbl);
+                    int refCount = ICoreWebView2Vtbl.Release.invoke(fn, wv);
+                    log.trace("close: webview Release refCount={}", refCount);
+                } catch (Throwable t) {
+                    log.error("close: webview Release EXCEPTION", t);
+                }
+            }
+
+            // Close and Release controller (matching AddRef in onControllerCreated)
+            long ctrlAddr = this.controllerAddr;
+            if (ctrlAddr != 0) {
+                try {
+                    MemorySegment ctrl = MemorySegment.ofAddress(ctrlAddr)
+                            .reinterpret(ICoreWebView2Controller.layout().byteSize(), arena, null);
+                    MemorySegment vtblPtr = ctrl.get(ValueLayout.ADDRESS, 0);
+                    MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2ControllerVtbl.layout().byteSize());
+
+                    // First Close, then Release
+                    MemorySegment closeFn = ICoreWebView2ControllerVtbl.Close(vtbl);
+                    ICoreWebView2ControllerVtbl.Close.invoke(closeFn, ctrl);
+
+                    MemorySegment releaseFn = ICoreWebView2ControllerVtbl.Release(vtbl);
+                    int refCount = ICoreWebView2ControllerVtbl.Release.invoke(releaseFn, ctrl);
+                    log.trace("close: controller Release refCount={}", refCount);
+                } catch (Throwable t) {
+                    log.error("close: controller EXCEPTION", t);
+                }
+            }
+
+            arena.close();
+        }
+
+        // ========== COM Handler Creation ==========
+
+        private MemorySegment createEnvironmentCompletedHandler() {
+            envHandlerVtbl = arena.allocate(ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandlerVtbl.layout());
+            ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandlerVtbl.QueryInterface(envHandlerVtbl, createQueryInterfaceStub());
+            ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandlerVtbl.AddRef(envHandlerVtbl, createAddRefStub(envHandlerRefCount));
+            ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandlerVtbl.Release(envHandlerVtbl, createReleaseStub(envHandlerRefCount));
+            ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandlerVtbl.Invoke(envHandlerVtbl, createEnvInvokeStub());
+
+            envHandlerInstance = arena.allocate(ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler.layout());
+            envHandlerInstance.set(ValueLayout.ADDRESS, 0, envHandlerVtbl);
+            return envHandlerInstance;
+        }
+
+        private MemorySegment createControllerCompletedHandler() {
+            ctrlHandlerVtbl = arena.allocate(ICoreWebView2CreateCoreWebView2ControllerCompletedHandlerVtbl.layout());
+            ICoreWebView2CreateCoreWebView2ControllerCompletedHandlerVtbl.QueryInterface(ctrlHandlerVtbl, createQueryInterfaceStub());
+            ICoreWebView2CreateCoreWebView2ControllerCompletedHandlerVtbl.AddRef(ctrlHandlerVtbl, createAddRefStub(ctrlHandlerRefCount));
+            ICoreWebView2CreateCoreWebView2ControllerCompletedHandlerVtbl.Release(ctrlHandlerVtbl, createReleaseStub(ctrlHandlerRefCount));
+            ICoreWebView2CreateCoreWebView2ControllerCompletedHandlerVtbl.Invoke(ctrlHandlerVtbl, createCtrlInvokeStub());
+
+            ctrlHandlerInstance = arena.allocate(ICoreWebView2CreateCoreWebView2ControllerCompletedHandler.layout());
+            ctrlHandlerInstance.set(ValueLayout.ADDRESS, 0, ctrlHandlerVtbl);
+            return ctrlHandlerInstance;
+        }
+
+        // ========== IUnknown Stubs ==========
+
+        private MemorySegment createQueryInterfaceStub() {
+            try {
+                MethodHandle mh = MethodHandles.lookup()
+                        .findVirtual(WebView2Control.class, "queryInterface",
+                                MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class, MemorySegment.class))
+                        .bindTo(this);
+                return Linker.nativeLinker().upcallStub(mh,
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS), arena);
+            } catch (ReflectiveOperationException e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        @SuppressWarnings("unused")
+        private int queryInterface(MemorySegment self, MemorySegment riid, MemorySegment ppv) {
+            try {
+                // ppv arrives with byteSize=0, must reinterpret to write
+                MemorySegment ppvSafe = ppv.reinterpret(ValueLayout.ADDRESS.byteSize());
+                ppvSafe.set(ValueLayout.ADDRESS, 0, self);
+            } catch (Throwable t) {
+                log.error("queryInterface: EXCEPTION", t);
+            }
+            return 0;
+        }
+
+        private MemorySegment createAddRefStub(AtomicInteger refCount) {
+            try {
+                MethodHandle mh = MethodHandles.lookup()
+                        .findStatic(WebView2Control.class, "addRef",
+                                MethodType.methodType(int.class, AtomicInteger.class, MemorySegment.class))
+                        .bindTo(refCount);
+                return Linker.nativeLinker().upcallStub(mh,
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS), arena);
+            } catch (ReflectiveOperationException e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        @SuppressWarnings("unused")
+        private static int addRef(AtomicInteger refCount, MemorySegment self) {
+            try {
+                return refCount.incrementAndGet();
+            } catch (Throwable t) {
+                LoggerFactory.getLogger(WebView2Control.class).error("addRef: EXCEPTION", t);
+                return 1;
+            }
+        }
+
+        private MemorySegment createReleaseStub(AtomicInteger refCount) {
+            try {
+                MethodHandle mh = MethodHandles.lookup()
+                        .findStatic(WebView2Control.class, "release",
+                                MethodType.methodType(int.class, AtomicInteger.class, MemorySegment.class))
+                        .bindTo(refCount);
+                return Linker.nativeLinker().upcallStub(mh,
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS), arena);
+            } catch (ReflectiveOperationException e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        @SuppressWarnings("unused")
+        private static int release(AtomicInteger refCount, MemorySegment self) {
+            try {
+                return refCount.decrementAndGet();
+            } catch (Throwable t) {
+                LoggerFactory.getLogger(WebView2Control.class).error("release: EXCEPTION", t);
+                return 0;
+            }
+        }
+
+        // ========== Invoke Stubs ==========
+
+        private MemorySegment createEnvInvokeStub() {
+            try {
+                MethodHandle mh = MethodHandles.lookup()
+                        .findVirtual(WebView2Control.class, "envInvoke",
+                                MethodType.methodType(int.class, MemorySegment.class, int.class, MemorySegment.class))
+                        .bindTo(this);
+                return Linker.nativeLinker().upcallStub(mh,
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS), arena);
+            } catch (ReflectiveOperationException e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        @SuppressWarnings("unused")
+        private int envInvoke(MemorySegment self, int errorCode, MemorySegment env) {
+            try {
+                log.info("envInvoke: errorCode=0x{}, env=0x{}", Integer.toHexString(errorCode), Long.toHexString(env.address()));
+                onEnvironmentCreated(errorCode, env);
+            } catch (Throwable t) {
+                log.error("envInvoke: EXCEPTION", t);
+            }
+            return 0;
+        }
+
+        private MemorySegment createCtrlInvokeStub() {
+            try {
+                MethodHandle mh = MethodHandles.lookup()
+                        .findVirtual(WebView2Control.class, "ctrlInvoke",
+                                MethodType.methodType(int.class, MemorySegment.class, int.class, MemorySegment.class))
+                        .bindTo(this);
+                return Linker.nativeLinker().upcallStub(mh,
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS), arena);
+            } catch (ReflectiveOperationException e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        @SuppressWarnings("unused")
+        private int ctrlInvoke(MemorySegment self, int errorCode, MemorySegment ctrl) {
+            try {
+                log.info("ctrlInvoke: errorCode=0x{}, ctrl=0x{}", Integer.toHexString(errorCode), Long.toHexString(ctrl.address()));
+                onControllerCreated(errorCode, ctrl);
+            } catch (Throwable t) {
+                log.error("ctrlInvoke: EXCEPTION", t);
+            }
+            return 0;
+        }
+
+        // ========== Utilities ==========
+
+        private MemorySegment toWideString(String s) {
+            byte[] bytes = s.getBytes(StandardCharsets.UTF_16LE);
+            MemorySegment seg = arena.allocate(bytes.length + 2);
+            seg.copyFrom(MemorySegment.ofArray(bytes));
+            seg.set(ValueLayout.JAVA_SHORT, bytes.length, (short) 0);
+            return seg;
+        }
+    }
+}
