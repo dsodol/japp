@@ -1,14 +1,11 @@
 package org.eclipse.swt.widgets;
 
-import org.eclipse.swt.internal.win32.TCHAR;
-
 /**
- * Base class for custom controls that need to extend SWT Control from outside
+ * Base class for custom controls that need to extend SWT Composite from outside
  * the org.eclipse.swt.widgets package.
  *
- * <p>SWT's Control class has package-private abstract methods (windowClass, windowProc)
- * that cannot be overridden from outside this package. This class provides the
- * default implementations, allowing subclasses in any package to extend it.</p>
+ * <p>Extends Composite to get proper window procedure handling. Composite provides
+ * the correct callWindowProc() implementation needed for SWT event processing.</p>
  *
  * <h2>Usage</h2>
  * <pre>
@@ -21,7 +18,7 @@ import org.eclipse.swt.internal.win32.TCHAR;
  *
  * @since japp 2026-01-20
  */
-public class DS_CustomControl extends Control {
+public class DS_CustomControl extends Composite {
 
     /**
      * Constructs a new instance of this class given its parent and a style value.
@@ -31,16 +28,6 @@ public class DS_CustomControl extends Control {
      */
     public DS_CustomControl(Composite parent, int style) {
         super(parent, style);
-    }
-
-    @Override
-    TCHAR windowClass() {
-        return display.windowClass;
-    }
-
-    @Override
-    long windowProc() {
-        return display.windowProc;
     }
 
     @Override

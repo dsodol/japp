@@ -85,11 +85,12 @@ public class DS_WebView2 extends DS_CustomControl {
         this.arena = Arena.ofShared();
 
         addListener(SWT.Dispose, e -> releaseComObjects());
-        log.trace("DS_WebView2 created, hwnd=0x{}", Long.toHexString(handle));
+        log.trace("[VW02] Constructor: handle=0x{}", Long.toHexString(handle));
     }
 
     @Override
     public void setBounds(int x, int y, int width, int height) {
+        log.trace("[VW02] setBounds: x={}, y={}, w={}, h={}", x, y, width, height);
         super.setBounds(x, y, width, height);
         updateWebView2Bounds();
     }
@@ -102,15 +103,15 @@ public class DS_WebView2 extends DS_CustomControl {
      */
     public void initialize(Runnable onReady) {
         this.onReady = onReady;
-        log.info("initialize: starting...");
+        log.trace("[VW02] initialize: handle=0x{}", Long.toHexString(handle));
 
         if (handle == 0) {
-            log.error("initialize: HWND is 0, cannot proceed");
+            log.trace("[VW02] initialize: HWND is 0, cannot proceed");
             return;
         }
 
         MemorySegment envHandler = createEnvironmentCompletedHandler();
-        log.trace("initialize: envHandler=0x{}", Long.toHexString(envHandler.address()));
+        log.trace("[VW02] initialize: envHandler=0x{}", Long.toHexString(envHandler.address()));
 
         Path userDataFolder = Path.of("data_runtime/webview2_userdata");
         MemorySegment userDataPathSeg = toWideString(userDataFolder.toAbsolutePath().toString());
@@ -214,9 +215,10 @@ public class DS_WebView2 extends DS_CustomControl {
         log.trace("onEnvironmentCreated: envVtblPtr=0x{}, createFn=0x{}",
                 Long.toHexString(envVtblPtr.address()), Long.toHexString(createFn.address()));
 
+        log.trace("[VW02] onEnvironmentCreated: calling CreateCoreWebView2Controller with handle=0x{}", Long.toHexString(handle));
         int hr = ICoreWebView2EnvironmentVtbl.CreateCoreWebView2Controller.invoke(
                 createFn, env, MemorySegment.ofAddress(handle), ctrlHandler);
-        log.trace("onEnvironmentCreated: CreateCoreWebView2Controller hr=0x{}", Integer.toHexString(hr));
+        log.trace("[VW02] onEnvironmentCreated: CreateCoreWebView2Controller hr=0x{}", Integer.toHexString(hr));
 
         if (hr != 0) {
             log.error("onEnvironmentCreated: CreateCoreWebView2Controller failed hr=0x{}", Integer.toHexString(hr));
@@ -270,7 +272,9 @@ public class DS_WebView2 extends DS_CustomControl {
 
         registerWebMessageHandler(wv, wvVtbl);
 
+        log.trace("[VW02] onControllerCreated: about to call asyncExec, display={}, isDisposed={}", getDisplay(), isDisposed());
         getDisplay().asyncExec(this::onControllerReady);
+        log.trace("[VW02] onControllerCreated: asyncExec called");
     }
 
     private void registerWebMessageHandler(MemorySegment wv, MemorySegment wvVtbl) {
@@ -290,9 +294,10 @@ public class DS_WebView2 extends DS_CustomControl {
     }
 
     private void onControllerReady() {
+        log.trace("[VW02] onControllerReady: ENTERED");
         try {
             if (isDisposed()) {
-                log.trace("onControllerReady: control disposed, skipping");
+                log.trace("[VW02] onControllerReady: control disposed, skipping");
                 return;
             }
 
@@ -306,12 +311,13 @@ public class DS_WebView2 extends DS_CustomControl {
                     .reinterpret(ICoreWebView2Controller.layout().byteSize(), arena, null);
 
             MemorySegment vtblPtr = ctrl.get(ValueLayout.ADDRESS, 0);
-            log.info("onControllerReady: ctrlAddr=0x{}, vtblPtr=0x{}",
+            log.trace("[VW02] onControllerReady: ctrlAddr=0x{}, vtblPtr=0x{}",
                     Long.toHexString(ctrlAddr), Long.toHexString(vtblPtr.address()));
 
+            log.trace("[VW02] onControllerReady: calling updateWebView2Bounds()");
             updateWebView2Bounds();
             setWebViewVisible(true);
-            log.info("onControllerReady: WebView2 ready!");
+            log.trace("[VW02] onControllerReady: WebView2 ready!");
             if (onReady != null) onReady.run();
         } catch (Throwable t) {
             log.error("onControllerReady: EXCEPTION", t);
@@ -322,7 +328,10 @@ public class DS_WebView2 extends DS_CustomControl {
 
     private void updateWebView2Bounds() {
         long ctrlAddr = this.controllerAddr;
-        if (ctrlAddr == 0 || isDisposed()) return;
+        if (ctrlAddr == 0 || isDisposed()) {
+            log.trace("[VW02] updateWebView2Bounds: SKIP ctrlAddr={}, disposed={}", ctrlAddr, isDisposed());
+            return;
+        }
 
         MemorySegment ctrl = MemorySegment.ofAddress(ctrlAddr)
                 .reinterpret(ICoreWebView2Controller.layout().byteSize(), arena, null);
@@ -330,7 +339,7 @@ public class DS_WebView2 extends DS_CustomControl {
         // Use Win32 GetClientRect for physical pixels (DPI-aware)
         RECT r = new RECT();
         OS.GetClientRect(handle, r);
-        log.trace("updateWebView2Bounds: {}x{}", r.right, r.bottom);
+        log.trace("[VW02] updateWebView2Bounds: handle=0x{}, rect={}x{}", Long.toHexString(handle), r.right, r.bottom);
 
         MemorySegment rect = arena.allocate(tagRECT.layout());
         tagRECT.left(rect, r.left);
@@ -343,7 +352,7 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment fn = ICoreWebView2ControllerVtbl.put_Bounds(vtbl);
 
         int hr = ICoreWebView2ControllerVtbl.put_Bounds.invoke(fn, ctrl, rect);
-        log.trace("updateWebView2Bounds: put_Bounds hr=0x{}", Integer.toHexString(hr));
+        log.trace("[VW02] updateWebView2Bounds: put_Bounds hr=0x{}", Integer.toHexString(hr));
     }
 
     private void setWebViewVisible(boolean visible) {

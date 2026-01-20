@@ -304,7 +304,7 @@ public class VW_01_Frame extends SingletonFrame {
             this.arena = Arena.ofShared();
 
             host.addControlListener(ControlListener.controlResizedAdapter(this::handleResize));
-            log.trace("WebView2Control created, hwnd=0x{}", Long.toHexString(hwnd));
+            log.trace("[VW01] Constructor: hwnd=0x{}", Long.toHexString(hwnd));
         }
 
         // ========== Initialization ==========
@@ -315,16 +315,16 @@ public class VW_01_Frame extends SingletonFrame {
          */
         void initialize(Runnable onReady) {
             this.onReady = onReady;
-            log.info("initialize: starting...");
+            log.trace("[VW01] initialize: hwnd=0x{}", Long.toHexString(hwnd));
 
             if (hwnd == 0) {
-                log.error("initialize: HWND is 0, cannot proceed");
+                log.trace("[VW01] initialize: HWND is 0, cannot proceed");
                 return;
             }
 
             // Create environment handler and call CreateCoreWebView2EnvironmentWithOptions
             MemorySegment envHandler = createEnvironmentCompletedHandler();
-            log.trace("initialize: envHandler=0x{}", Long.toHexString(envHandler.address()));
+            log.trace("[VW01] initialize: envHandler=0x{}", Long.toHexString(envHandler.address()));
 
             // Set user data folder to avoid creating folder next to executable (e.g., BaseApp.exe.WebView2/)
             // See: https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/user-data-folder
@@ -367,9 +367,10 @@ public class VW_01_Frame extends SingletonFrame {
             log.trace("onEnvironmentCreated: envVtblPtr=0x{}, createFn=0x{}",
                     Long.toHexString(envVtblPtr.address()), Long.toHexString(createFn.address()));
 
+            log.trace("[VW01] onEnvironmentCreated: calling CreateCoreWebView2Controller with hwnd=0x{}", Long.toHexString(hwnd));
             int hr = ICoreWebView2EnvironmentVtbl.CreateCoreWebView2Controller.invoke(
                     createFn, env, MemorySegment.ofAddress(hwnd), ctrlHandler);
-            log.trace("onEnvironmentCreated: CreateCoreWebView2Controller hr=0x{}", Integer.toHexString(hr));
+            log.trace("[VW01] onEnvironmentCreated: CreateCoreWebView2Controller hr=0x{}", Integer.toHexString(hr));
 
             if (hr != 0) {
                 log.error("onEnvironmentCreated: CreateCoreWebView2Controller failed hr=0x{}", Integer.toHexString(hr));
@@ -472,12 +473,13 @@ public class VW_01_Frame extends SingletonFrame {
 
                 // Log to verify
                 MemorySegment vtblPtr = ctrl.get(ValueLayout.ADDRESS, 0);
-                log.info("onControllerReady: ctrlAddr=0x{}, vtblPtr=0x{}",
+                log.trace("[VW01] onControllerReady: ctrlAddr=0x{}, vtblPtr=0x{}",
                         Long.toHexString(ctrlAddr), Long.toHexString(vtblPtr.address()));
 
+                log.trace("[VW01] onControllerReady: calling updateBounds()");
                 updateBounds();
                 setWebViewVisible(true);
-                log.info("onControllerReady: WebView2 ready!");
+                log.trace("[VW01] onControllerReady: WebView2 ready!");
                 if (onReady != null) onReady.run();
             } catch (Throwable t) {
                 log.error("onControllerReady: EXCEPTION", t);
@@ -498,7 +500,10 @@ public class VW_01_Frame extends SingletonFrame {
         void updateBounds() {
             // Read volatile address and create fresh segment
             long ctrlAddr = this.controllerAddr;
-            if (ctrlAddr == 0 || host.isDisposed()) return;
+            if (ctrlAddr == 0 || host.isDisposed()) {
+                log.trace("[VW01] updateBounds: SKIP ctrlAddr={}, disposed={}", ctrlAddr, host.isDisposed());
+                return;
+            }
 
             MemorySegment ctrl = MemorySegment.ofAddress(ctrlAddr)
                     .reinterpret(ICoreWebView2Controller.layout().byteSize(), arena, null);
@@ -506,7 +511,7 @@ public class VW_01_Frame extends SingletonFrame {
             // Use Win32 GetClientRect for physical pixels (DPI-aware)
             RECT r = new RECT();
             OS.GetClientRect(hwnd, r);
-            log.trace("updateBounds: {}x{}", r.right, r.bottom);
+            log.trace("[VW01] updateBounds: hwnd=0x{}, rect={}x{}", Long.toHexString(hwnd), r.right, r.bottom);
 
             MemorySegment rect = arena.allocate(tagRECT.layout());
             tagRECT.left(rect, r.left);
@@ -517,10 +522,9 @@ public class VW_01_Frame extends SingletonFrame {
             MemorySegment vtblPtr = ctrl.get(ValueLayout.ADDRESS, 0);
             MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2ControllerVtbl.layout().byteSize());
             MemorySegment fn = ICoreWebView2ControllerVtbl.put_Bounds(vtbl);
-            log.trace("updateBounds: vtblPtr=0x{}, fn=0x{}", Long.toHexString(vtblPtr.address()), Long.toHexString(fn.address()));
 
             int hr = ICoreWebView2ControllerVtbl.put_Bounds.invoke(fn, ctrl, rect);
-            log.trace("updateBounds: put_Bounds hr=0x{}", Integer.toHexString(hr));
+            log.trace("[VW01] updateBounds: put_Bounds hr=0x{}", Integer.toHexString(hr));
         }
 
         private void setWebViewVisible(boolean visible) {
