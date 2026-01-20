@@ -3,7 +3,7 @@ package com.sodol.japp.subapps.webview2;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
-import com.sodol.japp.webview2.DS_WebView2;
+import com.sodol.japp.webview2.DS_WebView2_OldDoNotUse;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
@@ -45,7 +45,7 @@ public class VW_02_Frame extends SingletonFrame {
             </html>
             """;
 
-    private DS_WebView2 webView;
+    private DS_WebView2_OldDoNotUse webView;
     private boolean initialized = false;
 
     public VW_02_Frame(Subapp owner) {
@@ -95,7 +95,7 @@ public class VW_02_Frame extends SingletonFrame {
         container.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         // DS_WebView2 control (borderless)
-        webView = new DS_WebView2(container, SWT.NONE);
+        webView = new DS_WebView2_OldDoNotUse(container, SWT.NONE);
         webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         log.debug("VW_02_Frame created");

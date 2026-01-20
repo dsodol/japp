@@ -45,7 +45,7 @@ import java.util.function.Consumer;
  *  see docs/ds_webview2.md for history and design of the implementation.
  *
  */
-public class DS_WebView2 extends DS_CustomControl {
+public class DS_WebView2_OldDoNotUse extends DS_CustomControl {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     // ========== Native Memory ==========
@@ -80,7 +80,7 @@ public class DS_WebView2 extends DS_CustomControl {
 
     // ========== Constructor ==========
 
-    public DS_WebView2(Composite parent, int style) {
+    public DS_WebView2_OldDoNotUse(Composite parent, int style) {
         super(parent, style);
         this.arena = Arena.ofShared();
 
@@ -470,7 +470,7 @@ public class DS_WebView2 extends DS_CustomControl {
     private MemorySegment createQueryInterfaceStub() {
         try {
             MethodHandle mh = MethodHandles.lookup()
-                    .findVirtual(DS_WebView2.class, "queryInterface",
+                    .findVirtual(DS_WebView2_OldDoNotUse.class, "queryInterface",
                             MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class, MemorySegment.class))
                     .bindTo(this);
             return Linker.nativeLinker().upcallStub(mh,
@@ -494,7 +494,7 @@ public class DS_WebView2 extends DS_CustomControl {
     private MemorySegment createAddRefStub(AtomicInteger refCount) {
         try {
             MethodHandle mh = MethodHandles.lookup()
-                    .findStatic(DS_WebView2.class, "addRef",
+                    .findStatic(DS_WebView2_OldDoNotUse.class, "addRef",
                             MethodType.methodType(int.class, AtomicInteger.class, MemorySegment.class))
                     .bindTo(refCount);
             return Linker.nativeLinker().upcallStub(mh,
@@ -509,7 +509,7 @@ public class DS_WebView2 extends DS_CustomControl {
         try {
             return refCount.incrementAndGet();
         } catch (Throwable t) {
-            LoggerFactory.getLogger(DS_WebView2.class).error("addRef: EXCEPTION", t);
+            LoggerFactory.getLogger(DS_WebView2_OldDoNotUse.class).error("addRef: EXCEPTION", t);
             return 1;
         }
     }
@@ -517,7 +517,7 @@ public class DS_WebView2 extends DS_CustomControl {
     private MemorySegment createReleaseStub(AtomicInteger refCount) {
         try {
             MethodHandle mh = MethodHandles.lookup()
-                    .findStatic(DS_WebView2.class, "release",
+                    .findStatic(DS_WebView2_OldDoNotUse.class, "release",
                             MethodType.methodType(int.class, AtomicInteger.class, MemorySegment.class))
                     .bindTo(refCount);
             return Linker.nativeLinker().upcallStub(mh,
@@ -532,7 +532,7 @@ public class DS_WebView2 extends DS_CustomControl {
         try {
             return refCount.decrementAndGet();
         } catch (Throwable t) {
-            LoggerFactory.getLogger(DS_WebView2.class).error("release: EXCEPTION", t);
+            LoggerFactory.getLogger(DS_WebView2_OldDoNotUse.class).error("release: EXCEPTION", t);
             return 0;
         }
     }
@@ -542,7 +542,7 @@ public class DS_WebView2 extends DS_CustomControl {
     private MemorySegment createEnvInvokeStub() {
         try {
             MethodHandle mh = MethodHandles.lookup()
-                    .findVirtual(DS_WebView2.class, "envInvoke",
+                    .findVirtual(DS_WebView2_OldDoNotUse.class, "envInvoke",
                             MethodType.methodType(int.class, MemorySegment.class, int.class, MemorySegment.class))
                     .bindTo(this);
             return Linker.nativeLinker().upcallStub(mh,
@@ -566,7 +566,7 @@ public class DS_WebView2 extends DS_CustomControl {
     private MemorySegment createCtrlInvokeStub() {
         try {
             MethodHandle mh = MethodHandles.lookup()
-                    .findVirtual(DS_WebView2.class, "ctrlInvoke",
+                    .findVirtual(DS_WebView2_OldDoNotUse.class, "ctrlInvoke",
                             MethodType.methodType(int.class, MemorySegment.class, int.class, MemorySegment.class))
                     .bindTo(this);
             return Linker.nativeLinker().upcallStub(mh,
@@ -593,7 +593,7 @@ public class DS_WebView2 extends DS_CustomControl {
             scriptResultHolders.add(holder);
 
             MethodHandle mh = MethodHandles.lookup()
-                    .findStatic(DS_WebView2.class, "scriptInvoke",
+                    .findStatic(DS_WebView2_OldDoNotUse.class, "scriptInvoke",
                             MethodType.methodType(int.class, ScriptResultHolder.class,
                                     MemorySegment.class, int.class, MemorySegment.class))
                     .bindTo(holder);
@@ -626,7 +626,7 @@ public class DS_WebView2 extends DS_CustomControl {
     private MemorySegment createWebMessageInvokeStub() {
         try {
             MethodHandle mh = MethodHandles.lookup()
-                    .findVirtual(DS_WebView2.class, "webMessageInvoke",
+                    .findVirtual(DS_WebView2_OldDoNotUse.class, "webMessageInvoke",
                             MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class, MemorySegment.class))
                     .bindTo(this);
             return Linker.nativeLinker().upcallStub(mh,
