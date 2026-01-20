@@ -1,0 +1,161 @@
+# DS WebView2 Implementation
+
+**Purpose:** This document tracks the evolution of WebView2 implementation in japp. Changes are incremental — we keep all hypotheses and history to avoid repeating mistakes. WebView2 is complex and is a project on its own.
+
+---
+
+## 1. Current State (2026-01-20)
+
+### 1.1 File Locations
+
+| Type | Location | Notes |
+|------|----------|-------|
+| FFI sources | `src_ref/dev/webview2/ffi/` | Reference only, not compiled |
+| Compiled bindings | `lib/webview2-ffi.jar` | jextract-generated from WebView2 headers |
+| Implementation | `src/main/java/com/sodol/japp/subapps/webview2/` | Main code |
+| Test data | `data/webview2_test/` | HTML and JS for testing |
+
+### 1.2 Implementation Overview
+
+**WebView2Frame.java** — Singleton frame hosting WebView2 browser control.
+- Contains `WebView2Control` as private inner class (~670 lines)
+- Uses Java FFM (Foreign Function & Memory API) for COM interop
+- No native DLL dependency beyond WebView2 runtime itself
+
+**Supported operations:**
+- `navigate(url)` — load a URL
+- `executeScript(script, callback)` — run JavaScript, receive JSON result
+- `addMessageListener(listener)` — receive messages from JS via `chrome.webview.postMessage()`
+
+**Supporting files:**
+- `EditorController.java` — Editor POC controller
+- `DomOps.java` — DOM abstraction layer
+- `data/webview2_test/webview2_sample.html` — basic test page
+- `data/webview2_test/editor.html` — editor POC HTML
+- `data/webview2_test/editor_events.js` — editor event handling
+- `data/webview2_test/dom_ops.js` — DOM operations JavaScript
+
+### 1.3 WebView2 Initialization Sequence
+
+```
+1. CreateCoreWebView2EnvironmentWithOptions(NULL, userDataPath, NULL, envHandler)
+   └─► ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler::Invoke(hr, env)
+       │
+2.     └─► env->CreateCoreWebView2Controller(hwnd, ctrlHandler)
+           └─► ICoreWebView2CreateCoreWebView2ControllerCompletedHandler::Invoke(hr, ctrl)
+               │
+3.             └─► ctrl->get_CoreWebView2(&webview)
+                   ctrl->put_Bounds(rect)
+                   webview->Navigate(url)
+```
+
+### 1.4 COM Reference Counting
+
+Critical for avoiding crashes:
+- Call `AddRef()` on controller and webview after receiving them
+- Call `Release()` in `close()` method
+- Call `Close()` on controller before releasing
+
+### 1.5 Threading Model
+
+- COM callbacks fire on different threads than SWT
+- Use `volatile long` addresses instead of `MemorySegment` fields for cross-thread safety
+- Use `Arena.ofShared()` for memory segments that cross thread boundaries
+- Dispatch to SWT thread via `display.asyncExec()`
+
+---
+
+## 2. Design Decisions
+
+### 2.1 Base Class for Reusable Control
+
+**Decision:** `Control` is the correct base class.
+
+**Rationale:**
+- Minimal — provides HWND, bounds, events (exactly what WebView2 needs)
+- Semantically honest — "I am a control that displays content"
+- No baggage — no child management, no layout assumptions from Composite
+- Full control — if we need something (like WS_CLIPCHILDREN), we add it explicitly
+
+**Rejected alternatives:**
+- `Composite` — SWT Browser uses this, but it's semantically wrong ("container for children"). SWT's Browser team made choices for their context (cross-platform, multiple backends, enterprise compatibility) — not for us.
+- `Canvas` — for custom painting, which we don't do. WebView2 renders itself.
+- `Scrollable` — WebView2 handles its own scrolling.
+
+### 2.2 FFM vs SWT's Approach
+
+| Aspect | SWT Edge | Our WebView2Control |
+|--------|----------|---------------------|
+| Native binding | `WebView2Loader.dll` + internal COM wrappers | Pure Java FFM + jextract bindings |
+| COM handling | SWT callback system (`CreateSwtWebView2Callback`) | Manual vtable with upcall stubs |
+| Dependency | Tightly coupled to SWT internals | Standalone, uses only FFM |
+
+Our approach is preferred because:
+- No native DLL dependency (beyond WebView2 runtime)
+- Pure Java — easier to debug and understand
+- Not tied to SWT's internal abstractions
+
+---
+
+## 3. History
+
+### 2026-01-19: Initial Working Implementation
+
+- WebView2 integration working with FFM
+- COM AddRef/Release implemented correctly
+- User data folder set to `data_runtime/webview2_userdata`
+- ExecuteScript support with Test JS button
+- DOM abstraction layer and Editor POC added
+
+### 2026-01-20: Code Organization
+
+- Moved to dedicated `webview2` subapp for clear separation
+- Documented design decisions
+- Planned refactoring to `DS_WebView2 extends Control`
+
+### 2026-01-20: DPI Scaling Fix
+
+**Problem:** WebView2 did not fill its parent container on high-DPI displays (e.g., 150% scaling). It worked correctly on 100% DPI machines.
+
+**Root Cause:** `updateBounds()` used SWT's `host.getClientArea()` which returns coordinates in SWT points (scaled by DPI). WebView2's `put_Bounds()` expects physical pixels.
+
+```java
+// WRONG - returns scaled SWT points
+Rectangle r = host.getClientArea();
+```
+
+**Solution:** Use Win32 `GetClientRect()` directly, which returns physical pixels when the process is Per-Monitor-DPI-Aware (which japp is — see `BaseApp_GUI_Foundation.java:276`).
+
+```java
+// CORRECT - returns physical pixels
+RECT r = new RECT();
+OS.GetClientRect(hwnd, r);
+```
+
+**Key Insight:** The behavior of `GetClientRect()` depends on the process DPI awareness mode:
+- DPI Unaware: returns virtualized/scaled values (system lies)
+- Per-Monitor DPI Aware V2: returns physical pixels
+
+Since japp calls `User32.SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)` before creating the Display, `GetClientRect()` returns physical pixels.
+
+**Lesson:** When interfacing with native APIs that expect pixel coordinates (like WebView2), always use Win32 functions (`OS.GetClientRect`) rather than SWT abstractions (`getClientArea()`) which may apply DPI scaling.
+
+---
+
+## 4. Known Issues / TODO
+
+- [ ] Refactor `WebView2Control` to `DS_WebView2 extends Control` (proper SWT widget)
+- [ ] Investigate if `WS_CLIPCHILDREN` window style is needed
+- [ ] Add navigation controls (back, forward, refresh)
+- [ ] Add navigation events (started, completed, failed)
+- [ ] Handle DevTools (F12)
+
+---
+
+## 5. References
+
+- [Getting Started with WebView2 in Win32](https://learn.microsoft.com/en-us/microsoft-edge/webview2/get-started/win32)
+- [Official WebView2Samples GitHub Repository](https://github.com/MicrosoftEdge/WebView2Samples)
+- [AppWindow.cpp - Main C++ reference implementation](https://github.com/MicrosoftEdge/WebView2Samples/blob/main/SampleApps/WebView2APISample/AppWindow.cpp)
+- [ICoreWebView2Controller API Reference](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2controller)
+- [Pure C Implementation Example (GitHub Issue #1124)](https://github.com/MicrosoftEdge/WebView2Feedback/issues/1124)

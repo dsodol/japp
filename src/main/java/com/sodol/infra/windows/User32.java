@@ -256,6 +256,7 @@ public final class User32 {
                         ValueLayout.JAVA_INT    // uFlags
                 )
         );
+
     }
 
     private User32() {}

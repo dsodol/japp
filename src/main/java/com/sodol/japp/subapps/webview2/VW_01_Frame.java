@@ -1,11 +1,12 @@
-package com.sodol.japp.subapps.default_subapp;
+package com.sodol.japp.subapps.webview2;
 
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
-import com.sodol.japp.subapps.default_subapp.webview2.EditorController;
 import dev.webview2.ffi.*;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.internal.win32.OS;
+import org.eclipse.swt.internal.win32.RECT;
 import org.eclipse.swt.events.ControlListener;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.layout.GridData;
@@ -29,9 +30,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /**
- * Singleton frame hosting a WebView2 browser control.
+ * VW_01_Frame - Exact copy of WebView2Frame for baseline testing.
  */
-public class WebView2Frame extends SingletonFrame {
+public class VW_01_Frame extends SingletonFrame {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private Composite hostComposite;
@@ -39,14 +40,14 @@ public class WebView2Frame extends SingletonFrame {
     private EditorController editorController;
     private boolean initialized = false;
 
-    public WebView2Frame(Subapp owner) {
+    public VW_01_Frame(Subapp owner) {
         super(owner);
         createContent();
     }
 
     @Override
     public String getTitle() {
-        return "WebView2";
+        return "VW_01";
     }
 
     @Override
@@ -502,14 +503,16 @@ public class WebView2Frame extends SingletonFrame {
             MemorySegment ctrl = MemorySegment.ofAddress(ctrlAddr)
                     .reinterpret(ICoreWebView2Controller.layout().byteSize(), arena, null);
 
-            Rectangle r = host.getClientArea();
-            log.trace("updateBounds: {}x{}", r.width, r.height);
+            // Use Win32 GetClientRect for physical pixels (DPI-aware)
+            RECT r = new RECT();
+            OS.GetClientRect(hwnd, r);
+            log.trace("updateBounds: {}x{}", r.right, r.bottom);
 
             MemorySegment rect = arena.allocate(tagRECT.layout());
-            tagRECT.left(rect, 0);
-            tagRECT.top(rect, 0);
-            tagRECT.right(rect, r.width);
-            tagRECT.bottom(rect, r.height);
+            tagRECT.left(rect, r.left);
+            tagRECT.top(rect, r.top);
+            tagRECT.right(rect, r.right);
+            tagRECT.bottom(rect, r.bottom);
 
             MemorySegment vtblPtr = ctrl.get(ValueLayout.ADDRESS, 0);
             MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2ControllerVtbl.layout().byteSize());
