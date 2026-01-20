@@ -23,7 +23,10 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 /**
  * Singleton frame hosting a WebView2 browser control.
@@ -66,6 +69,10 @@ public class WebView2Frame extends SingletonFrame {
         showButton.setText("Show");
         showButton.addListener(SWT.Selection, e -> onShowClicked());
 
+        ToolItem testJsButton = new ToolItem(toolbar, SWT.PUSH);
+        testJsButton.setText("Test JS");
+        testJsButton.addListener(SWT.Selection, e -> onTestJsClicked());
+
         // Host composite for WebView2
         hostComposite = new Composite(this, SWT.NONE);
         hostComposite.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
@@ -83,6 +90,28 @@ public class WebView2Frame extends SingletonFrame {
         }
         initialized = true;
         initWebView2();
+    }
+
+    private void onTestJsClicked() {
+        if (webView2 == null) {
+            log.warn("WebView2 not initialized");
+            return;
+        }
+        // Find text containing "WebView2" and replace with "MODIFIED"
+        String script = """
+            (function() {
+                var body = document.body;
+                if (!body) return 'No body';
+                var html = body.innerHTML;
+                var count = (html.match(/WebView2/g) || []).length;
+                if (count === 0) return 'Text not found';
+                body.innerHTML = html.replace(/WebView2/g, 'MODIFIED');
+                return 'Replaced ' + count + ' occurrence(s)';
+            })()
+            """;
+        webView2.executeScript(script, result -> {
+            log.info("ExecuteScript result: {}", result);
+        });
     }
 
     private void initWebView2() {
@@ -217,6 +246,10 @@ public class WebView2Frame extends SingletonFrame {
 
         // ========== Callback ==========
         private Runnable onReady;
+
+        // ========== ExecuteScript Callbacks (prevent GC) ==========
+        private record ScriptResultHolder(Consumer<String> onResult) {}
+        private final List<ScriptResultHolder> scriptResultHolders = new ArrayList<>();
 
         // ========== Constructor ==========
 
@@ -455,6 +488,33 @@ public class WebView2Frame extends SingletonFrame {
             log.trace("navigate: hr=0x{}", Integer.toHexString(hr));
         }
 
+        /**
+         * Execute JavaScript in the WebView2 and receive the result.
+         * @param script JavaScript code to execute
+         * @param onResult callback receiving the JSON-encoded result (or null on error)
+         */
+        void executeScript(String script, Consumer<String> onResult) {
+            long wvAddr = this.webviewAddr;
+            if (wvAddr == 0) {
+                log.warn("executeScript: webview not ready");
+                if (onResult != null) onResult.accept(null);
+                return;
+            }
+            log.trace("executeScript: {}", script);
+
+            MemorySegment wv = MemorySegment.ofAddress(wvAddr)
+                    .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
+
+            MemorySegment handler = createExecuteScriptCompletedHandler(onResult);
+
+            MemorySegment vtblPtr = wv.get(ValueLayout.ADDRESS, 0);
+            MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
+            MemorySegment fn = ICoreWebView2Vtbl.ExecuteScript(vtbl);
+
+            int hr = ICoreWebView2Vtbl.ExecuteScript.invoke(fn, wv, toWideString(script), handler);
+            log.trace("executeScript: hr=0x{}", Integer.toHexString(hr));
+        }
+
         @Override
         public void close() {
             log.trace("close: releasing resources");
@@ -523,6 +583,23 @@ public class WebView2Frame extends SingletonFrame {
             ctrlHandlerInstance = arena.allocate(ICoreWebView2CreateCoreWebView2ControllerCompletedHandler.layout());
             ctrlHandlerInstance.set(ValueLayout.ADDRESS, 0, ctrlHandlerVtbl);
             return ctrlHandlerInstance;
+        }
+
+        private MemorySegment createExecuteScriptCompletedHandler(Consumer<String> onResult) {
+            MemorySegment vtbl = arena.allocate(ICoreWebView2ExecuteScriptCompletedHandlerVtbl.layout());
+
+            // IUnknown methods
+            ICoreWebView2ExecuteScriptCompletedHandlerVtbl.QueryInterface(vtbl, createQueryInterfaceStub());
+            AtomicInteger refCount = new AtomicInteger(1);
+            ICoreWebView2ExecuteScriptCompletedHandlerVtbl.AddRef(vtbl, createAddRefStub(refCount));
+            ICoreWebView2ExecuteScriptCompletedHandlerVtbl.Release(vtbl, createReleaseStub(refCount));
+
+            // Invoke callback
+            ICoreWebView2ExecuteScriptCompletedHandlerVtbl.Invoke(vtbl, createScriptInvokeStub(onResult));
+
+            MemorySegment instance = arena.allocate(ICoreWebView2ExecuteScriptCompletedHandler.layout());
+            instance.set(ValueLayout.ADDRESS, 0, vtbl);
+            return instance;
         }
 
         // ========== IUnknown Stubs ==========
@@ -648,6 +725,43 @@ public class WebView2Frame extends SingletonFrame {
             return 0;
         }
 
+        private MemorySegment createScriptInvokeStub(Consumer<String> onResult) {
+            try {
+                // Capture onResult in a holder to prevent GC and allow access from static method
+                ScriptResultHolder holder = new ScriptResultHolder(onResult);
+                scriptResultHolders.add(holder);
+
+                MethodHandle mh = MethodHandles.lookup()
+                        .findStatic(WebView2Control.class, "scriptInvoke",
+                                MethodType.methodType(int.class, ScriptResultHolder.class,
+                                        MemorySegment.class, int.class, MemorySegment.class))
+                        .bindTo(holder);
+                return Linker.nativeLinker().upcallStub(mh,
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT,
+                                ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS),
+                        arena);
+            } catch (ReflectiveOperationException e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        @SuppressWarnings("unused")
+        private static int scriptInvoke(ScriptResultHolder holder, MemorySegment self, int errorCode, MemorySegment resultPtr) {
+            try {
+                String result = null;
+                if (errorCode == 0 && resultPtr.address() != 0) {
+                    result = fromWideString(resultPtr);
+                }
+                log.info("scriptInvoke: errorCode=0x{}, result={}", Integer.toHexString(errorCode), result);
+                if (holder.onResult() != null) {
+                    holder.onResult().accept(result);
+                }
+            } catch (Throwable t) {
+                log.error("scriptInvoke: EXCEPTION", t);
+            }
+            return 0;
+        }
+
         // ========== Utilities ==========
 
         private MemorySegment toWideString(String s) {
@@ -656,6 +770,18 @@ public class WebView2Frame extends SingletonFrame {
             seg.copyFrom(MemorySegment.ofArray(bytes));
             seg.set(ValueLayout.JAVA_SHORT, bytes.length, (short) 0);
             return seg;
+        }
+
+        private static String fromWideString(MemorySegment seg) {
+            // Read UTF-16LE until null terminator
+            MemorySegment unbounded = seg.reinterpret(Long.MAX_VALUE);
+            int len = 0;
+            while (unbounded.get(ValueLayout.JAVA_SHORT, len * 2) != 0) {
+                len++;
+            }
+            byte[] bytes = new byte[len * 2];
+            MemorySegment.copy(unbounded, ValueLayout.JAVA_BYTE, 0, bytes, 0, bytes.length);
+            return new String(bytes, StandardCharsets.UTF_16LE);
         }
     }
 }
