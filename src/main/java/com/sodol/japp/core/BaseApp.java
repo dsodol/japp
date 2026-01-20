@@ -6,6 +6,8 @@ import com.sodol.infra.UIAppender;
 import com.sodol.japp.core.cfg.*;
 import com.sodol.japp.core.layouts.*;
 import com.sodol.japp.debug_api.DebugApiServer;
+import com.sodol.japp.debug_api.DebugCursor;
+import com.sodol.japp.debug_api.DebugCursorImage;
 import com.sodol.japp.subapps.default_subapp.DefaultSubapp;
 import com.sodol.japp.ui.options.OptionsDlg;
 import com.sodol.japp.ui.options.SubappsTabProducer;
@@ -310,6 +312,13 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         if (!isNoDebugApiFlag()) {
             debugApiServer.start();
         }
+
+        // Create debug cursor image (static resource for cursor overlay)
+        this.debugCursorImage = new DebugCursorImage();
+        debugCursorImage.create();
+
+        // Create debug cursor (activated on first API request via DebugApiUtils)
+        this.debugCursor = new DebugCursor(this, debugCursorImage);
 
         // Load file path favorites (before subapps need it)
         filePathFavorites = new FilePathFavoritesCfg();
@@ -761,6 +770,17 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         // Save file path favorites
         filePathFavorites.saveCfg(getFilePathFavoritesPath());
+
+        // Deactivate and dispose debug cursor
+        if (debugCursor != null) {
+            debugCursor.deactivate();
+        }
+        if (debugCursorImage != null) {
+            debugCursorImage.dispose();
+        }
+
+        // Stop debug API server
+        DebugApiServer.stop();
 
         stopSubapps();
     }

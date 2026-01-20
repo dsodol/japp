@@ -59,24 +59,20 @@ public class DebugApiUtils {
 
     /**
      * Ensure debug cursor is activated. Called on first API request.
-     * Note: In Phase 1, this is a no-op since DebugCursor isn't wired into App yet.
      */
     public void ensureCursorActivated(App app) {
         if (cursorActivated) {
             return;
         }
         cursorActivated = true;
-        // Phase 1: DebugCursor not yet wired into App interface
-        // When Phase 2 adds getDebugCursor() to App, this will activate it:
-        // DebugCursor cursor = app.getDebugCursor();
-        // Display display = app.getDisplay();
-        // if (cursor != null) {
-        //     display.asyncExec(() -> {
-        //         cursor.activate(display);
-        //         log.info("Debug cursor activated (first API request)");
-        //     });
-        // }
-        log.debug("Debug cursor activation skipped (Phase 1 - not wired into App)");
+        DebugCursor cursor = app.getDebugCursor();
+        Display display = app.getDisplay();
+        if (cursor != null) {
+            display.asyncExec(() -> {
+                cursor.activate(display);
+                log.info("Debug cursor activated (first API request)");
+            });
+        }
     }
 
     // ========== Window Helpers ==========

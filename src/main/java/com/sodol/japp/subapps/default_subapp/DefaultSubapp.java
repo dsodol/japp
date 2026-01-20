@@ -21,16 +21,7 @@ public class DefaultSubapp extends Subapp {
     protected IconGeneratorFrame iconGeneratorFrame;
     protected TOCFrame tocFrame;
     protected SnippetsFrame snippetsFrame;
-
-    /*
-    protected AppInfoFrame appInfoFrame;
-    protected QuickViewFrame quickViewFrame;
-    protected SnippetsFrame snippetsFrame;
-    protected ReferenceSingletonContentFrame referenceFrame;
     protected CursorInfoFrame cursorInfoFrame;
-    protected TestChatInputFrame testChatInputFrame;
-    protected DiffViewerFrame diffViewerFrame;
-*/
 
     public DefaultSubapp(App app) {
         super(app);
@@ -40,6 +31,7 @@ public class DefaultSubapp extends Subapp {
         iconGeneratorFrame = new IconGeneratorFrame(this);
         tocFrame = new TOCFrame(this);
         snippetsFrame = new SnippetsFrame(this);
+        cursorInfoFrame = new CursorInfoFrame(this);
     }
 
     @Override
@@ -74,5 +66,9 @@ public class DefaultSubapp extends Subapp {
 
     public SnippetsFrame getSnippetsFrame() {
         return snippetsFrame;
+    }
+
+    public CursorInfoFrame getCursorInfoFrame() {
+        return cursorInfoFrame;
     }
 }

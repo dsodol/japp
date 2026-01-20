@@ -1,6 +1,8 @@
 package com.sodol.japp.core;
 
 import com.sodol.japp.debug_api.DebugApiServer;
+import com.sodol.japp.debug_api.DebugCursor;
+import com.sodol.japp.debug_api.DebugCursorImage;
 import com.sodol.infra.AppLogger;
 import com.sodol.infra.ParentProcessTree;
 import com.sodol.infra.buildnumber.BuildNumber;
@@ -34,6 +36,9 @@ import org.eclipse.swt.widgets.*;
 
 import java.lang.foreign.MemorySegment;
 import java.lang.invoke.MethodHandles;
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadInfo;
+import java.lang.management.ThreadMXBean;
 
 public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implements ShellListener, DS_Cfg, OptionsDlgTabProducer {
 
@@ -93,6 +98,8 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     protected double dpiScaleY = 1.0;
 
     protected DebugApiServer debugApiServer;
+    protected DebugCursorImage debugCursorImage;
+    protected DebugCursor debugCursor;
 
     public BaseApp_GUI_Foundation() {
 
@@ -310,7 +317,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
             getDisplay().dispose();
 
             // Thread leak detection: check for lingering app threads
-            //checkForLingeringThreads();
+            checkForLingeringThreads();
 
         } catch (Throwable t) {
             // Log if logging is available
@@ -727,6 +734,59 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         }
     }
 
+    /////////////////////////////// Thread Leak Detection
+
+    /**
+     * Check for lingering threads after display disposal.
+     * Logs ERROR for any thread with com.sodol in its stack trace.
+     */
+    protected void checkForLingeringThreads() {
+        try {
+            Thread.sleep(100);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+
+        ThreadMXBean threadMXBean = ManagementFactory.getThreadMXBean();
+        ThreadInfo[] allThreads = threadMXBean.dumpAllThreads(true, true);
+
+        for (ThreadInfo info : allThreads) {
+            if (info == null) continue;
+
+            // Check if any stack frame contains com.sodol
+            boolean hasSodolFrame = false;
+            for (StackTraceElement frame : info.getStackTrace()) {
+                if (frame.getClassName().contains("com.sodol")) {
+                    hasSodolFrame = true;
+                    break;
+                }
+            }
+
+            if (hasSodolFrame) {
+                StringBuilder sb = new StringBuilder();
+                sb.append("LINGERING THREAD: ").append(info.getThreadName());
+                sb.append(" (id=").append(info.getThreadId()).append(")");
+
+                // Check if it's a DSThread and get owner info
+                DSThread dsThread = DSThread.findDSThreadById(info.getThreadId());
+                if (dsThread != null) {
+                    sb.append("\n  Owner Subapp: ").append(dsThread.getOwnerSubapp().getClass().getSimpleName());
+                    if (dsThread.getOwnerFrame() != null) {
+                        sb.append("\n  Owner Frame: ").append(dsThread.getOwnerFrame().getTitle());
+                    }
+                }
+
+                sb.append("\n  Stack:");
+                for (StackTraceElement frame : info.getStackTrace()) {
+                    sb.append("\n    at ").append(frame);
+                }
+
+                log.error(sb.toString());
+            }
+        }
+    }
+
     /////////////////////////////// Single Instance
 
     /**
@@ -782,5 +842,13 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
     public DebugApiServer getDebugApiServer() {
         return debugApiServer;
+    }
+
+    public DebugCursor getDebugCursor() {
+        return debugCursor;
+    }
+
+    public DebugCursorImage getDebugCursorImage() {
+        return debugCursorImage;
     }
 }

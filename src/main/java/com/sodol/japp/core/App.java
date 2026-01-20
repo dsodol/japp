@@ -1,11 +1,8 @@
 package com.sodol.japp.core;
 
 import com.sodol.japp.debug_api.DebugApiServer;
-// Commented out - no japp analog yet:
-// import com.sodol.dscw.subapps.defaultsubapp.DefaultSubappSettings;
-// import com.sodol.infra.DebugCursor;
-// import com.sodol.infra.DebugCursorImage;
-// import com.sodol.infra.DebugSettings;
+import com.sodol.japp.debug_api.DebugCursor;
+import com.sodol.japp.debug_api.DebugCursorImage;
 import com.sodol.infra.ErrorCollector;
 
 import com.sodol.japp.core.cfg.FilePathFavoritesCfg;
@@ -36,9 +33,9 @@ public interface App {
 
     public double getDpiScaleY();
 
-    // Commented out - no japp analog yet:
-    // public DebugCursor getDebugCursor();
-    // public DebugCursorImage getDebugCursorImage();
+    public DebugCursor getDebugCursor();
+
+    public DebugCursorImage getDebugCursorImage();
 
     public ErrorCollector getErrorCollector();
 
