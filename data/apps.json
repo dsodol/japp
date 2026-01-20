@@ -18,6 +18,11 @@
     "mainClass": "com.sodol.japp.apps.RedaktorApp",
     "description": "Redaktor",
     "icon": "data/icons/redaktor.ico"
+  },
+  "Sputnik_IDE_App": {
+    "mainClass": "com.sodol.japp.apps.Sputnik_IDE_App",
+    "description": "Sputnik IDE",
+    "icon": "data/icons/sputnik_icon.ico"
   }
 
 }
