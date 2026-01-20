@@ -1,9 +1,9 @@
 package com.sodol.japp.subapps.default_subapp;
 
-import com.sodol.japp.core.FrameState;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.subapps.default_subapp.webview2.EditorController;
 import dev.webview2.ffi.*;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.ControlListener;
@@ -36,6 +36,7 @@ public class WebView2Frame extends SingletonFrame {
 
     private Composite hostComposite;
     private WebView2Control webView2;
+    private EditorController editorController;
     private boolean initialized = false;
 
     public WebView2Frame(Subapp owner) {
@@ -72,6 +73,10 @@ public class WebView2Frame extends SingletonFrame {
         ToolItem testJsButton = new ToolItem(toolbar, SWT.PUSH);
         testJsButton.setText("Test JS");
         testJsButton.addListener(SWT.Selection, e -> onTestJsClicked());
+
+        ToolItem editorButton = new ToolItem(toolbar, SWT.PUSH);
+        editorButton.setText("Editor");
+        editorButton.addListener(SWT.Selection, e -> onEditorClicked());
 
         // Host composite for WebView2
         hostComposite = new Composite(this, SWT.NONE);
@@ -112,6 +117,39 @@ public class WebView2Frame extends SingletonFrame {
         webView2.executeScript(script, result -> {
             log.info("ExecuteScript result: {}", result);
         });
+    }
+
+    private void onEditorClicked() {
+        if (!initialized) {
+            log.info("Initializing WebView2 for editor...");
+            initialized = true;
+            initWebView2ForEditor();
+        } else if (editorController == null) {
+            // WebView2 already init, just load editor
+            loadEditor();
+        } else {
+            log.info("Editor already loaded");
+        }
+    }
+
+    private void initWebView2ForEditor() {
+        webView2 = new WebView2Control(hostComposite);
+        webView2.initialize(() -> {
+            log.info("WebView2 initialized for editor");
+            getDisplay().asyncExec(this::loadEditor);
+        });
+    }
+
+    private void loadEditor() {
+        // Create editor controller and wire up message listener
+        editorController = new EditorController(webView2::executeScript);
+        webView2.addMessageListener(editorController::handleMessage);
+
+        // Load the editor HTML
+        Path editorPath = getApp().getWorkingDirectory().resolve("data_runtime/webview2/editor.html");
+        String url = editorPath.toUri().toString();
+        log.info("Loading editor: {}", url);
+        webView2.navigate(url);
     }
 
     private void initWebView2() {
@@ -251,6 +289,12 @@ public class WebView2Frame extends SingletonFrame {
         private record ScriptResultHolder(Consumer<String> onResult) {}
         private final List<ScriptResultHolder> scriptResultHolders = new ArrayList<>();
 
+        // ========== WebMessage Listeners ==========
+        private final List<Consumer<String>> messageListeners = new ArrayList<>();
+        private MemorySegment webMessageHandlerInstance;
+        private MemorySegment webMessageHandlerVtbl;
+        private final AtomicInteger webMessageHandlerRefCount = new AtomicInteger(1);
+
         // ========== Constructor ==========
 
         WebView2Control(Composite host) {
@@ -381,8 +425,29 @@ public class WebView2Frame extends SingletonFrame {
             // Store webview address for cross-thread access (AFTER AddRef!)
             this.webviewAddr = wv.address();
 
+            // Register WebMessageReceived handler
+            registerWebMessageHandler(wv, wvVtbl);
+
             // Schedule UI update on SWT thread
             host.getDisplay().asyncExec(this::onControllerReady);
+        }
+
+        /** Register handler for messages from JavaScript via chrome.webview.postMessage() */
+        private void registerWebMessageHandler(MemorySegment wv, MemorySegment wvVtbl) {
+            webMessageHandlerVtbl = arena.allocate(ICoreWebView2WebMessageReceivedEventHandlerVtbl.layout());
+            ICoreWebView2WebMessageReceivedEventHandlerVtbl.QueryInterface(webMessageHandlerVtbl, createQueryInterfaceStub());
+            ICoreWebView2WebMessageReceivedEventHandlerVtbl.AddRef(webMessageHandlerVtbl, createAddRefStub(webMessageHandlerRefCount));
+            ICoreWebView2WebMessageReceivedEventHandlerVtbl.Release(webMessageHandlerVtbl, createReleaseStub(webMessageHandlerRefCount));
+            ICoreWebView2WebMessageReceivedEventHandlerVtbl.Invoke(webMessageHandlerVtbl, createWebMessageInvokeStub());
+
+            webMessageHandlerInstance = arena.allocate(ICoreWebView2WebMessageReceivedEventHandler.layout());
+            webMessageHandlerInstance.set(ValueLayout.ADDRESS, 0, webMessageHandlerVtbl);
+
+            // Call add_WebMessageReceived(handler, &token)
+            MemorySegment tokenOut = arena.allocate(EventRegistrationToken.layout());
+            MemorySegment addFn = ICoreWebView2Vtbl.add_WebMessageReceived(wvVtbl);
+            int hr = ICoreWebView2Vtbl.add_WebMessageReceived.invoke(addFn, wv, webMessageHandlerInstance, tokenOut);
+            log.info("registerWebMessageHandler: hr=0x{}", Integer.toHexString(hr));
         }
 
         /** Called on SWT thread after controller is ready. Sets bounds and visibility. */
@@ -513,6 +578,26 @@ public class WebView2Frame extends SingletonFrame {
 
             int hr = ICoreWebView2Vtbl.ExecuteScript.invoke(fn, wv, toWideString(script), handler);
             log.trace("executeScript: hr=0x{}", Integer.toHexString(hr));
+        }
+
+        /**
+         * Add a listener for messages from JavaScript.
+         * Messages sent via chrome.webview.postMessage() will be delivered here.
+         */
+        void addMessageListener(Consumer<String> listener) {
+            messageListeners.add(listener);
+        }
+
+        /** Called when a web message is received from JavaScript */
+        private void onWebMessageReceived(String message) {
+            log.trace("onWebMessageReceived: {}", message);
+            for (Consumer<String> listener : messageListeners) {
+                try {
+                    listener.accept(message);
+                } catch (Throwable t) {
+                    log.error("onWebMessageReceived: listener exception", t);
+                }
+            }
         }
 
         @Override
@@ -758,6 +843,57 @@ public class WebView2Frame extends SingletonFrame {
                 }
             } catch (Throwable t) {
                 log.error("scriptInvoke: EXCEPTION", t);
+            }
+            return 0;
+        }
+
+        private MemorySegment createWebMessageInvokeStub() {
+            try {
+                MethodHandle mh = MethodHandles.lookup()
+                        .findVirtual(WebView2Control.class, "webMessageInvoke",
+                                MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class, MemorySegment.class))
+                        .bindTo(this);
+                return Linker.nativeLinker().upcallStub(mh,
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT,
+                                ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS),
+                        arena);
+            } catch (ReflectiveOperationException e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        @SuppressWarnings("unused")
+        private int webMessageInvoke(MemorySegment self, MemorySegment sender, MemorySegment argsRaw) {
+            try {
+                // Get the message string from args
+                MemorySegment args = argsRaw.reinterpret(ICoreWebView2WebMessageReceivedEventArgs.layout().byteSize());
+                MemorySegment argsVtblPtr = args.get(ValueLayout.ADDRESS, 0);
+                MemorySegment argsVtbl = argsVtblPtr.reinterpret(ICoreWebView2WebMessageReceivedEventArgsVtbl.layout().byteSize());
+
+                // Try to get message as string first (simpler), fall back to JSON
+                MemorySegment msgPtr = arena.allocate(ValueLayout.ADDRESS);
+                MemorySegment tryGetFn = ICoreWebView2WebMessageReceivedEventArgsVtbl.TryGetWebMessageAsString(argsVtbl);
+                int hr = ICoreWebView2WebMessageReceivedEventArgsVtbl.TryGetWebMessageAsString.invoke(tryGetFn, args, msgPtr);
+
+                String message = null;
+                if (hr == 0 && msgPtr.get(ValueLayout.ADDRESS, 0).address() != 0) {
+                    message = fromWideString(msgPtr.get(ValueLayout.ADDRESS, 0));
+                } else {
+                    // Fall back to JSON format
+                    MemorySegment jsonFn = ICoreWebView2WebMessageReceivedEventArgsVtbl.get_WebMessageAsJson(argsVtbl);
+                    hr = ICoreWebView2WebMessageReceivedEventArgsVtbl.get_WebMessageAsJson.invoke(jsonFn, args, msgPtr);
+                    if (hr == 0 && msgPtr.get(ValueLayout.ADDRESS, 0).address() != 0) {
+                        message = fromWideString(msgPtr.get(ValueLayout.ADDRESS, 0));
+                    }
+                }
+
+                if (message != null) {
+                    // Dispatch on SWT thread
+                    final String msg = message;
+                    host.getDisplay().asyncExec(() -> onWebMessageReceived(msg));
+                }
+            } catch (Throwable t) {
+                log.error("webMessageInvoke: EXCEPTION", t);
             }
             return 0;
         }
