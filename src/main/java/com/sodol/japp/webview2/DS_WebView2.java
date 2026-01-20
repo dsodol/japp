@@ -369,6 +369,44 @@ public class DS_WebView2 extends DS_CustomControl {
         log.info("addWebResourceRequested: hr=0x{}", Integer.toHexString(hr));
     }
 
+    /**
+     * Expose a Java object to JavaScript via the host object mechanism.
+     * After calling this, JavaScript can access the object via:
+     * <pre>
+     *   const hostObj = await chrome.webview.hostObjects.objectName;
+     *   const result = await hostObj.methodName(arg1, arg2);
+     * </pre>
+     *
+     * @param name JavaScript name for the object (e.g., "myHost")
+     * @param hostObject the DS_HostObject with registered methods
+     */
+    public void addHostObjectToScript(String name, DS_HostObject hostObject) {
+        long wvAddr = this.webviewAddr;
+        if (wvAddr == 0) {
+            log.warn("addHostObjectToScript: webview not ready");
+            return;
+        }
+        log.info("addHostObjectToScript: registering '{}' to JavaScript", name);
+
+        MemorySegment wv = MemorySegment.ofAddress(wvAddr)
+                .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
+
+        // Create the IDispatch COM object
+        MemorySegment dispatch = hostObject.createDispatch();
+
+        // Create VARIANT with VT_DISPATCH
+        MemorySegment variant = arena.allocate(tagVARIANT.layout());
+        tagVARIANT.vt(variant, (short) 9);  // VT_DISPATCH = 9
+        tagVARIANT.pdispVal(variant, dispatch);
+
+        // Call AddHostObjectToScript
+        MemorySegment vtblPtr = wv.get(ValueLayout.ADDRESS, 0);
+        MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
+        MemorySegment fn = ICoreWebView2Vtbl.AddHostObjectToScript(vtbl);
+        int hr = ICoreWebView2Vtbl.AddHostObjectToScript.invoke(fn, wv, toWideString(name), variant);
+        log.info("addHostObjectToScript: hr=0x{}", Integer.toHexString(hr));
+    }
+
     // ========== Internal: Initialization Callbacks ==========
 
     private void onEnvironmentCreated(int errorCode, MemorySegment envRaw) {

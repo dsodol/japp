@@ -13,7 +13,8 @@
 | FFI sources (reference) | `src_ref/dev/webview2/ffi/` | Original jextract output, not compiled |
 | FFI sources (local) | `src/main/java/com/sodol/japp/webview2/ffi/` | Repackaged FFI bindings, compiled |
 | Reusable control | `src/main/java/com/sodol/japp/webview2/DS_WebView2.java` | Main reusable SWT control |
-| Test frames | `src/main/java/com/sodol/japp/subapps/webview2/` | VW_01, VW_02, VW_03 frames |
+| Host object wrapper | `src/main/java/com/sodol/japp/webview2/DS_HostObject.java` | IDispatch implementation for JS→Java calls |
+| Test frames | `src/main/java/com/sodol/japp/subapps/webview2/` | VW_01 to VW_04, Interop test frames |
 | Test data | `data/webview2_test/` | HTML and JS for testing |
 | Dependency analyzer | `src_ffi_analysis/DependencyAnalyzer.java` | Utility to extract FFI dependencies |
 
@@ -28,6 +29,10 @@
 - `navigate(url)` — load a URL
 - `executeScript(script, callback)` — run JavaScript, receive JSON result
 - `addMessageListener(listener)` — receive messages from JS via `chrome.webview.postMessage()`
+- `addScriptToExecuteOnDocumentCreated(script, callback)` — inject JS before page scripts
+- `addWebResourceRequestedFilter(uri, context)` + `addWebResourceRequested(handler)` — intercept requests
+- `callDevToolsProtocolMethod(method, params, callback)` — call Chrome DevTools Protocol
+- `addHostObjectToScript(name, hostObject)` — expose Java objects to JavaScript
 
 **Supporting files:**
 - `EditorController.java` — Editor POC controller
@@ -189,7 +194,7 @@ webView.addScriptToExecuteOnDocumentCreated(script, scriptId -> {
 | `VW_Interop_Test_01` | Script Injection |
 | `VW_Interop_Test_02` | Resource Interception |
 | `VW_Interop_Test_03` | DevTools Protocol |
-| `VW_Interop_Test_04` | Host Objects (planned) |
+| `VW_Interop_Test_04` | Host Objects |
 
 ### 2026-01-20: Resource Interception (Interop Phase 2)
 
@@ -274,6 +279,83 @@ webView.callDevToolsProtocolMethod("DOM.getDocument", "{}", result -> {
 
 **Reference:** https://chromedevtools.github.io/devtools-protocol/
 
+### 2026-01-20: Host Objects (Interop Phase 4)
+
+**Goal:** Expose Java objects to JavaScript via `AddHostObjectToScript`. JavaScript can call methods on Java objects directly.
+
+**API Added:**
+```java
+// Create host object
+DS_HostObject hostObject = new DS_HostObject(Arena.ofShared(), "testHost");
+
+// Register methods
+hostObject.addMethod("add", args -> {
+    int a = ((Number) args[0]).intValue();
+    int b = ((Number) args[1]).intValue();
+    return a + b;
+});
+
+hostObject.addMethod("greet", args -> {
+    String name = args.length > 0 ? args[0].toString() : "Guest";
+    return "Hello, " + name + "!";
+});
+
+// Expose to JavaScript
+webView.addHostObjectToScript("testHost", hostObject);
+```
+
+**JavaScript Usage:**
+```javascript
+// Synchronous access
+const host = chrome.webview.hostObjects.sync.testHost;
+const result = host.add(2, 3);      // returns 5
+const greeting = host.greet("World"); // returns "Hello, World!"
+```
+
+**Implementation Notes:**
+
+1. **Pure IDispatch without Type Library** — Unlike Microsoft's official sample which uses `ITypeInfo::Invoke` with a .tlb file, our implementation manually handles `GetIDsOfNames` and `Invoke`.
+
+2. **PROPERTYGET vs METHOD Flag Handling** — WebView2's sync proxy first calls `Invoke` with `DISPATCH_PROPERTYGET` (flags=2) to check if the member is a property. For methods, we return `DISP_E_MEMBERNOTFOUND`, which triggers WebView2 to retry with `DISPATCH_METHOD` (flags=1) and include arguments.
+
+3. **BSTR String Handling** — Uses `SysAllocString` from `oleaut32.dll` for creating BSTR return values. Reading BSTR requires accessing length at `address - 4` (BSTR stores length prefix before string data).
+
+4. **VARIANT Conversion:**
+   | VT Code | Java Type | Notes |
+   |---------|-----------|-------|
+   | VT_I4 (3) | Integer | 32-bit int |
+   | VT_R8 (5) | Double | 64-bit float |
+   | VT_BSTR (8) | String | Via SysAllocString |
+   | VT_BOOL (11) | Boolean | -1=true, 0=false |
+   | VT_DISPATCH (9) | IDispatch* | For host object itself |
+
+5. **IAgileObject Support** — QueryInterface returns S_OK for IAgileObject (marker interface for cross-apartment access), though WebView2 doesn't appear to require it.
+
+**Gotchas:**
+- WebView2 queries for several unknown internal IIDs during registration — returning `E_NOINTERFACE` for these is fine
+- DISPPARAMS arguments are in **reverse order** in `rgvarg` array
+- All COM callbacks must be wrapped in try-catch to prevent crashes
+
+**FFI Files Added:**
+- `IDispatch.java` + `IDispatchVtbl.java` — Core IDispatch interface
+- `tagVARIANT.java`, `VARIANT.java`, `VARIANTARG.java` — VARIANT type
+- `tagDISPPARAMS.java`, `DISPPARAMS.java` — Invoke arguments
+- `tagEXCEPINFO.java`, `EXCEPINFO.java` — Error info
+- `tagDEC.java` — VARIANT union member
+
+**Files Created:**
+- `src/main/java/com/sodol/japp/webview2/DS_HostObject.java` — IDispatch wrapper (~640 lines)
+- `src/main/java/com/sodol/japp/subapps/webview2/VW_Interop_Test_04.java` — Test frame
+
+**Test Frame:** `VW_Interop_Test_04` - validates host objects by:
+1. Registering host object with `add`, `greet`, `multiply` methods
+2. HTML page has test buttons that call Java methods from JavaScript
+3. Verifies return values are correctly passed back
+
+**References:**
+- [GitHub Issue #4803](https://github.com/MicrosoftEdge/WebView2Feedback/issues/4803) — PROPERTYGET behavior explanation
+- [GitHub Issue #513](https://github.com/MicrosoftEdge/WebView2Feedback/issues/513) — Sync proxy issues and solutions
+
 ---
 
 ## 4. Known Issues / TODO
@@ -282,7 +364,7 @@ webView.callDevToolsProtocolMethod("DOM.getDocument", "{}", result -> {
 - [x] Script Injection (`AddScriptToExecuteOnDocumentCreated`) — Done 2026-01-20
 - [x] Resource Interception (`AddWebResourceRequestedFilter`, `add_WebResourceRequested`) — Done 2026-01-20
 - [x] DevTools Protocol (`CallDevToolsProtocolMethod`) — Done 2026-01-20
-- [ ] Host Objects (`AddHostObjectToScript`) — requires IDispatch COM implementation
+- [x] Host Objects (`AddHostObjectToScript`) — Done 2026-01-20
 - [ ] Investigate if `WS_CLIPCHILDREN` window style is needed
 - [ ] Add navigation controls (back, forward, refresh)
 - [ ] Add navigation events (started, completed, failed)

@@ -21,6 +21,7 @@ public class WebView2Subapp extends Subapp {
     protected VW_Interop_Test_01 interopTest01;
     protected VW_Interop_Test_02 interopTest02;
     protected VW_Interop_Test_03 interopTest03;
+    protected VW_Interop_Test_04 interopTest04;
 
     public WebView2Subapp(App app) {
         super(app);
@@ -29,6 +30,7 @@ public class WebView2Subapp extends Subapp {
         interopTest01 = new VW_Interop_Test_01(this);
         interopTest02 = new VW_Interop_Test_02(this);
         interopTest03 = new VW_Interop_Test_03(this);
+        interopTest04 = new VW_Interop_Test_04(this);
     }
 
     @Override
