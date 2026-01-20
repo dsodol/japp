@@ -1,5 +1,7 @@
 # Versioner Phase 1: Root Management Specification
 
+> **NOTE: This is a GREENFIELD project.** There is no existing system, no legacy data, no migration concerns. We are building from scratch.
+
 ## Table of Contents
 
 - [1. Overview](#1-overview)
@@ -12,15 +14,11 @@
   - [3.2 VersionerLib (VL)](#32-versionerlib-vl)
   - [3.3 VersionerServerSubapp](#33-versionerserversubapp)
   - [3.4 VersionerControlTest](#34-versionercontroltest)
-- [4. Java Class Architecture](#4-java-class-architecture)
-  - [4.1 Server Side Classes](#41-server-side-classes)
-  - [4.2 Shared Classes (VersionerLib)](#42-shared-classes-versionerlib)
-  - [4.3 Client Side Classes](#43-client-side-classes)
-- [5. Database Schema](#5-database-schema)
-- [6. Phase 1 Scope](#6-phase-1-scope)
-  - [6.1 Included Functionality](#61-included-functionality)
-  - [6.2 Excluded from Phase 1](#62-excluded-from-phase-1)
-- [7. Testing Strategy](#7-testing-strategy)
+- [4. Database Schema](#4-database-schema)
+- [5. Phase 1 Scope](#5-phase-1-scope)
+  - [5.1 Included Functionality](#51-included-functionality)
+  - [5.2 Excluded from Phase 1](#52-excluded-from-phase-1)
+- [6. Testing Strategy](#6-testing-strategy)
 
 ---
 
@@ -59,7 +57,7 @@ The server runs on **Machine A** and consists of two components operating in the
 │  ┌──────────────────────────────────────┐  │
 │  │  Versioner Server Headless Service   │  │
 │  │  - HTTP server (port 8090)           │  │
-│  │  - Endpoints: POST/GET /api/roots    │  │
+│  │  - Endpoints: POST/GET/PUT /api/roots│  │
 │  │  - Manual SQL to PostgreSQL          │  │
 │  └────────────┬─────────────────────────┘  │
 │               │                             │
@@ -206,8 +204,10 @@ VersionerControlTest: create-root command
 
 **Commands:**
 ```
-create-root --name <name> --description <desc> --include <patterns> 
-            --exclude <patterns> --excludeDirs <dirs>
+create-root --name <n> --description <desc> --ignore <patterns>
+update-root --id <id> --name <n> --description <desc> --ignore <patterns>
+create-root --name <n> --description <desc> --ignore <patterns>
+update-root --id <id> --name <n> --description <desc> --ignore <patterns>
 list-roots
 ```
 
@@ -224,378 +224,7 @@ list-roots
 
 ---
 
-## 4. Java Class Architecture
-
-### 4.1 Server Side Classes
-
-#### 4.1.1 Versioner Server Headless Service
-
-**Package:** `com.sodol.versioner.server`
-
-```java
-/**
- * Core headless service for Versioner server.
- * Handles HTTP requests, business logic, and database access.
- * Can run embedded (with GUI) or standalone.
- */
-public class VersionerServerHeadlessService {
-    
-    private final VersionerConfig config;
-    private final Connection dbConnection;
-    private HttpServer httpServer;
-    
-    /**
-     * Constructor for embedded mode (called by VersionerServerSubapp)
-     */
-    public VersionerServerHeadlessService(VersionerConfig config);
-    
-    /**
-     * Start HTTP server (for remote clients)
-     */
-    public void startHttpServer(int port);
-    
-    /**
-     * Stop HTTP server
-     */
-    public void stopHttpServer();
-    
-    /**
-     * Create a file root (called directly by GUI or via HTTP)
-     */
-    public FileRoot createRoot(String name, String description, 
-                               String includePatterns, String excludePatterns, 
-                               String excludeDirs);
-    
-    /**
-     * List all file roots (called directly by GUI or via HTTP)
-     */
-    public List<FileRoot> listRoots();
-    
-    /**
-     * Initialize database connection
-     */
-    private void initDatabase();
-    
-    /**
-     * Execute SQL INSERT for new root
-     */
-    private FileRoot insertRoot(FileRoot root);
-    
-    /**
-     * Execute SQL SELECT for all roots
-     */
-    private List<FileRoot> queryAllRoots();
-    
-    /**
-     * Cleanup resources
-     */
-    public void shutdown();
-}
-```
-
-```java
-/**
- * Configuration for Versioner server
- */
-public class VersionerConfig implements DS_SingleRowCfg {
-    
-    @DS_ORM
-    private String dbUrl;
-    
-    @DS_ORM
-    private String dbUser;
-    
-    @DS_ORM
-    private String dbPassword;
-    
-    @DS_ORM
-    private int httpPort;
-    
-    @DS_ORM
-    private boolean autoStartHttpServer;
-    
-    // Getters/setters
-}
-```
-
-```java
-/**
- * HTTP request handlers
- */
-class VersionerHttpHandlers {
-    
-    private final VersionerServerHeadlessService service;
-    
-    public VersionerHttpHandlers(VersionerServerHeadlessService service);
-    
-    /**
-     * Handle POST /api/roots
-     */
-    void handleCreateRoot(HttpExchange exchange);
-    
-    /**
-     * Handle GET /api/roots
-     */
-    void handleListRoots(HttpExchange exchange);
-}
-```
-
-#### 4.1.2 VersionerServerSubapp
-
-**Package:** `com.sodol.versioner.subapp`
-
-```java
-/**
- * japp subapp for Versioner server monitoring
- */
-public class VersionerServerSubapp implements Subapp {
-    
-    private App app;
-    private VersionerServerHeadlessService headlessService;
-    private VersionerMonitorFrame monitorFrame;
-    private VersionerConfig config;
-    
-    @Override
-    public void init(App app);
-    
-    @Override
-    public String getName();
-    
-    @Override
-    public void shutdown();
-    
-    /**
-     * Get the headless service instance
-     */
-    public VersionerServerHeadlessService getHeadlessService();
-    
-    /**
-     * Start the headless service
-     */
-    public void startService();
-    
-    /**
-     * Stop the headless service
-     */
-    public void stopService();
-}
-```
-
-```java
-/**
- * Monitoring frame showing roots and service status
- */
-public class VersionerMonitorFrame extends ContentFrame {
-    
-    private final VersionerServerSubapp subapp;
-    private Table rootsTable;
-    private Label statusLabel;
-    
-    public VersionerMonitorFrame(VersionerServerSubapp subapp);
-    
-    @Override
-    public void createContent();
-    
-    @Override
-    public String getTitle();
-    
-    @Override
-    public void handleCloseRequest();
-    
-    @Override
-    public PanelName getDefaultPanel();
-    
-    /**
-     * Refresh roots list from headless service
-     */
-    public void refreshRoots();
-    
-    /**
-     * Update service status display
-     */
-    public void updateStatus();
-}
-```
-
-### 4.2 Shared Classes (VersionerLib)
-
-**Package:** `com.sodol.versioner.lib`
-
-```java
-/**
- * Shared library for Versioner HTTP communication.
- * Used by both clients (to make requests) and server (to process requests).
- */
-public class VersionerLib {
-    
-    private final String serverUrl;
-    
-    /**
-     * Constructor for client usage
-     */
-    public VersionerLib(String serverUrl);
-    
-    /**
-     * Create a file root (client-side API)
-     */
-    public FileRoot createRoot(String name, String description,
-                               String includePatterns, String excludePatterns,
-                               String excludeDirs);
-    
-    /**
-     * List all file roots (client-side API)
-     */
-    public List<FileRoot> listRoots();
-    
-    /**
-     * Server-side: Parse HTTP request and deserialize JSON to CreateRootRequest
-     */
-    public static CreateRootRequest parseCreateRootRequest(InputStream requestBody);
-    
-    /**
-     * Server-side: Serialize FileRoot to JSON for HTTP response
-     */
-    public static String serializeFileRoot(FileRoot root);
-    
-    /**
-     * Server-side: Serialize list of FileRoot to JSON for HTTP response
-     */
-    public static String serializeFileRootList(List<FileRoot> roots);
-}
-```
-
-```java
-/**
- * Entity class representing a file root.
- * Used by both client and server via VersionerLib.
- */
-public class FileRoot implements DS_Cfg {
-    
-    @DS_ORM
-    private Integer id;
-    
-    @DS_ORM
-    private String name;
-    
-    @DS_ORM
-    private String description;
-    
-    @DS_ORM
-    private String includePatterns;
-    
-    @DS_ORM
-    private String excludePatterns;
-    
-    @DS_ORM
-    private String excludeDirs;
-    
-    @DS_ORM
-    private Instant createdAt;
-    
-    // Constructors, getters, setters
-}
-```
-
-```java
-/**
- * Request payload for creating a root
- */
-public class CreateRootRequest {
-    
-    private String name;
-    private String description;
-    private String includePatterns;
-    private String excludePatterns;
-    private String excludeDirs;
-    
-    // Constructors, getters, setters
-}
-```
-
-```java
-/**
- * Response payload containing a FileRoot
- */
-public class FileRootResponse {
-    
-    private FileRoot root;
-    private String error;
-    
-    // Constructors, getters, setters
-}
-```
-
-```java
-/**
- * Response payload containing list of FileRoots
- */
-public class FileRootListResponse {
-    
-    private List<FileRoot> roots;
-    private String error;
-    
-    // Constructors, getters, setters
-}
-```
-
-### 4.3 Client Side Classes
-
-**Package:** `com.sodol.versioner.client`
-
-```java
-/**
- * CLI client for testing Versioner server
- */
-public class VersionerControlTest {
-    
-    /**
-     * Main entry point
-     */
-    public static void main(String[] args);
-    
-    /**
-     * Execute create-root command
-     */
-    private static void executeCreateRoot(VersionerLib lib, 
-                                          String name, String description,
-                                          String includePatterns, 
-                                          String excludePatterns,
-                                          String excludeDirs);
-    
-    /**
-     * Execute list-roots command
-     */
-    private static void executeListRoots(VersionerLib lib);
-    
-    /**
-     * Parse command-line arguments
-     */
-    private static CommandLineArgs parseArgs(String[] args);
-    
-    /**
-     * Print usage information
-     */
-    private static void printUsage();
-}
-```
-
-```java
-/**
- * Parsed command-line arguments
- */
-class CommandLineArgs {
-    
-    private String serverUrl;
-    private String command;
-    private Map<String, String> parameters;
-    
-    // Constructors, getters, setters
-}
-```
-
----
-
-## 5. Database Schema
+## 4. Database Schema
 
 Phase 1 implements only the `file_roots` table from the Versioner Requirements Specification.
 
@@ -604,9 +233,7 @@ CREATE TABLE file_roots (
     id SERIAL PRIMARY KEY,
     name VARCHAR(50) NOT NULL,
     description TEXT,
-    include_patterns TEXT,
-    exclude_patterns TEXT,
-    exclude_dirs TEXT,
+    ignore TEXT,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -621,10 +248,34 @@ CREATE INDEX idx_file_roots_name ON file_roots(name);
 | `id` | serial | Primary key, auto-increment, immutable |
 | `name` | varchar(50) | Logical name like "project_docs" |
 | `description` | text | Human-readable description |
-| `include_patterns` | text | Comma-separated globs: `*.txt,*.md` |
-| `exclude_patterns` | text | Comma-separated globs: `*.tmp,~$*` |
-| `exclude_dirs` | text | Comma-separated: `.git,node_modules` |
+| `ignore` | text | Comma-separated patterns: `*.tmp, ~$*, .git/, node_modules/` |
 | `created_at` | timestamp | When root was created |
+
+**Ignore Pattern Format:**
+
+The `ignore` field contains comma-separated patterns specifying which files/directories to exclude from synchronization.
+
+**Syntax:**
+- **Wildcard matching:** `*.tmp` matches all .tmp files
+- **Directory marker:** Trailing slash indicates directory: `.git/` excludes the .git directory
+- **Path patterns:** `logs/*.log` matches .log files in logs directory
+- **Multiple patterns:** Separated by commas with optional whitespace: `*.tmp, *.bak, .git/`
+
+**Parsing Rules:**
+1. Split by comma
+2. Trim whitespace from each pattern
+3. Filter out empty patterns
+4. Patterns with trailing `/` are treated as directories
+
+**Example patterns:**
+```
+*.tmp, ~$*, .DS_Store                    # Temp and OS files
+.git/, .svn/, node_modules/              # Version control and dependencies
+*.class, *.jar, target/, out/            # Java build artifacts
+*.tmp, *.bak, *.log, .idea/, *.iml       # Development files
+```
+
+**Default behavior:** If `ignore` is empty or null, all files are included (no filtering).
 
 **Notes:**
 - The `file_entries` table from the full specification is NOT implemented in Phase 1
@@ -633,15 +284,16 @@ CREATE INDEX idx_file_roots_name ON file_roots(name);
 
 ---
 
-## 6. Phase 1 Scope
+## 5. Phase 1 Scope
 
-### 6.1 Included Functionality
+### 5.1 Included Functionality
 
 **Server Side:**
 - HTTP server accepting requests on configurable port
-- Two endpoints:
+- Three endpoints:
   - `POST /api/roots` - Create new file root
   - `GET /api/roots` - List all file roots
+  - `PUT /api/roots/{id}` - Update existing file root
 - Manual SQL queries to PostgreSQL
 - VersionerServerSubapp with monitoring frame showing roots list
 - Service start/stop controls in GUI
@@ -649,13 +301,14 @@ CREATE INDEX idx_file_roots_name ON file_roots(name);
 **Client Side:**
 - VersionerLib HTTP client library
 - JSON serialization/deserialization
-- VersionerControlTest CLI with two commands:
+- VersionerControlTest CLI with three commands:
   - `create-root` with parameters
   - `list-roots`
+  - `update-root` with parameters
 
 **Database:**
 - `file_roots` table creation
-- INSERT and SELECT operations
+- INSERT, SELECT, and UPDATE operations
 
 **Testing:**
 - Ability to run VersionerControlTest against local or remote server
@@ -663,7 +316,7 @@ CREATE INDEX idx_file_roots_name ON file_roots(name);
 - Verify JSON conversion works
 - Verify database persistence works
 
-### 6.2 Excluded from Phase 1
+### 5.2 Excluded from Phase 1
 
 The following are explicitly OUT OF SCOPE for Phase 1:
 
@@ -686,7 +339,7 @@ Phase 1 proves the architecture. Future phases will add file operations incremen
 
 ---
 
-## 7. Testing Strategy
+## 6. Testing Strategy
 
 Phase 1 enables comprehensive testing without GUI:
 
@@ -702,7 +355,7 @@ Phase 1 enables comprehensive testing without GUI:
 
 # Test 1: Create root
 java -cp ... VersionerControlTest --server http://localhost:8090 \
-    create-root --name test_root --include "*.txt" --exclude "*.tmp"
+    create-root --name test_root --ignore "*.tmp, *.bak"
 
 # Test 2: List roots (should show test_root)
 java -cp ... VersionerControlTest --server http://localhost:8090 \
@@ -715,6 +368,11 @@ java -cp ... VersionerControlTest --server http://localhost:8090 \
 # Test 4: List roots again (should show both)
 java -cp ... VersionerControlTest --server http://localhost:8090 \
     list-roots
+
+# Test 5: Update a root
+java -cp ... VersionerControlTest --server http://localhost:8090 \
+    update-root --id 1 --name test_root --description "Updated description" \
+    --ignore "*.tmp, *.log, .git/"
 ```
 
 **GUI Testing:**
