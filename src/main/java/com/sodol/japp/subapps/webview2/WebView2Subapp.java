@@ -16,13 +16,11 @@ public class WebView2Subapp extends Subapp {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    protected VW_01_Frame vw01Frame;
-    protected VW_02_Frame vw02Frame;
+    protected VW_03_Frame vw03Frame;
 
     public WebView2Subapp(App app) {
         super(app);
-        vw01Frame = new VW_01_Frame(this);
-        vw02Frame = new VW_02_Frame(this);
+        vw03Frame = new VW_03_Frame(this);
     }
 
     @Override

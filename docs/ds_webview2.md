@@ -10,10 +10,12 @@
 
 | Type | Location | Notes |
 |------|----------|-------|
-| FFI sources | `src_ref/dev/webview2/ffi/` | Reference only, not compiled |
-| Compiled bindings | `lib/webview2-ffi.jar` | jextract-generated from WebView2 headers |
-| Implementation | `src/main/java/com/sodol/japp/subapps/webview2/` | Main code |
+| FFI sources (reference) | `src_ref/dev/webview2/ffi/` | Original jextract output, not compiled |
+| FFI sources (local) | `src/main/java/com/sodol/japp/webview2/ffi/` | Repackaged FFI bindings, compiled |
+| Reusable control | `src/main/java/com/sodol/japp/webview2/DS_WebView2.java` | Main reusable SWT control |
+| Test frames | `src/main/java/com/sodol/japp/subapps/webview2/` | VW_01, VW_02, VW_03 frames |
 | Test data | `data/webview2_test/` | HTML and JS for testing |
+| Dependency analyzer | `src_ffi_analysis/DependencyAnalyzer.java` | Utility to extract FFI dependencies |
 
 ### 1.2 Implementation Overview
 
@@ -113,6 +115,27 @@ Our approach is preferred because:
 - Documented design decisions
 - Planned refactoring to `DS_WebView2 extends Control`
 
+### 2026-01-20: DS_WebView2 Reusable Control
+
+**Goal:** Create a standalone reusable SWT control instead of inner class approach.
+
+**Implementation:**
+1. **Dependency Analysis** — Created `DependencyAnalyzer.java` utility using Javassist to extract all FFI class dependencies from compiled bytecode
+2. **Local FFI Bindings** — Copied 76 required FFI classes from `src_ref/dev/webview2/ffi/` to `src/main/java/com/sodol/japp/webview2/ffi/`, repackaged to `com.sodol.japp.webview2.ffi`
+3. **DS_WebView2.java** — Created reusable control extending `DS_CustomControl`
+4. **VW_03_Frame** — Test frame using the new control
+
+**Code Improvements:**
+- Replaced hardcoded class references with `this.getClass()` for `findVirtual()` calls
+- Replaced hardcoded class references with `MethodHandles.lookup().lookupClass()` for `findStatic()` calls
+- Fixed redundant `LoggerFactory.getLogger()` calls in static methods — now uses existing `log` field
+
+**Files Created:**
+- `src/main/java/com/sodol/japp/webview2/DS_WebView2.java`
+- `src/main/java/com/sodol/japp/webview2/ffi/*.java` (76 files)
+- `src/main/java/com/sodol/japp/subapps/webview2/VW_03_Frame.java`
+- `src_ffi_analysis/DependencyAnalyzer.java`
+
 ### 2026-01-20: DPI Scaling Fix
 
 **Problem:** WebView2 did not fill its parent container on high-DPI displays (e.g., 150% scaling). It worked correctly on 100% DPI machines.
@@ -144,7 +167,7 @@ Since japp calls `User32.SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER
 
 ## 4. Known Issues / TODO
 
-- [ ] Refactor `WebView2Control` to `DS_WebView2 extends Control` (proper SWT widget)
+- [x] Refactor `WebView2Control` to `DS_WebView2 extends DS_CustomControl` (proper SWT widget) — Done 2026-01-20
 - [ ] Investigate if `WS_CLIPCHILDREN` window style is needed
 - [ ] Add navigation controls (back, forward, refresh)
 - [ ] Add navigation events (started, completed, failed)
