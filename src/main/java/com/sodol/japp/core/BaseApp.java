@@ -307,18 +307,17 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         super.init(args);
 
+        // Create debug cursor image and cursor BEFORE starting debug API server
+        // (server activates cursor on start, so cursor must exist)
+        this.debugCursorImage = new DebugCursorImage();
+        debugCursorImage.create();
+        this.debugCursor = new DebugCursor(this, debugCursorImage);
+
         // Create and start debug API server (if not disabled)
         this.debugApiServer = new DebugApiServer(this);
         if (!isNoDebugApiFlag()) {
             debugApiServer.start();
         }
-
-        // Create debug cursor image (static resource for cursor overlay)
-        this.debugCursorImage = new DebugCursorImage();
-        debugCursorImage.create();
-
-        // Create debug cursor (activated on first API request via DebugApiUtils)
-        this.debugCursor = new DebugCursor(this, debugCursorImage);
 
         // Load file path favorites (before subapps need it)
         filePathFavorites = new FilePathFavoritesCfg();

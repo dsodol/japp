@@ -20,9 +20,9 @@ public class DebugCursorImage {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    public static final int SIZE = 32;
-    private static final int HALF = SIZE / 2;  // 16 - center point
-    private static final int LINE_WIDTH = 3;
+    public static final int SIZE = 20;
+    private static final int HALF = SIZE / 2;  // 10 - center point
+    private static final int LINE_WIDTH = 1;
 
     // Colors in BGRA format
     private static final int TRANSPARENT = 0x00000000;
@@ -95,47 +95,29 @@ public class DebugCursorImage {
         int shadowOffset = 1;
         int shadowCenter = HALF + shadowOffset;
 
-        // Shadow horizontal line
+        // Shadow horizontal line (1px)
         for (int x = 0; x < SIZE; x++) {
-            for (int dy = -1; dy <= 1; dy++) {
-                int y = shadowCenter + dy;
-                if (y >= 0 && y < SIZE) {
-                    setPixel(x, y, SHADOW_COLOR);
-                }
-            }
+            setPixel(x, shadowCenter, SHADOW_COLOR);
         }
 
-        // Shadow vertical line
+        // Shadow vertical line (1px)
         for (int y = 0; y < SIZE; y++) {
-            for (int dx = -1; dx <= 1; dx++) {
-                int x = shadowCenter + dx;
-                if (x >= 0 && x < SIZE) {
-                    setPixel(x, y, SHADOW_COLOR);
-                }
-            }
+            setPixel(shadowCenter, y, SHADOW_COLOR);
         }
 
-        // Draw red crosshair (3 pixels wide, centered)
-        // Horizontal line at y=HALF (15,16,17 for 3px width)
+        // Draw red crosshair (1px wide)
+        // Horizontal line at y=HALF
         for (int x = 0; x < SIZE; x++) {
-            for (int dy = -1; dy <= 1; dy++) {
-                setPixel(x, HALF + dy, CROSSHAIR_COLOR);
-            }
+            setPixel(x, HALF, CROSSHAIR_COLOR);
         }
 
         // Vertical line at x=HALF
         for (int y = 0; y < SIZE; y++) {
-            for (int dx = -1; dx <= 1; dx++) {
-                setPixel(HALF + dx, y, CROSSHAIR_COLOR);
-            }
+            setPixel(HALF, y, CROSSHAIR_COLOR);
         }
 
-        // Draw center dot (3x3 black square)
-        for (int dy = -1; dy <= 1; dy++) {
-            for (int dx = -1; dx <= 1; dx++) {
-                setPixel(HALF + dx, HALF + dy, CENTER_COLOR);
-            }
-        }
+        // Draw center dot (single black pixel)
+        setPixel(HALF, HALF, CENTER_COLOR);
     }
 
     /**

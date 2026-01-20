@@ -1,0 +1,392 @@
+package com.sodol.dscw.subapps.defaultsubapp.snippets;
+
+import com.sodol.dscw.ContentFrame;
+import com.sodol.dscw.FrameState;
+import com.sodol.dscw.SingletonFrame;
+import com.sodol.dscw.Subapp;
+import com.sodol.dscw.FrameId;
+import com.sodol.dscw.subapps.defaultsubapp.DefaultSubapp;
+import com.sodol.dscw.PanelName;
+import com.sodol.dscw.settings2.AppSettings2;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.Button;
+import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.FileDialog;
+import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.MessageBox;
+import org.eclipse.swt.widgets.Shell;
+import org.eclipse.swt.widgets.Table;
+import org.eclipse.swt.widgets.TableColumn;
+import org.eclipse.swt.widgets.TableItem;
+import org.eclipse.swt.widgets.Text;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.invoke.MethodHandles;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Snippets content frame with search, CRUD operations, and snippet activation.
+ */
+public class SnippetsFrame extends SingletonFrame {
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    // Static snippet target - the frame that will receive activated snippets
+    private static ContentFrame snippetTarget;
+
+    /**
+     * Register a frame as the current snippet target.
+     * Called by frames that accept snippets when their input gains focus.
+     * @param frame The frame to receive snippets, or null to unregister
+     */
+    public static void registerSnippetTarget(ContentFrame frame) {
+        snippetTarget = frame;
+        if (frame != null) {
+            log.debug("Snippet target registered: {}", frame.getId());
+        } else {
+            log.debug("Snippet target unregistered");
+        }
+    }
+
+    /**
+     * Get the current snippet target.
+     * @return The registered target, or null if none
+     */
+    public static ContentFrame getSnippetTarget() {
+        return snippetTarget;
+    }
+
+    private Text searchText;
+    private Table snippetTable;
+    private TableColumn contentColumn;
+    private TableColumn titleColumn;
+    private Button editButton;
+    private Button deleteButton;
+
+    private SnippetStore store;
+    private List<Snippet> allSnippets;
+    private List<Snippet> filteredSnippets;
+    private boolean restoringColumns = false;
+    private SnippetsFrameSettings settings;
+
+    public SnippetsFrame(Subapp owner) {
+        super(owner);
+    }
+
+    @Override
+    public FrameId getId() {
+        return FrameId.of(DefaultSubapp.class, SnippetsFrame.class, "singleton");
+    }
+
+    @Override
+    public String getTitle() {
+        return "Snippets";
+    }
+
+    @Override
+    public PanelName getDefaultPanel() {
+        return PanelName.RIGHT_UPPER;
+    }
+
+    @Override
+    public boolean getDefaultPinned() {
+        return false;
+    }
+
+    @Override
+    public void saveInnerUISettings() {
+        // Copy column widths to settings before saving
+        if (contentColumn != null && !contentColumn.isDisposed()) {
+            settings.setContentColumnWidth(contentColumn.getWidth());
+        }
+        if (titleColumn != null && !titleColumn.isDisposed()) {
+            settings.setTitleColumnWidth(titleColumn.getWidth());
+        }
+        AppSettings2.save(settings);
+    }
+
+    @Override
+    public void createContent() {
+        settings = AppSettings2.load(new SnippetsFrameSettings());
+
+        log.info("Creating Snippets frame");
+
+        store = new SnippetStore(this.getApp());
+        allSnippets = store.load();
+        filteredSnippets = new ArrayList<>(allSnippets);
+
+        // Set layout on this frame (which is the composite)
+        GridLayout layout = new GridLayout(1, false);
+        layout.marginWidth = 5;
+        layout.marginHeight = 5;
+        setLayout(layout);
+
+        // Header bar
+        createHeader(this);
+
+        // Search box
+        createSearchBox(this);
+
+        // Snippet table
+        createSnippetTable(this);
+
+        // Populate table
+        refreshTable();
+    }
+
+    private void createHeader(Composite parent) {
+        Composite header = new Composite(parent, SWT.NONE);
+        header.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        GridLayout headerLayout = new GridLayout(6, false);
+        headerLayout.marginHeight = 0;
+        header.setLayout(headerLayout);
+
+        // Title label
+        Label titleLabel = new Label(header, SWT.NONE);
+        titleLabel.setText("Snippets");
+        titleLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+
+        // Edit button
+        editButton = new Button(header, SWT.PUSH);
+        editButton.setText("Edit");
+        editButton.setEnabled(false);
+        editButton.addListener(SWT.Selection, e -> editSelected());
+
+        // Delete button
+        deleteButton = new Button(header, SWT.PUSH);
+        deleteButton.setText("Delete");
+        deleteButton.setEnabled(false);
+        deleteButton.addListener(SWT.Selection, e -> deleteSelected());
+
+        // Sort button
+        Button sortButton = new Button(header, SWT.PUSH);
+        sortButton.setText("Sort");
+        sortButton.addListener(SWT.Selection, e -> sortSnippets());
+
+        // Import button
+        Button importButton = new Button(header, SWT.PUSH);
+        importButton.setText("Import");
+        importButton.addListener(SWT.Selection, e -> importSnippets());
+
+        // Add button
+        Button addButton = new Button(header, SWT.PUSH);
+        addButton.setText("Add");
+        addButton.addListener(SWT.Selection, e -> addSnippet());
+    }
+
+    private void createSearchBox(Composite parent) {
+        searchText = new Text(parent, SWT.BORDER | SWT.SEARCH);
+        searchText.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        searchText.setMessage("Search snippets...");
+        searchText.addModifyListener(e -> filterTable());
+    }
+
+    private void createSnippetTable(Composite parent) {
+        snippetTable = new Table(parent, SWT.BORDER | SWT.FULL_SELECTION | SWT.SINGLE);
+        snippetTable.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        snippetTable.setHeaderVisible(true);
+        snippetTable.setLinesVisible(true);
+
+        // Content column (preview)
+        contentColumn = new TableColumn(snippetTable, SWT.NONE);
+        contentColumn.setText("Content");
+
+        // Title column
+        titleColumn = new TableColumn(snippetTable, SWT.NONE);
+        titleColumn.setText("Title");
+
+        // Selection listener - enable/disable Edit and Delete
+        snippetTable.addListener(SWT.Selection, e -> {
+            boolean hasSelection = snippetTable.getSelectionIndex() >= 0;
+            editButton.setEnabled(hasSelection);
+            deleteButton.setEnabled(hasSelection);
+        });
+
+        // Double-click activation
+        snippetTable.addListener(SWT.MouseDoubleClick, e -> activateSelected());
+
+        // Initial column sizing from settings or defaults
+        snippetTable.getDisplay().asyncExec(this::restoreColumnWidths);
+    }
+
+    private void restoreColumnWidths() {
+        if (snippetTable == null || snippetTable.isDisposed()) {
+            return;
+        }
+
+        restoringColumns = true;
+        try {
+            // Use persisted widths from settings
+            contentColumn.setWidth(settings.getContentColumnWidth());
+            titleColumn.setWidth(settings.getTitleColumnWidth());
+            log.trace("Restored column widths: content={}, title={}",
+                settings.getContentColumnWidth(), settings.getTitleColumnWidth());
+        } finally {
+            restoringColumns = false;
+        }
+    }
+
+    private void refreshTable() {
+        snippetTable.removeAll();
+        for (Snippet snippet : filteredSnippets) {
+            TableItem item = new TableItem(snippetTable, SWT.NONE);
+            item.setText(0, snippet.getPreview());
+            item.setText(1, snippet.getTitle() != null ? snippet.getTitle() : "");
+        }
+        editButton.setEnabled(false);
+        deleteButton.setEnabled(false);
+    }
+
+    private void filterTable() {
+        String search = searchText.getText();
+        filteredSnippets.clear();
+        for (Snippet snippet : allSnippets) {
+            if (snippet.matches(search)) {
+                filteredSnippets.add(snippet);
+            }
+        }
+        refreshTable();
+    }
+
+    private void addSnippet() {
+        Shell shell = getShell();
+        SnippetDialog dialog = new SnippetDialog(shell);
+        Snippet snippet = dialog.openForAdd();
+        if (snippet != null) {
+            allSnippets.add(snippet);
+            store.save(allSnippets);
+            filterTable();
+            log.info("Added snippet: {}", snippet.getId());
+        }
+    }
+
+    private void editSelected() {
+        int index = snippetTable.getSelectionIndex();
+        if (index < 0 || index >= filteredSnippets.size()) {
+            return;
+        }
+
+        Snippet selected = filteredSnippets.get(index);
+        Shell shell = getShell();
+        SnippetDialog dialog = new SnippetDialog(shell);
+        Snippet updated = dialog.openForEdit(selected);
+        if (updated != null) {
+            updated.touch();
+            // Find in allSnippets and update
+            for (int i = 0; i < allSnippets.size(); i++) {
+                if (allSnippets.get(i).getId().equals(updated.getId())) {
+                    allSnippets.set(i, updated);
+                    break;
+                }
+            }
+            store.save(allSnippets);
+            filterTable();
+            log.info("Edited snippet: {}", updated.getId());
+        }
+    }
+
+    private void deleteSelected() {
+        int index = snippetTable.getSelectionIndex();
+        if (index < 0 || index >= filteredSnippets.size()) {
+            return;
+        }
+
+        Snippet selected = filteredSnippets.get(index);
+        Shell shell = getShell();
+
+        MessageBox confirm = new MessageBox(shell, SWT.ICON_QUESTION | SWT.YES | SWT.NO);
+        confirm.setText("Delete Snippet");
+        confirm.setMessage("Are you sure you want to delete this snippet?");
+        if (confirm.open() == SWT.YES) {
+            allSnippets.removeIf(s -> s.getId().equals(selected.getId()));
+            store.save(allSnippets);
+            filterTable();
+            log.info("Deleted snippet: {}", selected.getId());
+        }
+    }
+
+    private void sortSnippets() {
+        allSnippets.sort(Comparator.comparing(Snippet::getSortKey));
+        store.save(allSnippets);
+        filterTable();
+        log.info("Sorted {} snippets", allSnippets.size());
+    }
+
+    private void importSnippets() {
+        Shell shell = getShell();
+        FileDialog dialog = new FileDialog(shell, SWT.OPEN);
+        dialog.setText("Import Snippets");
+        dialog.setFilterExtensions(new String[]{"*.json"});
+        dialog.setFilterNames(new String[]{"JSON Files (*.json)"});
+
+        String path = dialog.open();
+        if (path != null) {
+            List<Snippet> imported = store.importFrom(Path.of(path));
+
+            // Skip duplicates by id
+            Set<String> existingIds = new HashSet<>();
+            for (Snippet s : allSnippets) {
+                existingIds.add(s.getId());
+            }
+
+            int added = 0;
+            for (Snippet s : imported) {
+                if (!existingIds.contains(s.getId())) {
+                    allSnippets.add(s);
+                    added++;
+                }
+            }
+
+            if (added > 0) {
+                store.save(allSnippets);
+                filterTable();
+            }
+
+            log.info("Imported {} snippets ({} duplicates skipped)", added, imported.size() - added);
+
+            MessageBox info = new MessageBox(shell, SWT.ICON_INFORMATION | SWT.OK);
+            info.setText("Import Complete");
+            info.setMessage("Imported " + added + " snippet(s).\n" +
+                (imported.size() - added) + " duplicate(s) skipped.");
+            info.open();
+        }
+    }
+
+    private void activateSelected() {
+        int index = snippetTable.getSelectionIndex();
+        if (index < 0 || index >= filteredSnippets.size()) {
+            return;
+        }
+
+        Snippet selected = filteredSnippets.get(index);
+
+        ContentFrame target = getSnippetTarget();
+        if (target != null && target.acceptsSnippets()) {
+            target.insertSnippet(selected.getContent());
+            log.info("Snippet activated: {} -> {}", selected.getId(), target.getId());
+        } else {
+            log.debug("Snippet activated but no target registered: {}", selected.getId());
+        }
+    }
+
+    @Override
+    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
+        if (newState == FrameState.ROUTED_VISIBLE) {
+            log.debug("Snippets frame activated");
+        } else if (oldState == FrameState.ROUTED_VISIBLE) {
+            log.debug("Snippets frame deactivated");
+        }
+    }
+
+    @Override
+    public boolean acceptsSnippets() {
+        return false;
+    }
+}

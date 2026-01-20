@@ -106,6 +106,15 @@ public class DebugApiServer {
 
                 server.start();
                 log.info("Debug API started on port {}", actualPort);
+
+                // Activate debug cursor when Debug API starts
+                DebugCursor cursor = app.getDebugCursor();
+                if (cursor != null) {
+                    app.getDisplay().asyncExec(() -> {
+                        cursor.activate(app.getDisplay());
+                    });
+                }
+
                 return;  // Success
 
             } catch (java.net.BindException e) {
