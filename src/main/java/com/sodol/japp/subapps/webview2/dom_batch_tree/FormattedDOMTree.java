@@ -299,7 +299,14 @@ public class FormattedDOMTree extends DOMBatchTree {
         // <tagName
         line.addRun("<" + element.getTagName(), SyntaxStyle.TAG);
 
-        // attributes
+        // id attribute (stored separately in BaseElement)
+        String id = element.getId();
+        if (id != null) {
+            line.addRun(" id=", SyntaxStyle.ATTR_NAME);
+            line.addRun("\"" + escapeAttrValue(id) + "\"", SyntaxStyle.ATTR_VALUE);
+        }
+
+        // other attributes
         Map<String, String> attrs = element.getAttributes();
         for (Map.Entry<String, String> attr : attrs.entrySet()) {
             line.addRun(" " + attr.getKey() + "=", SyntaxStyle.ATTR_NAME);

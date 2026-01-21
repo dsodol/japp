@@ -16,6 +16,7 @@ public class SyntaxStyles {
     protected Color textColor;
     protected Color lineNumberColor;
     protected Color backgroundColor;
+    protected Color gutterColor;
     protected Font font;
 
     /**
@@ -30,6 +31,7 @@ public class SyntaxStyles {
         styles.textColor = new Color(display, 0, 0, 0);          // Black
         styles.lineNumberColor = new Color(display, 128, 128, 128); // Gray
         styles.backgroundColor = new Color(display, 255, 255, 255); // White
+        styles.gutterColor = new Color(display, 245, 245, 245);     // Light gray
         styles.font = new Font(display, "Consolas", 10, SWT.NORMAL);
         return styles;
     }
@@ -68,6 +70,10 @@ public class SyntaxStyles {
         return backgroundColor;
     }
 
+    public Color getGutterColor() {
+        return gutterColor;
+    }
+
     public Font getFont() {
         return font;
     }
@@ -79,6 +85,7 @@ public class SyntaxStyles {
         if (textColor != null && !textColor.isDisposed()) textColor.dispose();
         if (lineNumberColor != null && !lineNumberColor.isDisposed()) lineNumberColor.dispose();
         if (backgroundColor != null && !backgroundColor.isDisposed()) backgroundColor.dispose();
+        if (gutterColor != null && !gutterColor.isDisposed()) gutterColor.dispose();
         if (font != null && !font.isDisposed()) font.dispose();
     }
 }

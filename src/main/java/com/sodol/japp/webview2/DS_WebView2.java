@@ -169,13 +169,13 @@ public class DS_WebView2 extends DS_CustomControl {
             readyCallbacks.add(onReady);
         }
 
-        log.trace("[VW02] Constructor: handle=0x{}", Long.toHexString(handle));
+        // log.trace("[VW02] Constructor: handle=0x{}", Long.toHexString(handle));
         startWebView2Init();
     }
 
     @Override
     public void setBounds(int x, int y, int width, int height) {
-        log.trace("[VW02] setBounds: x={}, y={}, w={}, h={}", x, y, width, height);
+        // log.trace("[VW02] setBounds: x={}, y={}, w={}, h={}", x, y, width, height);
         super.setBounds(x, y, width, height);
         updateWebView2Bounds();
     }
@@ -201,23 +201,23 @@ public class DS_WebView2 extends DS_CustomControl {
     // ========== Internal: Initialization ==========
 
     private void startWebView2Init() {
-        log.trace("[VW02] startWebView2Init: handle=0x{}", Long.toHexString(handle));
+        // log.trace("[VW02] startWebView2Init: handle=0x{}", Long.toHexString(handle));
 
         if (handle == 0) {
-            log.trace("[VW02] startWebView2Init: HWND is 0, cannot proceed");
+            // log.trace("[VW02] startWebView2Init: HWND is 0, cannot proceed");
             return;
         }
 
         MemorySegment envHandler = createEnvironmentCompletedHandler();
-        log.trace("[VW02] startWebView2Init: envHandler=0x{}", Long.toHexString(envHandler.address()));
+        // log.trace("[VW02] startWebView2Init: envHandler=0x{}", Long.toHexString(envHandler.address()));
 
         Path userDataFolder = Path.of("data_runtime/webview2_userdata");
         MemorySegment userDataPathSeg = toWideString(userDataFolder.toAbsolutePath().toString());
-        log.trace("startWebView2Init: userDataFolder={}", userDataFolder.toAbsolutePath());
+        // log.trace("startWebView2Init: userDataFolder={}", userDataFolder.toAbsolutePath());
 
         int hr = WebView2.CreateCoreWebView2EnvironmentWithOptions(
                 MemorySegment.NULL, userDataPathSeg, MemorySegment.NULL, envHandler);
-        log.info("startWebView2Init: CreateCoreWebView2EnvironmentWithOptions hr=0x{}", Integer.toHexString(hr));
+        // log.info("startWebView2Init: CreateCoreWebView2EnvironmentWithOptions hr=0x{}", Integer.toHexString(hr));
 
         if (hr != 0) {
             log.error("startWebView2Init: failed with hr=0x{}", Integer.toHexString(hr));
@@ -230,7 +230,7 @@ public class DS_WebView2 extends DS_CustomControl {
             log.warn("navigate: webview not ready");
             return;
         }
-        log.trace("navigate: {}", url);
+        // log.trace("navigate: {}", url);
 
         MemorySegment wv = MemorySegment.ofAddress(wvAddr)
                 .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
@@ -239,7 +239,7 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
         MemorySegment fn = ICoreWebView2Vtbl.Navigate(vtbl);
         int hr = ICoreWebView2Vtbl.Navigate.invoke(fn, wv, toWideString(url));
-        log.trace("navigate: hr=0x{}", Integer.toHexString(hr));
+        // log.trace("navigate: hr=0x{}", Integer.toHexString(hr));
     }
 
     /**
@@ -263,7 +263,7 @@ public class DS_WebView2 extends DS_CustomControl {
             }
             return;
         }
-        log.trace("navigateToString: {} chars", html.length());
+        // log.trace("navigateToString: {} chars", html.length());
 
         MemorySegment wv = MemorySegment.ofAddress(wvAddr)
                 .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
@@ -277,7 +277,7 @@ public class DS_WebView2 extends DS_CustomControl {
 
         MemorySegment fn = ICoreWebView2Vtbl.NavigateToString(vtbl);
         int hr = ICoreWebView2Vtbl.NavigateToString.invoke(fn, wv, toWideString(html));
-        log.trace("navigateToString: hr=0x{}", Integer.toHexString(hr));
+        // log.trace("navigateToString: hr=0x{}", Integer.toHexString(hr));
     }
 
     private void registerNavigationCompletedHandler(MemorySegment wv, MemorySegment vtbl, Runnable onComplete) {
@@ -296,7 +296,7 @@ public class DS_WebView2 extends DS_CustomControl {
         navigationCompletedToken = arena.allocate(EventRegistrationToken.layout());
         MemorySegment addFn = ICoreWebView2Vtbl.add_NavigationCompleted(vtbl);
         int hr = ICoreWebView2Vtbl.add_NavigationCompleted.invoke(addFn, wv, navigationCompletedHandlerInstance, navigationCompletedToken);
-        log.trace("registerNavigationCompletedHandler: hr=0x{}", Integer.toHexString(hr));
+        // log.trace("registerNavigationCompletedHandler: hr=0x{}", Integer.toHexString(hr));
     }
 
     public void executeScript(String script, Consumer<String> onResult) {
@@ -306,7 +306,7 @@ public class DS_WebView2 extends DS_CustomControl {
             if (onResult != null) onResult.accept(null);
             return;
         }
-        log.trace("executeScript: {}", script);
+        // log.trace("executeScript: {}", script);
 
         MemorySegment wv = MemorySegment.ofAddress(wvAddr)
                 .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
@@ -318,7 +318,7 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment fn = ICoreWebView2Vtbl.ExecuteScript(vtbl);
 
         int hr = ICoreWebView2Vtbl.ExecuteScript.invoke(fn, wv, toWideString(script), handler);
-        log.trace("executeScript: hr=0x{}", Integer.toHexString(hr));
+        // log.trace("executeScript: hr=0x{}", Integer.toHexString(hr));
     }
 
     public void addMessageListener(Consumer<String> listener) {
@@ -337,7 +337,7 @@ public class DS_WebView2 extends DS_CustomControl {
             if (onScriptId != null) onScriptId.accept(null);
             return;
         }
-        log.trace("addScriptToExecuteOnDocumentCreated: {}", script);
+        // log.trace("addScriptToExecuteOnDocumentCreated: {}", script);
 
         MemorySegment wv = MemorySegment.ofAddress(wvAddr)
                 .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
@@ -350,7 +350,7 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment fn = ICoreWebView2Vtbl.AddScriptToExecuteOnDocumentCreated(vtbl);
 
         int hr = ICoreWebView2Vtbl.AddScriptToExecuteOnDocumentCreated.invoke(fn, wv, toWideString(script), handler);
-        log.trace("addScriptToExecuteOnDocumentCreated: hr=0x{}", Integer.toHexString(hr));
+        // log.trace("addScriptToExecuteOnDocumentCreated: hr=0x{}", Integer.toHexString(hr));
     }
 
     /**
@@ -368,7 +368,7 @@ public class DS_WebView2 extends DS_CustomControl {
             if (onResult != null) onResult.accept(null);
             return;
         }
-        log.trace("callDevToolsProtocolMethod: {} {}", methodName, parametersAsJson);
+        // log.trace("callDevToolsProtocolMethod: {} {}", methodName, parametersAsJson);
 
         MemorySegment wv = MemorySegment.ofAddress(wvAddr)
                 .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
@@ -382,7 +382,7 @@ public class DS_WebView2 extends DS_CustomControl {
 
         int hr = ICoreWebView2Vtbl.CallDevToolsProtocolMethod.invoke(fn, wv,
                 toWideString(methodName), toWideString(parametersAsJson), handler);
-        log.trace("callDevToolsProtocolMethod: hr=0x{}", Integer.toHexString(hr));
+        // log.trace("callDevToolsProtocolMethod: hr=0x{}", Integer.toHexString(hr));
     }
 
     /**
@@ -398,7 +398,7 @@ public class DS_WebView2 extends DS_CustomControl {
             log.warn("addWebResourceRequestedFilter: webview not ready");
             return;
         }
-        log.trace("addWebResourceRequestedFilter: uriPattern={}, context={}", uriPattern, resourceContext);
+        // log.trace("addWebResourceRequestedFilter: uriPattern={}, context={}", uriPattern, resourceContext);
 
         MemorySegment wv = MemorySegment.ofAddress(wvAddr)
                 .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
@@ -408,7 +408,7 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment fn = ICoreWebView2Vtbl.AddWebResourceRequestedFilter(vtbl);
 
         int hr = ICoreWebView2Vtbl.AddWebResourceRequestedFilter.invoke(fn, wv, toWideString(uriPattern), resourceContext);
-        log.info("addWebResourceRequestedFilter: hr=0x{}", Integer.toHexString(hr));
+        // log.info("addWebResourceRequestedFilter: hr=0x{}", Integer.toHexString(hr));
     }
 
     /**
@@ -424,7 +424,7 @@ public class DS_WebView2 extends DS_CustomControl {
             return;
         }
         this.resourceRequestedHandler = handler;
-        log.trace("addWebResourceRequested: registering handler");
+        // log.trace("addWebResourceRequested: registering handler");
 
         MemorySegment wv = MemorySegment.ofAddress(wvAddr)
                 .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
@@ -445,7 +445,7 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment tokenOut = arena.allocate(EventRegistrationToken.layout());
         MemorySegment addFn = ICoreWebView2Vtbl.add_WebResourceRequested(vtbl);
         int hr = ICoreWebView2Vtbl.add_WebResourceRequested.invoke(addFn, wv, webResourceRequestedHandlerInstance, tokenOut);
-        log.info("addWebResourceRequested: hr=0x{}", Integer.toHexString(hr));
+        // log.info("addWebResourceRequested: hr=0x{}", Integer.toHexString(hr));
     }
 
     /**
@@ -465,7 +465,7 @@ public class DS_WebView2 extends DS_CustomControl {
             log.warn("addHostObjectToScript: webview not ready");
             return;
         }
-        log.info("addHostObjectToScript: registering '{}' to JavaScript", name);
+        // log.info("addHostObjectToScript: registering '{}' to JavaScript", name);
 
         MemorySegment wv = MemorySegment.ofAddress(wvAddr)
                 .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
@@ -483,14 +483,14 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
         MemorySegment fn = ICoreWebView2Vtbl.AddHostObjectToScript(vtbl);
         int hr = ICoreWebView2Vtbl.AddHostObjectToScript.invoke(fn, wv, toWideString(name), variant);
-        log.info("addHostObjectToScript: hr=0x{}", Integer.toHexString(hr));
+        // log.info("addHostObjectToScript: hr=0x{}", Integer.toHexString(hr));
     }
 
     // ========== Internal: Initialization Callbacks ==========
 
     private void onEnvironmentCreated(int errorCode, MemorySegment envRaw) {
-        log.trace("onEnvironmentCreated: errorCode=0x{}, env=0x{}",
-                Integer.toHexString(errorCode), Long.toHexString(envRaw.address()));
+        // log.trace("onEnvironmentCreated: errorCode=0x{}, env=0x{}",
+        //         Integer.toHexString(errorCode), Long.toHexString(envRaw.address()));
 
         if (errorCode != 0) {
             log.error("onEnvironmentCreated: failed hr=0x{}", Integer.toHexString(errorCode));
@@ -507,13 +507,13 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment envVtbl = envVtblPtr.reinterpret(ICoreWebView2EnvironmentVtbl.layout().byteSize());
         MemorySegment createFn = ICoreWebView2EnvironmentVtbl.CreateCoreWebView2Controller(envVtbl);
 
-        log.trace("onEnvironmentCreated: envVtblPtr=0x{}, createFn=0x{}",
-                Long.toHexString(envVtblPtr.address()), Long.toHexString(createFn.address()));
+        // log.trace("onEnvironmentCreated: envVtblPtr=0x{}, createFn=0x{}",
+        //         Long.toHexString(envVtblPtr.address()), Long.toHexString(createFn.address()));
 
-        log.trace("[VW02] onEnvironmentCreated: calling CreateCoreWebView2Controller with handle=0x{}", Long.toHexString(handle));
+        // log.trace("[VW02] onEnvironmentCreated: calling CreateCoreWebView2Controller with handle=0x{}", Long.toHexString(handle));
         int hr = ICoreWebView2EnvironmentVtbl.CreateCoreWebView2Controller.invoke(
                 createFn, env, MemorySegment.ofAddress(handle), ctrlHandler);
-        log.trace("[VW02] onEnvironmentCreated: CreateCoreWebView2Controller hr=0x{}", Integer.toHexString(hr));
+        // log.trace("[VW02] onEnvironmentCreated: CreateCoreWebView2Controller hr=0x{}", Integer.toHexString(hr));
 
         if (hr != 0) {
             log.error("onEnvironmentCreated: CreateCoreWebView2Controller failed hr=0x{}", Integer.toHexString(hr));
@@ -521,8 +521,8 @@ public class DS_WebView2 extends DS_CustomControl {
     }
 
     private void onControllerCreated(int errorCode, MemorySegment ctrlRaw) {
-        log.trace("onControllerCreated: errorCode=0x{}, ctrl=0x{}",
-                Integer.toHexString(errorCode), Long.toHexString(ctrlRaw.address()));
+        // log.trace("onControllerCreated: errorCode=0x{}, ctrl=0x{}",
+        //         Integer.toHexString(errorCode), Long.toHexString(ctrlRaw.address()));
 
         if (errorCode != 0) {
             log.error("onControllerCreated: failed hr=0x{}", Integer.toHexString(errorCode));
@@ -537,8 +537,8 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment ctrlVtbl = ctrlVtblPtr.reinterpret(ICoreWebView2ControllerVtbl.layout().byteSize());
         MemorySegment addRefFn = ICoreWebView2ControllerVtbl.AddRef(ctrlVtbl);
         int refCount = ICoreWebView2ControllerVtbl.AddRef.invoke(addRefFn, ctrl);
-        log.info("onControllerCreated: ctrlAddr=0x{}, vtblPtr=0x{}, AddRef refCount={}",
-                Long.toHexString(ctrl.address()), Long.toHexString(ctrlVtblPtr.address()), refCount);
+        // log.info("onControllerCreated: ctrlAddr=0x{}, vtblPtr=0x{}, AddRef refCount={}",
+        //         Long.toHexString(ctrl.address()), Long.toHexString(ctrlVtblPtr.address()), refCount);
 
         this.controllerAddr = ctrlRaw.address();
 
@@ -546,7 +546,7 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment webviewPtr = arena.allocate(ValueLayout.ADDRESS);
         MemorySegment getFn = ICoreWebView2ControllerVtbl.get_CoreWebView2(ctrlVtbl);
         int hr = ICoreWebView2ControllerVtbl.get_CoreWebView2.invoke(getFn, ctrl, webviewPtr);
-        log.trace("onControllerCreated: get_CoreWebView2 hr=0x{}", Integer.toHexString(hr));
+        // log.trace("onControllerCreated: get_CoreWebView2 hr=0x{}", Integer.toHexString(hr));
 
         if (hr != 0) {
             log.error("onControllerCreated: get_CoreWebView2 failed hr=0x{}", Integer.toHexString(hr));
@@ -560,16 +560,16 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment wvVtbl = wvVtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
         MemorySegment wvAddRefFn = ICoreWebView2Vtbl.AddRef(wvVtbl);
         int wvRefCount = ICoreWebView2Vtbl.AddRef.invoke(wvAddRefFn, wv);
-        log.info("onControllerCreated: webviewAddr=0x{}, AddRef refCount={}",
-                Long.toHexString(wv.address()), wvRefCount);
+        // log.info("onControllerCreated: webviewAddr=0x{}, AddRef refCount={}",
+        //         Long.toHexString(wv.address()), wvRefCount);
 
         this.webviewAddr = wv.address();
 
         registerWebMessageHandler(wv, wvVtbl);
 
-        log.trace("[VW02] onControllerCreated: about to call asyncExec, display={}, isDisposed={}", getDisplay(), isDisposed());
+        // log.trace("[VW02] onControllerCreated: about to call asyncExec, display={}, isDisposed={}", getDisplay(), isDisposed());
         getDisplay().asyncExec(this::onControllerReady);
-        log.trace("[VW02] onControllerCreated: asyncExec called");
+        // log.trace("[VW02] onControllerCreated: asyncExec called");
     }
 
     private void registerWebMessageHandler(MemorySegment wv, MemorySegment wvVtbl) {
@@ -585,14 +585,14 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment tokenOut = arena.allocate(EventRegistrationToken.layout());
         MemorySegment addFn = ICoreWebView2Vtbl.add_WebMessageReceived(wvVtbl);
         int hr = ICoreWebView2Vtbl.add_WebMessageReceived.invoke(addFn, wv, webMessageHandlerInstance, tokenOut);
-        log.info("registerWebMessageHandler: hr=0x{}", Integer.toHexString(hr));
+        // log.info("registerWebMessageHandler: hr=0x{}", Integer.toHexString(hr));
     }
 
     private void onControllerReady() {
-        log.trace("[VW02] onControllerReady: ENTERED");
+        // log.trace("[VW02] onControllerReady: ENTERED");
         try {
             if (isDisposed()) {
-                log.trace("[VW02] onControllerReady: control disposed, skipping");
+                // log.trace("[VW02] onControllerReady: control disposed, skipping");
                 return;
             }
 
@@ -606,13 +606,13 @@ public class DS_WebView2 extends DS_CustomControl {
                     .reinterpret(ICoreWebView2Controller.layout().byteSize(), arena, null);
 
             MemorySegment vtblPtr = ctrl.get(ValueLayout.ADDRESS, 0);
-            log.trace("[VW02] onControllerReady: ctrlAddr=0x{}, vtblPtr=0x{}",
-                    Long.toHexString(ctrlAddr), Long.toHexString(vtblPtr.address()));
+            // log.trace("[VW02] onControllerReady: ctrlAddr=0x{}, vtblPtr=0x{}",
+            //         Long.toHexString(ctrlAddr), Long.toHexString(vtblPtr.address()));
 
-            log.trace("[VW02] onControllerReady: calling updateWebView2Bounds()");
+            // log.trace("[VW02] onControllerReady: calling updateWebView2Bounds()");
             updateWebView2Bounds();
             setWebViewVisible(true);
-            log.trace("[VW02] onControllerReady: WebView2 ready!");
+            // log.trace("[VW02] onControllerReady: WebView2 ready!");
 
             // Run all registered callbacks
             for (Runnable callback : readyCallbacks) {
@@ -633,7 +633,7 @@ public class DS_WebView2 extends DS_CustomControl {
     private void updateWebView2Bounds() {
         long ctrlAddr = this.controllerAddr;
         if (ctrlAddr == 0 || isDisposed()) {
-            log.trace("[VW02] updateWebView2Bounds: SKIP ctrlAddr={}, disposed={}", ctrlAddr, isDisposed());
+            // log.trace("[VW02] updateWebView2Bounds: SKIP ctrlAddr={}, disposed={}", ctrlAddr, isDisposed());
             return;
         }
 
@@ -643,7 +643,7 @@ public class DS_WebView2 extends DS_CustomControl {
         // Use Win32 GetClientRect for physical pixels (DPI-aware)
         RECT r = new RECT();
         OS.GetClientRect(handle, r);
-        log.trace("[VW02] updateWebView2Bounds: handle=0x{}, rect={}x{}", Long.toHexString(handle), r.right, r.bottom);
+        // log.trace("[VW02] updateWebView2Bounds: handle=0x{}, rect={}x{}", Long.toHexString(handle), r.right, r.bottom);
 
         MemorySegment rect = arena.allocate(tagRECT.layout());
         tagRECT.left(rect, r.left);
@@ -656,7 +656,7 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment fn = ICoreWebView2ControllerVtbl.put_Bounds(vtbl);
 
         int hr = ICoreWebView2ControllerVtbl.put_Bounds.invoke(fn, ctrl, rect);
-        log.trace("[VW02] updateWebView2Bounds: put_Bounds hr=0x{}", Integer.toHexString(hr));
+        // log.trace("[VW02] updateWebView2Bounds: put_Bounds hr=0x{}", Integer.toHexString(hr));
     }
 
     private void setWebViewVisible(boolean visible) {
@@ -675,7 +675,7 @@ public class DS_WebView2 extends DS_CustomControl {
     // ========== Internal: Cleanup ==========
 
     private void releaseComObjects() {
-        log.trace("releaseComObjects: releasing resources");
+        // log.trace("releaseComObjects: releasing resources");
 
         // Release webview
         long wvAddr = this.webviewAddr;
@@ -687,7 +687,7 @@ public class DS_WebView2 extends DS_CustomControl {
                 MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
                 MemorySegment fn = ICoreWebView2Vtbl.Release(vtbl);
                 int refCount = ICoreWebView2Vtbl.Release.invoke(fn, wv);
-                log.trace("releaseComObjects: webview Release refCount={}", refCount);
+                // log.trace("releaseComObjects: webview Release refCount={}", refCount);
             } catch (Throwable t) {
                 log.error("releaseComObjects: webview Release EXCEPTION", t);
             }
@@ -707,7 +707,7 @@ public class DS_WebView2 extends DS_CustomControl {
 
                 MemorySegment releaseFn = ICoreWebView2ControllerVtbl.Release(vtbl);
                 int refCount = ICoreWebView2ControllerVtbl.Release.invoke(releaseFn, ctrl);
-                log.trace("releaseComObjects: controller Release refCount={}", refCount);
+                // log.trace("releaseComObjects: controller Release refCount={}", refCount);
             } catch (Throwable t) {
                 log.error("releaseComObjects: controller EXCEPTION", t);
             }
@@ -719,7 +719,7 @@ public class DS_WebView2 extends DS_CustomControl {
     // ========== Internal: WebMessage Handling ==========
 
     private void onWebMessageReceived(String message) {
-        log.trace("onWebMessageReceived: {}", message);
+        // log.trace("onWebMessageReceived: {}", message);
         for (Consumer<String> listener : messageListeners) {
             try {
                 listener.accept(message);
@@ -873,7 +873,7 @@ public class DS_WebView2 extends DS_CustomControl {
     @SuppressWarnings("unused")
     private int envInvoke(MemorySegment self, int errorCode, MemorySegment env) {
         try {
-            log.info("envInvoke: errorCode=0x{}, env=0x{}", Integer.toHexString(errorCode), Long.toHexString(env.address()));
+            // log.info("envInvoke: errorCode=0x{}, env=0x{}", Integer.toHexString(errorCode), Long.toHexString(env.address()));
             onEnvironmentCreated(errorCode, env);
         } catch (Throwable t) {
             log.error("envInvoke: EXCEPTION", t);
@@ -897,7 +897,7 @@ public class DS_WebView2 extends DS_CustomControl {
     @SuppressWarnings("unused")
     private int ctrlInvoke(MemorySegment self, int errorCode, MemorySegment ctrl) {
         try {
-            log.info("ctrlInvoke: errorCode=0x{}, ctrl=0x{}", Integer.toHexString(errorCode), Long.toHexString(ctrl.address()));
+            // log.info("ctrlInvoke: errorCode=0x{}, ctrl=0x{}", Integer.toHexString(errorCode), Long.toHexString(ctrl.address()));
             onControllerCreated(errorCode, ctrl);
         } catch (Throwable t) {
             log.error("ctrlInvoke: EXCEPTION", t);
@@ -931,7 +931,7 @@ public class DS_WebView2 extends DS_CustomControl {
             if (errorCode == 0 && resultPtr.address() != 0) {
                 result = fromWideString(resultPtr);
             }
-            log.info("scriptInvoke: errorCode=0x{}, result={}", Integer.toHexString(errorCode), result);
+            // log.info("scriptInvoke: errorCode=0x{}, result={}", Integer.toHexString(errorCode), result);
             if (holder.onResult() != null) {
                 holder.onResult().accept(result);
             }
@@ -967,7 +967,7 @@ public class DS_WebView2 extends DS_CustomControl {
             if (errorCode == 0 && resultPtr.address() != 0) {
                 result = fromWideString(resultPtr);
             }
-            log.info("devToolsInvoke: errorCode=0x{}, result={}", Integer.toHexString(errorCode), result);
+            // log.info("devToolsInvoke: errorCode=0x{}, result={}", Integer.toHexString(errorCode), result);
             if (holder.onResult() != null) {
                 holder.onResult().accept(result);
             }
@@ -1043,7 +1043,7 @@ public class DS_WebView2 extends DS_CustomControl {
     private int webResourceRequestedInvoke(MemorySegment self, MemorySegment sender, MemorySegment argsRaw) {
         try {
             if (resourceRequestedHandler == null) {
-                log.trace("webResourceRequestedInvoke: no handler registered");
+                // log.trace("webResourceRequestedInvoke: no handler registered");
                 return 0;
             }
 
@@ -1080,7 +1080,7 @@ public class DS_WebView2 extends DS_CustomControl {
             String method = (methodPtr.get(ValueLayout.ADDRESS, 0).address() != 0)
                     ? fromWideString(methodPtr.get(ValueLayout.ADDRESS, 0)) : "GET";
 
-            log.info("webResourceRequestedInvoke: {} {}", method, uri);
+            // log.info("webResourceRequestedInvoke: {} {}", method, uri);
 
             WebResourceRequestInfo info = new WebResourceRequestInfo(uri, method, args);
             resourceRequestedHandler.onRequest(info);
@@ -1109,7 +1109,7 @@ public class DS_WebView2 extends DS_CustomControl {
     @SuppressWarnings("unused")
     private int navigationCompletedInvoke(MemorySegment self, MemorySegment sender, MemorySegment argsRaw) {
         try {
-            log.trace("navigationCompletedInvoke");
+            // log.trace("navigationCompletedInvoke");
 
             // Unregister the handler
             long wvAddr = this.webviewAddr;
@@ -1207,8 +1207,8 @@ public class DS_WebView2 extends DS_CustomControl {
             MemorySegment putResponseFn = ICoreWebView2WebResourceRequestedEventArgsVtbl.put_Response(argsVtbl);
             hr = ICoreWebView2WebResourceRequestedEventArgsVtbl.put_Response.invoke(putResponseFn, eventArgs, response);
 
-            log.info("setResourceResponse: put_Response hr=0x{}, statusCode={}, contentType={}",
-                    Integer.toHexString(hr), statusCode, contentType);
+            // log.info("setResourceResponse: put_Response hr=0x{}, statusCode={}, contentType={}",
+            //         Integer.toHexString(hr), statusCode, contentType);
 
         } catch (Throwable t) {
             log.error("setResourceResponse: EXCEPTION", t);
@@ -1255,7 +1255,7 @@ public class DS_WebView2 extends DS_CustomControl {
                                     ValueLayout.ADDRESS   // LPSTREAM *ppstm
                             ));
                     createStreamOnHGlobalHandle = h;
-                    log.trace("Loaded CreateStreamOnHGlobal from ole32.dll");
+                    // log.trace("Loaded CreateStreamOnHGlobal from ole32.dll");
                 }
             }
         }

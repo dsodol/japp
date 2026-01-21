@@ -119,6 +119,41 @@ public class DOMSourceView extends Canvas {
         redraw();
     }
 
+    protected void ensureCaretVisible() {
+        if (caretLine < 0 || lineHeight <= 0 || charWidth <= 0 || tree == null) {
+            return;
+        }
+
+        Rectangle clientArea = getClientArea();
+
+        // Vertical scroll
+        int lineY = caretLine * lineHeight;
+        int viewportHeight = clientArea.height;
+        if (lineY < scrollY) {
+            scrollY = lineY;
+        } else if (lineY + lineHeight > scrollY + viewportHeight) {
+            scrollY = lineY + lineHeight - viewportHeight;
+        }
+
+        // Horizontal scroll
+        List<Line> lines = tree.getLines();
+        if (caretLine < lines.size()) {
+            Line line = lines.get(caretLine);
+            int indent = line.getIndentLevel() * tree.getIndentSize();
+            int caretX = (indent + caretColumn) * charWidth;
+            int viewportWidth = clientArea.width - gutterWidth - GUTTER_PADDING;
+
+            if (caretX < scrollX) {
+                scrollX = caretX;
+            } else if (caretX > scrollX + viewportWidth - charWidth) {
+                scrollX = caretX - viewportWidth + charWidth;
+            }
+        }
+
+        updateVerticalScrollBar();
+        updateHorizontalScrollBar();
+    }
+
     public void scrollToElement(String elementId) {
         if (tree == null) {
             return;
@@ -155,6 +190,12 @@ public class DOMSourceView extends Canvas {
             }
         }
 
+
+        // Auto-scroll to make caret visible
+        if (caretLine >= 0) {
+            ensureCaretVisible();
+        }
+
         redraw();
     }
 
@@ -185,6 +226,10 @@ public class DOMSourceView extends Canvas {
         gc.setBackground(styles.getBackgroundColor());
         gc.fillRectangle(clientArea);
 
+        // Draw gutter background
+        gc.setBackground(styles.getGutterColor());
+        gc.fillRectangle(0, 0, gutterWidth, clientArea.height);
+
         if (tree == null || lineHeight <= 0) {
             return;
         }
@@ -199,12 +244,14 @@ public class DOMSourceView extends Canvas {
         int lastVisibleLine = (scrollY + clientArea.height) / lineHeight + 1;
         lastVisibleLine = Math.min(lastVisibleLine, lines.size() - 1);
 
-        // Draw visible lines
+        // Draw visible lines (clip content area to exclude gutter)
+        gc.setClipping(gutterWidth, 0, clientArea.width - gutterWidth, clientArea.height);
         for (int i = firstVisibleLine; i <= lastVisibleLine; i++) {
             int y = i * lineHeight - scrollY;
             drawLineNumber(gc, i, y);
             drawLine(gc, lines.get(i), y);
         }
+        gc.setClipping((Rectangle) null);
 
         // Draw caret indicator
         drawCaret(gc);
@@ -249,6 +296,9 @@ public class DOMSourceView extends Canvas {
 
         int y = caretLine * lineHeight - scrollY;
         int x = gutterWidth + GUTTER_PADDING + (indent + caretColumn) * charWidth - scrollX;
+
+        log.trace("drawCaret: caretLine={}, caretColumn={}, indent={}, charWidth={}, x={}",
+                  caretLine, caretColumn, indent, charWidth, x);
 
         gc.setForeground(getDisplay().getSystemColor(SWT.COLOR_RED));
         gc.setLineWidth(2);
