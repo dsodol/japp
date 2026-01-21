@@ -71,35 +71,59 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
     }
 
     private void testDOMBatchTree() {
+        log.trace("testDOMBatchTree() START");
         tree = new DOMBatchTree(this::domBatchFlushUpdates);
         BaseElement editor = tree.createEditor();
+        log.trace("Created editor: {}", editor);
 
         p1 = new BaseElement("p");
+        log.trace("Created p1: {}", p1);
         p1.setTextContent("First paragraph");
+        log.trace("p1 after setTextContent: textContent='{}'", p1.getTextContent());
         editor.addChild(p1);
+        log.trace("p1 after addChild: id={}", p1.getId());
 
         p2 = new BaseElement("p");
+        log.trace("Created p2: {}", p2);
         p2.setTextContent("Second paragraph");
+        log.trace("p2 after setTextContent: textContent='{}'", p2.getTextContent());
         editor.addChild(p2);
+        log.trace("p2 after addChild: id={}", p2.getId());
 
         log.info("testDOMBatchTree: loading snapshot");
-        webView.navigateToString(tree.getSnapshot(), this::testDOMBatchTree_applyChanges);
+        String snapshot = tree.getSnapshot();
+        log.trace("Snapshot:\n{}", snapshot);
+        webView.navigateToString(snapshot, this::testDOMBatchTree_applyChanges);
+        log.trace("testDOMBatchTree() END - waiting for navigation callback");
     }
 
     private void testDOMBatchTree_applyChanges() {
-        log.info("testDOMBatchTree_applyChanges: modifying tree");
+        log.info("testDOMBatchTree_applyChanges() START");
+        log.trace("p1 before modification: id={}, textContent='{}'", p1.getId(), p1.getTextContent());
+        log.trace("p2 before modification: id={}", p2.getId());
+        log.trace("editor: {}", tree.getEditor());
 
         p1.setTextContent("First paragraph - MODIFIED");
+        log.trace("p1 after setTextContent: textContent='{}'", p1.getTextContent());
+
         p2.setAttribute("style", "color: red");
+        log.trace("p2 after setAttribute");
 
         BaseElement p3 = new BaseElement("p");
+        log.trace("Created p3: {}", p3);
         p3.setTextContent("Third paragraph - ADDED");
-        tree.getEditor().addChild(p3);
+        log.trace("p3 after setTextContent: textContent='{}'", p3.getTextContent());
 
+        tree.getEditor().addChild(p3);
+        log.trace("p3 after addChild: id={}", p3.getId());
+
+        log.trace("Calling flushUpdates()");
         tree.flushUpdates();
+        log.info("testDOMBatchTree_applyChanges() END");
     }
 
     protected void domBatchFlushUpdates(String js) {
+        log.trace("domBatchFlushUpdates() executing JS:\n{}", js);
         webView.executeScript(js, null);
     }
 

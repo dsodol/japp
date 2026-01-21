@@ -1,0 +1,261 @@
+package com.sodol.japp.subapps.webview2.dom_batch_tree;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.invoke.MethodHandles;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Concrete implementation of IElement.
+ * Tracks mutations and notifies the owning tree when attached.
+ */
+public class BaseElement implements IElement {
+
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    private String id;
+    private final String tagName;
+    private final Map<String, String> attributes;
+    private String textContent;
+    private final List<BaseElement> children;
+    private BaseElement parent;
+    private DOMBatchTree tree;
+
+    public BaseElement(String tagName) {
+        this.tagName = tagName;
+        this.attributes = new LinkedHashMap<>();
+        this.children = new ArrayList<>();
+        this.textContent = "";
+    }
+
+    // === IElement implementation ===
+
+    @Override
+    public String getId() {
+        return id;
+    }
+
+    @Override
+    public String getTagName() {
+        return tagName;
+    }
+
+    @Override
+    public Map<String, String> getAttributes() {
+        return Collections.unmodifiableMap(attributes);
+    }
+
+    @Override
+    public String getTextContent() {
+        return textContent;
+    }
+
+    @Override
+    public List<BaseElement> getChildren() {
+        return Collections.unmodifiableList(children);
+    }
+
+    @Override
+    public BaseElement getParent() {
+        return parent;
+    }
+
+    // === Mutation methods ===
+
+    public void setAttribute(String name, String value) {
+        if (name == null) {
+            throw new IllegalArgumentException("Attribute name cannot be null");
+        }
+        if (value == null) {
+            removeAttribute(name);
+            return;
+        }
+        String oldValue = attributes.put(name, value);
+        if (tree != null && !value.equals(oldValue)) {
+            tree.recordSetAttribute(this, name, value);
+        }
+    }
+
+    public void removeAttribute(String name) {
+        if (name == null) {
+            return;
+        }
+        String oldValue = attributes.remove(name);
+        if (tree != null && oldValue != null) {
+            tree.recordRemoveAttribute(this, name);
+        }
+    }
+
+    public String getAttribute(String name) {
+        return attributes.get(name);
+    }
+
+    public boolean hasAttribute(String name) {
+        return attributes.containsKey(name);
+    }
+
+    public void setTextContent(String text) {
+        String newText = text == null ? "" : text;
+        log.trace("setTextContent({}) on {}#{}, tree={}", newText, tagName, id, tree != null);
+        if (!newText.equals(this.textContent)) {
+            this.textContent = newText;
+            if (tree != null) {
+                tree.recordSetText(this, newText);
+            } else {
+                log.trace("  -> tree is null, not recording SET_TEXT");
+            }
+        } else {
+            log.trace("  -> text unchanged, not recording");
+        }
+    }
+
+    public void addChild(BaseElement child) {
+        insertChildAt(children.size(), child);
+    }
+
+    public void insertChildAt(int index, BaseElement child) {
+        log.trace("insertChildAt({}, {}) on {}#{}, tree={}", index, child, tagName, id, tree != null);
+        if (child == null) {
+            throw new IllegalArgumentException("Child cannot be null");
+        }
+        if (child.parent != null) {
+            child.parent.removeChild(child);
+        }
+
+        child.parent = this;
+        children.add(index, child);
+
+        if (tree != null) {
+            log.trace("  -> attaching child to tree");
+            child.attachToTree(tree, index);
+        } else {
+            log.trace("  -> tree is null, child not attached");
+        }
+    }
+
+    public void insertChildAfter(BaseElement after, BaseElement child) {
+        int index = children.indexOf(after);
+        if (index < 0) {
+            throw new IllegalArgumentException("'after' element is not a child of this element");
+        }
+        insertChildAt(index + 1, child);
+    }
+
+    public void insertChildBefore(BaseElement before, BaseElement child) {
+        int index = children.indexOf(before);
+        if (index < 0) {
+            throw new IllegalArgumentException("'before' element is not a child of this element");
+        }
+        insertChildAt(index, child);
+    }
+
+    public void removeChild(BaseElement child) {
+        if (child == null || child.parent != this) {
+            return;
+        }
+        int index = children.indexOf(child);
+        if (index >= 0) {
+            children.remove(index);
+            BaseElement formerParent = child.parent;
+            child.parent = null;
+
+            if (child.tree != null) {
+                DOMBatchTree t = child.tree;
+                child.detachFromTree();
+                t.recordRemove(child, formerParent);
+            }
+        }
+    }
+
+    public void removeAllChildren() {
+        while (!children.isEmpty()) {
+            removeChild(children.get(children.size() - 1));
+        }
+    }
+
+    public int getChildCount() {
+        return children.size();
+    }
+
+    public BaseElement getChildAt(int index) {
+        return children.get(index);
+    }
+
+    public int indexOfChild(BaseElement child) {
+        return children.indexOf(child);
+    }
+
+    // === Tree attachment ===
+
+    /**
+     * Returns the tree this element is attached to, or null if detached.
+     */
+    public DOMBatchTree getTree() {
+        return tree;
+    }
+
+    /**
+     * Returns true if this element is attached to a tree.
+     */
+    public boolean isAttached() {
+        return tree != null;
+    }
+
+    /**
+     * Called when this element is added to the tree (directly or via parent).
+     * Assigns ID if needed and records the creation.
+     */
+    void attachToTree(DOMBatchTree tree, int indexInParent) {
+        log.trace("attachToTree() on {}#{}, indexInParent={}, textContent='{}'", tagName, id, indexInParent, textContent);
+        this.tree = tree;
+        if (this.id == null) {
+            this.id = tree.generateId();
+            log.trace("  -> generated id={}", this.id);
+        }
+        tree.registerElement(this);
+        tree.recordCreate(this, this.parent, indexInParent);
+
+        // Recursively attach children
+        for (int i = 0; i < children.size(); i++) {
+            children.get(i).attachToTree(tree, i);
+        }
+    }
+
+    /**
+     * Called when this element is removed from the tree.
+     * Clears tree reference recursively but does NOT record removal (caller does that).
+     */
+    void detachFromTree() {
+        if (this.tree != null) {
+            tree.unregisterElement(this);
+            this.tree = null;
+        }
+        for (BaseElement child : children) {
+            child.detachFromTree();
+        }
+    }
+
+    /**
+     * Sets the ID directly. Used by DOMBatchTree for root elements.
+     */
+    void setId(String id) {
+        this.id = id;
+    }
+
+    /**
+     * Sets the tree reference directly without recording. Used by DOMBatchTree for initial setup.
+     */
+    void setTreeDirect(DOMBatchTree tree) {
+        this.tree = tree;
+    }
+
+    @Override
+    public String toString() {
+        return "<" + tagName + (id != null ? " id=\"" + id + "\"" : "") + ">";
+    }
+}

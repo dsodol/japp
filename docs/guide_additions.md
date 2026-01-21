@@ -70,3 +70,6 @@ Note: DefaultSubapp ALWAYS EXISTS AND ALWAYS ENABLED.
 
 It is initialized before all other subapps;
 subapps can refer to the frames from default subapp (e.g. FileBrowser2).
+
+## 4. No lambdas except for streams 
+Use methods instead of lambdas whenever possible.

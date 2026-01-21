@@ -311,7 +311,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
                         getDisplay().sleep();
                     }
                 } catch (IllegalArgumentException | SWTException e) {
-                    e.printStackTrace();
+                    //e.printStackTrace();
                     log.error("Error in event loop: "+e.getMessage(), e);
                 }
             }
