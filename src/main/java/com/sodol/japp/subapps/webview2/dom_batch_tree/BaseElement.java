@@ -101,17 +101,21 @@ public class BaseElement implements IElement {
 
     public void setTextContent(String text) {
         String newText = text == null ? "" : text;
-        log.trace("setTextContent({}) on {}#{}, tree={}", newText, tagName, id, tree != null);
+        // if (log.isTraceEnabled()) {
+        //     log.trace("setTextContent({}) on {}#{}, tree={}", newText, tagName, id, tree != null);
+        // }
         if (!newText.equals(this.textContent)) {
             this.textContent = newText;
             if (tree != null) {
                 tree.recordSetText(this, newText);
-            } else {
-                log.trace("  -> tree is null, not recording SET_TEXT");
             }
-        } else {
-            log.trace("  -> text unchanged, not recording");
+            // else if (log.isTraceEnabled()) {
+            //     log.trace("  -> tree is null, not recording SET_TEXT");
+            // }
         }
+        // else if (log.isTraceEnabled()) {
+        //     log.trace("  -> text unchanged, not recording");
+        // }
     }
 
     public void addChild(BaseElement child) {
@@ -119,7 +123,9 @@ public class BaseElement implements IElement {
     }
 
     public void insertChildAt(int index, BaseElement child) {
-        log.trace("insertChildAt({}, {}) on {}#{}, tree={}", index, child, tagName, id, tree != null);
+        // if (log.isTraceEnabled()) {
+        //     log.trace("insertChildAt({}, {}) on {}#{}, tree={}", index, child, tagName, id, tree != null);
+        // }
         if (child == null) {
             throw new IllegalArgumentException("Child cannot be null");
         }
@@ -131,11 +137,14 @@ public class BaseElement implements IElement {
         children.add(index, child);
 
         if (tree != null) {
-            log.trace("  -> attaching child to tree");
+            // if (log.isTraceEnabled()) {
+            //     log.trace("  -> attaching child to tree");
+            // }
             child.attachToTree(tree, index);
-        } else {
-            log.trace("  -> tree is null, child not attached");
         }
+        // else if (log.isTraceEnabled()) {
+        //     log.trace("  -> tree is null, child not attached");
+        // }
     }
 
     public void insertChildAfter(BaseElement after, BaseElement child) {
@@ -211,11 +220,15 @@ public class BaseElement implements IElement {
      * Assigns ID if needed and records the creation.
      */
     void attachToTree(DOMBatchTree tree, int indexInParent) {
-        log.trace("attachToTree() on {}#{}, indexInParent={}, textContent='{}'", tagName, id, indexInParent, textContent);
+        // if (log.isTraceEnabled()) {
+        //     log.trace("attachToTree() on {}#{}, indexInParent={}, textContent='{}'", tagName, id, indexInParent, textContent);
+        // }
         this.tree = tree;
         if (this.id == null) {
             this.id = tree.generateId();
-            log.trace("  -> generated id={}", this.id);
+            // if (log.isTraceEnabled()) {
+            //     log.trace("  -> generated id={}", this.id);
+            // }
         }
         tree.registerElement(this);
         tree.recordCreate(this, this.parent, indexInParent);

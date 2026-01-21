@@ -88,14 +88,18 @@ public class DS_HostObject {
         int dispId = nextDispId++;
         nameToDispId.put(name.toLowerCase(), dispId);
         dispIdToHandler.put(dispId, handler);
-        log.debug("Registered method '{}' with DISPID {}", name, dispId);
+        // if (log.isDebugEnabled()) {
+        //     log.debug("Registered method '{}' with DISPID {}", name, dispId);
+        // }
     }
 
     /**
      * Creates the IDispatch COM object and returns a pointer to it.
      */
     public MemorySegment createDispatch() {
-        log.info("Creating IDispatch for '{}'", objectName);
+        // if (log.isInfoEnabled()) {
+        //     log.info("Creating IDispatch for '{}'", objectName);
+        // }
 
         // Allocate vtbl
         dispatchVtbl = arena.allocate(IDispatchVtbl.layout());
@@ -120,7 +124,9 @@ public class DS_HostObject {
         dispatchInstance = arena.allocate(IDispatch.layout());
         IDispatch.lpVtbl(dispatchInstance, dispatchVtbl);
 
-        log.info("IDispatch created at {}", dispatchInstance);
+        // if (log.isInfoEnabled()) {
+        //     log.info("IDispatch created at {}", dispatchInstance);
+        // }
         return dispatchInstance;
     }
 
@@ -210,16 +216,16 @@ public class DS_HostObject {
 
     private int queryInterface(MemorySegment thisPtr, MemorySegment riid, MemorySegment ppvObject) {
         if (riid == null || riid.equals(MemorySegment.NULL)) {
-            log.info("QueryInterface: riid is null");
+            // log.info("QueryInterface: riid is null");
             return E_FAIL;
         }
         if (ppvObject == null || ppvObject.equals(MemorySegment.NULL)) {
-            log.info("QueryInterface: ppvObject is null");
+            // log.info("QueryInterface: ppvObject is null");
             return E_FAIL;
         }
 
         byte[] requestedIid = riid.reinterpret(16, arena, null).toArray(ValueLayout.JAVA_BYTE);
-        String iidString = bytesToGuidString(requestedIid);
+        // String iidString = bytesToGuidString(requestedIid);
 
         boolean isIUnknown = java.util.Arrays.equals(requestedIid, IID_IUnknown);
         boolean isIDispatch = java.util.Arrays.equals(requestedIid, IID_IDispatch);
@@ -228,13 +234,13 @@ public class DS_HostObject {
         if (isIUnknown || isIDispatch || isIAgileObject) {
             ppvObject.reinterpret(8, arena, null).set(ValueLayout.ADDRESS, 0, dispatchInstance);
             addRef(thisPtr);
-            String ifaceName = isIUnknown ? "IUnknown" : (isIDispatch ? "IDispatch" : "IAgileObject");
-            log.info("QueryInterface: {} -> S_OK (returning this)", iidString);
+            // String ifaceName = isIUnknown ? "IUnknown" : (isIDispatch ? "IDispatch" : "IAgileObject");
+            // log.info("QueryInterface: {} -> S_OK (returning this)", iidString);
             return S_OK;
         }
 
         ppvObject.reinterpret(8, arena, null).set(ValueLayout.ADDRESS, 0, MemorySegment.NULL);
-        log.info("QueryInterface: {} -> E_NOINTERFACE", iidString);
+        // log.info("QueryInterface: {} -> E_NOINTERFACE", iidString);
         return E_NOINTERFACE;
     }
 
@@ -264,20 +270,20 @@ public class DS_HostObject {
 
     private int addRef(MemorySegment thisPtr) {
         int count = refCount.incrementAndGet();
-        log.trace("AddRef: count={}", count);
+        // log.trace("AddRef: count={}", count);
         return count;
     }
 
     private int release(MemorySegment thisPtr) {
         int count = refCount.decrementAndGet();
-        log.trace("Release: count={}", count);
+        // log.trace("Release: count={}", count);
         return count;
     }
 
     // ========== IDispatch methods ==========
 
     private int getTypeInfoCount(MemorySegment thisPtr, MemorySegment pctinfo) {
-        log.trace("GetTypeInfoCount called");
+        // log.trace("GetTypeInfoCount called");
         if (pctinfo != null && !pctinfo.equals(MemorySegment.NULL)) {
             pctinfo.reinterpret(4, arena, null).set(ValueLayout.JAVA_INT, 0, 0);
         }
@@ -285,25 +291,25 @@ public class DS_HostObject {
     }
 
     private int getTypeInfo(MemorySegment thisPtr, int iTInfo, int lcid, MemorySegment ppTInfo) {
-        log.trace("GetTypeInfo called");
+        // log.trace("GetTypeInfo called");
         return E_NOTIMPL;
     }
 
     private int getIDsOfNames(MemorySegment thisPtr, MemorySegment riid, MemorySegment rgszNames,
                               int cNames, int lcid, MemorySegment rgDispId) {
-        log.info(">>> GetIDsOfNames called, cNames={}", cNames);
-        log.info("    Registered methods: {}", nameToDispId.keySet());
+        // log.info(">>> GetIDsOfNames called, cNames={}", cNames);
+        // log.info("    Registered methods: {}", nameToDispId.keySet());
 
         if (cNames <= 0) {
-            log.info("    cNames <= 0, returning S_OK");
+            // log.info("    cNames <= 0, returning S_OK");
             return S_OK;
         }
         if (rgszNames == null || rgszNames.equals(MemorySegment.NULL)) {
-            log.info("    rgszNames is null, returning E_FAIL");
+            // log.info("    rgszNames is null, returning E_FAIL");
             return E_FAIL;
         }
         if (rgDispId == null || rgDispId.equals(MemorySegment.NULL)) {
-            log.info("    rgDispId is null, returning E_FAIL");
+            // log.info("    rgDispId is null, returning E_FAIL");
             return E_FAIL;
         }
 
@@ -316,20 +322,20 @@ public class DS_HostObject {
             String name = safeReadWideString(namePtr);
             String nameLower = name.toLowerCase();
 
-            log.info("    Looking up name[{}]: '{}' (lowercase: '{}')", i, name, nameLower);
+            // log.info("    Looking up name[{}]: '{}' (lowercase: '{}')", i, name, nameLower);
 
             Integer dispId = nameToDispId.get(nameLower);
             if (dispId != null) {
                 dispIds.setAtIndex(ValueLayout.JAVA_INT, i, dispId);
-                log.info("    FOUND: '{}' -> DISPID {}", name, dispId);
+                // log.info("    FOUND: '{}' -> DISPID {}", name, dispId);
             } else {
                 dispIds.setAtIndex(ValueLayout.JAVA_INT, i, -1); // DISPID_UNKNOWN
                 result = DISP_E_UNKNOWNNAME;
-                log.info("    NOT FOUND: '{}' -> UNKNOWN", name);
+                // log.info("    NOT FOUND: '{}' -> UNKNOWN", name);
             }
         }
 
-        log.info("    GetIDsOfNames returning 0x{}", Integer.toHexString(result));
+        // log.info("    GetIDsOfNames returning 0x{}", Integer.toHexString(result));
         return result;
     }
 
@@ -343,10 +349,10 @@ public class DS_HostObject {
     private int invokeMethod(MemorySegment thisPtr, int dispIdMember, MemorySegment riid,
                              int lcid, short wFlags, MemorySegment pDispParams,
                              MemorySegment pVarResult, MemorySegment pExcepInfo, MemorySegment puArgErr) {
-        log.info(">>> Invoke called, dispId={}, flags={} (METHOD={}, PROPERTYGET={})",
-                dispIdMember, wFlags,
-                (wFlags & DISPATCH_METHOD) != 0,
-                (wFlags & DISPATCH_PROPERTYGET) != 0);
+        // log.info(">>> Invoke called, dispId={}, flags={} (METHOD={}, PROPERTYGET={})",
+        //         dispIdMember, wFlags,
+        //         (wFlags & DISPATCH_METHOD) != 0,
+        //         (wFlags & DISPATCH_PROPERTYGET) != 0);
 
         HostMethodHandler handler = dispIdToHandler.get(dispIdMember);
         if (handler == null) {
@@ -357,19 +363,19 @@ public class DS_HostObject {
         // If this is a PROPERTYGET-only call (no METHOD flag), return MEMBERNOTFOUND
         // This signals WebView2 to retry with DISPATCH_METHOD and include arguments
         if ((wFlags & DISPATCH_METHOD) == 0 && (wFlags & DISPATCH_PROPERTYGET) != 0) {
-            log.info("Invoke: PROPERTYGET without METHOD flag - returning DISP_E_MEMBERNOTFOUND to trigger METHOD call");
+            // log.info("Invoke: PROPERTYGET without METHOD flag - returning DISP_E_MEMBERNOTFOUND to trigger METHOD call");
             return DISP_E_MEMBERNOTFOUND;
         }
 
         // Extract arguments from DISPPARAMS
         Object[] args = safeExtractArguments(pDispParams);
-        log.debug("Invoke: calling handler with {} args", args.length);
+        // log.debug("Invoke: calling handler with {} args", args.length);
 
         Object result = null;
         try {
             result = handler.invoke(args);
-            log.debug("Invoke: handler returned: {} (type: {})", result,
-                      result != null ? result.getClass().getSimpleName() : "null");
+            // log.debug("Invoke: handler returned: {} (type: {})", result,
+            //           result != null ? result.getClass().getSimpleName() : "null");
         } catch (Throwable t) {
             log.error("Invoke: handler threw exception", t);
             // Don't crash - just return empty
@@ -398,11 +404,11 @@ public class DS_HostObject {
 
     private Object[] extractArguments(MemorySegment pDispParams) {
         if (pDispParams == null || pDispParams.equals(MemorySegment.NULL)) {
-            log.info("extractArguments: pDispParams is null");
+            // log.info("extractArguments: pDispParams is null");
             return new Object[0];
         }
 
-        log.info("extractArguments: pDispParams address = 0x{}", Long.toHexString(pDispParams.address()));
+        // log.info("extractArguments: pDispParams address = 0x{}", Long.toHexString(pDispParams.address()));
 
         MemorySegment dispParams = pDispParams.reinterpret(tagDISPPARAMS.sizeof(), arena, null);
         int cArgs = tagDISPPARAMS.cArgs(dispParams);
@@ -410,10 +416,10 @@ public class DS_HostObject {
         MemorySegment rgvarg = tagDISPPARAMS.rgvarg(dispParams);
         MemorySegment rgdispidNamedArgs = tagDISPPARAMS.rgdispidNamedArgs(dispParams);
 
-        log.info("extractArguments: cArgs={}, cNamedArgs={}, rgvarg=0x{}, rgdispidNamedArgs=0x{}",
-                cArgs, cNamedArgs,
-                rgvarg != null ? Long.toHexString(rgvarg.address()) : "null",
-                rgdispidNamedArgs != null ? Long.toHexString(rgdispidNamedArgs.address()) : "null");
+        // log.info("extractArguments: cArgs={}, cNamedArgs={}, rgvarg=0x{}, rgdispidNamedArgs=0x{}",
+        //         cArgs, cNamedArgs,
+        //         rgvarg != null ? Long.toHexString(rgvarg.address()) : "null",
+        //         rgdispidNamedArgs != null ? Long.toHexString(rgdispidNamedArgs.address()) : "null");
 
         if (cArgs <= 0) {
             return new Object[0];
@@ -433,7 +439,7 @@ public class DS_HostObject {
             int argIndex = cArgs - 1 - i;
             MemorySegment variant = variants.asSlice(argIndex * variantSize, variantSize);
             args[i] = safeVariantToJava(variant);
-            log.trace("Arg[{}] = {}", i, args[i]);
+            // log.trace("Arg[{}] = {}", i, args[i]);
         }
 
         return args;
@@ -454,7 +460,7 @@ public class DS_HostObject {
         }
 
         short vt = tagVARIANT.vt(variant);
-        log.trace("variantToJava: vt={}", vt);
+        // log.trace("variantToJava: vt={}", vt);
 
         return switch (vt) {
             case VT_EMPTY -> null;
@@ -581,7 +587,7 @@ public class DS_HostObject {
         MemorySegment lengthPtr = MemorySegment.ofAddress(bstrAddr - 4).reinterpret(4, arena, null);
         int byteLength = lengthPtr.get(ValueLayout.JAVA_INT, 0);
 
-        log.trace("readBstr: addr=0x{}, byteLength={}", Long.toHexString(bstrAddr), byteLength);
+        // log.trace("readBstr: addr=0x{}, byteLength={}", Long.toHexString(bstrAddr), byteLength);
 
         if (byteLength <= 0) {
             return "";
@@ -609,7 +615,9 @@ public class DS_HostObject {
                                         ValueLayout.ADDRESS   // LPCOLESTR psz (wide string)
                                 ));
                         sysAllocStringHandle = h;
-                        log.trace("Loaded SysAllocString from oleaut32.dll");
+                        // if (log.isTraceEnabled()) {
+                        //     log.trace("Loaded SysAllocString from oleaut32.dll");
+                        // }
                     } catch (Throwable t) {
                         log.error("Failed to load SysAllocString from oleaut32.dll", t);
                         return null;
@@ -639,7 +647,9 @@ public class DS_HostObject {
             wideStr.set(ValueLayout.JAVA_SHORT, bytes.length, (short) 0);
 
             MemorySegment bstr = (MemorySegment) h.invokeExact(wideStr);
-            log.trace("SysAllocString('{}') returned {}", s, bstr);
+            // if (log.isTraceEnabled()) {
+            //     log.trace("SysAllocString('{}') returned {}", s, bstr);
+            // }
             return bstr;
         } catch (Throwable t) {
             log.error("SysAllocString CRASHED for string: {}", s, t);

@@ -104,7 +104,9 @@ public class LiteratorEditorHost {
                     caretOffset = startOffset;
                 }
 
-                log.trace("selectionChange: {}/{} to {}/{}", startId, startOffset, endId, endOffset);
+                // if (log.isTraceEnabled()) {
+                //     log.trace("selectionChange: {}/{} to {}/{}", startId, startOffset, endId, endOffset);
+                // }
             } catch (Exception e) {
                 log.error("handleSelectionChange failed", e);
             }

@@ -67,8 +67,10 @@ public class FormattedDOMTree extends DOMBatchTree {
         int insertionPoint = findInsertionPoint(parent, childIndex);
         insertLinesAt(insertionPoint, elementLines, element.getId());
 
-        log.trace("recordCreate: {} lines for element {} at line {}",
-                elementLines.size(), element.getId(), insertionPoint);
+        // if (log.isTraceEnabled()) {
+        //     log.trace("recordCreate: {} lines for element {} at line {}",
+        //             elementLines.size(), element.getId(), insertionPoint);
+        // }
         notifyUpdate();
     }
 
@@ -84,8 +86,10 @@ public class FormattedDOMTree extends DOMBatchTree {
 
         removeLinesRange(range.startLine, range.endLine, element);
 
-        log.trace("recordRemove: removed lines {}-{} for element {}",
-                range.startLine, range.endLine, element.getId());
+        // if (log.isTraceEnabled()) {
+        //     log.trace("recordRemove: removed lines {}-{} for element {}",
+        //             range.startLine, range.endLine, element.getId());
+        // }
         notifyUpdate();
     }
 
@@ -104,8 +108,10 @@ public class FormattedDOMTree extends DOMBatchTree {
         Line newOpenTag = formatOpeningTag(element, indentLevel);
         lines.set(range.startLine, newOpenTag);
 
-        log.trace("recordSetAttribute: regenerated line {} for element {}.{}",
-                range.startLine, element.getId(), name);
+        // if (log.isTraceEnabled()) {
+        //     log.trace("recordSetAttribute: regenerated line {} for element {}.{}",
+        //             range.startLine, element.getId(), name);
+        // }
         notifyUpdate();
     }
 
@@ -124,8 +130,10 @@ public class FormattedDOMTree extends DOMBatchTree {
         Line newOpenTag = formatOpeningTag(element, indentLevel);
         lines.set(range.startLine, newOpenTag);
 
-        log.trace("recordRemoveAttribute: regenerated line {} for element {}.-{}",
-                range.startLine, element.getId(), name);
+        // if (log.isTraceEnabled()) {
+        //     log.trace("recordRemoveAttribute: regenerated line {} for element {}.-{}",
+        //             range.startLine, element.getId(), name);
+        // }
         notifyUpdate();
     }
 
@@ -178,8 +186,10 @@ public class FormattedDOMTree extends DOMBatchTree {
         int delta = newContentLines.size() - actualOldContentCount;
         range.endLine += delta;
 
-        log.trace("recordSetText: element {} content lines {} -> {}, delta={}",
-                element.getId(), actualOldContentCount, newContentLines.size(), delta);
+        // if (log.isTraceEnabled()) {
+        //     log.trace("recordSetText: element {} content lines {} -> {}, delta={}",
+        //             element.getId(), actualOldContentCount, newContentLines.size(), delta);
+        // }
         notifyUpdate();
     }
 

@@ -115,28 +115,38 @@ public class DOMBatchTree {
 
     void recordCreate(BaseElement element, BaseElement parent, int childIndex) {
         changeLog.add(DOMChange.create(element, parent, childIndex));
-        log.trace("Recorded: CREATE {}#{} in {}[{}]", element.getTagName(), element.getId(),
-                parent != null ? parent.getId() : "null", childIndex);
+        // if (log.isTraceEnabled()) {
+        //     log.trace("Recorded: CREATE {}#{} in {}[{}]", element.getTagName(), element.getId(),
+        //             parent != null ? parent.getId() : "null", childIndex);
+        // }
     }
 
     void recordRemove(BaseElement element, BaseElement formerParent) {
         changeLog.add(DOMChange.remove(element, formerParent));
-        log.trace("Recorded: REMOVE {}#{}", element.getTagName(), element.getId());
+        // if (log.isTraceEnabled()) {
+        //     log.trace("Recorded: REMOVE {}#{}", element.getTagName(), element.getId());
+        // }
     }
 
     void recordSetAttribute(BaseElement element, String name, String value) {
         changeLog.add(DOMChange.setAttribute(element, name, value));
-        log.trace("Recorded: SET_ATTR {}#{}.{}='{}'", element.getTagName(), element.getId(), name, value);
+        // if (log.isTraceEnabled()) {
+        //     log.trace("Recorded: SET_ATTR {}#{}.{}='{}'", element.getTagName(), element.getId(), name, value);
+        // }
     }
 
     void recordRemoveAttribute(BaseElement element, String name) {
         changeLog.add(DOMChange.removeAttribute(element, name));
-        log.trace("Recorded: REMOVE_ATTR {}#{}.{}", element.getTagName(), element.getId(), name);
+        // if (log.isTraceEnabled()) {
+        //     log.trace("Recorded: REMOVE_ATTR {}#{}.{}", element.getTagName(), element.getId(), name);
+        // }
     }
 
     void recordSetText(BaseElement element, String text) {
         changeLog.add(DOMChange.setText(element, text));
-        log.trace("Recorded: SET_TEXT {}#{}", element.getTagName(), element.getId());
+        // if (log.isTraceEnabled()) {
+        //     log.trace("Recorded: SET_TEXT {}#{}", element.getTagName(), element.getId());
+        // }
     }
 
     // === JavaScript generation ===
@@ -204,14 +214,19 @@ public class DOMBatchTree {
      * If no changes pending, callback is not called.
      */
     public void flushUpdates() {
-        log.trace("flushUpdates() called, pending changes: {}", changeLog.size());
+        // if (log.isTraceEnabled()) {
+        //     log.trace("flushUpdates() called, pending changes: {}", changeLog.size());
+        // }
         String js = generateUpdateJS();
         if (!js.isEmpty() && jsCallback != null) {
-            log.trace("flushUpdates() sending JS to callback:\n{}", js);
+            // if (log.isTraceEnabled()) {
+            //     log.trace("flushUpdates() sending JS to callback:\n{}", js);
+            // }
             jsCallback.accept(js);
-        } else {
-            log.trace("flushUpdates() no JS to send (empty={}, callback={})", js.isEmpty(), jsCallback != null);
         }
+        // else if (log.isTraceEnabled()) {
+        //     log.trace("flushUpdates() no JS to send (empty={}, callback={})", js.isEmpty(), jsCallback != null);
+        // }
     }
 
     private int generateCreateJS(StringBuilder js, DOMChange change, Map<String, String> createdVars, int varCounter) {
@@ -307,12 +322,16 @@ public class DOMBatchTree {
      * Clears pending changes since they are now baked into the HTML.
      */
     public String getSnapshot() {
-        log.trace("getSnapshot() called, pending changes: {}", changeLog.size());
+        // if (log.isTraceEnabled()) {
+        //     log.trace("getSnapshot() called, pending changes: {}", changeLog.size());
+        // }
         StringBuilder html = new StringBuilder();
         html.append("<!DOCTYPE html>\n");
         serializeElement(root, html, 0);
         changeLog.clear();
-        log.trace("getSnapshot() generated HTML, cleared {} pending changes:\n{}", changeLog.size(), html.toString());
+        // if (log.isTraceEnabled()) {
+        //     log.trace("getSnapshot() generated HTML, cleared {} pending changes:\n{}", changeLog.size(), html.toString());
+        // }
         return html.toString();
     }
 
@@ -360,12 +379,16 @@ public class DOMBatchTree {
      * Creates a contenteditable editor div in the body.
      */
     public BaseElement createEditor() {
-        log.trace("createEditor() called");
+        // if (log.isTraceEnabled()) {
+        //     log.trace("createEditor() called");
+        // }
         editor = new BaseElement("div");
         editor.setId("___internal_id_editor");
         editor.setAttribute("contenteditable", "true");
         body.addChild(editor);
-        log.trace("createEditor() done, editor id={}", editor.getId());
+        // if (log.isTraceEnabled()) {
+        //     log.trace("createEditor() done, editor id={}", editor.getId());
+        // }
         return editor;
     }
 

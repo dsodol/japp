@@ -258,14 +258,18 @@ public class DOMSourceView extends Canvas {
         Point extent = gc.textExtent("M");
         charWidth = extent.x;
         lineHeight = extent.y + LINE_SPACING;
-        log.trace("Computed metrics: charWidth={}, lineHeight={}", charWidth, lineHeight);
+        // if (log.isTraceEnabled()) {
+        //     log.trace("Computed metrics: charWidth={}, lineHeight={}", charWidth, lineHeight);
+        // }
     }
 
     protected void computeGutterWidth() {
         int lineCount = tree != null ? tree.getLineCount() : 0;
         int digits = Math.max(3, String.valueOf(lineCount).length());
         gutterWidth = digits * charWidth + GUTTER_PADDING * 2;
-        log.trace("Computed gutterWidth={} for {} lines", gutterWidth, lineCount);
+        // if (log.isTraceEnabled()) {
+        //     log.trace("Computed gutterWidth={} for {} lines", gutterWidth, lineCount);
+        // }
     }
 
     // === Scroll bars ===
