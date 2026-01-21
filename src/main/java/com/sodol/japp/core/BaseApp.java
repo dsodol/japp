@@ -746,13 +746,13 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         return subappInfo;
     }
 
-    @Override
-    protected void onAppClose() {
-        super.onAppClose();
-
+    /**
+     * Save pinned frames to JSON.
+     */
+    public void savePinnedFrames() {
         pinnedFrames.clear();
         List<ContentFrame> frames = getAllFrames();
-        for (ContentFrame frame: frames) {
+        for (ContentFrame frame : frames) {
             if (frame.isPinned()) {
                 FrameIdCfg frameIdCfg = FrameIdCfg.from(frame);
                 PinnedFrameRowCfg pinnedFrameRowCfg = new PinnedFrameRowCfg();
@@ -763,9 +763,24 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
                 pinnedFrames.put(frameIdCfg, pinnedFrameRowCfg);
             }
         }
-
-        // Save directly using row class
         AppCfgJson.save(pinnedFrames, PinnedFrameRowCfg.class);
+    }
+
+    /**
+     * Save layout weights and pinned frames. Called from File → Save Layout menu.
+     */
+    @Override
+    public void saveLayoutAndFrames() {
+        savePinnedFrames();
+        saveCfg();  // Saves layout via @DS_ORM (saveToNode calls saveWeights)
+        log.info("Layout saved");
+    }
+
+    @Override
+    protected void onAppClose() {
+        super.onAppClose();
+
+        savePinnedFrames();
 
         // Save file path favorites
         filePathFavorites.saveCfg(getFilePathFavoritesPath());

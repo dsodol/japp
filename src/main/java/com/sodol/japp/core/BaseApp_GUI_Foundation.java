@@ -263,6 +263,8 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
             shell.close();
         });
 
+        appMenu.getSaveLayoutItem().addListener(SWT.Selection, e -> saveLayoutAndFrames());
+
         // Register AUMID for toast notifications with proper display name and icon
         String toastIconPath = iconPath != null
                 ? getWorkingDirectory().resolve(iconPath).toAbsolutePath().toString()
@@ -424,6 +426,10 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
     protected void onAppClose() {
 
+    }
+
+    protected void saveLayoutAndFrames() {
+        // Override in BaseApp to save layout and pinned frames
     }
 
     @Override

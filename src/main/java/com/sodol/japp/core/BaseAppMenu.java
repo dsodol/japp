@@ -28,6 +28,7 @@ public class BaseAppMenu {
     // Save/Save As (shared across subapps)
     private MenuItem saveItem;
     private MenuItem saveAsItem;
+    private MenuItem saveLayoutItem;
     private Runnable saveHandler;
     private Runnable saveAsHandler;
 
@@ -91,6 +92,10 @@ public class BaseAppMenu {
         saveAsItem.addListener(SWT.Selection, e -> {
             if (saveAsHandler != null) saveAsHandler.run();
         });
+
+        // Save Layout (always enabled)
+        saveLayoutItem = new MenuItem(fileMenu, SWT.PUSH);
+        saveLayoutItem.setText("Save &Layout");
 
         // Separator before Exit
         new MenuItem(fileMenu, SWT.SEPARATOR);
@@ -228,6 +233,13 @@ public class BaseAppMenu {
      */
     public MenuItem getExitItem() {
         return exitItem;
+    }
+
+    /**
+     * Get the Save Layout menu item.
+     */
+    public MenuItem getSaveLayoutItem() {
+        return saveLayoutItem;
     }
 
     // =========================================================================
