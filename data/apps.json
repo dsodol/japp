@@ -23,6 +23,11 @@
     "mainClass": "com.sodol.japp.apps.Sputnik_IDE_App",
     "description": "Sputnik IDE",
     "icon": "data/icons/sputnik_icon.ico"
+  },
+  "FileViewerApp": {
+    "mainClass": "com.sodol.japp.apps.FileViewerApp",
+    "description": "File Viewer",
+    "icon": "data/icons/ds_fv.ico"
   }
 
 }
