@@ -91,7 +91,7 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         sepData.heightHint = 3;
         separator.setLayoutData(sepData);
 
-        // Main SashForm: left = webview, right = nested sash
+        // Main SashForm: 3 columns
         DS_SashForm mainSash = new DS_SashForm(this, SWT.HORIZONTAL);
         mainSash.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
@@ -105,19 +105,15 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         webView = new DS_WebView2(leftContainer, SWT.NONE, this::onWebViewReady);
         webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        // Right: Nested vertical SashForm
-        DS_SashForm rightSash = new DS_SashForm(mainSash, SWT.VERTICAL);
+        // Center: DOMSourceView (Java model)
+        sourceView = new DOMSourceView(mainSash, SWT.BORDER);
 
-        // Right top: DOMSourceView (Java model)
-        sourceView = new DOMSourceView(rightSash, SWT.BORDER);
-
-        // Right bottom: Actual DOM view (browser DOM via CDP)
-        actualDomText = new Text(rightSash, SWT.BORDER | SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL);
+        // Right: Actual DOM view (HTML)
+        actualDomText = new Text(mainSash, SWT.BORDER | SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL);
         actualDomText.setFont(sourceView.getFont());
 
-        // Set weights: 50% webview, 50% right panel (split 50/50 between source and actual)
-        mainSash.setWeights(new int[] { 50, 50 });
-        rightSash.setWeights(new int[] { 50, 50 });
+        // Set weights: 40% webview, 30% source, 30% actual
+        mainSash.setWeights(new int[] { 40, 30, 30 });
 
         log.debug("LiteratorPoc_01_Frame created");
     }
@@ -324,10 +320,10 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
     private void refreshActualDom() {
         if (webView == null) return;
 
-        webView.callDevToolsProtocolMethod("DOM.getDocument", "{\"depth\": -1}", result -> {
+        webView.executeScript("document.documentElement.outerHTML", result -> {
             getDisplay().asyncExec(() -> {
                 if (result != null) {
-                    actualDomText.setText(formatJson(result));
+                    actualDomText.setText(unescapeJsonString(result));
                 } else {
                     actualDomText.setText("Error fetching DOM");
                 }
@@ -335,16 +331,15 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         });
     }
 
-    private static final ObjectMapper JSON = new ObjectMapper();
-
-    private String formatJson(String json) {
-        if (json == null) return "null";
+    private String unescapeJsonString(String jsonString) {
+        if (jsonString == null) return "";
         try {
-            Object tree = JSON.readTree(json);
-            return JSON.writerWithDefaultPrettyPrinter().writeValueAsString(tree);
+            return JSON.readValue(jsonString, String.class);
         } catch (Exception e) {
-            return json;  // return raw if parsing fails
+            return jsonString;
         }
     }
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
 }
