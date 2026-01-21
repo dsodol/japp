@@ -1,5 +1,6 @@
 package com.sodol.japp.subapps.webview2.dom_batch_tree;
 
+import com.sodol.infra.windows.GDI32;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.PaintEvent;
 import org.eclipse.swt.graphics.Font;
@@ -12,6 +13,9 @@ import org.eclipse.swt.widgets.ScrollBar;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandles;
 import java.util.List;
 
@@ -39,6 +43,10 @@ public class DOMSourceView extends Canvas {
 
     protected int caretLine = -1;
     protected int caretColumn = -1;
+
+    // Pre-allocated buffer for single wchar_t (2 bytes), reused for every char draw
+    private MemorySegment charBuffer;
+    private Arena charBufferArena;
 
     public DOMSourceView(Composite parent, int style) {
         super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL | SWT.DOUBLE_BUFFERED | SWT.NO_BACKGROUND);
@@ -230,6 +238,9 @@ public class DOMSourceView extends Canvas {
         gc.setBackground(styles.getGutterColor());
         gc.fillRectangle(0, 0, gutterWidth, clientArea.height);
 
+        // Draw character grid
+        drawGrid(gc, clientArea);
+
         if (tree == null || lineHeight <= 0) {
             return;
         }
@@ -268,16 +279,39 @@ public class DOMSourceView extends Canvas {
     }
 
     protected void drawLine(GC gc, Line line, int y) {
-        int indentPixels = line.getIndentLevel() * tree.getIndentSize() * charWidth;
-        int x = gutterWidth + GUTTER_PADDING + indentPixels - scrollX;
+        ensureCharBuffer();
+
+        int baseX = gutterWidth + GUTTER_PADDING;
+        int col = line.getIndentLevel() * tree.getIndentSize();
 
         gc.setFont(styles.getFont());
 
         for (StyledRun run : line.getRuns()) {
             gc.setForeground(styles.getColor(run.getStyle()));
+
+            // Get HDC with state prepared (font, text color applied to DC)
+            long hdc = gc.prepareAndGetHandle(true);
+            MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
+
             String text = run.getText();
-            gc.drawText(text, x, y, true);
-            x += gc.textExtent(text).x;
+            for (int i = 0; i < text.length(); i++) {
+                int x = baseX + (col * charWidth) - scrollX;
+
+                // Write char to pre-allocated buffer
+                charBuffer.set(ValueLayout.JAVA_CHAR, 0, text.charAt(i));
+
+                // Draw single char at exact position
+                GDI32.ExtTextOutW(hdcSeg, x, y, charBuffer, 1);
+
+                col++;
+            }
+        }
+    }
+
+    private void ensureCharBuffer() {
+        if (charBuffer == null) {
+            charBufferArena = Arena.ofConfined();
+            charBuffer = charBufferArena.allocate(ValueLayout.JAVA_CHAR);  // 2 bytes for wchar_t
         }
     }
 
@@ -305,19 +339,60 @@ public class DOMSourceView extends Canvas {
         gc.drawLine(x, y, x, y + lineHeight);
     }
 
+    protected void drawGrid(GC gc, Rectangle clientArea) {
+        if (charWidth <= 0 || lineHeight <= 0) {
+            return;
+        }
+
+        gc.setForeground(styles.getGridColor());
+        gc.setLineStyle(SWT.LINE_DOT);
+
+        int contentStartX = gutterWidth + GUTTER_PADDING;
+
+        // Vertical lines (column boundaries)
+        int maxColumns = (clientArea.width - contentStartX) / charWidth + 2;
+        int firstCol = scrollX / charWidth;
+        for (int col = firstCol; col < firstCol + maxColumns; col++) {
+            int x = contentStartX + (col * charWidth) - scrollX;
+            if (x > gutterWidth && x < clientArea.width) {
+                gc.drawLine(x, 0, x, clientArea.height);
+            }
+        }
+
+        // Horizontal lines (row boundaries)
+        int lineCount = tree != null ? tree.getLineCount() : 0;
+        int firstLine = scrollY / lineHeight;
+        int lastLine = (scrollY + clientArea.height) / lineHeight + 1;
+        lastLine = Math.min(lastLine, lineCount);
+        for (int i = firstLine; i <= lastLine; i++) {
+            int y = i * lineHeight - scrollY;
+            gc.drawLine(gutterWidth, y, clientArea.width, y);
+        }
+
+        gc.setLineStyle(SWT.LINE_SOLID);
+    }
+
     // === Metrics ===
 
     protected void computeMetrics(GC gc) {
+        ensureCharBuffer();
+
+        // Set font and get HDC with font selected
         Font font = styles != null ? styles.getFont() : null;
         if (font != null) {
             gc.setFont(font);
         }
-        Point extent = gc.textExtent("M");
-        charWidth = extent.x;
-        lineHeight = extent.y + LINE_SPACING;
-        // if (log.isTraceEnabled()) {
-        //     log.trace("Computed metrics: charWidth={}, lineHeight={}", charWidth, lineHeight);
-        // }
+        long hdc = gc.prepareAndGetHandle(true);
+        MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
+
+        // Measure "M" using WinAPI on the same DC we'll draw on
+        charBuffer.set(ValueLayout.JAVA_CHAR, 0, 'M');
+        GDI32.TextExtent extent = GDI32.GetTextExtentPoint32W(hdcSeg, charBuffer, 1, charBufferArena);
+
+        if (extent != null) {
+            charWidth = extent.cx();
+            lineHeight = extent.cy() + LINE_SPACING;
+        }
     }
 
     protected void computeGutterWidth() {
@@ -419,6 +494,11 @@ public class DOMSourceView extends Canvas {
         }
         if (tree != null) {
             tree.setOnUpdate(null);
+        }
+        if (charBufferArena != null) {
+            charBufferArena.close();
+            charBufferArena = null;
+            charBuffer = null;
         }
     }
 }

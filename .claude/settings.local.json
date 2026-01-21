@@ -8,7 +8,8 @@
       "WebFetch(domain:www.autohotkey.com)",
       "WebFetch(domain:alediaferia.com)",
       "WebFetch(domain:raw.githubusercontent.com)",
-      "WebFetch(domain:tomassetti.me)"
+      "WebFetch(domain:tomassetti.me)",
+      "WebFetch(domain:www.eclipse.org)"
     ]
   }
 }

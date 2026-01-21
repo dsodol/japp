@@ -64,6 +64,46 @@ Note we compile SWT from source (which is in the project).
    - ONE new file, ZERO modifications to existing SWT files
    - Clean extension point for all future custom controls
 
+3. GC.prepareAndGetHandle - Direct HDC access for WinAPI calls (2026-01-21)
+
+   **Problem:** SWT's `GC.drawText()` uses Windows `DrawText` or GDI+ `DrawString` which apply
+   font-specific spacing. Even monospace fonts don't give exact character-cell alignment needed
+   for grid-based rendering.
+
+   **Solution:** Added `GC.prepareAndGetHandle(boolean transparent)` to:
+   1. Flush pending GC state (font, foreground color, background mode) to the device context
+   2. Set background mode (TRANSPARENT or OPAQUE)
+   3. Return the native HDC handle for direct WinAPI calls
+
+   **File:** `org/eclipse/swt/graphics/GC.java`
+
+   ```java
+   public long prepareAndGetHandle(boolean transparent) {
+       checkNonDisposed();
+       checkGC(FONT | FOREGROUND_TEXT | BACKGROUND_TEXT);
+       OS.SetBkMode(handle, transparent ? OS.TRANSPARENT : OS.OPAQUE);
+       return handle;
+   }
+   ```
+
+   **Usage with FFM:**
+   ```java
+   // Pre-allocate a single wchar_t buffer (2 bytes), reuse for all chars
+   Arena arena = Arena.ofConfined();
+   MemorySegment charBuffer = arena.allocate(ValueLayout.JAVA_CHAR);
+
+   // In drawing loop:
+   gc.setForeground(color);
+   long hdc = gc.prepareAndGetHandle(true);  // true = transparent background
+   MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
+
+   charBuffer.set(ValueLayout.JAVA_CHAR, 0, 'A');
+   GDI32.ExtTextOutW(hdcSeg, x, y, charBuffer, 1);
+   ```
+
+   **Important:** Call `prepareAndGetHandle()` again after changing GC state (`setForeground`,
+   `setFont`) to ensure the DC is updated.
+
 ## 3. Default subapp
 
 Note: DefaultSubapp ALWAYS EXISTS AND ALWAYS ENABLED. 

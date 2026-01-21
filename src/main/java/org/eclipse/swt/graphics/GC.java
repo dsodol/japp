@@ -5167,6 +5167,28 @@ private class SetForegroundOperation extends ReplaceableOperation  {
 }
 
 /**
+ * Prepares device context state (font, colors, background mode) and returns the native HDC handle.
+ * Use this for direct WinAPI calls like ExtTextOutW when exact pixel positioning is required.
+ * <p>
+ * This method flushes pending GC state to ensure font and colors are applied to the DC.
+ * Call this again after changing GC state (setForeground, setFont) to ensure the DC is updated.
+ * </p>
+ *
+ * @param transparent if true, sets background mode to TRANSPARENT; otherwise OPAQUE
+ * @return native HDC handle
+ *
+ * @exception SWTException <ul>
+ *    <li>ERROR_GRAPHIC_DISPOSED - if the receiver has been disposed</li>
+ * </ul>
+ */
+public long prepareAndGetHandle(boolean transparent) {
+	checkNonDisposed();
+	checkGC(FONT | FOREGROUND_TEXT | BACKGROUND_TEXT);
+	OS.SetBkMode(handle, transparent ? OS.TRANSPARENT : OS.OPAQUE);
+	return handle;
+}
+
+/**
  * Sets the foreground pattern. The default value is <code>null</code>.
  * <p>
  * This operation requires the operating system's advanced

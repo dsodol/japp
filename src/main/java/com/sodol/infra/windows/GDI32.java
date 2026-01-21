@@ -48,12 +48,20 @@ public final class GDI32 {
     private static final long OFF_biClrUsed = 32;
     private static final long OFF_biClrImportant = 36;
 
+    // SIZE struct layout: { LONG cx; LONG cy; } = 8 bytes
+    public static final StructLayout SIZE = MemoryLayout.structLayout(
+            ValueLayout.JAVA_INT.withName("cx"),
+            ValueLayout.JAVA_INT.withName("cy")
+    );
+
     // Method handles
     private static final MethodHandle createCompatibleDC;
     private static final MethodHandle createDIBSection;
     private static final MethodHandle selectObject;
     private static final MethodHandle deleteDC;
     private static final MethodHandle deleteObject;
+    private static final MethodHandle extTextOutW;
+    private static final MethodHandle getTextExtentPoint32W;
 
     static {
         GDI32_LIB = SymbolLookup.libraryLookup("gdi32", Arena.global());
@@ -107,6 +115,35 @@ public final class GDI32 {
                 FunctionDescriptor.of(
                         ValueLayout.JAVA_INT,   // BOOL return
                         ValueLayout.ADDRESS     // ho
+                )
+        );
+
+        // BOOL ExtTextOutW(HDC hdc, int x, int y, UINT options, const RECT* lprect,
+        //                  LPCWSTR lpString, UINT c, const INT* lpDx)
+        extTextOutW = LINKER.downcallHandle(
+                GDI32_LIB.find("ExtTextOutW").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // BOOL return
+                        ValueLayout.ADDRESS,    // hdc
+                        ValueLayout.JAVA_INT,   // x
+                        ValueLayout.JAVA_INT,   // y
+                        ValueLayout.JAVA_INT,   // options
+                        ValueLayout.ADDRESS,    // lprect (can be NULL)
+                        ValueLayout.ADDRESS,    // lpString (wchar_t*)
+                        ValueLayout.JAVA_INT,   // c (char count)
+                        ValueLayout.ADDRESS     // lpDx (can be NULL)
+                )
+        );
+
+        // BOOL GetTextExtentPoint32W(HDC hdc, LPCWSTR lpString, int c, LPSIZE psizl)
+        getTextExtentPoint32W = LINKER.downcallHandle(
+                GDI32_LIB.find("GetTextExtentPoint32W").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // BOOL return
+                        ValueLayout.ADDRESS,    // hdc
+                        ValueLayout.ADDRESS,    // lpString (wchar_t*)
+                        ValueLayout.JAVA_INT,   // c (char count)
+                        ValueLayout.ADDRESS     // psizl (SIZE* - out param)
                 )
         );
     }
@@ -228,7 +265,67 @@ public final class GDI32 {
     }
 
     /**
+     * Draw text at exact pixel position using ExtTextOutW.
+     * Designed for single-character drawing with a pre-allocated buffer.
+     *
+     * @param hdc        Device context handle (as MemorySegment)
+     * @param x          X coordinate
+     * @param y          Y coordinate
+     * @param charBuffer Buffer containing wchar_t character(s)
+     * @param charCount  Number of characters to draw
+     * @return true if successful
+     */
+    public static boolean ExtTextOutW(MemorySegment hdc, int x, int y,
+                                       MemorySegment charBuffer, int charCount) {
+        try {
+            int result = (int) extTextOutW.invokeExact(
+                    hdc,
+                    x,
+                    y,
+                    0,                    // options
+                    MemorySegment.NULL,   // lprect
+                    charBuffer,
+                    charCount,
+                    MemorySegment.NULL    // lpDx (not needed for single char)
+            );
+            return result != 0;
+        } catch (Throwable t) {
+            throw new RuntimeException("ExtTextOutW failed", t);
+        }
+    }
+
+    /**
+     * Measure text extent using GetTextExtentPoint32W.
+     *
+     * @param hdc        Device context handle (with font selected)
+     * @param charBuffer Buffer containing wchar_t character(s)
+     * @param charCount  Number of characters
+     * @param arena      Arena for allocating SIZE struct
+     * @return TextExtent with width (cx) and height (cy), or null on failure
+     */
+    public static TextExtent GetTextExtentPoint32W(MemorySegment hdc, MemorySegment charBuffer,
+                                                    int charCount, Arena arena) {
+        MemorySegment size = arena.allocate(SIZE);
+        try {
+            int result = (int) getTextExtentPoint32W.invokeExact(hdc, charBuffer, charCount, size);
+            if (result == 0) {
+                return null;
+            }
+            int cx = size.get(ValueLayout.JAVA_INT, 0);
+            int cy = size.get(ValueLayout.JAVA_INT, 4);
+            return new TextExtent(cx, cy);
+        } catch (Throwable t) {
+            throw new RuntimeException("GetTextExtentPoint32W failed", t);
+        }
+    }
+
+    /**
      * Result from CreateDIBSection containing bitmap handle and pixel data pointer.
      */
     public record DIBSectionResult(MemorySegment bitmap, MemorySegment pixels) {}
+
+    /**
+     * Result from GetTextExtentPoint32W containing width and height.
+     */
+    public record TextExtent(int cx, int cy) {}
 }
