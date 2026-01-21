@@ -265,7 +265,9 @@ public abstract class ContentFrame extends Composite {
     /**
      * Get the display title for this frame (shown in tab).
      */
-    public abstract String getTitle();
+    public String getTitle() {
+        return this.getClass().getSimpleName();
+    }
 
     /**
      * Get the default panel for first-time routing.

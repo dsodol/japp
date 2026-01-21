@@ -30,17 +30,23 @@ public class WebView2Subapp extends Subapp {
     protected VW_Interop_Test_03 interopTest03;
     protected VW_Interop_Test_04 interopTest04;
 
+    protected LiteratorPoc_01_Frame literatorPoc_01_frame;
+
     // Multi-instance frames for MD Editor
     private final Map<Path, MdEditorFrame> mdEditorFrames = new HashMap<>();
 
     public WebView2Subapp(App app) {
         super(app);
+
+        literatorPoc_01_frame = new LiteratorPoc_01_Frame(this);
+/*
         vw03Frame = new VW_03_Frame(this);
         dshtmlEditorPocFrame = new DshtmlEditorPocFrame(this);
         interopTest01 = new VW_Interop_Test_01(this);
         interopTest02 = new VW_Interop_Test_02(this);
         interopTest03 = new VW_Interop_Test_03(this);
         interopTest04 = new VW_Interop_Test_04(this);
+*/
     }
 
     @Override
