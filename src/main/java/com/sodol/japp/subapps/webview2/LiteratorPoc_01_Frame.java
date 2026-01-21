@@ -3,13 +3,14 @@ package com.sodol.japp.subapps.webview2;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.subapps.webview2.dom_batch_tree.BaseElement;
+import com.sodol.japp.subapps.webview2.dom_batch_tree.DOMBatchTree;
 import com.sodol.japp.webview2.DS_WebView2;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.ToolBar;
-import org.eclipse.swt.widgets.ToolItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,20 +19,11 @@ import java.lang.invoke.MethodHandles;
 public class LiteratorPoc_01_Frame extends SingletonFrame {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    private static final String TEST_HTML = """
-            <!DOCTYPE html>
-            <html>
-            <body style="background: white; margin: 20px; font-family: sans-serif;">
-                <h1>DS_WebView2 Test</h1>
-                <p>This is a test of the DS_WebView2 control.</p>
-                <p>The control extends DS_CustomControl (SWT Control subclass).</p>
-                <p>Using local FFI bindings (com.sodol.japp.webview2.ffi).</p>
-            </body>
-            </html>
-            """;
-
     private DS_WebView2 webView;
-    private boolean initialized = false;
+
+    private DOMBatchTree tree;
+    private BaseElement p1;
+    private BaseElement p2;
 
     public LiteratorPoc_01_Frame(Subapp owner) {
         super(owner);
@@ -55,11 +47,6 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         ToolBar toolbar = new ToolBar(this, SWT.BORDER);
         toolbar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
 
-/*
-        ToolItem showButton = new ToolItem(toolbar, SWT.PUSH);
-        showButton.setText("Show");
-        showButton.addListener(SWT.Selection, e -> onShowClicked());
-*/
 
         // Separator line below toolbar (3px black)
         Composite separator = new Composite(this, SWT.NONE);
@@ -77,25 +64,43 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         container.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         // DS_WebView2 control (borderless)
-        webView = new DS_WebView2(container, SWT.NONE);
+        webView = new DS_WebView2(container, SWT.NONE, this::testDOMBatchTree);
         webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        log.debug("VW_03_Frame created");
+        log.debug("LiteratorPoc_01_Frame created");
     }
 
-/*
-    private void onShowClicked() {
-        if (initialized) {
-            log.info("DS_WebView2 already initialized");
-            return;
-        }
-        initialized = true;
+    private void testDOMBatchTree() {
+        tree = new DOMBatchTree(this::domBatchFlushUpdates);
+        BaseElement editor = tree.createEditor();
 
-        log.info("Initializing DS_WebView2...");
-        webView.onReady(() -> {
-            log.info("DS_WebView2 initialized, loading test HTML");
-            getDisplay().asyncExec(() -> webView.navigateToString(TEST_HTML));
-        });
+        p1 = new BaseElement("p");
+        p1.setTextContent("First paragraph");
+        editor.addChild(p1);
+
+        p2 = new BaseElement("p");
+        p2.setTextContent("Second paragraph");
+        editor.addChild(p2);
+
+        log.info("testDOMBatchTree: loading snapshot");
+        webView.navigateToString(tree.getSnapshot(), this::testDOMBatchTree_applyChanges);
     }
-*/
+
+    private void testDOMBatchTree_applyChanges() {
+        log.info("testDOMBatchTree_applyChanges: modifying tree");
+
+        p1.setTextContent("First paragraph - MODIFIED");
+        p2.setAttribute("style", "color: red");
+
+        BaseElement p3 = new BaseElement("p");
+        p3.setTextContent("Third paragraph - ADDED");
+        tree.getEditor().addChild(p3);
+
+        tree.flushUpdates();
+    }
+
+    protected void domBatchFlushUpdates(String js) {
+        webView.executeScript(js, null);
+    }
+
 }

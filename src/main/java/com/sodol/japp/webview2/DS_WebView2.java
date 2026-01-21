@@ -88,6 +88,13 @@ public class DS_WebView2 extends DS_CustomControl {
     private MemorySegment webResourceRequestedHandlerVtbl;
     private final AtomicInteger webResourceRequestedHandlerRefCount = new AtomicInteger(1);
 
+    // ========== NavigationCompleted callback ==========
+    private Runnable navigationCompletedCallback;
+    private MemorySegment navigationCompletedHandlerInstance;
+    private MemorySegment navigationCompletedHandlerVtbl;
+    private final AtomicInteger navigationCompletedHandlerRefCount = new AtomicInteger(1);
+    private MemorySegment navigationCompletedToken;
+
     /**
      * Handler interface for intercepted web resource requests.
      */
@@ -236,12 +243,24 @@ public class DS_WebView2 extends DS_CustomControl {
     }
 
     /**
-     * Navigate to HTML content directly using a data URI.
+     * Navigate to HTML content directly.
      */
     public void navigateToString(String html) {
+        navigateToString(html, null);
+    }
+
+    /**
+     * Navigate to HTML content directly, with completion callback.
+     * @param html HTML content to load
+     * @param onComplete callback invoked when navigation completes (may be null)
+     */
+    public void navigateToString(String html, Runnable onComplete) {
         long wvAddr = this.webviewAddr;
         if (wvAddr == 0) {
             log.warn("navigateToString: webview not ready");
+            if (onComplete != null) {
+                getDisplay().asyncExec(onComplete);
+            }
             return;
         }
         log.trace("navigateToString: {} chars", html.length());
@@ -251,9 +270,33 @@ public class DS_WebView2 extends DS_CustomControl {
 
         MemorySegment vtblPtr = wv.get(ValueLayout.ADDRESS, 0);
         MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
+
+        if (onComplete != null) {
+            registerNavigationCompletedHandler(wv, vtbl, onComplete);
+        }
+
         MemorySegment fn = ICoreWebView2Vtbl.NavigateToString(vtbl);
         int hr = ICoreWebView2Vtbl.NavigateToString.invoke(fn, wv, toWideString(html));
         log.trace("navigateToString: hr=0x{}", Integer.toHexString(hr));
+    }
+
+    private void registerNavigationCompletedHandler(MemorySegment wv, MemorySegment vtbl, Runnable onComplete) {
+        this.navigationCompletedCallback = onComplete;
+
+        // Reuse WebMessageReceivedEventHandler layout - same structure (4 pointers)
+        navigationCompletedHandlerVtbl = arena.allocate(ICoreWebView2WebMessageReceivedEventHandlerVtbl.layout());
+        ICoreWebView2WebMessageReceivedEventHandlerVtbl.QueryInterface(navigationCompletedHandlerVtbl, createQueryInterfaceStub());
+        ICoreWebView2WebMessageReceivedEventHandlerVtbl.AddRef(navigationCompletedHandlerVtbl, createAddRefStub(navigationCompletedHandlerRefCount));
+        ICoreWebView2WebMessageReceivedEventHandlerVtbl.Release(navigationCompletedHandlerVtbl, createReleaseStub(navigationCompletedHandlerRefCount));
+        ICoreWebView2WebMessageReceivedEventHandlerVtbl.Invoke(navigationCompletedHandlerVtbl, createNavigationCompletedInvokeStub());
+
+        navigationCompletedHandlerInstance = arena.allocate(ICoreWebView2WebMessageReceivedEventHandler.layout());
+        navigationCompletedHandlerInstance.set(ValueLayout.ADDRESS, 0, navigationCompletedHandlerVtbl);
+
+        navigationCompletedToken = arena.allocate(EventRegistrationToken.layout());
+        MemorySegment addFn = ICoreWebView2Vtbl.add_NavigationCompleted(vtbl);
+        int hr = ICoreWebView2Vtbl.add_NavigationCompleted.invoke(addFn, wv, navigationCompletedHandlerInstance, navigationCompletedToken);
+        log.trace("registerNavigationCompletedHandler: hr=0x{}", Integer.toHexString(hr));
     }
 
     public void executeScript(String script, Consumer<String> onResult) {
@@ -1044,6 +1087,49 @@ public class DS_WebView2 extends DS_CustomControl {
 
         } catch (Throwable t) {
             log.error("webResourceRequestedInvoke: EXCEPTION", t);
+        }
+        return 0;
+    }
+
+    private MemorySegment createNavigationCompletedInvokeStub() {
+        try {
+            MethodHandle mh = MethodHandles.lookup()
+                    .findVirtual(this.getClass(), "navigationCompletedInvoke",
+                            MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class, MemorySegment.class))
+                    .bindTo(this);
+            return Linker.nativeLinker().upcallStub(mh,
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT,
+                            ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS),
+                    arena);
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private int navigationCompletedInvoke(MemorySegment self, MemorySegment sender, MemorySegment argsRaw) {
+        try {
+            log.trace("navigationCompletedInvoke");
+
+            // Unregister the handler
+            long wvAddr = this.webviewAddr;
+            if (wvAddr != 0 && navigationCompletedToken != null) {
+                MemorySegment wv = MemorySegment.ofAddress(wvAddr)
+                        .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
+                MemorySegment vtblPtr = wv.get(ValueLayout.ADDRESS, 0);
+                MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
+                MemorySegment removeFn = ICoreWebView2Vtbl.remove_NavigationCompleted(vtbl);
+                ICoreWebView2Vtbl.remove_NavigationCompleted.invoke(removeFn, wv, navigationCompletedToken);
+            }
+
+            // Run callback on UI thread
+            Runnable callback = this.navigationCompletedCallback;
+            this.navigationCompletedCallback = null;
+            if (callback != null) {
+                getDisplay().asyncExec(callback);
+            }
+        } catch (Throwable t) {
+            log.error("navigationCompletedInvoke: EXCEPTION", t);
         }
         return 0;
     }
