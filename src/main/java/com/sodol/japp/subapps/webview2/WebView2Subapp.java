@@ -24,7 +24,7 @@ public class WebView2Subapp extends Subapp {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected VW_03_Frame vw03Frame;
-    protected DshtmlEditorPocFrame dshtmlEditorPocFrame;
+    // protected DshtmlEditorPocFrame dshtmlEditorPocFrame;
     protected VW_Interop_Test_01 interopTest01;
     protected VW_Interop_Test_02 interopTest02;
     protected VW_Interop_Test_03 interopTest03;

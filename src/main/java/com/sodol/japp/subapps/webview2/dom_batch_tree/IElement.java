@@ -41,4 +41,13 @@ public interface IElement {
      * Returns the parent element, or null if this is the root or detached.
      */
     IElement getParent();
+
+    /**
+     * Handle input event from the browser.
+     * @param inputType The input type (e.g., "insertText", "insertParagraph", "deleteContentBackward")
+     * @param data The input data (e.g., the character for insertText)
+     * @param offset The caret offset within this element's text content
+     * @return true to allow the input, false to block it
+     */
+    boolean handleInput(String inputType, String data, int offset);
 }

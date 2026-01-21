@@ -65,6 +65,11 @@ public class BaseElement implements IElement {
         return parent;
     }
 
+    @Override
+    public boolean handleInput(String inputType, String data, int offset) {
+        return false;  // block by default
+    }
+
     // === Mutation methods ===
 
     public void setAttribute(String name, String value) {
@@ -233,25 +238,30 @@ public class BaseElement implements IElement {
 
     /**
      * Called when this element is added to the tree (directly or via parent).
-     * Assigns ID if needed and records the creation.
+     * Two passes: first assign IDs to entire subtree, then record creation.
      */
     void attachToTree(DOMBatchTree tree, int indexInParent) {
-        // if (log.isTraceEnabled()) {
-        //     log.trace("attachToTree() on {}#{}, indexInParent={}, textContent='{}'", tagName, id, indexInParent, textContent);
-        // }
+        assignIds(tree);
+        recordAttachment(indexInParent);
+    }
+
+    private void assignIds(DOMBatchTree tree) {
         this.tree = tree;
         if (this.id == null) {
             this.id = tree.generateId();
-            // if (log.isTraceEnabled()) {
-            //     log.trace("  -> generated id={}", this.id);
-            // }
         }
         tree.registerElement(this);
+
+        for (BaseElement child : children) {
+            child.assignIds(tree);
+        }
+    }
+
+    private void recordAttachment(int indexInParent) {
         tree.recordCreate(this, this.parent, indexInParent);
 
-        // Recursively attach children
         for (int i = 0; i < children.size(); i++) {
-            children.get(i).attachToTree(tree, i);
+            children.get(i).recordAttachment(i);
         }
     }
 

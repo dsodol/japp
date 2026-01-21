@@ -4,6 +4,8 @@ import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.core.swt.DS_SashForm;
+import com.sodol.japp.literator.ChapterCollection;
+import com.sodol.japp.literator.Title;
 import com.sodol.japp.subapps.webview2.dom_batch_tree.BaseElement;
 import com.sodol.japp.subapps.webview2.dom_batch_tree.DOMSourceView;
 import com.sodol.japp.subapps.webview2.dom_batch_tree.FormattedDOMTree;
@@ -32,10 +34,6 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
 
     private FormattedDOMTree tree;
     private DS_HostObject caretHost;
-
-    // Test UI
-    private Text receivedCharsText;
-    private Button allowCheckbox;
 
     // Actual DOM view
     private Text actualDomText;
@@ -68,13 +66,6 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         rowLayout.marginWidth = 4;
         rowLayout.spacing = 10;
         toolbarArea.setLayout(rowLayout);
-
-        allowCheckbox = new Button(toolbarArea, SWT.CHECK);
-        allowCheckbox.setText("Allow input");
-        allowCheckbox.setSelection(true);
-
-        receivedCharsText = new Text(toolbarArea, SWT.BORDER | SWT.READ_ONLY);
-        receivedCharsText.setMessage("Received chars appear here");
 
         Button statsButton = new Button(toolbarArea, SWT.PUSH);
         statsButton.setText("Log Stats");
@@ -154,53 +145,55 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
             String elementId = args.length > 2 && args[2] != null ? args[2].toString() : "";
             int offset = args.length > 3 && args[3] instanceof Number ? ((Number) args[3]).intValue() : 0;
 
-            return switch (inputType) {
-                case "insertText" -> handleInsertText(data, elementId, offset);
-                default -> {
-                    log.debug("Blocked input type: {}", inputType);
-                    yield false;
-                }
-            };
+            BaseElement element = tree.getElementById(elementId);
+            if (element == null) {
+                log.debug("handleInput: unknown element {}", elementId);
+                return false;
+            }
+
+            boolean allowed = element.handleInput(inputType, data, offset);
+
+            if (allowed && "insertText".equals(inputType)) {
+                element.syncInsertText(offset, data);
+                getDisplay().asyncExec(() -> {
+                    sourceView.setCaretPosition(elementId, offset + data.length());
+                });
+            }
+
+            if (!allowed) {
+                log.debug("handleInput: blocked {} on {}", inputType, element.getClass().getSimpleName());
+            }
+
+            return allowed;
         });
         webView.addHostObjectToScript("caretTracker", caretHost);
         log.info("Input intercept host registered");
     }
 
-    private boolean handleInsertText(String data, String elementId, int offset) {
-        BaseElement element = tree.getElementById(elementId);
-        if (element == null) {
-            return false;
-        }
-
-        element.syncInsertText(offset, data);
-
-        getDisplay().asyncExec(() -> {
-            receivedCharsText.append(data);
-            sourceView.setCaretPosition(elementId, offset + data.length());
-        });
-
-        return allowCheckbox.getSelection();
-    }
-
-    // === Test content (replaceable) ===
+    // === Document initialization ===
 
     private void loadTestContent() {
-        BaseElement p1 = new BaseElement("p");
-        p1.setTextContent("First paragraph");
-        tree.getEditor().addChild(p1);
+        Title title = new Title("My Document");
+        tree.getEditor().addChild(title);
 
-        BaseElement p2 = new BaseElement("p");
-        p2.setTextContent("Second paragraph");
-        tree.getEditor().addChild(p2);
+        ChapterCollection chapters = new ChapterCollection();
+        tree.getEditor().addChild(chapters);
 
-        log.info("Test content loaded: {} paragraphs", tree.getEditor().getChildCount());
+        chapters.addChapter("Chapter 1: Introduction",
+            "This is the first paragraph of chapter one.",
+            "This is the second paragraph with more content.");
+
+        chapters.addChapter("Chapter 2: Details",
+            "This is the first paragraph of chapter two.");
+
+        log.info("Document initialized: title + 2 chapters");
     }
 
     private String injectEditorStyles(String html) {
         String style = """
             <style>
-                body { font-family: sans-serif; padding: 20px; }
-                #___internal_id_editor { border: 1px solid #ccc; padding: 10px; min-height: 200px; }
+                body { font-family: sans-serif; }
+                #___internal_id_editor { padding: 20px; min-height: 200px; }
                 p { margin: 0.5em 0; }
             </style>
             """;
