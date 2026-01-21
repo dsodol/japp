@@ -20,6 +20,8 @@ import org.eclipse.swt.widgets.Text;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import java.lang.invoke.MethodHandles;
 
 public class LiteratorPoc_01_Frame extends SingletonFrame {
@@ -29,14 +31,16 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
     private DOMSourceView sourceView;
 
     private FormattedDOMTree tree;
-    private BaseElement p1;
-    private BaseElement p2;
-
     private DS_HostObject caretHost;
 
-    // Phase 1 test UI
+    // Test UI
     private Text receivedCharsText;
     private Button allowCheckbox;
+
+    // Actual DOM view
+    private Text actualDomText;
+    private Button autoRefreshCheckbox;
+    private Runnable refreshTimerTask;
 
     public LiteratorPoc_01_Frame(Subapp owner) {
         super(owner);
@@ -76,6 +80,10 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         statsButton.setText("Log Stats");
         statsButton.addListener(SWT.Selection, e -> logInputStats());
 
+        autoRefreshCheckbox = new Button(toolbarArea, SWT.CHECK);
+        autoRefreshCheckbox.setText("Auto-refresh DOM (1s)");
+        setupAutoRefresh();
+
         // Separator line below toolbar (3px black)
         Composite separator = new Composite(this, SWT.NONE);
         separator.setBackground(getDisplay().getSystemColor(SWT.COLOR_BLACK));
@@ -83,12 +91,12 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         sepData.heightHint = 3;
         separator.setLayoutData(sepData);
 
-        // SashForm: left = webview, right = source view
-        DS_SashForm sashForm = new DS_SashForm(this, SWT.HORIZONTAL);
-        sashForm.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        // Main SashForm: left = webview, right = nested sash
+        DS_SashForm mainSash = new DS_SashForm(this, SWT.HORIZONTAL);
+        mainSash.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         // Left: Container with 10px margin for DS_WebView2
-        Composite leftContainer = new Composite(sashForm, SWT.NONE);
+        Composite leftContainer = new Composite(mainSash, SWT.NONE);
         GridLayout leftLayout = new GridLayout(1, false);
         leftLayout.marginWidth = 10;
         leftLayout.marginHeight = 10;
@@ -97,14 +105,19 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         webView = new DS_WebView2(leftContainer, SWT.NONE, this::onWebViewReady);
         webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        // Right: Source view
-        Composite rightContainer = new Composite(sashForm, SWT.NONE);
-        rightContainer.setLayout(new FillLayout());
+        // Right: Nested vertical SashForm
+        DS_SashForm rightSash = new DS_SashForm(mainSash, SWT.VERTICAL);
 
-        sourceView = new DOMSourceView(rightContainer, SWT.BORDER);
+        // Right top: DOMSourceView (Java model)
+        sourceView = new DOMSourceView(rightSash, SWT.BORDER);
 
-        // Set initial weights (60% webview, 40% source)
-        sashForm.setWeights(new int[] { 60, 40 });
+        // Right bottom: Actual DOM view (browser DOM via CDP)
+        actualDomText = new Text(rightSash, SWT.BORDER | SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL);
+        actualDomText.setFont(sourceView.getFont());
+
+        // Set weights: 50% webview, 50% right panel (split 50/50 between source and actual)
+        mainSash.setWeights(new int[] { 50, 50 });
+        rightSash.setWeights(new int[] { 50, 50 });
 
         log.debug("LiteratorPoc_01_Frame created");
     }
@@ -112,39 +125,30 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
     // === WebView ready callback ===
 
     private void onWebViewReady() {
-        log.info("onWebViewReady() - Phase 1: Input intercept test");
+        log.info("onWebViewReady()");
 
-        // Phase 1: Only input interception
-        setupInputInterceptHost();
+        initializeEditor();   // functionality
+        loadTestContent();    // test - can be replaced with real document loading
 
-        // Load simple test HTML
-        String html = createTestHtml();
+        String html = tree.getSnapshot();
+        html = injectEditorStyles(html);
         html = injectInputInterceptJS(html);
+        html = injectCaretSyncJS(html);
         webView.navigateToString(html);
+
+        // Initial DOM refresh (with small delay for page load)
+        getDisplay().timerExec(500, this::refreshActualDom);
     }
 
-    private String createTestHtml() {
-        return """
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <style>
-                    body { font-family: sans-serif; padding: 20px; }
-                    #editor { border: 1px solid #ccc; padding: 10px; min-height: 200px; }
-                    p { margin: 0.5em 0; }
-                </style>
-            </head>
-            <body>
-                <div id="editor" contenteditable="true">
-                    <p id="p1">First paragraph</p>
-                    <p id="p2">Second paragraph</p>
-                </div>
-            </body>
-            </html>
-            """;
-    }
+    // === Editor initialization (functionality) ===
 
-    // === Phase 1: Input interception ===
+    private void initializeEditor() {
+        tree = new FormattedDOMTree(this::domBatchFlushUpdates);
+        sourceView.setTree(tree);
+        tree.createEditor();
+        setupInputInterceptHost();
+        setupCaretSyncHost();
+    }
 
     private void setupInputInterceptHost() {
         caretHost = new DS_HostObject("caretTracker");
@@ -153,18 +157,51 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
             String elementId = args.length > 1 && args[1] != null ? args[1].toString() : "";
             int offset = args.length > 2 && args[2] instanceof Number ? ((Number) args[2]).intValue() : 0;
 
-            // if (log.isDebugEnabled()) {
-            //     log.debug("handleInsertText: data='{}', elementId={}, offset={}", data, elementId, offset);
-            // }
+            // Find element in tree
+            BaseElement element = tree.getElementById(elementId);
+            if (element == null) {
+                return false;  // reject - unknown element
+            }
 
-            // Show received char in text field
-            getDisplay().asyncExec(() -> receivedCharsText.append(data));
+            // Java decides: update model
+            element.syncInsertText(offset, data);
 
-            // Return checkbox state (allow or reject)
-            return allowCheckbox.getSelection();
+            // Update UI
+            getDisplay().asyncExec(() -> {
+                receivedCharsText.append(data);
+                sourceView.setCaretPosition(elementId, offset + data.length());
+            });
+
+            return allowCheckbox.getSelection();  // allow/reject based on checkbox
         });
         webView.addHostObjectToScript("caretTracker", caretHost);
         log.info("Input intercept host registered");
+    }
+
+    // === Test content (replaceable) ===
+
+    private void loadTestContent() {
+        BaseElement p1 = new BaseElement("p");
+        p1.setTextContent("First paragraph");
+        tree.getEditor().addChild(p1);
+
+        BaseElement p2 = new BaseElement("p");
+        p2.setTextContent("Second paragraph");
+        tree.getEditor().addChild(p2);
+
+        log.info("Test content loaded: {} paragraphs", tree.getEditor().getChildCount());
+    }
+
+    private String injectEditorStyles(String html) {
+        String style = """
+            <style>
+                body { font-family: sans-serif; padding: 20px; }
+                #___internal_id_editor { border: 1px solid #ccc; padding: 10px; min-height: 200px; }
+                p { margin: 0.5em 0; }
+            </style>
+            """;
+        int i = html.indexOf("</head>");
+        return i > 0 ? html.substring(0, i) + style + html.substring(i) : html;
     }
 
     private String injectInputInterceptJS(String html) {
@@ -214,7 +251,7 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         return i > 0 ? html.substring(0, i) + script + html.substring(i) : html + script;
     }
 
-    // === Phase 2: Caret sync (not called yet) ===
+    // === Caret sync ===
 
     private void setupCaretSyncHost() {
         caretHost.addMethod("onCaretMove", args -> {
@@ -243,38 +280,7 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         return i > 0 ? html.substring(0, i) + script + html.substring(i) : html + script;
     }
 
-    // === Phase 2: Tree sync (not called yet) ===
-
-    private void initializeTree() {
-        tree = new FormattedDOMTree(this::domBatchFlushUpdates);
-        sourceView.setTree(tree);
-
-        BaseElement editor = tree.createEditor();
-        // if (log.isTraceEnabled()) {
-        //     log.trace("Created editor: {}", editor);
-        // }
-
-        p1 = new BaseElement("p");
-        p1.setTextContent("First paragraph");
-        editor.addChild(p1);
-
-        p2 = new BaseElement("p");
-        p2.setTextContent("Second paragraph");
-        editor.addChild(p2);
-
-        log.info("Tree initialized with {} paragraphs", editor.getChildCount());
-    }
-
-    private void applyTreeChangesTest() {
-        p1.setTextContent("First paragraph - MODIFIED");
-        p2.setAttribute("style", "color: red");
-
-        BaseElement p3 = new BaseElement("p");
-        p3.setTextContent("Third paragraph - ADDED");
-        tree.getEditor().addChild(p3);
-
-        tree.flushUpdates();
-    }
+    // === JS callback for programmatic DOM updates ===
 
     protected void domBatchFlushUpdates(String js) {
         // if (log.isTraceEnabled()) {
@@ -287,6 +293,58 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         webView.executeScript("getInputStats()", result -> {
             log.info("Input stats: {}", result);
         });
+    }
+
+    // === Actual DOM view (browser DOM via Chrome DevTools Protocol) ===
+
+    private void setupAutoRefresh() {
+        autoRefreshCheckbox.addListener(SWT.Selection, e -> {
+            if (autoRefreshCheckbox.getSelection()) {
+                startAutoRefresh();
+            } else {
+                stopAutoRefresh();
+            }
+        });
+    }
+
+    private void startAutoRefresh() {
+        refreshTimerTask = () -> {
+            if (!isDisposed() && autoRefreshCheckbox.getSelection()) {
+                refreshActualDom();
+                getDisplay().timerExec(1000, refreshTimerTask);
+            }
+        };
+        getDisplay().timerExec(0, refreshTimerTask);  // immediate first refresh
+    }
+
+    private void stopAutoRefresh() {
+        refreshTimerTask = null;
+    }
+
+    private void refreshActualDom() {
+        if (webView == null) return;
+
+        webView.callDevToolsProtocolMethod("DOM.getDocument", "{\"depth\": -1}", result -> {
+            getDisplay().asyncExec(() -> {
+                if (result != null) {
+                    actualDomText.setText(formatJson(result));
+                } else {
+                    actualDomText.setText("Error fetching DOM");
+                }
+            });
+        });
+    }
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private String formatJson(String json) {
+        if (json == null) return "null";
+        try {
+            Object tree = JSON.readTree(json);
+            return JSON.writerWithDefaultPrettyPrinter().writeValueAsString(tree);
+        } catch (Exception e) {
+            return json;  // return raw if parsing fails
+        }
     }
 
 }

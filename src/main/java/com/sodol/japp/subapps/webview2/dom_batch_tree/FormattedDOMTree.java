@@ -193,6 +193,68 @@ public class FormattedDOMTree extends DOMBatchTree {
         notifyUpdate();
     }
 
+    // === Browser-sync notifications (update line view, no changeLog) ===
+
+    @Override
+    void notifyTextInsert(BaseElement element, int offset, String text) {
+        updateLinesForElement(element);
+        notifyUpdate();
+    }
+
+    @Override
+    void notifyTextDelete(BaseElement element, int offset, int length) {
+        updateLinesForElement(element);
+        notifyUpdate();
+    }
+
+    /**
+     * Updates line representation for an element based on its current textContent.
+     * Used by both recordSetText (after recording) and notify methods (without recording).
+     */
+    private void updateLinesForElement(BaseElement element) {
+        LineRange range = elementToLines.get(element.getId());
+        if (range == null) {
+            return;
+        }
+
+        // Find and remove existing CONTENT lines (between OPEN_TAG and CLOSE_TAG)
+        int contentStart = range.startLine + 1;
+        int contentEnd = range.endLine - 1;
+
+        // Count existing content lines
+        int actualOldContentCount = 0;
+        for (int i = contentStart; i <= contentEnd && i < lines.size(); i++) {
+            if (lines.get(i).getType() == LineType.CONTENT) {
+                actualOldContentCount++;
+            } else {
+                break; // Hit a child element's OPEN_TAG
+            }
+        }
+
+        // Generate new content lines from current textContent
+        int indentLevel = computeIndentLevel(element) + 1;
+        String text = element.getTextContent().toString();
+        List<Line> newContentLines = formatTextContent(element.getId(), text, indentLevel);
+
+        // Remove old content lines
+        if (actualOldContentCount > 0) {
+            for (int i = 0; i < actualOldContentCount; i++) {
+                lines.remove(contentStart);
+            }
+            shiftRangesForRemove(contentStart, actualOldContentCount, element.getId());
+        }
+
+        // Insert new content lines
+        if (!newContentLines.isEmpty()) {
+            lines.addAll(contentStart, newContentLines);
+            shiftRangesForInsert(contentStart, newContentLines.size(), element.getId());
+        }
+
+        // Update this element's range
+        int delta = newContentLines.size() - actualOldContentCount;
+        range.endLine += delta;
+    }
+
     // === Formatting methods ===
 
     protected void buildInitialFormatting() {
@@ -215,9 +277,9 @@ public class FormattedDOMTree extends DOMBatchTree {
         result.add(formatOpeningTag(element, indentLevel));
 
         // Text content (if any)
-        String text = element.getTextContent();
-        if (text != null && !text.isEmpty()) {
-            result.addAll(formatTextContent(element.getId(), text, indentLevel + 1));
+        StringBuffer textBuf = element.getTextContent();
+        if (textBuf.length() > 0) {
+            result.addAll(formatTextContent(element.getId(), textBuf.toString(), indentLevel + 1));
         }
 
         // Children

@@ -149,6 +149,16 @@ public class DOMBatchTree {
         // }
     }
 
+    // === Browser-sync notifications (no changeLog, overridden by FormattedDOMTree) ===
+
+    void notifyTextInsert(BaseElement element, int offset, String text) {
+        // Base class does nothing - FormattedDOMTree overrides to update line view
+    }
+
+    void notifyTextDelete(BaseElement element, int offset, int length) {
+        // Base class does nothing - FormattedDOMTree overrides to update line view
+    }
+
     // === JavaScript generation ===
 
     /**
@@ -252,9 +262,9 @@ public class DOMBatchTree {
         }
 
         // Set text content
-        String text = element.getTextContent();
-        if (text != null && !text.isEmpty()) {
-            js.append(varName).append(".textContent='").append(escapeJS(text)).append("';\n");
+        StringBuffer textBuf = element.getTextContent();
+        if (textBuf.length() > 0) {
+            js.append(varName).append(".textContent='").append(escapeJS(textBuf)).append("';\n");
         }
 
         // Append to parent
@@ -355,9 +365,9 @@ public class DOMBatchTree {
         html.append(">");
 
         // Text content
-        String text = element.getTextContent();
-        if (text != null && !text.isEmpty()) {
-            html.append(escapeHTML(text));
+        StringBuffer textBuf = element.getTextContent();
+        if (textBuf.length() > 0) {
+            html.append(escapeHTML(textBuf));
         }
 
         // Children
@@ -422,8 +432,8 @@ public class DOMBatchTree {
 
     // === String escaping ===
 
-    private static String escapeJS(String s) {
-        if (s == null) {
+    private static String escapeJS(CharSequence s) {
+        if (s == null || s.length() == 0) {
             return "";
         }
         StringBuilder sb = new StringBuilder(s.length());
@@ -441,8 +451,8 @@ public class DOMBatchTree {
         return sb.toString();
     }
 
-    private static String escapeHTML(String s) {
-        if (s == null) {
+    private static String escapeHTML(CharSequence s) {
+        if (s == null || s.length() == 0) {
             return "";
         }
         StringBuilder sb = new StringBuilder(s.length());

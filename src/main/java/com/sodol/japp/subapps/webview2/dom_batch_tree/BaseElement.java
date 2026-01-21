@@ -21,7 +21,7 @@ public class BaseElement implements IElement {
     private String id;
     private final String tagName;
     private final Map<String, String> attributes;
-    private String textContent;
+    private final StringBuffer textContent;
     private final List<BaseElement> children;
     private BaseElement parent;
     private DOMBatchTree tree;
@@ -30,7 +30,7 @@ public class BaseElement implements IElement {
         this.tagName = tagName;
         this.attributes = new LinkedHashMap<>();
         this.children = new ArrayList<>();
-        this.textContent = "";
+        this.textContent = new StringBuffer();
     }
 
     // === IElement implementation ===
@@ -51,7 +51,7 @@ public class BaseElement implements IElement {
     }
 
     @Override
-    public String getTextContent() {
+    public StringBuffer getTextContent() {
         return textContent;
     }
 
@@ -101,21 +101,37 @@ public class BaseElement implements IElement {
 
     public void setTextContent(String text) {
         String newText = text == null ? "" : text;
-        // if (log.isTraceEnabled()) {
-        //     log.trace("setTextContent({}) on {}#{}, tree={}", newText, tagName, id, tree != null);
-        // }
-        if (!newText.equals(this.textContent)) {
-            this.textContent = newText;
+        if (!newText.equals(textContent.toString())) {
+            textContent.setLength(0);
+            textContent.append(newText);
             if (tree != null) {
                 tree.recordSetText(this, newText);
             }
-            // else if (log.isTraceEnabled()) {
-            //     log.trace("  -> tree is null, not recording SET_TEXT");
-            // }
         }
-        // else if (log.isTraceEnabled()) {
-        //     log.trace("  -> text unchanged, not recording");
-        // }
+    }
+
+    /**
+     * Browser-sync insert: updates model without recording to changeLog.
+     * Called when browser proposes insert and Java approves.
+     * Throws IndexOutOfBoundsException if offset invalid (reveals sync bugs).
+     */
+    public void syncInsertText(int offset, String text) {
+        textContent.insert(offset, text);
+        if (tree != null) {
+            tree.notifyTextInsert(this, offset, text);
+        }
+    }
+
+    /**
+     * Browser-sync delete: updates model without recording to changeLog.
+     * Called when browser proposes delete and Java approves.
+     * Throws IndexOutOfBoundsException if offset/length invalid (reveals sync bugs).
+     */
+    public void syncDeleteText(int offset, int length) {
+        textContent.delete(offset, offset + length);
+        if (tree != null) {
+            tree.notifyTextDelete(this, offset, length);
+        }
     }
 
     public void addChild(BaseElement child) {

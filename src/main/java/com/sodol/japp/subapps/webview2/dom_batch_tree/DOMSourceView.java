@@ -76,9 +76,16 @@ public class DOMSourceView extends Canvas {
     public void setTree(FormattedDOMTree tree) {
         this.tree = tree;
         if (tree != null) {
-            tree.setOnUpdate(this::redraw);
+            tree.setOnUpdate(this::onTreeUpdate);
         }
         metricsComputed = false;
+        redraw();
+    }
+
+    private void onTreeUpdate() {
+        if (metricsComputed) {
+            setupScrollBars();
+        }
         redraw();
     }
 

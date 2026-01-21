@@ -26,10 +26,10 @@ public interface IElement {
     Map<String, String> getAttributes();
 
     /**
-     * Returns the text content of this element.
-     * May be null or empty.
+     * Returns the text content buffer of this element.
+     * Callers should use .toString() if they need a String.
      */
-    String getTextContent();
+    StringBuffer getTextContent();
 
     /**
      * Returns the child elements.
