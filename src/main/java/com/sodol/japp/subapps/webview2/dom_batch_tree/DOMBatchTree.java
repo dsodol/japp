@@ -395,6 +395,7 @@ public class DOMBatchTree {
         editor = new BaseElement("div");
         editor.setId("___internal_id_editor");
         editor.setAttribute("contenteditable", "true");
+        editor.setAttribute("spellcheck", "false");
         body.addChild(editor);
         // if (log.isTraceEnabled()) {
         //     log.trace("createEditor() done, editor id={}", editor.getId());

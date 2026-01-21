@@ -148,30 +148,38 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
 
     private void setupInputInterceptHost() {
         caretHost = new DS_HostObject("caretTracker");
-        caretHost.addMethod("handleInsertText", args -> {
-            String data = args.length > 0 && args[0] != null ? args[0].toString() : "";
-            String elementId = args.length > 1 && args[1] != null ? args[1].toString() : "";
-            int offset = args.length > 2 && args[2] instanceof Number ? ((Number) args[2]).intValue() : 0;
+        caretHost.addMethod("handleInput", args -> {
+            String inputType = args.length > 0 && args[0] != null ? args[0].toString() : "";
+            String data = args.length > 1 && args[1] != null ? args[1].toString() : "";
+            String elementId = args.length > 2 && args[2] != null ? args[2].toString() : "";
+            int offset = args.length > 3 && args[3] instanceof Number ? ((Number) args[3]).intValue() : 0;
 
-            // Find element in tree
-            BaseElement element = tree.getElementById(elementId);
-            if (element == null) {
-                return false;  // reject - unknown element
-            }
-
-            // Java decides: update model
-            element.syncInsertText(offset, data);
-
-            // Update UI
-            getDisplay().asyncExec(() -> {
-                receivedCharsText.append(data);
-                sourceView.setCaretPosition(elementId, offset + data.length());
-            });
-
-            return allowCheckbox.getSelection();  // allow/reject based on checkbox
+            return switch (inputType) {
+                case "insertText" -> handleInsertText(data, elementId, offset);
+                default -> {
+                    log.debug("Blocked input type: {}", inputType);
+                    yield false;
+                }
+            };
         });
         webView.addHostObjectToScript("caretTracker", caretHost);
         log.info("Input intercept host registered");
+    }
+
+    private boolean handleInsertText(String data, String elementId, int offset) {
+        BaseElement element = tree.getElementById(elementId);
+        if (element == null) {
+            return false;
+        }
+
+        element.syncInsertText(offset, data);
+
+        getDisplay().asyncExec(() -> {
+            receivedCharsText.append(data);
+            sourceView.setCaretPosition(elementId, offset + data.length());
+        });
+
+        return allowCheckbox.getSelection();
     }
 
     // === Test content (replaceable) ===
@@ -206,27 +214,29 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
             const inputStats = { count: 0, totalMs: 0, minMs: Infinity, maxMs: 0 };
 
             document.addEventListener('beforeinput', (e) => {
-                if (e.inputType === 'insertText' && e.data) {
-                    const sel = window.getSelection();
-                    if (!sel.rangeCount) return;
-                    let node = sel.anchorNode;
-                    let el = node.nodeType === 3 ? node.parentElement : node;
-                    if (el && el.id) {
-                        const start = performance.now();
-                        const allow = chrome.webview.hostObjects.sync.caretTracker.handleInsertText(
-                            e.data, el.id, sel.anchorOffset
-                        );
-                        const elapsed = performance.now() - start;
+                const sel = window.getSelection();
+                if (!sel.rangeCount) return;
 
-                        inputStats.count++;
-                        inputStats.totalMs += elapsed;
-                        inputStats.minMs = Math.min(inputStats.minMs, elapsed);
-                        inputStats.maxMs = Math.max(inputStats.maxMs, elapsed);
+                let node = sel.anchorNode;
+                let el = node.nodeType === 3 ? node.parentElement : node;
+                if (!el || !el.id) return;
 
-                        if (!allow) {
-                            e.preventDefault();
-                        }
-                    }
+                const start = performance.now();
+                const allow = chrome.webview.hostObjects.sync.caretTracker.handleInput(
+                    e.inputType,
+                    e.data || '',
+                    el.id,
+                    sel.anchorOffset
+                );
+                const elapsed = performance.now() - start;
+
+                inputStats.count++;
+                inputStats.totalMs += elapsed;
+                inputStats.minMs = Math.min(inputStats.minMs, elapsed);
+                inputStats.maxMs = Math.max(inputStats.maxMs, elapsed);
+
+                if (!allow) {
+                    e.preventDefault();
                 }
             });
 
