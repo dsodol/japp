@@ -62,7 +62,7 @@ public class MdEditorFrame extends ContentFrame implements DS_SingleRowCfg {
     public void createContent() {
         setLayout(new FillLayout());
         webView = new DS_WebView2(this, SWT.NONE);
-        webView.initialize(this::loadFile);
+        webView.onReady(this::loadFile);
     }
 
     public Path getFilePath() {

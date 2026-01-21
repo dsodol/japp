@@ -111,7 +111,7 @@ public class DshtmlEditorPocFrame extends SingletonFrame {
         log.info("Initializing WebView2...");
         statusLabel.setText("Initializing WebView2...");
 
-        webView.initialize(() -> {
+        webView.onReady(() -> {
             log.info("WebView2 initialized, registering host object...");
             getDisplay().asyncExec(this::registerHostAndLoad);
         });

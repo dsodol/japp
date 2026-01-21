@@ -90,7 +90,7 @@ public class VW_Interop_Test_04 extends SingletonFrame {
         // WebView
         webView = new DS_WebView2(this, SWT.BORDER);
         webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-        webView.initialize(() -> {
+        webView.onReady(() -> {
             webViewReady = true;
             appendResult("WebView initialized. Loading test page...");
             log.info("WebView2 initialized");

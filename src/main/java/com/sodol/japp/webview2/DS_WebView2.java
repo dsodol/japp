@@ -28,9 +28,13 @@ import java.util.function.Consumer;
  *
  * <h2>Usage</h2>
  * <pre>
- * DS_WebView2 webview = new DS_WebView2(parent, SWT.NONE);
+ * // Option A: Callback via onReady()
+ * var webview = new DS_WebView2(parent, SWT.NONE);
  * webview.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
- * webview.initialize(() -> {
+ * webview.onReady(() -> webview.navigate("https://example.com"));
+ *
+ * // Option B: Callback in constructor
+ * var webview = new DS_WebView2(parent, SWT.NONE, () -> {
  *     webview.navigate("https://example.com");
  * });
  * </pre>
@@ -65,8 +69,8 @@ public class DS_WebView2 extends DS_CustomControl {
     private MemorySegment ctrlHandlerVtbl;
     private final AtomicInteger ctrlHandlerRefCount = new AtomicInteger(1);
 
-    // ========== Callback ==========
-    private Runnable onReady;
+    // ========== Ready Callbacks ==========
+    private final List<Runnable> readyCallbacks = new ArrayList<>();
 
     // ========== ExecuteScript Callbacks (prevent GC) ==========
     private record ScriptResultHolder(Consumer<String> onResult) {}
@@ -133,14 +137,33 @@ public class DS_WebView2 extends DS_CustomControl {
         }
     }
 
-    // ========== Constructor ==========
+    // ========== Constructors ==========
 
+    /**
+     * Create a WebView2 control. Initialization starts automatically.
+     * Use {@link #onReady(Runnable)} to register a callback for when initialization completes.
+     */
     public DS_WebView2(Composite parent, int style) {
+        this(parent, style, null);
+    }
+
+    /**
+     * Create a WebView2 control with a ready callback.
+     * Initialization starts automatically.
+     * @param onReady callback invoked when WebView2 is ready (may be null)
+     */
+    public DS_WebView2(Composite parent, int style, Runnable onReady) {
         super(parent, style);
         this.arena = Arena.ofShared();
 
         addListener(SWT.Dispose, e -> releaseComObjects());
+
+        if (onReady != null) {
+            readyCallbacks.add(onReady);
+        }
+
         log.trace("[VW02] Constructor: handle=0x{}", Long.toHexString(handle));
+        startWebView2Init();
     }
 
     @Override
@@ -153,31 +176,44 @@ public class DS_WebView2 extends DS_CustomControl {
     // ========== Public API ==========
 
     /**
-     * Initialize WebView2 asynchronously.
-     * @param onReady called when initialization completes successfully
+     * Register a callback to be invoked when WebView2 is ready.
+     * If already ready, the callback runs immediately.
+     * Multiple callbacks can be registered.
+     * @param callback the callback to invoke
      */
-    public void initialize(Runnable onReady) {
-        this.onReady = onReady;
-        log.trace("[VW02] initialize: handle=0x{}", Long.toHexString(handle));
+    public void onReady(Runnable callback) {
+        if (callback == null) return;
+        if (webviewAddr != 0) {
+            // Already ready — run immediately
+            callback.run();
+        } else {
+            readyCallbacks.add(callback);
+        }
+    }
+
+    // ========== Internal: Initialization ==========
+
+    private void startWebView2Init() {
+        log.trace("[VW02] startWebView2Init: handle=0x{}", Long.toHexString(handle));
 
         if (handle == 0) {
-            log.trace("[VW02] initialize: HWND is 0, cannot proceed");
+            log.trace("[VW02] startWebView2Init: HWND is 0, cannot proceed");
             return;
         }
 
         MemorySegment envHandler = createEnvironmentCompletedHandler();
-        log.trace("[VW02] initialize: envHandler=0x{}", Long.toHexString(envHandler.address()));
+        log.trace("[VW02] startWebView2Init: envHandler=0x{}", Long.toHexString(envHandler.address()));
 
         Path userDataFolder = Path.of("data_runtime/webview2_userdata");
         MemorySegment userDataPathSeg = toWideString(userDataFolder.toAbsolutePath().toString());
-        log.trace("initialize: userDataFolder={}", userDataFolder.toAbsolutePath());
+        log.trace("startWebView2Init: userDataFolder={}", userDataFolder.toAbsolutePath());
 
         int hr = WebView2.CreateCoreWebView2EnvironmentWithOptions(
                 MemorySegment.NULL, userDataPathSeg, MemorySegment.NULL, envHandler);
-        log.info("initialize: CreateCoreWebView2EnvironmentWithOptions hr=0x{}", Integer.toHexString(hr));
+        log.info("startWebView2Init: CreateCoreWebView2EnvironmentWithOptions hr=0x{}", Integer.toHexString(hr));
 
         if (hr != 0) {
-            log.error("initialize: failed with hr=0x{}", Integer.toHexString(hr));
+            log.error("startWebView2Init: failed with hr=0x{}", Integer.toHexString(hr));
         }
     }
 
@@ -534,7 +570,16 @@ public class DS_WebView2 extends DS_CustomControl {
             updateWebView2Bounds();
             setWebViewVisible(true);
             log.trace("[VW02] onControllerReady: WebView2 ready!");
-            if (onReady != null) onReady.run();
+
+            // Run all registered callbacks
+            for (Runnable callback : readyCallbacks) {
+                try {
+                    callback.run();
+                } catch (Throwable e) {
+                    log.error("onControllerReady: callback exception", e);
+                }
+            }
+            readyCallbacks.clear();
         } catch (Throwable t) {
             log.error("onControllerReady: EXCEPTION", t);
         }

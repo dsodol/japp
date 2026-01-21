@@ -151,7 +151,7 @@ public class VW_Interop_Test_03 extends SingletonFrame {
         // Auto-initialize WebView2
         getDisplay().asyncExec(() -> {
             log.info("Initializing DS_WebView2...");
-            webView.initialize(() -> {
+            webView.onReady(() -> {
                 log.info("DS_WebView2 ready");
                 webViewReady = true;
                 getDisplay().asyncExec(() -> resultText.setText("WebView2 ready. Click [1. Load Page]"));

@@ -55,9 +55,11 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         ToolBar toolbar = new ToolBar(this, SWT.BORDER);
         toolbar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
 
+/*
         ToolItem showButton = new ToolItem(toolbar, SWT.PUSH);
         showButton.setText("Show");
         showButton.addListener(SWT.Selection, e -> onShowClicked());
+*/
 
         // Separator line below toolbar (3px black)
         Composite separator = new Composite(this, SWT.NONE);
@@ -81,6 +83,7 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         log.debug("VW_03_Frame created");
     }
 
+/*
     private void onShowClicked() {
         if (initialized) {
             log.info("DS_WebView2 already initialized");
@@ -89,9 +92,10 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         initialized = true;
 
         log.info("Initializing DS_WebView2...");
-        webView.initialize(() -> {
+        webView.onReady(() -> {
             log.info("DS_WebView2 initialized, loading test HTML");
             getDisplay().asyncExec(() -> webView.navigateToString(TEST_HTML));
         });
     }
+*/
 }

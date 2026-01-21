@@ -110,7 +110,7 @@ public class VW_03_Frame extends SingletonFrame {
         initialized = true;
 
         log.info("Initializing DS_WebView2...");
-        webView.initialize(() -> {
+        webView.onReady(() -> {
             log.info("DS_WebView2 initialized, loading test HTML");
             getDisplay().asyncExec(() -> webView.navigateToString(TEST_HTML));
         });
