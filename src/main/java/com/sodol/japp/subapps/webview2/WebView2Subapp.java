@@ -31,6 +31,7 @@ public class WebView2Subapp extends Subapp {
     protected VW_Interop_Test_04 interopTest04;
 
     protected LiteratorPoc_01_Frame literatorPoc_01_frame;
+    protected MonoFontTestFrame monoFontTestFrame;
 
     // Multi-instance frames for MD Editor
     private final Map<Path, MdEditorFrame> mdEditorFrames = new HashMap<>();
@@ -39,6 +40,7 @@ public class WebView2Subapp extends Subapp {
         super(app);
 
         literatorPoc_01_frame = new LiteratorPoc_01_Frame(this);
+        monoFontTestFrame = new MonoFontTestFrame(this);
 /*
         vw03Frame = new VW_03_Frame(this);
         dshtmlEditorPocFrame = new DshtmlEditorPocFrame(this);
@@ -81,6 +83,19 @@ public class WebView2Subapp extends Subapp {
             mdEditorFrames.remove(mdf.getFilePath());
             log.debug("MD Editor frame closed: {}", mdf.getFilePath());
         }
+    }
+
+    // ========== MonoFont Test ==========
+
+    /**
+     * Shows the MonoFont test frame.
+     */
+    public void showMonoFontTestFrame() {
+        getApp().showAndActivateFrame(monoFontTestFrame);
+    }
+
+    public MonoFontTestFrame getMonoFontTestFrame() {
+        return monoFontTestFrame;
     }
 
     // ========== MD Editor ==========

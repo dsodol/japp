@@ -81,6 +81,7 @@ public final class User32 {
     private static final MethodHandle getWindowLongW;
     private static final MethodHandle setWindowLongW;
     private static final MethodHandle setWindowPos;
+    private static final MethodHandle getClientRect;
 
     // EnumWindows callback descriptor: BOOL CALLBACK EnumWindowsProc(HWND, LPARAM)
     private static final FunctionDescriptor ENUM_WINDOWS_CALLBACK = FunctionDescriptor.of(
@@ -254,6 +255,17 @@ public final class User32 {
                         ValueLayout.JAVA_INT,   // cx (width)
                         ValueLayout.JAVA_INT,   // cy (height)
                         ValueLayout.JAVA_INT    // uFlags
+                )
+        );
+
+        // BOOL GetClientRect(HWND hWnd, LPRECT lpRect)
+        // RECT is struct { LONG left, top, right, bottom } - four 32-bit ints
+        getClientRect = LINKER.downcallHandle(
+                USER32.find("GetClientRect").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // BOOL return
+                        ValueLayout.ADDRESS,    // hWnd
+                        ValueLayout.ADDRESS     // lpRect
                 )
         );
 
@@ -671,6 +683,32 @@ public final class User32 {
             return result != 0;
         } catch (Throwable t) {
             throw new RuntimeException("SetWindowPos failed", t);
+        }
+    }
+
+    /**
+     * Get the client area dimensions of a window in physical pixels.
+     *
+     * @param hwnd Window handle
+     * @return int[4] with {left, top, right, bottom} or null on failure.
+     *         For client rect, left and top are always 0, so width = right, height = bottom.
+     */
+    public static int[] GetClientRect(long hwnd) {
+        try (Arena arena = Arena.ofConfined()) {
+            // RECT struct: four 32-bit LONGs (left, top, right, bottom)
+            MemorySegment rect = arena.allocate(16);  // 4 * 4 bytes
+            MemorySegment hwndSeg = MemorySegment.ofAddress(hwnd);
+            int result = (int) getClientRect.invokeExact(hwndSeg, rect);
+            if (result != 0) {
+                int left = rect.get(ValueLayout.JAVA_INT, 0);
+                int top = rect.get(ValueLayout.JAVA_INT, 4);
+                int right = rect.get(ValueLayout.JAVA_INT, 8);
+                int bottom = rect.get(ValueLayout.JAVA_INT, 12);
+                return new int[] { left, top, right, bottom };
+            }
+            return null;
+        } catch (Throwable t) {
+            throw new RuntimeException("GetClientRect failed", t);
         }
     }
 

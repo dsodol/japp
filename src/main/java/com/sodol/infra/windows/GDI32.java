@@ -17,6 +17,16 @@ public final class GDI32 {
     // DIB usage flags
     public static final int DIB_RGB_COLORS = 0;
 
+    // GetDeviceCaps indices
+    public static final int LOGPIXELSX = 88;  // Horizontal DPI
+    public static final int LOGPIXELSY = 90;  // Vertical DPI
+
+    // Stock object constants for GetStockObject
+    public static final int DC_PEN = 19;
+
+    // SetDCPenColor special value
+    public static final int CLR_INVALID = 0xFFFFFFFF;
+
     // Compression types
     public static final int BI_RGB = 0;
 
@@ -62,6 +72,11 @@ public final class GDI32 {
     private static final MethodHandle deleteObject;
     private static final MethodHandle extTextOutW;
     private static final MethodHandle getTextExtentPoint32W;
+    private static final MethodHandle getDeviceCaps;
+    private static final MethodHandle moveToEx;
+    private static final MethodHandle lineTo;
+    private static final MethodHandle getStockObject;
+    private static final MethodHandle setDCPenColor;
 
     static {
         GDI32_LIB = SymbolLookup.libraryLookup("gdi32", Arena.global());
@@ -144,6 +159,58 @@ public final class GDI32 {
                         ValueLayout.ADDRESS,    // lpString (wchar_t*)
                         ValueLayout.JAVA_INT,   // c (char count)
                         ValueLayout.ADDRESS     // psizl (SIZE* - out param)
+                )
+        );
+
+        // int GetDeviceCaps(HDC hdc, int index)
+        getDeviceCaps = LINKER.downcallHandle(
+                GDI32_LIB.find("GetDeviceCaps").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // int return
+                        ValueLayout.ADDRESS,    // hdc
+                        ValueLayout.JAVA_INT    // index
+                )
+        );
+
+        // BOOL MoveToEx(HDC hdc, int x, int y, LPPOINT lppt)
+        moveToEx = LINKER.downcallHandle(
+                GDI32_LIB.find("MoveToEx").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // BOOL return
+                        ValueLayout.ADDRESS,    // hdc
+                        ValueLayout.JAVA_INT,   // x
+                        ValueLayout.JAVA_INT,   // y
+                        ValueLayout.ADDRESS     // lppt (can be NULL)
+                )
+        );
+
+        // BOOL LineTo(HDC hdc, int x, int y)
+        lineTo = LINKER.downcallHandle(
+                GDI32_LIB.find("LineTo").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // BOOL return
+                        ValueLayout.ADDRESS,    // hdc
+                        ValueLayout.JAVA_INT,   // x
+                        ValueLayout.JAVA_INT    // y
+                )
+        );
+
+        // HGDIOBJ GetStockObject(int i)
+        getStockObject = LINKER.downcallHandle(
+                GDI32_LIB.find("GetStockObject").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.ADDRESS,    // HGDIOBJ return
+                        ValueLayout.JAVA_INT    // stock object index
+                )
+        );
+
+        // COLORREF SetDCPenColor(HDC hdc, COLORREF color)
+        setDCPenColor = LINKER.downcallHandle(
+                GDI32_LIB.find("SetDCPenColor").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // COLORREF return (previous color)
+                        ValueLayout.ADDRESS,    // hdc
+                        ValueLayout.JAVA_INT    // color (COLORREF = 0x00BBGGRR)
                 )
         );
     }
@@ -317,6 +384,91 @@ public final class GDI32 {
         } catch (Throwable t) {
             throw new RuntimeException("GetTextExtentPoint32W failed", t);
         }
+    }
+
+    /**
+     * Get device capabilities such as DPI.
+     *
+     * @param hdc   Device context handle
+     * @param index Capability index (e.g., LOGPIXELSX, LOGPIXELSY)
+     * @return The requested capability value
+     */
+    public static int GetDeviceCaps(MemorySegment hdc, int index) {
+        try {
+            return (int) getDeviceCaps.invokeExact(hdc, index);
+        } catch (Throwable t) {
+            throw new RuntimeException("GetDeviceCaps failed", t);
+        }
+    }
+
+    /**
+     * Move the current position to specified coordinates.
+     *
+     * @param hdc Device context handle
+     * @param x   X coordinate
+     * @param y   Y coordinate
+     * @return true if successful
+     */
+    public static boolean MoveToEx(MemorySegment hdc, int x, int y) {
+        try {
+            int result = (int) moveToEx.invokeExact(hdc, x, y, MemorySegment.NULL);
+            return result != 0;
+        } catch (Throwable t) {
+            throw new RuntimeException("MoveToEx failed", t);
+        }
+    }
+
+    /**
+     * Draw a line from current position to specified coordinates.
+     *
+     * @param hdc Device context handle
+     * @param x   X coordinate
+     * @param y   Y coordinate
+     * @return true if successful
+     */
+    public static boolean LineTo(MemorySegment hdc, int x, int y) {
+        try {
+            int result = (int) lineTo.invokeExact(hdc, x, y);
+            return result != 0;
+        } catch (Throwable t) {
+            throw new RuntimeException("LineTo failed", t);
+        }
+    }
+
+    /**
+     * Get a stock GDI object.
+     *
+     * @param stockObject Stock object index (e.g., DC_PEN)
+     * @return Handle to the stock object
+     */
+    public static MemorySegment GetStockObject(int stockObject) {
+        try {
+            return (MemorySegment) getStockObject.invokeExact(stockObject);
+        } catch (Throwable t) {
+            throw new RuntimeException("GetStockObject failed", t);
+        }
+    }
+
+    /**
+     * Set the DC pen color. Must select DC_PEN into the DC first.
+     *
+     * @param hdc   Device context handle
+     * @param color Color as COLORREF (0x00BBGGRR)
+     * @return Previous pen color, or CLR_INVALID on failure
+     */
+    public static int SetDCPenColor(MemorySegment hdc, int color) {
+        try {
+            return (int) setDCPenColor.invokeExact(hdc, color);
+        } catch (Throwable t) {
+            throw new RuntimeException("SetDCPenColor failed", t);
+        }
+    }
+
+    /**
+     * Convert RGB values to COLORREF format (0x00BBGGRR).
+     */
+    public static int RGB(int r, int g, int b) {
+        return (b << 16) | (g << 8) | r;
     }
 
     /**
