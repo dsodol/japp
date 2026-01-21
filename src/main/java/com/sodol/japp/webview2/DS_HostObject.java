@@ -76,8 +76,8 @@ public class DS_HostObject {
         Object invoke(Object[] args);
     }
 
-    public DS_HostObject(Arena arena, String objectName) {
-        this.arena = arena;
+    public DS_HostObject(String objectName) {
+        this.arena = Arena.ofShared();
         this.objectName = objectName;
     }
 

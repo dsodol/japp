@@ -37,6 +37,9 @@ public class DOMSourceView extends Canvas {
 
     protected boolean metricsComputed;
 
+    protected int caretLine = -1;
+    protected int caretColumn = -1;
+
     public DOMSourceView(Composite parent, int style) {
         super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL | SWT.DOUBLE_BUFFERED | SWT.NO_BACKGROUND);
 
@@ -119,6 +122,35 @@ public class DOMSourceView extends Canvas {
         }
     }
 
+    public void setCaretPosition(String elementId, int offset) {
+        caretLine = -1;
+        caretColumn = -1;
+
+        if (tree == null || elementId == null) {
+            redraw();
+            return;
+        }
+
+        LineRange range = tree.getLineRange(elementId);
+        if (range == null) {
+            redraw();
+            return;
+        }
+
+        // Find first CONTENT line for this element
+        List<Line> lines = tree.getLines();
+        for (int i = range.getStartLine(); i <= range.getEndLine(); i++) {
+            Line line = lines.get(i);
+            if (line.getType() == LineType.CONTENT && line.getElementId().equals(elementId)) {
+                caretLine = i;
+                caretColumn = offset;
+                break;
+            }
+        }
+
+        redraw();
+    }
+
     // === Paint ===
 
     protected void onPaint(PaintEvent event) {
@@ -166,6 +198,9 @@ public class DOMSourceView extends Canvas {
             drawLineNumber(gc, i, y);
             drawLine(gc, lines.get(i), y);
         }
+
+        // Draw caret indicator
+        drawCaret(gc);
     }
 
     protected void drawLineNumber(GC gc, int lineIndex, int y) {
@@ -190,6 +225,27 @@ public class DOMSourceView extends Canvas {
             gc.drawText(text, x, y, true);
             x += gc.textExtent(text).x;
         }
+    }
+
+    protected void drawCaret(GC gc) {
+        if (caretLine < 0 || tree == null) {
+            return;
+        }
+
+        List<Line> lines = tree.getLines();
+        if (caretLine >= lines.size()) {
+            return;
+        }
+
+        Line line = lines.get(caretLine);
+        int indent = line.getIndentLevel() * tree.getIndentSize();
+
+        int y = caretLine * lineHeight - scrollY;
+        int x = gutterWidth + GUTTER_PADDING + (indent + caretColumn) * charWidth - scrollX;
+
+        gc.setForeground(getDisplay().getSystemColor(SWT.COLOR_RED));
+        gc.setLineWidth(2);
+        gc.drawLine(x, y, x, y + lineHeight);
     }
 
     // === Metrics ===

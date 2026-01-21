@@ -16,7 +16,6 @@ import org.eclipse.swt.widgets.ToolItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.lang.foreign.Arena;
 import java.lang.invoke.MethodHandles;
 
 /**
@@ -31,7 +30,6 @@ public class DshtmlEditorPocFrame extends SingletonFrame {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private DS_WebView2 webView;
-    private Arena arena;
     private LiteratorDocument document;
     private LiteratorEditorHost editorHost;
     private Label statusLabel;
@@ -118,11 +116,8 @@ public class DshtmlEditorPocFrame extends SingletonFrame {
     }
 
     private void registerHostAndLoad() {
-        // Create arena for host object lifetime
-        arena = Arena.ofShared();
-
         // Create editor host with document model
-        editorHost = new LiteratorEditorHost(arena, document);
+        editorHost = new LiteratorEditorHost(document);
 
         // Register host object with WebView2
         webView.addHostObjectToScript("editor", editorHost.getHostObject());
@@ -601,13 +596,6 @@ waitForHost(() => {
 
     @Override
     public void dispose() {
-        if (arena != null) {
-            try {
-                arena.close();
-            } catch (Exception e) {
-                log.warn("Error closing arena", e);
-            }
-        }
         super.dispose();
     }
 }

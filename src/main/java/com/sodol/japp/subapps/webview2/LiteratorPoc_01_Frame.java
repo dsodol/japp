@@ -7,6 +7,7 @@ import com.sodol.japp.core.swt.DS_SashForm;
 import com.sodol.japp.subapps.webview2.dom_batch_tree.BaseElement;
 import com.sodol.japp.subapps.webview2.dom_batch_tree.DOMSourceView;
 import com.sodol.japp.subapps.webview2.dom_batch_tree.FormattedDOMTree;
+import com.sodol.japp.webview2.DS_HostObject;
 import com.sodol.japp.webview2.DS_WebView2;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.FillLayout;
@@ -28,6 +29,8 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
     private FormattedDOMTree tree;
     private BaseElement p1;
     private BaseElement p2;
+
+    private DS_HostObject caretHost;
 
     public LiteratorPoc_01_Frame(Subapp owner) {
         super(owner);
@@ -90,6 +93,16 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         tree = new FormattedDOMTree(this::domBatchFlushUpdates);
         sourceView.setTree(tree);
 
+        // Set up caret tracking host object
+        caretHost = new DS_HostObject("caretTracker");
+        caretHost.addMethod("onCaretMove", args -> {
+            String elementId = args.length > 0 && args[0] != null ? args[0].toString() : null;
+            int offset = args.length > 1 && args[1] instanceof Number ? ((Number) args[1]).intValue() : 0;
+            getDisplay().asyncExec(() -> sourceView.setCaretPosition(elementId, offset));
+            return null;
+        });
+        webView.addHostObjectToScript("caretTracker", caretHost);
+
         BaseElement editor = tree.createEditor();
         log.trace("Created editor: {}", editor);
 
@@ -110,7 +123,8 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         log.info("testDOMBatchTree: loading snapshot");
         String snapshot = tree.getSnapshot();
         log.trace("Snapshot:\n{}", snapshot);
-        webView.navigateToString(snapshot, this::testDOMBatchTree_applyChanges);
+        String html = injectCaretTrackingJS(snapshot);
+        webView.navigateToString(html, this::testDOMBatchTree_applyChanges);
         log.trace("testDOMBatchTree() END - waiting for navigation callback");
     }
 
@@ -142,6 +156,24 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
     protected void domBatchFlushUpdates(String js) {
         log.trace("domBatchFlushUpdates() executing JS:\n{}", js);
         webView.executeScript(js, null);
+    }
+
+    private String injectCaretTrackingJS(String html) {
+        String script = """
+            <script>
+            document.addEventListener('selectionchange', () => {
+                const sel = window.getSelection();
+                if (!sel.rangeCount) return;
+                let node = sel.anchorNode;
+                let el = node.nodeType === 3 ? node.parentElement : node;
+                if (el && el.id) {
+                    chrome.webview.hostObjects.sync.caretTracker.onCaretMove(el.id, sel.anchorOffset);
+                }
+            });
+            </script>
+            """;
+        int i = html.lastIndexOf("</body>");
+        return i > 0 ? html.substring(0, i) + script + html.substring(i) : html + script;
     }
 
 }

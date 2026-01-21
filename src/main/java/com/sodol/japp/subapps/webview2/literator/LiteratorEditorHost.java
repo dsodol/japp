@@ -7,7 +7,6 @@ import com.sodol.japp.webview2.DS_HostObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.lang.foreign.Arena;
 import java.lang.invoke.MethodHandles;
 
 /**
@@ -29,9 +28,9 @@ public class LiteratorEditorHost {
     // Latency tracking
     private long lastInputTime;
 
-    public LiteratorEditorHost(Arena arena, LiteratorDocument document) {
+    public LiteratorEditorHost(LiteratorDocument document) {
         this.document = document;
-        this.hostObject = new DS_HostObject(arena, "editor");
+        this.hostObject = new DS_HostObject("editor");
         registerMethods();
     }
 

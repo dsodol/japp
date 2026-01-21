@@ -112,8 +112,7 @@ public class VW_Interop_Test_04 extends SingletonFrame {
         appendResult("Registering host object 'testHost'...");
         log.info("Registering host object 'testHost'");
 
-        DS_HostObject hostObject = new DS_HostObject(
-                java.lang.foreign.Arena.ofShared(), "testHost");
+        DS_HostObject hostObject = new DS_HostObject("testHost");
 
         // Register "add" method: adds two integers
         hostObject.addMethod("add", args -> {
