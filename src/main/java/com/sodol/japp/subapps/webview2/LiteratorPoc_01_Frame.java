@@ -3,10 +3,13 @@ package com.sodol.japp.subapps.webview2;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.core.swt.DS_SashForm;
 import com.sodol.japp.subapps.webview2.dom_batch_tree.BaseElement;
-import com.sodol.japp.subapps.webview2.dom_batch_tree.DOMBatchTree;
+import com.sodol.japp.subapps.webview2.dom_batch_tree.DOMSourceView;
+import com.sodol.japp.subapps.webview2.dom_batch_tree.FormattedDOMTree;
 import com.sodol.japp.webview2.DS_WebView2;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.layout.FillLayout;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
@@ -20,8 +23,9 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private DS_WebView2 webView;
+    private DOMSourceView sourceView;
 
-    private DOMBatchTree tree;
+    private FormattedDOMTree tree;
     private BaseElement p1;
     private BaseElement p2;
 
@@ -55,24 +59,37 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         sepData.heightHint = 3;
         separator.setLayoutData(sepData);
 
-        // Container with 10px margin for DS_WebView2
-        Composite container = new Composite(this, SWT.NONE);
-        GridLayout containerLayout = new GridLayout(1, false);
-        containerLayout.marginWidth = 10;
-        containerLayout.marginHeight = 10;
-        container.setLayout(containerLayout);
-        container.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        // SashForm: left = webview, right = source view
+        DS_SashForm sashForm = new DS_SashForm(this, SWT.HORIZONTAL);
+        sashForm.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        // DS_WebView2 control (borderless)
-        webView = new DS_WebView2(container, SWT.NONE, this::testDOMBatchTree);
+        // Left: Container with 10px margin for DS_WebView2
+        Composite leftContainer = new Composite(sashForm, SWT.NONE);
+        GridLayout leftLayout = new GridLayout(1, false);
+        leftLayout.marginWidth = 10;
+        leftLayout.marginHeight = 10;
+        leftContainer.setLayout(leftLayout);
+
+        webView = new DS_WebView2(leftContainer, SWT.NONE, this::testDOMBatchTree);
         webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+
+        // Right: Source view
+        Composite rightContainer = new Composite(sashForm, SWT.NONE);
+        rightContainer.setLayout(new FillLayout());
+
+        sourceView = new DOMSourceView(rightContainer, SWT.BORDER);
+
+        // Set initial weights (60% webview, 40% source)
+        sashForm.setWeights(new int[] { 60, 40 });
 
         log.debug("LiteratorPoc_01_Frame created");
     }
 
     private void testDOMBatchTree() {
         log.trace("testDOMBatchTree() START");
-        tree = new DOMBatchTree(this::domBatchFlushUpdates);
+        tree = new FormattedDOMTree(this::domBatchFlushUpdates);
+        sourceView.setTree(tree);
+
         BaseElement editor = tree.createEditor();
         log.trace("Created editor: {}", editor);
 
