@@ -19,7 +19,10 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Panel container for content frames.
@@ -402,14 +405,7 @@ public class DSPanel extends CTabFolder {
                     Menu showHiddenMenu = new Menu(contextMenu);
                     showHiddenItem.setMenu(showHiddenMenu);
 
-                    for (ContentFrame hiddenFrame : hiddenFrames) {
-                        MenuItem item = new MenuItem(showHiddenMenu, SWT.PUSH);
-                        item.setText(hiddenFrame.getTitle());
-                        final DSPanel targetPanel = DSPanel.this;
-                        item.addListener(SWT.Selection, ev -> {
-                            getApp().route(hiddenFrame, targetPanel.getName());
-                        });
-                    }
+                    buildHiddenFramesMenuGroupedBySubapp(showHiddenMenu, DSPanel.this.getName());
                 }
             }
         });
@@ -435,26 +431,58 @@ public class DSPanel extends CTabFolder {
      * Used when right-clicking on empty tab area.
      */
     private void buildHiddenFramesMenu(Menu menu) {
+        buildHiddenFramesMenuGroupedBySubapp(menu, this.getName());
+    }
 
-        DSPanel staging = (DSPanel) this.getApp().getStaging();
+    /**
+     * Build a two-level menu of hidden frames grouped by subapp.
+     * @param parentMenu The menu to populate
+     * @param targetPanel Panel to route frames to when selected
+     */
+    private void buildHiddenFramesMenuGroupedBySubapp(Menu parentMenu, PanelName targetPanel) {
+        DSPanel staging = (DSPanel) getApp().getStaging();
         List<ContentFrame> hiddenFrames = staging.getFrames();
 
         if (hiddenFrames.isEmpty()) {
-            MenuItem noHidden = new MenuItem(menu, SWT.PUSH);
+            MenuItem noHidden = new MenuItem(parentMenu, SWT.PUSH);
             noHidden.setText("(No hidden frames)");
             noHidden.setEnabled(false);
             return;
         }
 
+        // Group frames by subapp
+        Map<Subapp, List<ContentFrame>> framesBySubapp = new HashMap<>();
         for (ContentFrame frame : hiddenFrames) {
-            MenuItem item = new MenuItem(menu, SWT.PUSH);
-            item.setText("Show: " + frame.getTitle());
-            final DSPanel targetPanel = this;
-            item.addListener(SWT.Selection, e -> {
-                this.getApp().route(frame, targetPanel.getName());
-            });
+            Subapp subapp = frame.getOwnerSubapp();
+            framesBySubapp.computeIfAbsent(subapp, k -> new ArrayList<>()).add(frame);
         }
 
+        // Sort subapps by class name
+        List<Subapp> sortedSubapps = new ArrayList<>(framesBySubapp.keySet());
+        sortedSubapps.sort(Comparator.comparing(s -> s.getClass().getSimpleName()));
+
+        // Create subapp submenus
+        for (Subapp subapp : sortedSubapps) {
+            List<ContentFrame> frames = framesBySubapp.get(subapp);
+
+            // Sort frames by title
+            frames.sort(Comparator.comparing(ContentFrame::getTitle));
+
+            // Subapp cascade menu
+            MenuItem subappItem = new MenuItem(parentMenu, SWT.CASCADE);
+            subappItem.setText(subapp.getClass().getSimpleName());
+            Menu subappMenu = new Menu(parentMenu);
+            subappItem.setMenu(subappMenu);
+
+            // Frame items under subapp
+            for (ContentFrame frame : frames) {
+                MenuItem frameItem = new MenuItem(subappMenu, SWT.PUSH);
+                frameItem.setText(frame.getTitle());
+                frameItem.addListener(SWT.Selection, ev -> {
+                    getApp().route(frame, targetPanel);
+                });
+            }
+        }
     }
 
     // =========================================================================
