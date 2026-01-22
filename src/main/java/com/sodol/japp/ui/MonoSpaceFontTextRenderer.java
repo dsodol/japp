@@ -265,6 +265,12 @@ public class MonoSpaceFontTextRenderer extends Canvas {
         int visibleRows = physicalHeight / lineHeight;
         int visibleCols = (physicalWidth - gutterWidth) / charWidth;
 
+        // Already visible - nothing to do
+        if (col >= scrollCol && col < scrollCol + visibleCols &&
+            row >= scrollRow && row < scrollRow + visibleRows) {
+            return;
+        }
+
         // Scroll horizontally if needed
         if (col < scrollCol) {
             scrollCol = col;
