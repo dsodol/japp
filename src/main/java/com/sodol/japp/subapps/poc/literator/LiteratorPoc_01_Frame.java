@@ -1,9 +1,12 @@
 package com.sodol.japp.subapps.poc.literator;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.core.cfg.DS_Cfg;
+import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.swt.DS_SashForm;
 import com.sodol.japp.literator.ChapterCollection;
 import com.sodol.japp.literator.Title;
@@ -24,9 +27,16 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
 
-public class LiteratorPoc_01_Frame extends SingletonFrame {
+public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
+    // Persistence - sash weights as individual fields (ORM doesn't support arrays)
+    @DS_ORM protected int webViewWeight = 40;
+    @DS_ORM protected int sourceViewWeight = 30;
+    @DS_ORM protected int actualDomWeight = 30;
+
+    // UI components
+    private DS_SashForm mainSash;
     private DS_WebView2 webView;
     private DOMSourceView sourceView;
 
@@ -47,6 +57,26 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
     public PanelName getDefaultPanel() {
         return PanelName.CENTER_LEFT;
     }
+
+    // === Persistence ===
+
+    @Override
+    public ObjectNode getPersistenceSuffix() {
+        int[] w = mainSash.getWeights();
+        webViewWeight = w[0];
+        sourceViewWeight = w[1];
+        actualDomWeight = w[2];
+        return super.getPersistenceSuffix();
+    }
+
+    @Override
+    public void loadPersistenceSuffix(ObjectNode suffix) {
+        super.loadPersistenceSuffix(suffix);
+        mainSash.setWeights(new int[]{webViewWeight, sourceViewWeight, actualDomWeight});
+        mainSash.layout(true);
+    }
+
+    // === Content ===
 
     @Override
     public void createContent() {
@@ -81,7 +111,7 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         separator.setLayoutData(sepData);
 
         // Main SashForm: 3 columns
-        DS_SashForm mainSash = new DS_SashForm(this, SWT.HORIZONTAL);
+        mainSash = new DS_SashForm(this, SWT.HORIZONTAL);
         mainSash.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         // Left: Container with 10px margin for DS_WebView2
@@ -100,8 +130,8 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         // Right: Actual DOM view (HTML)
         actualDomText = new Text(mainSash, SWT.BORDER | SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL);
 
-        // Set weights: 40% webview, 30% source, 30% actual
-        mainSash.setWeights(new int[] { 40, 30, 30 });
+        // Apply persisted (or default) weights
+        mainSash.setWeights(new int[]{webViewWeight, sourceViewWeight, actualDomWeight});
 
         log.debug("LiteratorPoc_01_Frame created");
     }

@@ -559,6 +559,66 @@ When BaseApp saves pinned frames, it asks each frame for its persistence suffix.
 3. Call `frame.loadPersistenceSuffix(suffix)` to restore state
 4. Return the frame (or `null` if restoration is impossible — file deleted, etc.)
 
+### 6.6.1 Persisting Transient UI State (Sash Weights Example)
+
+Some frame state exists only at runtime — sash positions, scroll offsets, column widths. These values live in SWT widgets, not in your fields. To persist them:
+
+1. **Declare individual fields** — the ORM doesn't support arrays, so use separate `int` fields
+2. **Override `getPersistenceSuffix()`** — capture widget state into fields before serialization
+3. **Override `loadPersistenceSuffix()`** — apply loaded values to already-created widgets
+
+**Complete example** (from `LiteratorPoc_01_Frame`):
+
+```java
+public class MyFrame extends SingletonFrame implements DS_Cfg {
+
+    // Individual int fields — ORM doesn't support int[]
+    @DS_ORM protected int leftPaneWeight = 40;
+    @DS_ORM protected int centerPaneWeight = 30;
+    @DS_ORM protected int rightPaneWeight = 30;
+
+    private DS_SashForm sashForm;
+
+    @Override
+    public void createContent() {
+        // ... create sashForm and its children ...
+
+        // Apply persisted (or default) weights
+        sashForm.setWeights(new int[]{leftPaneWeight, centerPaneWeight, rightPaneWeight});
+    }
+
+    @Override
+    public ObjectNode getPersistenceSuffix() {
+        // Capture current widget state into fields
+        int[] w = sashForm.getWeights();
+        leftPaneWeight = w[0];
+        centerPaneWeight = w[1];
+        rightPaneWeight = w[2];
+        return super.getPersistenceSuffix();
+    }
+
+    @Override
+    public void loadPersistenceSuffix(ObjectNode suffix) {
+        super.loadPersistenceSuffix(suffix);
+        // Fields now populated — apply to already-created widget
+        sashForm.setWeights(new int[]{leftPaneWeight, centerPaneWeight, rightPaneWeight});
+        sashForm.layout(true);
+    }
+}
+```
+
+**Why individual fields instead of `int[]`?**
+- The ORM only supports simple types (primitives, String, Path, enums) — not arrays
+- Individual fields produce self-documenting JSON: `"leftPaneWeight": 40` vs `[40, 30, 30]`
+- See `ThreePanelLayout` for the same pattern in layout persistence
+
+**Lifecycle timing:**
+- `createContent()` runs first with default values
+- `loadPersistenceSuffix()` runs later (only for restored pinned frames)
+- `getPersistenceSuffix()` runs on app close (only for pinned frames)
+
+**Note:** The frame must be pinned for persistence to work — `getPersistenceSuffix()` is only called for pinned frames during `savePinnedFrames()`.
+
 ### 6.7 Multi-Row Collections
 
 For maps where each entry is a separate row (e.g., per-class log levels):

@@ -235,10 +235,10 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
                 ContentFrame frame;
 
-                frame = getExistingSingleton(frameClassName);
-                if (frame == null) {
+                //frame = getExistingSingleton(frameClassName);
+                //if (frame == null) {
                     frame = subapp.getOrCreateFrame(frameClassName, cfg.getId());
-                }
+                //}
 
                 if (frame == null) {
                     log.warn("Could not create frame from: {}", cfg);
