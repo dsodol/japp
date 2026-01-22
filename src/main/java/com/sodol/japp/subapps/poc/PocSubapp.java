@@ -39,10 +39,7 @@ public class PocSubapp extends Subapp {
 
     @Override
     public ContentFrame getOrCreateFrame(String className, ObjectNode suffix) {
-        if (className.equals(MonoSpace_Poc_01_Frame.class.getName())) {
-            return monoSpaceFrame;
-        }
-        return null;
+        return super.getOrCreateFrame(className, suffix);
     }
 
     public MonoSpace_Poc_01_Frame getMonoSpaceFrame() {
