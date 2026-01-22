@@ -26,7 +26,7 @@ public class WinGuiDemo {
     public static void main(String[] args) {
         AppLogger.initializeWithConsole(WORKING_DIR, WinGuiDemo.class, Level.DEBUG);
 
-        log.info("WinGuiDemo starting");
+        log.debug("WinGuiDemo starting");
 
         WinApp app = new WinApp();
 
@@ -41,7 +41,7 @@ public class WinGuiDemo {
         Button button = new Button("Click Me", 20, 60, 100, 30) {
             @Override
             protected void onClick() {
-                log.info("Button clicked!");
+                log.debug("Button clicked!");
                 label.setText("Button was clicked!");
             }
         };
@@ -52,7 +52,7 @@ public class WinGuiDemo {
             @Override
             protected void onSelectionChanged() {
                 int idx = getSelectedIndex();
-                log.info("ComboBox selection: {}", idx);
+                log.debug("ComboBox selection: {}", idx);
                 label.setText("Selected: " + idx);
             }
         };
@@ -64,9 +64,9 @@ public class WinGuiDemo {
 
         window.show();
 
-        log.info("Entering message loop");
+        log.debug("Entering message loop");
         app.run();
 
-        log.info("WinGuiDemo finished");
+        log.debug("WinGuiDemo finished");
     }
 }

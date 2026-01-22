@@ -89,7 +89,7 @@ public class WinWindow {
         hwndMap.put(hwndValue, this);
         app.registerWindow(this);
 
-        log.info("Window created: hwnd={}, title={}", hwndValue, title);
+        log.debug("Window created: hwnd={}, title={}", hwndValue, title);
     }
 
     /**
@@ -234,7 +234,7 @@ public class WinWindow {
         }
 
         windowClassRegistered = true;
-        log.info("Window class registered: {}", WINDOW_CLASS_NAME);
+        log.debug("Window class registered: {}", WINDOW_CLASS_NAME);
     }
 
     // ============ Accessors ============

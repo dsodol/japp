@@ -28,7 +28,7 @@ public class WinApp {
     public WinApp() {
         arena = Arena.ofShared();
         hInstance = Windows_h.GetModuleHandleW(MemorySegment.NULL);
-        log.info("WinApp created, hInstance={}", hInstance);
+        log.debug("WinApp created, hInstance={}", hInstance);
     }
 
     /**
@@ -57,7 +57,7 @@ public class WinApp {
      * Run the message loop.
      */
     public void run() {
-        log.info("Starting message loop");
+        log.debug("Starting message loop");
         running = true;
 
         MemorySegment msg = arena.allocate(MSG.layout());
@@ -67,7 +67,7 @@ public class WinApp {
 
             if (result == 0) {
                 // WM_QUIT received
-                log.info("WM_QUIT received");
+                log.debug("WM_QUIT received");
                 break;
             } else if (result == -1) {
                 // Error
@@ -79,14 +79,14 @@ public class WinApp {
             Windows_h.DispatchMessageW(msg);
         }
 
-        log.info("Message loop ended");
+        log.debug("Message loop ended");
     }
 
     /**
      * Post quit message to end the message loop.
      */
     public void quit() {
-        log.info("Posting quit message");
+        log.debug("Posting quit message");
         running = false;
         Windows_h.PostQuitMessage(0);
     }
