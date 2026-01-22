@@ -1,4 +1,4 @@
-package com.sodol.japp.subapps.webview2.dom_batch_tree;
+package com.sodol.japp.subapps.poc.literator.dom_batch_tree;
 
 /**
  * A text segment with uniform styling within a formatted line.

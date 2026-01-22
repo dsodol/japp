@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.subapps.poc.literator.LiteratorPoc_01_Frame;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

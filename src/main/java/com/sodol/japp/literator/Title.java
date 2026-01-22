@@ -1,6 +1,6 @@
 package com.sodol.japp.literator;
 
-import com.sodol.japp.subapps.webview2.dom_batch_tree.BaseElement;
+import com.sodol.japp.subapps.poc.literator.dom_batch_tree.BaseElement;
 
 /**
  * Document title container.

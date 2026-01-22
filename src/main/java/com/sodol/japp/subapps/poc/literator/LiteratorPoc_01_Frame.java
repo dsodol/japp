@@ -1,4 +1,4 @@
-package com.sodol.japp.subapps.poc;
+package com.sodol.japp.subapps.poc.literator;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodol.japp.core.PanelName;
@@ -7,9 +7,9 @@ import com.sodol.japp.core.Subapp;
 import com.sodol.japp.core.swt.DS_SashForm;
 import com.sodol.japp.literator.ChapterCollection;
 import com.sodol.japp.literator.Title;
-import com.sodol.japp.subapps.webview2.dom_batch_tree.BaseElement;
-import com.sodol.japp.subapps.webview2.dom_batch_tree.DOMSourceView2;
-import com.sodol.japp.subapps.webview2.dom_batch_tree.FormattedDOMTree;
+import com.sodol.japp.subapps.poc.literator.dom_batch_tree.BaseElement;
+import com.sodol.japp.subapps.poc.literator.dom_batch_tree.DOMSourceView2;
+import com.sodol.japp.subapps.poc.literator.dom_batch_tree.FormattedDOMTree;
 import com.sodol.japp.webview2.DS_HostObject;
 import com.sodol.japp.webview2.DS_WebView2;
 import org.eclipse.swt.SWT;
