@@ -4,9 +4,10 @@
 
 Versioner is a file synchronization system consisting of:
 
-1. **VersionerSyncServer** — A subapp that connects to PostgreSQL and exposes an HTTP API for managing file roots
-2. **VersionerControlCenter** — A client subapp that connects to the sync server via HTTP to view and manage file roots
-3. **VersionerClient** — A reusable HTTP client library with configurable retry and long-poll change notifications
+1. **VersionerSyncServer** — A subapp that connects to PostgreSQL and exposes an HTTP API for managing file roots and file entries
+2. **VersionerControlCenter** — A client subapp that connects to the sync server via HTTP to view and manage file roots (admin UI)
+3. **VersionerSyncClient** — A client subapp that maps server roots to local directories and uploads files
+4. **VersionerClient** — A reusable HTTP client library with configurable retry and long-poll change notifications
 
 This document describes the implementation decisions and architecture.
 
@@ -32,12 +33,21 @@ This document describes the implementation decisions and architecture.
 │  │   - Long-poll /api/changes        │  │     │  │   - ConnectionListener callbacks  │  │
 │  └───────────────┬───────────────────┘  │     │  └───────────────────────────────────┘  │
 │                  │                      │     │                                         │
-│  ┌───────────────▼───────────────────┐  │     └─────────────────────────────────────────┘
-│  │         PostgreSQL                │  │
-│  │   - file_roots table              │  │
-│  └───────────────────────────────────┘  │
-│                                         │
-└─────────────────────────────────────────┘
+│  ┌───────────────▼───────────────────┐  │     │  ┌───────────────────────────────────┐  │
+│  │         PostgreSQL                │  │     │  │  VersionerSyncClientSubapp        │  │
+│  │   - file_roots table              │  │     │  │  - Options: server URL, mappings  │  │
+│  │   - file_entries table            │  │     │  │  - Frame: roots table + upload    │  │
+│  └───────────────────────────────────┘  │     │  └───────────────┬───────────────────┘  │
+│                                         │     │                  │                      │
+└─────────────────────────────────────────┘     │  ┌───────────────▼───────────────────┐  │
+                                                │  │      VersionerSyncClient          │  │
+                                                │  │   - Wraps VersionerClient         │  │
+                                                │  │   - Permanent retry policy        │  │
+                                                │  │   - Root→local path mappings      │  │
+                                                │  │   - File upload with SHA-256      │  │
+                                                │  └───────────────────────────────────┘  │
+                                                │                                         │
+                                                └─────────────────────────────────────────┘
 ```
 
 ---
@@ -47,13 +57,17 @@ This document describes the implementation decisions and architecture.
 ```
 com.sodol.japp.versioner/
 ├── shared/
-│   ├── FileRoot.java                    # Shared entity (DS_Cfg for JSON)
+│   ├── FileRoot.java                    # Shared entity for file roots
+│   ├── FileEntry.java                   # Shared entity for file entries (versions)
 │   └── ChangeType.java                  # Enum for change notification types
 ├── client/
 │   ├── RetryPolicy.java                 # Retry configuration
 │   ├── ConnectionListener.java          # Connection status callback interface
 │   ├── ChangeListener.java              # Change notification callback interface
 │   └── VersionerClient.java             # Reusable HTTP client with long-poll
+├── sync_client/
+│   ├── VersionerSyncClient.java         # Wraps VersionerClient with permanent retry
+│   └── SyncClientListener.java          # Listener for sync client events
 └── tests/
     ├── VersionerTest_01.java            # Basic CRUD test
     └── VersionerTest_02.java            # Long-poll notification test
@@ -61,15 +75,20 @@ com.sodol.japp.versioner/
 com.sodol.japp.subapps.versioner_sync_server/
 ├── VersionerSyncServer.java             # DB connection + HTTP server + long-poll
 ├── VersionerSyncServerSubapp.java       # Subapp integration
-└── VersionerSyncServerFrame.java        # Monitor frame
+└── VersionerSyncServerFrame.java        # Monitor frame (title: "Versioner Sync Server")
 
 com.sodol.japp.subapps.versioner_control_center/
-├── VersionerControlCenterSubapp.java    # Client subapp
+├── VersionerControlCenterSubapp.java    # Admin client subapp
 ├── VersionerControlCenterFrame.java     # Table + buttons frame
 └── FileRootEditDialog.java              # Add/Edit modal dialog
+
+com.sodol.japp.subapps.versioner_sync_client/
+├── VersionerSyncClientSubapp.java       # Sync client subapp
+├── VersionerSyncClientFrame.java        # Roots table + upload (title: "Versioner Sync Client")
+└── RootMappingCfg.java                  # Persisted root→local path mapping
 ```
 
-**Design Decision:** The `versioner.shared` and `versioner.client` packages are NOT in `subapps/` because they are reusable libraries. Any subapp or background service can use `VersionerClient` without depending on the control center UI.
+**Design Decision:** The `versioner.shared`, `versioner.client`, and `versioner.sync_client` packages are NOT in `subapps/` because they are reusable libraries. Any subapp or background service can use them without depending on UI.
 
 ---
 
@@ -270,7 +289,7 @@ public enum ChangeType {
 
 ## 5. HTTP API
 
-### 5.1 CRUD Endpoints
+### 5.1 File Roots Endpoints
 
 | Method | Path | Request Body | Response | Description |
 |--------|------|--------------|----------|-------------|
@@ -289,7 +308,37 @@ public enum ChangeType {
 }
 ```
 
-### 5.2 Long-Poll Endpoint
+### 5.2 File Entries Endpoints
+
+| Method | Path | Request Body | Response | Description |
+|--------|------|--------------|----------|-------------|
+| POST | /api/entries | `{FileEntry}` | `{FileEntry}` (with id) | Upload file entry |
+
+**FileEntry JSON:**
+```json
+{
+    "id": 123,
+    "fileRootId": 1,
+    "relativePath": "docs/readme.txt",
+    "content": "SGVsbG8gV29ybGQh...",
+    "contentHash": "a591a6d40bf420404a011733cfb7b190d62c65bf0bcda32b57b277d9ad9f146e",
+    "sizeBytes": 12,
+    "fileCreatedAt": "2026-01-22 10:00:00",
+    "fileModifiedAt": "2026-01-22 10:30:00",
+    "clientIp": "192.168.1.100",
+    "machineName": "WORKSTATION-1",
+    "clientReadAt": "2026-01-22 14:55:00",
+    "serverReceivedAt": "2026-01-22 14:55:01"
+}
+```
+
+**Notes:**
+- `content` is Base64-encoded file bytes
+- `contentHash` is SHA-256 hex string (64 characters)
+- `clientIp` is set by server from request, not from client-provided data
+- `serverReceivedAt` is set by server on insert
+
+### 5.3 Long-Poll Endpoint
 
 | Method | Path | Query Params | Response | Description |
 |--------|------|--------------|----------|-------------|
@@ -316,6 +365,8 @@ public enum ChangeType {
 
 ## 6. Database Schema
 
+### 6.1 file_roots Table
+
 ```sql
 CREATE TABLE file_roots (
     id SERIAL PRIMARY KEY,
@@ -328,7 +379,35 @@ CREATE TABLE file_roots (
 CREATE INDEX idx_file_roots_name ON file_roots(name);
 ```
 
-**Schema Creation:** The table is created automatically on first connection via `CREATE TABLE IF NOT EXISTS`. This is idempotent — safe to run every time.
+### 6.2 file_entries Table
+
+```sql
+CREATE TABLE file_entries (
+    id BIGSERIAL PRIMARY KEY,
+    file_root_id INT NOT NULL REFERENCES file_roots(id),
+    relative_path VARCHAR(500) NOT NULL,
+    content BYTEA NOT NULL,
+    content_hash CHAR(64) NOT NULL,
+    size_bytes BIGINT NOT NULL,
+    file_created_at TIMESTAMP,
+    file_modified_at TIMESTAMP,
+    client_ip INET,
+    machine_name VARCHAR(255),
+    client_read_at TIMESTAMP,
+    server_received_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_file_entries_root_path ON file_entries(file_root_id, relative_path);
+```
+
+**Column Notes:**
+- `content` — File bytes stored as PostgreSQL BYTEA (decoded from Base64 on insert)
+- `content_hash` — SHA-256 hex string for deduplication and integrity checking
+- `relative_path` — Path within root using forward slashes (e.g., "docs/readme.txt")
+- `client_ip` — Captured from HTTP request, not client-provided
+- `server_received_at` — Auto-set on insert via DEFAULT
+
+**Schema Creation:** Tables are created automatically on first connection via `CREATE TABLE IF NOT EXISTS`. This is idempotent — safe to run every time.
 
 ---
 
@@ -419,9 +498,100 @@ private void pollLoop() {
 }
 ```
 
-### 7.3 VersionerControlCenterFrame
+### 7.3 VersionerSyncClient
 
-UI for managing file roots.
+Wraps VersionerClient with permanent retry policy for sync agent use.
+
+**Key Characteristics:**
+- **Permanent connection** — Uses `RetryPolicy.permanent()`, never gives up
+- **Long-poll subscription** — Subscribes to `ChangeType.ROOTS` automatically
+- **Cached roots** — Maintains `List<FileRoot>` refreshed on connect and change notifications
+- **Error logging** — Logs connection failures at ERROR level for visibility
+- **File upload** — Reads file, computes SHA-256 hash, uploads to server
+
+**Public API:**
+```java
+public class VersionerSyncClient {
+    public void connect()                    // Permanent retry, non-blocking
+    public void disconnect()
+    public boolean isConnected()
+    public boolean isConnecting()
+    public List<FileRoot> getCachedRoots()
+    public FileRoot getRootById(int id)
+    public FileEntry uploadFile(int rootId, Path filePath, Path rootLocalPath)
+    public void setListener(SyncClientListener listener)
+}
+```
+
+**SyncClientListener Interface:**
+```java
+public interface SyncClientListener {
+    void onConnecting(int attempt);      // Called on each retry
+    void onConnected();                  // Connection established
+    void onDisconnected(String reason);  // Connection lost
+    void onRetryScheduled(long delayMs); // Retry scheduled
+    void onRootsChanged();               // Roots refreshed from server
+}
+```
+
+**File Upload Flow:**
+```java
+public FileEntry uploadFile(int rootId, Path filePath, Path rootLocalPath) {
+    byte[] content = Files.readAllBytes(filePath);
+    String hash = computeSha256(content);
+    String relativePath = rootLocalPath.relativize(filePath).toString().replace('\\', '/');
+
+    FileEntry entry = new FileEntry();
+    entry.setFileRootId(rootId);
+    entry.setRelativePath(relativePath);
+    entry.setContent(Base64.getEncoder().encodeToString(content));
+    entry.setContentHash(hash);
+    entry.setSizeBytes(content.length);
+    entry.setMachineName(System.getenv("COMPUTERNAME"));
+    // ... timestamps
+
+    return client.uploadEntry(entry);
+}
+```
+
+### 7.4 VersionerSyncClientFrame
+
+UI for the sync client — shows roots table with local mappings and upload button.
+
+**Layout:**
+```
+┌─────────────────────────────────────────────────────────────┐
+│  Status: Connected                    [Connect] [Disconnect] │
+├─────────────────────────────────────────────────────────────┤
+│  ┌─────────────────────────────────────────────────────┐    │
+│  │ Root Name │ Description │ Ignore │ Local Path       │    │
+│  ├───────────┼─────────────┼────────┼──────────────────┤    │
+│  │ docs      │ Documents   │ *.tmp  │ C:\sync\docs     │    │
+│  │ backup    │ Backups     │        │ (not mapped)     │    │
+│  └─────────────────────────────────────────────────────┘    │
+├─────────────────────────────────────────────────────────────┤
+│  [Upload File...]                                            │
+├─────────────────────────────────────────────────────────────┤
+│  (Reserved area for future sync status/log)                 │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**Upload Button Behavior:**
+- Enabled when: connected AND row selected AND row has local path mapped
+- Opens file dialog starting at root's local path
+- Validates file is within root path
+- Uploads file to server via `syncClient.uploadFile()`
+- Shows success/error message
+
+**Root Mappings Configuration:**
+- Stored in subapp: `Map<Integer, RootMappingCfg> rootMappings`
+- Key: root ID (stable, database-assigned)
+- Value: `RootMappingCfg` containing `Path localPath`
+- Configured in Options dialog (double-click to browse)
+
+### 7.5 VersionerControlCenterFrame
+
+UI for managing file roots (admin).
 
 **Layout:**
 ```
@@ -549,18 +719,34 @@ source_file: src/main/java/com/sodol/japp/versioner/tests/VersionerTest_02.java
 
 ---
 
-## 10. Future Extensions
+## 10. Implementation Status
 
-Based on `docs/versioner_phase01.md`, future phases will add:
+### Completed
 
-- File uploads and storage (`file_entries` table)
-- Version history
-- File scanning and change detection
-- Batch comparison API
-- Additional change types (FILES, VERSIONS)
+| Feature | Status |
+|---------|--------|
+| file_roots table + CRUD API | ✓ |
+| file_entries table + upload API | ✓ |
+| Long-poll change notifications | ✓ |
+| VersionerControlCenter (admin UI) | ✓ |
+| VersionerSyncClient (sync agent) | ✓ |
+| Manual file upload | ✓ |
+| Root→local path mappings | ✓ |
+
+### Future Work
+
+Based on `docs/versioner-requirements.md`, future phases will add:
+
+- **Automatic upload** — File watcher or polling-based change detection
+- **Download** — Manual pull with backup-before-overwrite
+- **Version history** — Browse and retrieve previous versions
+- **Reconnect synchronization** — Compare local state with server on reconnect
+- **Real-time notifications** — File change broadcasts to other clients
+- **Batch comparison API** — Compare local files with server history
 
 The current architecture supports these extensions:
-- `ChangeType` enum can add new values
+- `ChangeType` enum can add new values (FILES, VERSIONS)
 - `VersionerClient` helpers work with any `DS_Cfg` entity
 - Long-poll infrastructure handles multiple change types
 - Retry logic works for any HTTP operation
+- `file_entries` table stores complete version history

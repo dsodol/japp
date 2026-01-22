@@ -44,7 +44,7 @@ public class VersionerSyncServerFrame extends SingletonFrame {
 
     @Override
     public String getTitle() {
-        return "Versioner Sync";
+        return "Versioner Sync Server";
     }
 
     @Override

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.versioner.shared.ChangeType;
+import com.sodol.japp.versioner.shared.FileEntry;
 import com.sodol.japp.versioner.shared.FileRoot;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -356,6 +357,10 @@ public class VersionerClient {
 
     public FileRoot updateRoot(FileRoot root) throws IOException {
         return put("/api/roots/" + root.getId(), root, FileRoot.class);
+    }
+
+    public FileEntry uploadEntry(FileEntry entry) throws IOException {
+        return post("/api/entries", entry, FileEntry.class);
     }
 
     // =========================================================================

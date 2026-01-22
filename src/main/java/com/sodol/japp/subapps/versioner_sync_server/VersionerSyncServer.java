@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.versioner.shared.ChangeType;
+import com.sodol.japp.versioner.shared.FileEntry;
 import com.sodol.japp.versioner.shared.FileRoot;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -19,6 +20,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.util.*;
+import java.util.Base64;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -76,7 +78,7 @@ public class VersionerSyncServer {
     }
 
     private void ensureSchemaExists() throws SQLException {
-        String createTable = """
+        String createFileRoots = """
             CREATE TABLE IF NOT EXISTS file_roots (
                 id SERIAL PRIMARY KEY,
                 name VARCHAR(50) NOT NULL,
@@ -86,13 +88,37 @@ public class VersionerSyncServer {
             )
             """;
 
-        String createIndex = """
+        String createFileRootsIndex = """
             CREATE INDEX IF NOT EXISTS idx_file_roots_name ON file_roots(name)
             """;
 
+        String createFileEntries = """
+            CREATE TABLE IF NOT EXISTS file_entries (
+                id BIGSERIAL PRIMARY KEY,
+                file_root_id INT NOT NULL REFERENCES file_roots(id),
+                relative_path VARCHAR(500) NOT NULL,
+                content BYTEA NOT NULL,
+                content_hash CHAR(64) NOT NULL,
+                size_bytes BIGINT NOT NULL,
+                file_created_at TIMESTAMP,
+                file_modified_at TIMESTAMP,
+                client_ip INET,
+                machine_name VARCHAR(255),
+                client_read_at TIMESTAMP,
+                server_received_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """;
+
+        String createFileEntriesIndex = """
+            CREATE INDEX IF NOT EXISTS idx_file_entries_root_path
+            ON file_entries(file_root_id, relative_path)
+            """;
+
         try (Statement stmt = connection.createStatement()) {
-            stmt.execute(createTable);
-            stmt.execute(createIndex);
+            stmt.execute(createFileRoots);
+            stmt.execute(createFileRootsIndex);
+            stmt.execute(createFileEntries);
+            stmt.execute(createFileEntriesIndex);
             log.debug("Schema verified/created");
         }
     }
@@ -155,6 +181,7 @@ public class VersionerSyncServer {
 
         httpServer = HttpServer.create(new InetSocketAddress(HTTP_PORT), 0);
         httpServer.createContext("/api/roots", this::handleRootsEndpoint);
+        httpServer.createContext("/api/entries", this::handleEntriesEndpoint);
         httpServer.createContext("/api/changes", this::handleChangesEndpoint);
         httpServer.setExecutor(null);
         httpServer.start();
@@ -253,6 +280,48 @@ public class VersionerSyncServer {
 
         String json = mapper.writeValueAsString(updated.saveToNode());
         sendResponse(exchange, 200, json);
+    }
+
+    // =========================================================================
+    // /api/entries endpoint
+    // =========================================================================
+
+    private void handleEntriesEndpoint(HttpExchange exchange) throws IOException {
+        String method = exchange.getRequestMethod();
+        String path = exchange.getRequestURI().getPath();
+        log.trace("HTTP {} {}", method, path);
+
+        try {
+            switch (method) {
+                case "POST" -> handleCreateEntry(exchange);
+                default -> sendError(exchange, 405, "Method not allowed");
+            }
+        } catch (SQLException e) {
+            log.error("Database error: {}", e.getMessage());
+            sendError(exchange, 500, "Database error: " + e.getMessage());
+        } catch (Exception e) {
+            log.error("Unexpected error: {}", e.getMessage(), e);
+            sendError(exchange, 500, "Internal error: " + e.getMessage());
+        }
+    }
+
+    private void handleCreateEntry(HttpExchange exchange) throws IOException, SQLException {
+        String body = readRequestBody(exchange);
+        JsonNode node = mapper.readTree(body);
+
+        FileEntry entry = new FileEntry();
+        entry.loadFromNode(node, null);
+
+        // Get client IP from the request
+        String clientIp = exchange.getRemoteAddress().getAddress().getHostAddress();
+        entry.setClientIp(clientIp);
+
+        FileEntry created = createFileEntry(entry);
+
+        String json = mapper.writeValueAsString(created.saveToNode());
+        sendResponse(exchange, 201, json);
+        log.info("Created file entry: {} (root={}, size={})",
+                entry.getRelativePath(), entry.getFileRootId(), entry.getSizeBytes());
     }
 
     // =========================================================================
@@ -473,5 +542,60 @@ public class VersionerSyncServer {
         Timestamp ts = rs.getTimestamp("created_at");
         root.setCreatedAt(ts != null ? ts.toString() : null);
         return root;
+    }
+
+    // =========================================================================
+    // File Entry Operations
+    // =========================================================================
+
+    public FileEntry createFileEntry(FileEntry entry) throws SQLException {
+        String sql = """
+            INSERT INTO file_entries (
+                file_root_id, relative_path, content, content_hash, size_bytes,
+                file_created_at, file_modified_at, client_ip, machine_name, client_read_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?::inet, ?, ?)
+            RETURNING id, server_received_at
+            """;
+
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setInt(1, entry.getFileRootId());
+            ps.setString(2, entry.getRelativePath());
+
+            // Decode Base64 content to bytes
+            byte[] contentBytes = Base64.getDecoder().decode(entry.getContent());
+            ps.setBytes(3, contentBytes);
+
+            ps.setString(4, entry.getContentHash());
+            ps.setLong(5, entry.getSizeBytes());
+
+            // Timestamps - parse or set null
+            ps.setTimestamp(6, parseTimestamp(entry.getFileCreatedAt()));
+            ps.setTimestamp(7, parseTimestamp(entry.getFileModifiedAt()));
+            ps.setString(8, entry.getClientIp());
+            ps.setString(9, entry.getMachineName());
+            ps.setTimestamp(10, parseTimestamp(entry.getClientReadAt()));
+
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    entry.setId(rs.getLong("id"));
+                    Timestamp serverTs = rs.getTimestamp("server_received_at");
+                    entry.setServerReceivedAt(serverTs != null ? serverTs.toString() : null);
+                }
+            }
+        }
+
+        return entry;
+    }
+
+    private Timestamp parseTimestamp(String ts) {
+        if (ts == null || ts.isEmpty()) {
+            return null;
+        }
+        try {
+            return Timestamp.valueOf(ts);
+        } catch (IllegalArgumentException e) {
+            log.debug("Failed to parse timestamp: {}", ts);
+            return null;
+        }
     }
 }
