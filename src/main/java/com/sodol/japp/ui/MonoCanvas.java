@@ -1,0 +1,758 @@
+package com.sodol.japp.ui;
+
+import com.sodol.infra.windows.GDI32;
+import com.sodol.infra.windows.User32;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.graphics.Color;
+import org.eclipse.swt.graphics.Font;
+import org.eclipse.swt.graphics.FontData;
+import org.eclipse.swt.graphics.GC;
+import org.eclipse.swt.widgets.Canvas;
+import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Event;
+import org.eclipse.swt.widgets.ScrollBar;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.lang.invoke.MethodHandles;
+
+/**
+ * Reusable SWT component for rendering monospaced text using WinAPI.
+ *
+ * <p>Uses WinAPI ExtTextOutW for pixel-perfect character placement,
+ * avoiding DPI scaling issues that occur with SWT's drawText.</p>
+ *
+ * <h2>Usage</h2>
+ * <p>Extend this class and override {@link #paintContent()} to draw text:</p>
+ * <pre>
+ * public class MyTextView extends MonoCanvas {
+ *     private List&lt;String&gt; lines;
+ *
+ *     protected void paintContent() {
+ *         for (int row = getFirstVisibleRow(); row <= getLastVisibleRow(); row++) {
+ *             String line = lines.get(row);
+ *             for (int col = 0; col < line.length(); col++) {
+ *                 drawChar(col, row, line.charAt(col), fgColor, null);
+ *             }
+ *         }
+ *     }
+ * }
+ * </pre>
+ *
+ * <h2>Features</h2>
+ * <ul>
+ *   <li>Automatic scrollbar management</li>
+ *   <li>Optional line number gutter</li>
+ *   <li>Optional character grid</li>
+ *   <li>Viewport query for efficient rendering</li>
+ * </ul>
+ */
+public class MonoCanvas extends Canvas {
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    // Font management (component owns the Font)
+    private Font font;
+    private FontData fontData;
+    private int charWidth;
+    private int lineHeight;
+
+    // Content size (for scrollbar calculation)
+    private int totalColumns = 80;
+    private int totalRows = 25;
+
+    // Scroll position (in character/row units, not pixels)
+    private int scrollCol = 0;  // columns scrolled horizontally
+    private int scrollRow = 0;  // rows scrolled vertically
+
+    // Physical dimensions (from WinAPI, not SWT)
+    private int physicalWidth;
+    private int physicalHeight;
+
+    // Viewport (calculated during paint)
+    private int firstVisibleRow;
+    private int lastVisibleRow;
+    private int firstVisibleColumn;
+    private int lastVisibleColumn;
+
+    // Options
+    private boolean gutterVisible = false;
+    private boolean gridVisible = false;
+    private Color backgroundColor;
+    private int gutterColumns = 0;  // number of character columns for gutter
+    private int gutterWidth = 0;    // gutterColumns * charWidth (pixels)
+
+    // Caret
+    private boolean caretEnabled = false;
+    private boolean caretBlinking = true;
+    private int caretCol = 0;
+    private int caretRow = 0;
+    private boolean caretVisible = true;  // toggled by blink timer
+    private Runnable blinkTimer;
+    private static final int BLINK_INTERVAL_MS = 530;
+
+    // FFM resources - allocated ONCE, reused for all drawing
+    private final Arena arena;
+    private final MemorySegment charBuffer;
+
+    // Paint state (valid only during paint)
+    private GC currentGC;
+    private MemorySegment currentHdc;
+
+    /**
+     * Create a MonoCanvas with scrollbars.
+     *
+     * @param parent Parent composite
+     * @param style  SWT style (SWT.DOUBLE_BUFFERED recommended)
+     */
+    public MonoCanvas(Composite parent, int style) {
+        super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL | SWT.DOUBLE_BUFFERED);
+
+        // Allocate FFM buffer ONCE
+        arena = Arena.ofAuto();
+        charBuffer = arena.allocate(ValueLayout.JAVA_CHAR);
+
+        setupScrollbars();
+        setupPaintListener();
+        setupResizeListener();
+
+        log.trace("MonoCanvas created");
+    }
+
+    // =========================================================================
+    // Configuration
+    // =========================================================================
+
+    /**
+     * Set the font for rendering. Component owns the Font and will dispose it.
+     *
+     * @param fd FontData describing the font
+     */
+    public void setFontData(FontData fd) {
+        if (font != null && !font.isDisposed()) {
+            font.dispose();
+        }
+        this.fontData = fd;
+        this.font = new Font(getDisplay(), fd);
+        measureFont();
+        updateGutterWidth();
+        updateScrollBars();
+        redraw();
+    }
+
+    /**
+     * Set the total content size in characters. Used for scrollbar range.
+     *
+     * @param columns Total number of columns
+     * @param rows    Total number of rows
+     */
+    public void setContentSize(int columns, int rows) {
+        this.totalColumns = columns;
+        this.totalRows = rows;
+        updateGutterWidth();
+        updateScrollBars();
+        redraw();
+    }
+
+    /**
+     * Show or hide the line number gutter.
+     */
+    public void setGutterVisible(boolean visible) {
+        this.gutterVisible = visible;
+        updateGutterWidth();
+        updateScrollBars();
+        redraw();
+    }
+
+    public boolean isGutterVisible() {
+        return gutterVisible;
+    }
+
+    /**
+     * Show or hide the character grid.
+     */
+    public void setGridVisible(boolean visible) {
+        this.gridVisible = visible;
+        redraw();
+    }
+
+    /**
+     * Set the background color for the canvas.
+     * Pass null to use default.
+     */
+    public void setBackgroundColor(Color color) {
+        this.backgroundColor = color;
+        super.setBackground(color);
+        redraw();
+    }
+
+    // =========================================================================
+    // Viewport Query
+    // =========================================================================
+
+    public int getFirstVisibleRow() {
+        return firstVisibleRow;
+    }
+
+    public int getLastVisibleRow() {
+        return lastVisibleRow;
+    }
+
+    public int getFirstVisibleColumn() {
+        return firstVisibleColumn;
+    }
+
+    public int getLastVisibleColumn() {
+        return lastVisibleColumn;
+    }
+
+    public int getVisibleRows() {
+        return lastVisibleRow - firstVisibleRow + 1;
+    }
+
+    public int getVisibleColumns() {
+        return lastVisibleColumn - firstVisibleColumn + 1;
+    }
+
+    public int getCharWidth() {
+        return charWidth;
+    }
+
+    public int getLineHeight() {
+        return lineHeight;
+    }
+
+    // =========================================================================
+    // Scrolling
+    // =========================================================================
+
+    /**
+     * Scroll to show the specified row and column at top-left.
+     *
+     * @param row Content row (0-based)
+     * @param col Content column (0-based)
+     */
+    public void scrollTo(int row, int col) {
+        scrollRow = Math.max(0, row);
+        scrollCol = Math.max(0, col);
+        updateScrollBarPositions();
+        redraw();
+    }
+
+    /**
+     * Ensure the specified row and column are visible.
+     *
+     * @param row Content row (0-based)
+     * @param col Content column (0-based)
+     */
+    public void ensureVisible(int row, int col) {
+        if (charWidth == 0 || lineHeight == 0) return;
+
+        // Calculate visible area in character units
+        int visibleRows = physicalHeight / lineHeight;
+        int visibleCols = (physicalWidth - gutterWidth) / charWidth;
+
+        // Scroll horizontally if needed
+        if (col < scrollCol) {
+            scrollCol = col;
+        } else if (col >= scrollCol + visibleCols) {
+            scrollCol = col - visibleCols + 1;
+        }
+
+        // Scroll vertically if needed
+        if (row < scrollRow) {
+            scrollRow = row;
+        } else if (row >= scrollRow + visibleRows) {
+            scrollRow = row - visibleRows + 1;
+        }
+
+        scrollCol = Math.max(0, scrollCol);
+        scrollRow = Math.max(0, scrollRow);
+
+        updateScrollBarPositions();
+        redraw();
+    }
+
+    // =========================================================================
+    // Protected API (for subclasses)
+    // =========================================================================
+
+    /**
+     * Override to draw content. Called during paint after background/grid/gutter.
+     * Use {@link #drawChar} or {@link #drawString} to render text.
+     */
+    protected void paintContent() {
+        // Default: no-op. Subclasses override.
+    }
+
+    /**
+     * Draw a single character at the specified grid position.
+     * Only valid during paintContent().
+     *
+     * @param col Column (0-based, content coordinate)
+     * @param row Row (0-based, content coordinate)
+     * @param c   Character to draw
+     * @param fg  Foreground color (text color)
+     * @param bg  Background color (null for transparent)
+     */
+    protected void drawChar(int col, int row, char c, Color fg, Color bg) {
+        if (currentGC == null || currentHdc == null) return;
+        if (row < firstVisibleRow || row > lastVisibleRow) return;
+        if (col < firstVisibleColumn || col > lastVisibleColumn) return;
+
+        // Convert content coordinates to screen coordinates (in character cells)
+        int screenCol = gutterColumns + (col - scrollCol);
+        int screenRow = row - scrollRow;
+
+        // Screen column must be in content area (>= gutterColumns)
+        if (screenCol < gutterColumns) return;
+
+        // Convert to pixels
+        int x = screenCol * charWidth;
+        int y = screenRow * lineHeight;
+
+        // Draw background if specified (use WinAPI)
+        if (bg != null) {
+            MemorySegment dcBrush = GDI32.GetStockObject(GDI32.DC_BRUSH);
+            GDI32.SelectObject(currentHdc, dcBrush);
+            GDI32.SetDCBrushColor(currentHdc, GDI32.RGB(bg.getRed(), bg.getGreen(), bg.getBlue()));
+            MemorySegment nullPen = GDI32.GetStockObject(GDI32.NULL_PEN);
+            GDI32.SelectObject(currentHdc, nullPen);
+            GDI32.Rectangle(currentHdc, x, y, x + charWidth + 1, y + lineHeight + 1);
+        }
+
+        // Draw character
+        currentGC.setForeground(fg);
+        long hdc = currentGC.prepareAndGetHandle(bg == null);
+        currentHdc = MemorySegment.ofAddress(hdc);
+
+        charBuffer.set(ValueLayout.JAVA_CHAR, 0, c);
+        GDI32.ExtTextOutW(currentHdc, x, y, charBuffer, 1);
+    }
+
+    /**
+     * Draw a string starting at the specified grid position.
+     * Only valid during paintContent().
+     *
+     * @param col Column (0-based)
+     * @param row Row (0-based)
+     * @param s   String to draw
+     * @param fg  Foreground color
+     * @param bg  Background color (null for transparent)
+     */
+    protected void drawString(int col, int row, String s, Color fg, Color bg) {
+        for (int i = 0; i < s.length(); i++) {
+            drawChar(col + i, row, s.charAt(i), fg, bg);
+        }
+    }
+
+    // =========================================================================
+    // Caret
+    // =========================================================================
+
+    /**
+     * Enable or disable the caret.
+     */
+    public void setCaretEnabled(boolean enabled) {
+        this.caretEnabled = enabled;
+        this.caretVisible = true;
+        redraw();
+    }
+
+    public boolean isCaretEnabled() {
+        return caretEnabled;
+    }
+
+    /**
+     * Enable or disable caret blinking.
+     */
+    public void setCaretBlinking(boolean blinking) {
+        this.caretBlinking = blinking;
+        if (!blinking) {
+            stopBlinkTimer();
+            caretVisible = true;
+        }
+        redraw();
+    }
+
+    public boolean isCaretBlinking() {
+        return caretBlinking;
+    }
+
+    /**
+     * Set caret position in content coordinates.
+     */
+    public void setCaretPosition(int col, int row) {
+        this.caretCol = col;
+        this.caretRow = row;
+        this.caretVisible = true;  // reset blink on move
+        redraw();
+    }
+
+    public int getCaretCol() {
+        return caretCol;
+    }
+
+    public int getCaretRow() {
+        return caretRow;
+    }
+
+    private void startBlinkTimer() {
+        if (blinkTimer != null) return;
+        if (!caretEnabled || !caretBlinking) return;
+
+        blinkTimer = () -> {
+            if (isDisposed() || !caretEnabled || !caretBlinking) {
+                stopBlinkTimer();
+                return;
+            }
+            // Check visibility via WinAPI - stop if not visible
+            if (!User32.IsWindowVisible(MemorySegment.ofAddress(handle))) {
+                stopBlinkTimer();
+                return;
+            }
+            caretVisible = !caretVisible;
+            redraw();
+            getDisplay().timerExec(BLINK_INTERVAL_MS, blinkTimer);
+        };
+        getDisplay().timerExec(BLINK_INTERVAL_MS, blinkTimer);
+    }
+
+    private void stopBlinkTimer() {
+        if (blinkTimer != null) {
+            if (!isDisposed()) {
+                getDisplay().timerExec(-1, blinkTimer);
+            }
+            blinkTimer = null;
+        }
+        caretVisible = true;
+    }
+
+    private static final int CARET_WIDTH = 2;
+
+    private void drawCaret() {
+        if (caretRow < firstVisibleRow || caretRow > lastVisibleRow) return;
+
+        int screenCol = gutterColumns + (caretCol - scrollCol);
+        int screenRow = caretRow - scrollRow;
+
+        if (screenCol < gutterColumns) return;
+
+        int x = screenCol * charWidth;
+        int y = screenRow * lineHeight;
+
+        long hdc = currentGC.prepareAndGetHandle(true);
+        MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
+
+        // Draw filled rectangle for caret
+        MemorySegment dcBrush = GDI32.GetStockObject(GDI32.DC_BRUSH);
+        GDI32.SelectObject(hdcSeg, dcBrush);
+        GDI32.SetDCBrushColor(hdcSeg, GDI32.RGB(0, 0, 0));
+        MemorySegment nullPen = GDI32.GetStockObject(GDI32.NULL_PEN);
+        GDI32.SelectObject(hdcSeg, nullPen);
+
+        GDI32.Rectangle(hdcSeg, x, y, x + CARET_WIDTH + 1, y + lineHeight + 1);
+    }
+
+    // =========================================================================
+    // Internal: Setup
+    // =========================================================================
+
+    private void setupScrollbars() {
+        ScrollBar vBar = getVerticalBar();
+        ScrollBar hBar = getHorizontalBar();
+
+        if (vBar != null) {
+            vBar.addListener(SWT.Selection, e -> {
+                // Scrollbar selection is in pixels, convert to rows
+                if (lineHeight > 0) {
+                    scrollRow = vBar.getSelection() / lineHeight;
+                }
+                redraw();
+            });
+        }
+
+        if (hBar != null) {
+            hBar.addListener(SWT.Selection, e -> {
+                // Scrollbar selection is in pixels, convert to columns
+                if (charWidth > 0) {
+                    scrollCol = hBar.getSelection() / charWidth;
+                }
+                redraw();
+            });
+        }
+    }
+
+    private void setupPaintListener() {
+        addListener(SWT.Paint, this::internalPaint);
+    }
+
+    private void setupResizeListener() {
+        addListener(SWT.Resize, e -> {
+            updatePhysicalDimensions();
+            updateScrollBars();
+        });
+    }
+
+    // =========================================================================
+    // Internal: Font
+    // =========================================================================
+
+    private void measureFont() {
+        if (font == null) {
+            charWidth = 8;
+            lineHeight = 16;
+            return;
+        }
+
+        // Create temporary GC to measure
+        GC gc = new GC(this);
+        gc.setFont(font);
+
+        long hdc = gc.prepareAndGetHandle(true);
+        MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
+
+        try (Arena tempArena = Arena.ofConfined()) {
+            MemorySegment buf = tempArena.allocate(ValueLayout.JAVA_CHAR);
+            buf.set(ValueLayout.JAVA_CHAR, 0, 'M');
+            GDI32.TextExtent ext = GDI32.GetTextExtentPoint32W(hdcSeg, buf, 1, tempArena);
+            if (ext != null) {
+                charWidth = ext.cx();
+                lineHeight = ext.cy();
+            }
+        }
+
+        gc.dispose();
+        log.trace("Font measured: charWidth={}, lineHeight={}", charWidth, lineHeight);
+    }
+
+    // =========================================================================
+    // Internal: Scrollbars
+    // =========================================================================
+
+    private void updatePhysicalDimensions() {
+        int[] rect = User32.GetClientRect(handle);
+        if (rect != null) {
+            physicalWidth = rect[2];
+            physicalHeight = rect[3];
+        }
+    }
+
+    private void updateScrollBars() {
+        if (charWidth == 0 || lineHeight == 0) return;
+
+        updatePhysicalDimensions();
+
+        // Content area is everything except gutter
+        int viewportWidthPixels = physicalWidth - gutterWidth;
+
+        // Calculate scroll range based on fully visible rows/columns
+        // This ensures the last row/column can be fully visible when scrolled to max
+        int visibleFullRows = physicalHeight / lineHeight;
+        int visibleFullCols = viewportWidthPixels / charWidth;
+
+        int maxScrollRows = Math.max(0, totalRows - visibleFullRows);
+        int maxScrollCols = Math.max(0, totalColumns - visibleFullCols);
+
+        ScrollBar hBar = getHorizontalBar();
+        if (hBar != null) {
+            int maxScrollPixelsH = maxScrollCols * charWidth;
+            hBar.setMaximum(maxScrollPixelsH + viewportWidthPixels);
+            hBar.setThumb(viewportWidthPixels);
+            hBar.setPageIncrement(Math.max(charWidth, viewportWidthPixels - charWidth));
+            hBar.setIncrement(charWidth);
+            hBar.setSelection(scrollCol * charWidth);
+        }
+
+        ScrollBar vBar = getVerticalBar();
+        if (vBar != null) {
+            int maxScrollPixelsV = maxScrollRows * lineHeight;
+            vBar.setMaximum(maxScrollPixelsV + physicalHeight);
+            vBar.setThumb(physicalHeight);
+            vBar.setPageIncrement(Math.max(lineHeight, physicalHeight - lineHeight));
+            vBar.setIncrement(lineHeight);
+            vBar.setSelection(scrollRow * lineHeight);
+        }
+    }
+
+    private void updateScrollBarPositions() {
+        ScrollBar hBar = getHorizontalBar();
+        if (hBar != null && charWidth > 0) {
+            hBar.setSelection(scrollCol * charWidth);
+        }
+
+        ScrollBar vBar = getVerticalBar();
+        if (vBar != null && lineHeight > 0) {
+            vBar.setSelection(scrollRow * lineHeight);
+        }
+    }
+
+    // =========================================================================
+    // Internal: Gutter
+    // =========================================================================
+
+    private void updateGutterWidth() {
+        if (!gutterVisible || charWidth == 0) {
+            gutterColumns = 0;
+            gutterWidth = 0;
+            return;
+        }
+        // Columns = digits needed for max line number + 1 space padding
+        int digits = String.valueOf(totalRows).length();
+        gutterColumns = digits + 1;
+        gutterWidth = gutterColumns * charWidth;
+    }
+
+    private int getGutterWidth() {
+        return gutterVisible ? gutterWidth : 0;
+    }
+
+    // =========================================================================
+    // Internal: Paint
+    // =========================================================================
+
+    private void internalPaint(Event event) {
+        if (font == null) return;
+
+        currentGC = event.gc;
+        currentGC.setFont(font);
+
+        updatePhysicalDimensions();
+        calculateViewport();
+
+        // Draw background
+        if (backgroundColor != null) {
+            currentGC.setBackground(backgroundColor);
+            currentGC.fillRectangle(0, 0, physicalWidth, physicalHeight);
+        }
+
+        // Draw gutter
+        if (gutterVisible) {
+            drawGutter();
+        }
+
+        // Draw grid
+        if (gridVisible) {
+            drawGrid();
+        }
+
+        // Let subclass draw content
+        long hdc = currentGC.prepareAndGetHandle(true);
+        currentHdc = MemorySegment.ofAddress(hdc);
+        paintContent();
+
+        // Start blink timer if caret enabled + blinking + timer not running
+        if (caretEnabled && caretBlinking && blinkTimer == null) {
+            startBlinkTimer();
+        }
+
+        // Draw caret
+        if (caretEnabled && caretVisible) {
+            drawCaret();
+        }
+
+        currentGC = null;
+        currentHdc = null;
+    }
+
+    private void calculateViewport() {
+        if (charWidth == 0 || lineHeight == 0) return;
+
+        // Viewport is in content coordinates (character units)
+        // +1 to include partially visible row/column at the edge
+        firstVisibleRow = scrollRow;
+        lastVisibleRow = Math.min(scrollRow + physicalHeight / lineHeight + 1, totalRows - 1);
+
+        firstVisibleColumn = scrollCol;
+        int contentWidthPixels = physicalWidth - gutterWidth;
+        lastVisibleColumn = Math.min(scrollCol + contentWidthPixels / charWidth + 1, totalColumns - 1);
+    }
+
+    private void drawGutter() {
+        // Fill gutter background with WinAPI (avoids DPI scaling issues)
+        long hdc = currentGC.prepareAndGetHandle(false);
+        MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
+
+        MemorySegment dcBrush = GDI32.GetStockObject(GDI32.DC_BRUSH);
+        GDI32.SelectObject(hdcSeg, dcBrush);
+        GDI32.SetDCBrushColor(hdcSeg, GDI32.RGB(240, 240, 240));  // Light gray
+
+        MemorySegment nullPen = GDI32.GetStockObject(GDI32.NULL_PEN);
+        GDI32.SelectObject(hdcSeg, nullPen);
+
+        // +1 because Rectangle excludes right/bottom edge
+        GDI32.Rectangle(hdcSeg, 0, 0, gutterWidth + 1, physicalHeight + 1);
+
+        // Draw line numbers (gutter doesn't scroll horizontally)
+        Color gutterFg = getDisplay().getSystemColor(SWT.COLOR_DARK_GRAY);
+        currentGC.setForeground(gutterFg);
+        hdc = currentGC.prepareAndGetHandle(true);
+        currentHdc = MemorySegment.ofAddress(hdc);
+
+        int digits = String.valueOf(totalRows).length();
+        for (int row = firstVisibleRow; row <= lastVisibleRow; row++) {
+            String lineNum = String.format("%" + digits + "d", row + 1);
+            int screenRow = row - scrollRow;
+            int y = screenRow * lineHeight;
+            for (int i = 0; i < lineNum.length(); i++) {
+                charBuffer.set(ValueLayout.JAVA_CHAR, 0, lineNum.charAt(i));
+                GDI32.ExtTextOutW(currentHdc, i * charWidth, y, charBuffer, 1);
+            }
+        }
+    }
+
+    private void drawGrid() {
+        long hdc = currentGC.prepareAndGetHandle(true);
+        MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
+
+        // Set pen color (light gray)
+        MemorySegment dcPen = GDI32.GetStockObject(GDI32.DC_PEN);
+        GDI32.SelectObject(hdcSeg, dcPen);
+        GDI32.SetDCPenColor(hdcSeg, GDI32.RGB(220, 220, 220));
+
+        // Grid starts at gutter edge and aligns to character cells
+        // With character-unit scrolling, grid is always aligned (no fractional offsets)
+        int contentStartX = gutterWidth;
+        int visibleCols = (physicalWidth - gutterWidth) / charWidth + 1;
+        int visibleRows = physicalHeight / lineHeight + 1;
+
+        // Vertical lines (in content area only)
+        for (int col = 0; col <= visibleCols; col++) {
+            int x = contentStartX + col * charWidth;
+            if (x <= physicalWidth) {
+                GDI32.MoveToEx(hdcSeg, x, 0);
+                GDI32.LineTo(hdcSeg, x, physicalHeight);
+            }
+        }
+
+        // Horizontal lines
+        for (int row = 0; row <= visibleRows; row++) {
+            int y = row * lineHeight;
+            if (y <= physicalHeight) {
+                GDI32.MoveToEx(hdcSeg, contentStartX, y);
+                GDI32.LineTo(hdcSeg, physicalWidth, y);
+            }
+        }
+    }
+
+    // =========================================================================
+    // Dispose
+    // =========================================================================
+
+    @Override
+    public void dispose() {
+        stopBlinkTimer();
+        if (font != null && !font.isDisposed()) {
+            font.dispose();
+            font = null;
+        }
+        super.dispose();
+    }
+
+    @Override
+    protected void checkSubclass() {
+        // Allow subclassing
+    }
+}

@@ -22,6 +22,8 @@ public final class GDI32 {
     public static final int LOGPIXELSY = 90;  // Vertical DPI
 
     // Stock object constants for GetStockObject
+    public static final int NULL_PEN = 8;
+    public static final int DC_BRUSH = 18;
     public static final int DC_PEN = 19;
 
     // SetDCPenColor special value
@@ -77,6 +79,8 @@ public final class GDI32 {
     private static final MethodHandle lineTo;
     private static final MethodHandle getStockObject;
     private static final MethodHandle setDCPenColor;
+    private static final MethodHandle setDCBrushColor;
+    private static final MethodHandle rectangle;
 
     static {
         GDI32_LIB = SymbolLookup.libraryLookup("gdi32", Arena.global());
@@ -211,6 +215,29 @@ public final class GDI32 {
                         ValueLayout.JAVA_INT,   // COLORREF return (previous color)
                         ValueLayout.ADDRESS,    // hdc
                         ValueLayout.JAVA_INT    // color (COLORREF = 0x00BBGGRR)
+                )
+        );
+
+        // COLORREF SetDCBrushColor(HDC hdc, COLORREF color)
+        setDCBrushColor = LINKER.downcallHandle(
+                GDI32_LIB.find("SetDCBrushColor").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // COLORREF return (previous color)
+                        ValueLayout.ADDRESS,    // hdc
+                        ValueLayout.JAVA_INT    // color (COLORREF = 0x00BBGGRR)
+                )
+        );
+
+        // BOOL Rectangle(HDC hdc, int left, int top, int right, int bottom)
+        rectangle = LINKER.downcallHandle(
+                GDI32_LIB.find("Rectangle").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // BOOL return
+                        ValueLayout.ADDRESS,    // hdc
+                        ValueLayout.JAVA_INT,   // left
+                        ValueLayout.JAVA_INT,   // top
+                        ValueLayout.JAVA_INT,   // right
+                        ValueLayout.JAVA_INT    // bottom
                 )
         );
     }
@@ -461,6 +488,42 @@ public final class GDI32 {
             return (int) setDCPenColor.invokeExact(hdc, color);
         } catch (Throwable t) {
             throw new RuntimeException("SetDCPenColor failed", t);
+        }
+    }
+
+    /**
+     * Set the DC brush color. Must select DC_BRUSH into the DC first.
+     *
+     * @param hdc   Device context handle
+     * @param color Color as COLORREF (0x00BBGGRR)
+     * @return Previous brush color, or CLR_INVALID on failure
+     */
+    public static int SetDCBrushColor(MemorySegment hdc, int color) {
+        try {
+            return (int) setDCBrushColor.invokeExact(hdc, color);
+        } catch (Throwable t) {
+            throw new RuntimeException("SetDCBrushColor failed", t);
+        }
+    }
+
+    /**
+     * Draw a filled rectangle using the current brush and pen.
+     * The rectangle is filled with the current brush and outlined with the current pen.
+     * Note: The right and bottom edges are excluded (GDI convention).
+     *
+     * @param hdc    Device context handle
+     * @param left   Left edge
+     * @param top    Top edge
+     * @param right  Right edge (excluded)
+     * @param bottom Bottom edge (excluded)
+     * @return true if successful
+     */
+    public static boolean Rectangle(MemorySegment hdc, int left, int top, int right, int bottom) {
+        try {
+            int result = (int) rectangle.invokeExact(hdc, left, top, right, bottom);
+            return result != 0;
+        } catch (Throwable t) {
+            throw new RuntimeException("Rectangle failed", t);
         }
     }
 

@@ -1,0 +1,47 @@
+package com.sodol.japp.subapps.poc;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sodol.japp.core.App;
+import com.sodol.japp.core.ContentFrame;
+import com.sodol.japp.core.Subapp;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.invoke.MethodHandles;
+
+/**
+ * Proof-of-concept subapp for testing experimental UI components.
+ */
+public class PocSubapp extends Subapp {
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    private MonoSpace_Poc_01_Frame monoSpaceFrame;
+
+    public PocSubapp(App app) {
+        super(app);
+    }
+
+    @Override
+    public void initSubapp() {
+        monoSpaceFrame = new MonoSpace_Poc_01_Frame(this);
+        // Frame starts in staging (hidden). Show via context menu "Show Hidden".
+        log.info("PocSubapp initialized");
+    }
+
+    @Override
+    public void stopSubapp() {
+        log.info("PocSubapp stopped");
+    }
+
+    @Override
+    public ContentFrame getOrCreateFrame(String className, ObjectNode suffix) {
+        if (className.equals(MonoSpace_Poc_01_Frame.class.getName())) {
+            return monoSpaceFrame;
+        }
+        return null;
+    }
+
+    public MonoSpace_Poc_01_Frame getMonoSpaceFrame() {
+        return monoSpaceFrame;
+    }
+}
