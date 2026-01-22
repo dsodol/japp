@@ -128,6 +128,7 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
 
     private void initializeEditor() {
         tree = new FormattedDOMTree(this::domBatchFlushUpdates);
+        tree.setIndentSize(1);
         sourceView.setTree(tree);
         tree.createEditor();
         setupInputInterceptHost();
@@ -253,7 +254,7 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         caretHost.addMethod("onCaretMove", args -> {
             String elementId = args.length > 0 && args[0] != null ? args[0].toString() : null;
             int offset = args.length > 1 && args[1] instanceof Number ? ((Number) args[1]).intValue() : 0;
-            // getDisplay().asyncExec(() -> sourceView.setCaretPosition(elementId, offset));  // TODO: restore
+            getDisplay().asyncExec(() -> sourceView.setCaretPosition(elementId, offset));
             return null;
         });
     }
@@ -289,6 +290,7 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         webView.executeScript("getInputStats()", result -> {
             log.info("Input stats: {}", result);
         });
+        log.info("SourceView stats: {}", sourceView.getStats());
     }
 
     // === Actual DOM view (browser DOM via Chrome DevTools Protocol) ===

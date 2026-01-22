@@ -105,6 +105,13 @@ public class MonoSpaceFontTextRenderer extends Canvas {
     protected GC currentGC;
     protected MemorySegment currentHdc;
 
+    // Paint stats (accumulated, cleared on getStats())
+    protected int paintCount;
+    protected long totalPaintTimeNs;
+    protected long minPaintTimeNs = Long.MAX_VALUE;
+    protected long maxPaintTimeNs;
+    protected long statsStartTimeNs;
+
     /**
      * Create a MonoCanvas with scrollbars.
      *
@@ -458,6 +465,16 @@ public class MonoSpaceFontTextRenderer extends Canvas {
         return caretRow;
     }
 
+    public void setCaretWidth(int width) {
+        this.caretWidth = width;
+        redraw();
+    }
+
+    public void setCaretColor(int r, int g, int b) {
+        this.caretColorRgb = (b << 16) | (g << 8) | r;  // Windows COLORREF is BGR
+        redraw();
+    }
+
     protected void startBlinkTimer() {
         if (blinkTimer != null) return;
         if (!caretEnabled || !caretBlinking) return;
@@ -489,7 +506,8 @@ public class MonoSpaceFontTextRenderer extends Canvas {
         caretVisible = true;
     }
 
-    protected static final int CARET_WIDTH = 2;
+    protected int caretWidth = 2;
+    protected int caretColorRgb = 0x000000;  // black
 
     /**
      * Draw the caret at current position. Call this after drawing content.
@@ -513,11 +531,11 @@ public class MonoSpaceFontTextRenderer extends Canvas {
         // Draw filled rectangle for caret
         MemorySegment dcBrush = GDI32.GetStockObject(GDI32.DC_BRUSH);
         GDI32.SelectObject(hdcSeg, dcBrush);
-        GDI32.SetDCBrushColor(hdcSeg, GDI32.RGB(0, 0, 0));
+        GDI32.SetDCBrushColor(hdcSeg, caretColorRgb);
         MemorySegment nullPen = GDI32.GetStockObject(GDI32.NULL_PEN);
         GDI32.SelectObject(hdcSeg, nullPen);
 
-        GDI32.Rectangle(hdcSeg, x, y, x + CARET_WIDTH + 1, y + lineHeight + 1);
+        GDI32.Rectangle(hdcSeg, x, y, x + caretWidth + 1, y + lineHeight + 1);
     }
 
     // =========================================================================
@@ -553,7 +571,47 @@ public class MonoSpaceFontTextRenderer extends Canvas {
     // SWT's wmPaint() is package-private, so we can't override it from outside org.eclipse.swt.widgets.
     // We chose not to modify SWT to add an overridable paint method at this time.
     protected void setupPaintListener() {
-        addListener(SWT.Paint, this::paint);
+        addListener(SWT.Paint, this::paintWithTiming);
+    }
+
+    private void paintWithTiming(Event event) {
+        long start = System.nanoTime();
+
+        paint(event);
+
+        long elapsed = System.nanoTime() - start;
+        if (paintCount == 0) {
+            statsStartTimeNs = start;
+        }
+        paintCount++;
+        totalPaintTimeNs += elapsed;
+        minPaintTimeNs = Math.min(minPaintTimeNs, elapsed);
+        maxPaintTimeNs = Math.max(maxPaintTimeNs, elapsed);
+    }
+
+    /**
+     * Returns accumulated paint stats and clears the counters.
+     */
+    public String getStats() {
+        if (paintCount == 0) {
+            return "No paints recorded";
+        }
+        long elapsedSinceStart = System.nanoTime() - statsStartTimeNs;
+        double paintsPerSec = paintCount / (elapsedSinceStart / 1_000_000_000.0);
+        double avgMs = (totalPaintTimeNs / (double) paintCount) / 1_000_000.0;
+        double minMs = minPaintTimeNs / 1_000_000.0;
+        double maxMs = maxPaintTimeNs / 1_000_000.0;
+
+        String result = String.format("paints=%d, avg=%.3fms, min=%.3fms, max=%.3fms, rate=%.1f/sec",
+            paintCount, avgMs, minMs, maxMs, paintsPerSec);
+
+        // Clear stats
+        paintCount = 0;
+        totalPaintTimeNs = 0;
+        minPaintTimeNs = Long.MAX_VALUE;
+        maxPaintTimeNs = 0;
+
+        return result;
     }
 
     protected void setupResizeListener() {

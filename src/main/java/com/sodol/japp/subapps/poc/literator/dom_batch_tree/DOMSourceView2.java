@@ -21,6 +21,9 @@ public class DOMSourceView2 extends MonoSpaceFontTextRenderer {
         setBackgroundColor(getDisplay().getSystemColor(SWT.COLOR_WHITE));
         setGutterVisible(true);
         setGridVisible(true);
+        setCaretBlinking(false);
+        setCaretWidth(4);
+        setCaretColor(255, 0, 0);
     }
 
     public void setTree(FormattedDOMTree tree) {
@@ -39,6 +42,34 @@ public class DOMSourceView2 extends MonoSpaceFontTextRenderer {
 
     public FormattedDOMTree getTree() {
         return tree;
+    }
+
+    public void setCaretPosition(String elementId, int offset) {
+        if (tree == null || elementId == null) {
+            setCaretEnabled(false);
+            return;
+        }
+
+        LineRange range = tree.getLineRange(elementId);
+        if (range == null) {
+            setCaretEnabled(false);
+            return;
+        }
+
+        // Find first CONTENT line for this element
+        List<Line> lines = tree.getLines();
+        for (int row = range.getStartLine(); row <= range.getEndLine() && row < lines.size(); row++) {
+            Line line = lines.get(row);
+            if (line.getType() == LineType.CONTENT && line.getElementId().equals(elementId)) {
+                int col = line.getIndentLevel() * tree.getIndentSize() + offset;
+                setCaretEnabled(true);
+                setCaretPosition(col, row);  // base class method
+                ensureVisible(row, col);
+                return;
+            }
+        }
+
+        setCaretEnabled(false);
     }
 
     private void updateContentSize() {
@@ -126,6 +157,8 @@ public class DOMSourceView2 extends MonoSpaceFontTextRenderer {
                     break;
             }
         }
+
+        drawCaret();
     }
 
     private int drawOpenTag(int col, int row, BaseElement element, Color fg) {
