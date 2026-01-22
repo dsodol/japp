@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.subapps.webview2.LiteratorPoc_01_Frame;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -16,6 +17,7 @@ public class PocSubapp extends Subapp {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private MonoSpace_Poc_01_Frame monoSpaceFrame;
+    protected LiteratorPoc_01_Frame literatorPoc_01_frame;
 
     public PocSubapp(App app) {
         super(app);
@@ -24,6 +26,8 @@ public class PocSubapp extends Subapp {
     @Override
     public void initSubapp() {
         monoSpaceFrame = new MonoSpace_Poc_01_Frame(this);
+        literatorPoc_01_frame = new LiteratorPoc_01_Frame(this);
+
         // Frame starts in staging (hidden). Show via context menu "Show Hidden".
         log.info("PocSubapp initialized");
     }

@@ -30,7 +30,6 @@ public class WebView2Subapp extends Subapp {
     protected VW_Interop_Test_03 interopTest03;
     protected VW_Interop_Test_04 interopTest04;
 
-    protected LiteratorPoc_01_Frame literatorPoc_01_frame;
     protected MonoFontTestFrame monoFontTestFrame;
 
     // Multi-instance frames for MD Editor
@@ -39,7 +38,7 @@ public class WebView2Subapp extends Subapp {
     public WebView2Subapp(App app) {
         super(app);
 
-        literatorPoc_01_frame = new LiteratorPoc_01_Frame(this);
+
         monoFontTestFrame = new MonoFontTestFrame(this);
 /*
         vw03Frame = new VW_03_Frame(this);
