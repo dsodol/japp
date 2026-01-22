@@ -8,7 +8,7 @@ import com.sodol.japp.core.swt.DS_SashForm;
 import com.sodol.japp.literator.ChapterCollection;
 import com.sodol.japp.literator.Title;
 import com.sodol.japp.subapps.webview2.dom_batch_tree.BaseElement;
-import com.sodol.japp.subapps.webview2.dom_batch_tree.DOMSourceView;
+import com.sodol.japp.subapps.webview2.dom_batch_tree.DOMSourceView2;
 import com.sodol.japp.subapps.webview2.dom_batch_tree.FormattedDOMTree;
 import com.sodol.japp.webview2.DS_HostObject;
 import com.sodol.japp.webview2.DS_WebView2;
@@ -28,7 +28,7 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private DS_WebView2 webView;
-    private DOMSourceView sourceView;
+    private DOMSourceView2 sourceView;
 
     private FormattedDOMTree tree;
     private DS_HostObject caretHost;
@@ -94,12 +94,11 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         webView = new DS_WebView2(leftContainer, SWT.NONE, this::onWebViewReady);
         webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        // Center: DOMSourceView (Java model)
-        sourceView = new DOMSourceView(mainSash, SWT.BORDER);
+        // Center: DOMSourceView2 (Java model) - minimal test
+        sourceView = new DOMSourceView2(mainSash, SWT.BORDER);
 
         // Right: Actual DOM view (HTML)
         actualDomText = new Text(mainSash, SWT.BORDER | SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL);
-        actualDomText.setFont(sourceView.getFont());
 
         // Set weights: 40% webview, 30% source, 30% actual
         mainSash.setWeights(new int[] { 40, 30, 30 });
@@ -129,7 +128,7 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
 
     private void initializeEditor() {
         tree = new FormattedDOMTree(this::domBatchFlushUpdates);
-        sourceView.setTree(tree);
+        // sourceView.setTree(tree);  // TODO: restore when DOMSourceView2 is complete
         tree.createEditor();
         setupInputInterceptHost();
         setupCaretSyncHost();
@@ -153,9 +152,9 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
 
             if (allowed && "insertText".equals(inputType)) {
                 element.syncInsertText(offset, data);
-                getDisplay().asyncExec(() -> {
-                    sourceView.setCaretPosition(elementId, offset + data.length());
-                });
+                // getDisplay().asyncExec(() -> {
+                //     sourceView.setCaretPosition(elementId, offset + data.length());
+                // });  // TODO: restore when DOMSourceView2 is complete
             }
 
             if (!allowed) {
@@ -254,7 +253,7 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
         caretHost.addMethod("onCaretMove", args -> {
             String elementId = args.length > 0 && args[0] != null ? args[0].toString() : null;
             int offset = args.length > 1 && args[1] instanceof Number ? ((Number) args[1]).intValue() : 0;
-            getDisplay().asyncExec(() -> sourceView.setCaretPosition(elementId, offset));
+            // getDisplay().asyncExec(() -> sourceView.setCaretPosition(elementId, offset));  // TODO: restore
             return null;
         });
     }

@@ -26,18 +26,22 @@ import java.lang.invoke.MethodHandles;
  * avoiding DPI scaling issues that occur with SWT's drawText.</p>
  *
  * <h2>Usage</h2>
- * <p>Extend this class and override {@link #paintContent()} to draw text:</p>
+ * <p>Extend this class and override {@link #paint(Event)} to draw text:</p>
  * <pre>
- * public class MyTextView extends MonoCanvas {
+ * public class MyTextView extends MonoSpaceFontTextRenderer {
  *     private List&lt;String&gt; lines;
  *
- *     protected void paintContent() {
+ *     protected void paint(Event event) {
+ *         super.paint(event);  // setup + background, gutter, grid
+ *
  *         for (int row = getFirstVisibleRow(); row <= getLastVisibleRow(); row++) {
  *             String line = lines.get(row);
  *             for (int col = 0; col < line.length(); col++) {
  *                 drawChar(col, row, line.charAt(col), fgColor, null);
  *             }
  *         }
+ *
+ *         drawCaret();  // draw caret on top of content
  *     }
  * }
  * </pre>
@@ -54,52 +58,52 @@ public class MonoSpaceFontTextRenderer extends Canvas {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     // Font management (component owns the Font)
-    private Font font;
-    private FontData fontData;
-    private int charWidth;
-    private int lineHeight;
+    protected Font font;
+    protected FontData fontData;
+    protected int charWidth;
+    protected int lineHeight;
 
     // Content size (for scrollbar calculation)
-    private int totalColumns = 80;
-    private int totalRows = 25;
+    protected int totalColumns = 80;
+    protected int totalRows = 25;
 
     // Scroll position (in character/row units, not pixels)
-    private int scrollCol = 0;  // columns scrolled horizontally
-    private int scrollRow = 0;  // rows scrolled vertically
+    protected int scrollCol = 0;  // columns scrolled horizontally
+    protected int scrollRow = 0;  // rows scrolled vertically
 
     // Physical dimensions (from WinAPI, not SWT)
-    private int physicalWidth;
-    private int physicalHeight;
+    protected int physicalWidth;
+    protected int physicalHeight;
 
     // Viewport (calculated during paint)
-    private int firstVisibleRow;
-    private int lastVisibleRow;
-    private int firstVisibleColumn;
-    private int lastVisibleColumn;
+    protected int firstVisibleRow;
+    protected int lastVisibleRow;
+    protected int firstVisibleColumn;
+    protected int lastVisibleColumn;
 
     // Options
-    private boolean gutterVisible = false;
-    private boolean gridVisible = false;
-    private Color backgroundColor;
-    private int gutterColumns = 0;  // number of character columns for gutter
-    private int gutterWidth = 0;    // gutterColumns * charWidth (pixels)
+    protected boolean gutterVisible = false;
+    protected boolean gridVisible = false;
+    protected Color backgroundColor;
+    protected int gutterColumns = 0;  // number of character columns for gutter
+    protected int gutterWidth = 0;    // gutterColumns * charWidth (pixels)
 
     // Caret
-    private boolean caretEnabled = false;
-    private boolean caretBlinking = true;
-    private int caretCol = 0;
-    private int caretRow = 0;
-    private boolean caretVisible = true;  // toggled by blink timer
-    private Runnable blinkTimer;
-    private static final int BLINK_INTERVAL_MS = 530;
+    protected boolean caretEnabled = false;
+    protected boolean caretBlinking = true;
+    protected int caretCol = 0;
+    protected int caretRow = 0;
+    protected boolean caretVisible = true;  // toggled by blink timer
+    protected Runnable blinkTimer;
+    protected static final int BLINK_INTERVAL_MS = 530;
 
     // FFM resources - allocated ONCE, reused for all drawing
-    private final Arena arena;
-    private final MemorySegment charBuffer;
+    protected final Arena arena;
+    protected final MemorySegment charBuffer;
 
     // Paint state (valid only during paint)
-    private GC currentGC;
-    private MemorySegment currentHdc;
+    protected GC currentGC;
+    protected MemorySegment currentHdc;
 
     /**
      * Create a MonoCanvas with scrollbars.
@@ -280,16 +284,53 @@ public class MonoSpaceFontTextRenderer extends Canvas {
     // =========================================================================
 
     /**
-     * Override to draw content. Called during paint after background/grid/gutter.
-     * Use {@link #drawChar} or {@link #drawString} to render text.
+     * Override to draw content. Subclass has full control over paint flow.
+     * Default implementation sets up GC, calculates viewport, draws background,
+     * gutter (if enabled), and grid (if enabled).
+     * Subclass should call super.paint(event), then draw content, then call drawCaret().
+     *
+     * @param event SWT paint event
      */
-    protected void paintContent() {
-        // Default: no-op. Subclasses override.
+    protected void paint(Event event) {
+        if (font == null) return;
+
+        currentGC = event.gc;
+        currentGC.setFont(font);
+
+        updatePhysicalDimensions();
+        calculateViewport();
+
+        // Prepare HDC for drawChar calls
+        long hdc = currentGC.prepareAndGetHandle(true);
+        currentHdc = MemorySegment.ofAddress(hdc);
+
+        // Draw background
+        if (backgroundColor != null) {
+            currentGC.setBackground(backgroundColor);
+            currentGC.fillRectangle(0, 0, physicalWidth, physicalHeight);
+        }
+
+        // Draw gutter
+        if (gutterVisible) {
+            drawGutter(currentGC);
+        }
+
+        // Draw grid
+        if (gridVisible) {
+            drawGrid(currentGC);
+        }
+
+        // Start blink timer if caret enabled + blinking + timer not running
+        if (caretEnabled && caretBlinking && blinkTimer == null) {
+            startBlinkTimer();
+        }
+
+        // Subclass draws content and caret by overriding and calling super first
     }
 
     /**
      * Draw a single character at the specified grid position.
-     * Only valid during paintContent().
+     * Only valid during paint().
      *
      * @param col Column (0-based, content coordinate)
      * @param row Row (0-based, content coordinate)
@@ -334,7 +375,7 @@ public class MonoSpaceFontTextRenderer extends Canvas {
 
     /**
      * Draw a string starting at the specified grid position.
-     * Only valid during paintContent().
+     * Only valid during paint().
      *
      * @param col Column (0-based)
      * @param row Row (0-based)
@@ -399,7 +440,7 @@ public class MonoSpaceFontTextRenderer extends Canvas {
         return caretRow;
     }
 
-    private void startBlinkTimer() {
+    protected void startBlinkTimer() {
         if (blinkTimer != null) return;
         if (!caretEnabled || !caretBlinking) return;
 
@@ -420,7 +461,7 @@ public class MonoSpaceFontTextRenderer extends Canvas {
         getDisplay().timerExec(BLINK_INTERVAL_MS, blinkTimer);
     }
 
-    private void stopBlinkTimer() {
+    protected void stopBlinkTimer() {
         if (blinkTimer != null) {
             if (!isDisposed()) {
                 getDisplay().timerExec(-1, blinkTimer);
@@ -430,9 +471,14 @@ public class MonoSpaceFontTextRenderer extends Canvas {
         caretVisible = true;
     }
 
-    private static final int CARET_WIDTH = 2;
+    protected static final int CARET_WIDTH = 2;
 
-    private void drawCaret() {
+    /**
+     * Draw the caret at current position. Call this after drawing content.
+     * Only draws if caret is enabled and visible (for blinking).
+     */
+    protected void drawCaret() {
+        if (!caretEnabled || !caretVisible) return;
         if (caretRow < firstVisibleRow || caretRow > lastVisibleRow) return;
 
         int screenCol = gutterColumns + (caretCol - scrollCol);
@@ -460,7 +506,7 @@ public class MonoSpaceFontTextRenderer extends Canvas {
     // Internal: Setup
     // =========================================================================
 
-    private void setupScrollbars() {
+    protected void setupScrollbars() {
         ScrollBar vBar = getVerticalBar();
         ScrollBar hBar = getHorizontalBar();
 
@@ -485,11 +531,14 @@ public class MonoSpaceFontTextRenderer extends Canvas {
         }
     }
 
-    private void setupPaintListener() {
-        addListener(SWT.Paint, this::internalPaint);
+    // Standard SWT approach: register paint listener instead of overriding a method.
+    // SWT's wmPaint() is package-private, so we can't override it from outside org.eclipse.swt.widgets.
+    // We chose not to modify SWT to add an overridable paint method at this time.
+    protected void setupPaintListener() {
+        addListener(SWT.Paint, this::paint);
     }
 
-    private void setupResizeListener() {
+    protected void setupResizeListener() {
         addListener(SWT.Resize, e -> {
             updatePhysicalDimensions();
             updateScrollBars();
@@ -500,7 +549,7 @@ public class MonoSpaceFontTextRenderer extends Canvas {
     // Internal: Font
     // =========================================================================
 
-    private void measureFont() {
+    protected void measureFont() {
         if (font == null) {
             charWidth = 8;
             lineHeight = 16;
@@ -532,7 +581,7 @@ public class MonoSpaceFontTextRenderer extends Canvas {
     // Internal: Scrollbars
     // =========================================================================
 
-    private void updatePhysicalDimensions() {
+    protected void updatePhysicalDimensions() {
         int[] rect = User32.GetClientRect(handle);
         if (rect != null) {
             physicalWidth = rect[2];
@@ -540,7 +589,7 @@ public class MonoSpaceFontTextRenderer extends Canvas {
         }
     }
 
-    private void updateScrollBars() {
+    protected void updateScrollBars() {
         if (charWidth == 0 || lineHeight == 0) return;
 
         updatePhysicalDimensions();
@@ -577,7 +626,7 @@ public class MonoSpaceFontTextRenderer extends Canvas {
         }
     }
 
-    private void updateScrollBarPositions() {
+    protected void updateScrollBarPositions() {
         ScrollBar hBar = getHorizontalBar();
         if (hBar != null && charWidth > 0) {
             hBar.setSelection(scrollCol * charWidth);
@@ -593,7 +642,7 @@ public class MonoSpaceFontTextRenderer extends Canvas {
     // Internal: Gutter
     // =========================================================================
 
-    private void updateGutterWidth() {
+    protected void updateGutterWidth() {
         if (!gutterVisible || charWidth == 0) {
             gutterColumns = 0;
             gutterWidth = 0;
@@ -605,59 +654,15 @@ public class MonoSpaceFontTextRenderer extends Canvas {
         gutterWidth = gutterColumns * charWidth;
     }
 
-    private int getGutterWidth() {
+    protected int getGutterWidth() {
         return gutterVisible ? gutterWidth : 0;
     }
 
     // =========================================================================
-    // Internal: Paint
+    // Paint support
     // =========================================================================
 
-    private void internalPaint(Event event) {
-        if (font == null) return;
-
-        currentGC = event.gc;
-        currentGC.setFont(font);
-
-        updatePhysicalDimensions();
-        calculateViewport();
-
-        // Draw background
-        if (backgroundColor != null) {
-            currentGC.setBackground(backgroundColor);
-            currentGC.fillRectangle(0, 0, physicalWidth, physicalHeight);
-        }
-
-        // Draw gutter
-        if (gutterVisible) {
-            drawGutter();
-        }
-
-        // Draw grid
-        if (gridVisible) {
-            drawGrid();
-        }
-
-        // Let subclass draw content
-        long hdc = currentGC.prepareAndGetHandle(true);
-        currentHdc = MemorySegment.ofAddress(hdc);
-        paintContent();
-
-        // Start blink timer if caret enabled + blinking + timer not running
-        if (caretEnabled && caretBlinking && blinkTimer == null) {
-            startBlinkTimer();
-        }
-
-        // Draw caret
-        if (caretEnabled && caretVisible) {
-            drawCaret();
-        }
-
-        currentGC = null;
-        currentHdc = null;
-    }
-
-    private void calculateViewport() {
+    protected void calculateViewport() {
         if (charWidth == 0 || lineHeight == 0) return;
 
         // Viewport is in content coordinates (character units)
@@ -670,9 +675,9 @@ public class MonoSpaceFontTextRenderer extends Canvas {
         lastVisibleColumn = Math.min(scrollCol + contentWidthPixels / charWidth + 1, totalColumns - 1);
     }
 
-    private void drawGutter() {
+    protected void drawGutter(GC gc) {
         // Fill gutter background with WinAPI (avoids DPI scaling issues)
-        long hdc = currentGC.prepareAndGetHandle(false);
+        long hdc = gc.prepareAndGetHandle(false);
         MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
 
         MemorySegment dcBrush = GDI32.GetStockObject(GDI32.DC_BRUSH);
@@ -687,9 +692,9 @@ public class MonoSpaceFontTextRenderer extends Canvas {
 
         // Draw line numbers (gutter doesn't scroll horizontally)
         Color gutterFg = getDisplay().getSystemColor(SWT.COLOR_DARK_GRAY);
-        currentGC.setForeground(gutterFg);
-        hdc = currentGC.prepareAndGetHandle(true);
-        currentHdc = MemorySegment.ofAddress(hdc);
+        gc.setForeground(gutterFg);
+        hdc = gc.prepareAndGetHandle(true);
+        hdcSeg = MemorySegment.ofAddress(hdc);
 
         int digits = String.valueOf(totalRows).length();
         for (int row = firstVisibleRow; row <= lastVisibleRow; row++) {
@@ -698,13 +703,13 @@ public class MonoSpaceFontTextRenderer extends Canvas {
             int y = screenRow * lineHeight;
             for (int i = 0; i < lineNum.length(); i++) {
                 charBuffer.set(ValueLayout.JAVA_CHAR, 0, lineNum.charAt(i));
-                GDI32.ExtTextOutW(currentHdc, i * charWidth, y, charBuffer, 1);
+                GDI32.ExtTextOutW(hdcSeg, i * charWidth, y, charBuffer, 1);
             }
         }
     }
 
-    private void drawGrid() {
-        long hdc = currentGC.prepareAndGetHandle(true);
+    protected void drawGrid(GC gc) {
+        long hdc = gc.prepareAndGetHandle(true);
         MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
 
         // Set pen color (light gray)

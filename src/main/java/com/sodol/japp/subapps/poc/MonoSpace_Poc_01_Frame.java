@@ -7,6 +7,7 @@ import com.sodol.japp.ui.MonoSpaceFontTextRenderer;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.FontData;
+import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
@@ -245,7 +246,9 @@ public class MonoSpace_Poc_01_Frame extends SingletonFrame {
         }
 
         @Override
-        protected void paintContent() {
+        protected void paint(Event event) {
+            super.paint(event);  // setup + background, gutter, grid
+
             int firstRow = getFirstVisibleRow();
             int lastRow = Math.min(getLastVisibleRow(), lines.size() - 1);
             int firstCol = getFirstVisibleColumn();
@@ -259,6 +262,8 @@ public class MonoSpace_Poc_01_Frame extends SingletonFrame {
                     drawChar(col, row, line.charAt(col), fgColor, null);
                 }
             }
+
+            drawCaret();  // caret on top of content
         }
     }
 }
