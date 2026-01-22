@@ -37,7 +37,7 @@ public class ComboBox extends WinControl {
      * Add an item to the combo box.
      */
     public void addItem(String item) {
-        Arena arena = parent.app().arena();
+        Arena arena = getArena();
         MemorySegment itemSeg = arena.allocateFrom(item, StandardCharsets.UTF_16LE);
         MemorySegment itemZ = arena.allocate(itemSeg.byteSize() + 2);
         itemZ.copyFrom(itemSeg);

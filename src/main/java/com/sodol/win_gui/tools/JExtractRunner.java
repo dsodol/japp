@@ -83,17 +83,29 @@ public class JExtractRunner {
         Files.createDirectories(WORK_DIR);
 
         // Determine what to generate based on args
-        String target = args.length > 0 ? args[0] : "user32";
+        String target = args.length > 0 ? args[0] : "help";
 
         switch (target.toLowerCase()) {
             case "help" -> showJextractHelp();
             case "generate" -> generateWindowsH();
+            case "generate-comdlg32" -> generateComdlg32();
             case "buildjar" -> buildJar();
+            case "updatejar" -> updateJar(args);
             default -> {
-                log.info("Usage: JExtractRunner [help|generate|buildjar]");
-                log.info("  help     - Show jextract help");
-                log.info("  generate - Generate FFM bindings from Windows.h");
-                log.info("  buildjar - Build JAR from compiled FFM classes");
+                log.info("Usage: JExtractRunner [command]");
+                log.info("");
+                log.info("Commands:");
+                log.info("  help              - Show jextract help");
+                log.info("  generate          - Generate FFM bindings from Windows.h (main package)");
+                log.info("  generate-comdlg32 - Generate FFM bindings for comdlg32.dll (sub-package)");
+                log.info("  buildjar          - Build JAR from compiled FFM classes (initial build)");
+                log.info("  updatejar <pkg>   - Add compiled sub-package to existing JAR");
+                log.info("");
+                log.info("Workflow for adding a new DLL:");
+                log.info("  1. JExtractRunner generate-comdlg32  (generates to src/main/java)");
+                log.info("  2. Compile project");
+                log.info("  3. JExtractRunner updatejar comdlg32 (adds to existing JAR)");
+                log.info("  4. Move sources to src_ref/win_gui_ffm_comdlg32/");
             }
         }
 
@@ -119,6 +131,145 @@ public class JExtractRunner {
         cmd.add(WIN_SDK_UM.resolve("Windows.h").toString());
 
         runJextract(cmd);
+    }
+
+    /**
+     * Generate FFM bindings for comdlg32.dll (Common Dialogs).
+     * Generates to sub-package: com.sodol.win_gui.ffm.comdlg32
+     *
+     * commdlg.h depends on Windows types, so we must include Windows.h first.
+     * We create a wrapper header that includes both.
+     */
+    protected void generateComdlg32() throws Exception {
+        log.info("=== Generating comdlg32 bindings (Common Dialogs) ===");
+
+        // Create wrapper header that includes Windows.h first (commdlg.h needs Windows types)
+        Path wrapperHeader = WORK_DIR.resolve("comdlg32_wrapper.h");
+        String wrapperContent = """
+            #define WIN32_LEAN_AND_MEAN
+            #include <Windows.h>
+            #include <commdlg.h>
+            """;
+        Files.writeString(wrapperHeader, wrapperContent);
+        log.info("Created wrapper header: {}", wrapperHeader);
+
+        List<String> cmd = new ArrayList<>();
+        cmd.add(JEXTRACT.toString());
+
+        // Output directory
+        cmd.add("--output");
+        cmd.add(OUTPUT_DIR.toString());
+
+        // Target SUB-PACKAGE for comdlg32
+        cmd.add("-t");
+        cmd.add(TARGET_PACKAGE + ".comdlg32");
+
+        // Include paths for Windows SDK
+        cmd.add("-I");
+        cmd.add(WIN_SDK_UM.toString());
+        cmd.add("-I");
+        cmd.add(WIN_SDK_SHARED.toString());
+        cmd.add("-I");
+        cmd.add(WIN_SDK_UCRT.toString());
+
+        // Define Windows version macros
+        cmd.add("-D");
+        cmd.add("_WIN64");
+        cmd.add("-D");
+        cmd.add("_AMD64_");
+
+        // Link comdlg32.dll
+        cmd.add("-l");
+        cmd.add("comdlg32");
+
+        // Use wrapper header
+        cmd.add(wrapperHeader.toString());
+
+        runJextract(cmd);
+
+        log.info("comdlg32 bindings generated to: {}", TARGET_PACKAGE + ".comdlg32");
+        log.info("Next steps:");
+        log.info("  1. Compile project");
+        log.info("  2. JExtractRunner updatejar comdlg32");
+    }
+
+    /**
+     * Update existing JAR with a new sub-package.
+     * Uses 'jar uf' to add without touching existing contents.
+     */
+    protected void updateJar(String[] args) throws Exception {
+        if (args.length < 2) {
+            log.error("Usage: JExtractRunner updatejar <subpackage>");
+            log.error("Example: JExtractRunner updatejar comdlg32");
+            return;
+        }
+
+        String subPackage = args[1];
+        String subPackagePath = FFM_PACKAGE_PATH + "/" + subPackage;
+        Path compiledSubPackage = COMPILED_CLASSES_DIR.resolve(subPackagePath);
+
+        log.info("=== Updating JAR with sub-package: {} ===", subPackage);
+
+        // Verify JAR exists
+        if (!Files.exists(JAR_OUTPUT)) {
+            log.error("JAR does not exist: {}", JAR_OUTPUT);
+            log.error("Run 'buildjar' first to create the main JAR.");
+            return;
+        }
+
+        // Verify compiled sub-package exists
+        if (!Files.isDirectory(compiledSubPackage)) {
+            log.error("Compiled sub-package not found: {}", compiledSubPackage);
+            log.error("Run 'compile' first.");
+            return;
+        }
+
+        // Count classes in sub-package
+        long classCount = countClassFiles(compiledSubPackage);
+        log.info("Found {} class files in sub-package", classCount);
+
+        if (classCount == 0) {
+            log.error("No class files found. Nothing to add.");
+            return;
+        }
+
+        // Update JAR using 'jar uf'
+        log.info("Updating JAR: {}", JAR_OUTPUT);
+
+        List<String> cmd = new ArrayList<>();
+        cmd.add("jar");
+        cmd.add("uf");  // Update existing JAR
+        cmd.add(JAR_OUTPUT.toString());
+        cmd.add("-C");
+        cmd.add(COMPILED_CLASSES_DIR.toString());
+        cmd.add(subPackagePath);
+
+        ProcessBuilder pb = new ProcessBuilder(cmd);
+        pb.redirectErrorStream(true);
+
+        Process process = pb.start();
+
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                log.info("[jar] {}", line);
+            }
+        }
+
+        int exitCode = process.waitFor();
+
+        if (exitCode != 0) {
+            log.error("jar update failed with exit code: {}", exitCode);
+            return;
+        }
+
+        log.info("JAR updated successfully");
+        log.info("Added {} classes from {}", classCount, subPackagePath);
+
+        // Verify updated JAR
+        verifyJar();
+
+        log.info("Next step: move sources to src_ref/win_gui_ffm_{}/", subPackage);
     }
 
     protected List<String> buildBaseCommand(String headerName) {

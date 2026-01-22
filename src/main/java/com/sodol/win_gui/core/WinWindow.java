@@ -2,15 +2,10 @@ package com.sodol.win_gui.core;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
-import java.lang.invoke.MethodHandles;
-import java.util.ArrayList;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import com.sodol.win_gui.ffm.WNDCLASSEXW;
 import com.sodol.win_gui.ffm.WNDPROC;
@@ -18,55 +13,83 @@ import com.sodol.win_gui.ffm.Windows_h;
 
 /**
  * Top-level Win32 window.
+ * Extends WinContainer to support child controls.
  */
-public class WinWindow {
-
-    protected static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+public class WinWindow extends WinContainer {
 
     // Static window class registration
     protected static final String WINDOW_CLASS_NAME = "WinGuiWindow";
     protected static boolean windowClassRegistered = false;
     protected static MemorySegment wndProcStub;
+    protected static MemorySegment backgroundBrush;
     protected static Map<Long, WinWindow> hwndMap = new HashMap<>();
     protected static AtomicInteger windowCounter = new AtomicInteger(0);
 
     // Instance fields
     protected WinApp app;
-    protected MemorySegment hwnd;
     protected String title;
-    protected int x, y, width, height;
-    protected List<WinControl> children = new ArrayList<>();
-    protected int nextControlId = 100;
 
     public WinWindow(WinApp app, String title, int x, int y, int width, int height) {
+        super(null, x, y, width, height);  // text is null for windows, position/size passed up
         this.app = app;
         this.title = title;
-        this.x = x;
-        this.y = y;
-        this.width = width;
-        this.height = height;
+        this.parent = null;  // Top-level window has no parent
+
+        // Query system defaults ONCE - all children inherit from here
+        this.background = getSystemBackground();
+        this.foreground = getSystemForeground();
+        this.fontData = getSystemFontData();
+        this.font = new Font(fontData, getArena());  // Create Font object
+
+        create();
     }
+
+    // ============ WinControl abstract implementations ============
+
+    @Override
+    protected String windowClass() {
+        return WINDOW_CLASS_NAME;
+    }
+
+    @Override
+    protected int windowStyle() {
+        return Windows_h.WS_OVERLAPPEDWINDOW();
+    }
+
+    // ============ Arena/hInstance for hierarchy ============
+
+    @Override
+    protected Arena getArena() {
+        return app.arena();
+    }
+
+    @Override
+    protected MemorySegment getHInstance() {
+        return app.hInstance();
+    }
+
+    // ============ Window creation (overrides WinControl.create) ============
 
     /**
      * Create and show the window.
      */
+    @Override
     public void create() {
         ensureWindowClassRegistered();
 
-        Arena arena = app.arena();
+        Arena arena = getArena();
 
         // Create class name as wide string
-        MemorySegment className = arena.allocateFrom(WINDOW_CLASS_NAME, java.nio.charset.StandardCharsets.UTF_16LE);
-        // Add null terminator for UTF-16
+        MemorySegment className = arena.allocateFrom(WINDOW_CLASS_NAME, StandardCharsets.UTF_16LE);
         MemorySegment classNameZ = arena.allocate(className.byteSize() + 2);
         classNameZ.copyFrom(className);
 
         // Create window title as wide string
-        MemorySegment windowTitle = arena.allocateFrom(title, java.nio.charset.StandardCharsets.UTF_16LE);
+        MemorySegment windowTitle = arena.allocateFrom(title, StandardCharsets.UTF_16LE);
         MemorySegment windowTitleZ = arena.allocate(windowTitle.byteSize() + 2);
         windowTitleZ.copyFrom(windowTitle);
 
-        int style = Windows_h.WS_OVERLAPPEDWINDOW();
+        int style = windowStyle();
 
         hwnd = Windows_h.CreateWindowExW(
             0,                          // dwExStyle
@@ -74,14 +97,14 @@ public class WinWindow {
             windowTitleZ,               // lpWindowName
             style,                      // dwStyle
             x, y, width, height,        // position and size
-            MemorySegment.NULL,         // hWndParent
+            MemorySegment.NULL,         // hWndParent (top-level)
             MemorySegment.NULL,         // hMenu
-            app.hInstance(),            // hInstance
+            getHInstance(),             // hInstance
             MemorySegment.NULL          // lpParam
         );
 
         if (hwnd.address() == 0) {
-            log.error("CreateWindowExW failed");
+            log.error("CreateWindowExW failed for window: {}", title);
             return;
         }
 
@@ -104,23 +127,6 @@ public class WinWindow {
      */
     public void close() {
         Windows_h.DestroyWindow(hwnd);
-    }
-
-    /**
-     * Add a control to this window.
-     */
-    public void addControl(WinControl control) {
-        control.controlId = nextControlId++;
-        control.parent = this;
-        children.add(control);
-        control.create();
-    }
-
-    /**
-     * Allocate a unique control ID.
-     */
-    public int allocateControlId() {
-        return nextControlId++;
     }
 
     // ============ Window procedure ============
@@ -160,21 +166,6 @@ public class WinWindow {
         return Windows_h.DefWindowProcW(hwnd, msg, wParam, lParam);
     }
 
-    /**
-     * Dispatch WM_COMMAND to child controls.
-     */
-    protected void dispatchCommand(long wParam, long lParam) {
-        int controlId = (int) (wParam & 0xFFFF);
-        int notificationCode = (int) ((wParam >> 16) & 0xFFFF);
-
-        for (WinControl child : children) {
-            if (child.controlId == controlId) {
-                child.handleCommand(notificationCode);
-                return;
-            }
-        }
-    }
-
     // ============ Event methods (override in subclass) ============
 
     protected void onCreate() {
@@ -193,6 +184,23 @@ public class WinWindow {
         app.unregisterWindow(this);
     }
 
+    // ============ Dispose ============
+
+    @Override
+    public void dispose() {
+        if (isDisposed()) {
+            return;
+        }
+
+        // Unregister from hwndMap
+        if (hwnd != null && hwnd.address() != 0) {
+            hwndMap.remove(hwnd.address());
+        }
+
+        // Dispose children, then self
+        super.dispose();
+    }
+
     // ============ Window class registration ============
 
     protected void ensureWindowClassRegistered() {
@@ -200,16 +208,21 @@ public class WinWindow {
             return;
         }
 
-        Arena arena = app.arena();
+        Arena arena = getArena();
 
         // Create wndproc upcall stub
         wndProcStub = WNDPROC.allocate(WinWindow::staticWindowProc, arena);
+
+        // Create background brush using system COLOR_BTNFACE
+        // GetSysColor returns COLORREF directly
+        int colorRef = Windows_h.GetSysColor(Windows_h.COLOR_BTNFACE());
+        backgroundBrush = Windows_h.CreateSolidBrush(colorRef);
 
         // Allocate WNDCLASSEXW struct
         MemorySegment wc = arena.allocate(WNDCLASSEXW.layout());
 
         // Create class name
-        MemorySegment className = arena.allocateFrom(WINDOW_CLASS_NAME, java.nio.charset.StandardCharsets.UTF_16LE);
+        MemorySegment className = arena.allocateFrom(WINDOW_CLASS_NAME, StandardCharsets.UTF_16LE);
         MemorySegment classNameZ = arena.allocate(className.byteSize() + 2);
         classNameZ.copyFrom(className);
 
@@ -219,10 +232,10 @@ public class WinWindow {
         WNDCLASSEXW.lpfnWndProc(wc, wndProcStub);
         WNDCLASSEXW.cbClsExtra(wc, 0);
         WNDCLASSEXW.cbWndExtra(wc, 0);
-        WNDCLASSEXW.hInstance(wc, app.hInstance());
+        WNDCLASSEXW.hInstance(wc, getHInstance());
         WNDCLASSEXW.hIcon(wc, MemorySegment.NULL);
         WNDCLASSEXW.hCursor(wc, Windows_h.LoadCursorW(MemorySegment.NULL, Windows_h.IDC_ARROW()));
-        WNDCLASSEXW.hbrBackground(wc, MemorySegment.ofAddress(Windows_h.COLOR_WINDOW() + 1));
+        WNDCLASSEXW.hbrBackground(wc, backgroundBrush);  // Use our custom brush
         WNDCLASSEXW.lpszMenuName(wc, MemorySegment.NULL);
         WNDCLASSEXW.lpszClassName(wc, classNameZ);
         WNDCLASSEXW.hIconSm(wc, MemorySegment.NULL);
@@ -234,16 +247,27 @@ public class WinWindow {
         }
 
         windowClassRegistered = true;
-        log.debug("Window class registered: {}", WINDOW_CLASS_NAME);
+        log.debug("Window class registered: {} with system COLOR_BTNFACE", WINDOW_CLASS_NAME);
     }
 
     // ============ Accessors ============
 
-    public MemorySegment hwnd() {
-        return hwnd;
-    }
-
     public WinApp app() {
         return app;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+        if (hwnd != null && hwnd.address() != 0) {
+            Arena arena = getArena();
+            MemorySegment titleSeg = arena.allocateFrom(title, StandardCharsets.UTF_16LE);
+            MemorySegment titleZ = arena.allocate(titleSeg.byteSize() + 2);
+            titleZ.copyFrom(titleSeg);
+            Windows_h.SetWindowTextW(hwnd, titleZ);
+        }
     }
 }

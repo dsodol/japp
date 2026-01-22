@@ -16,7 +16,109 @@ WinGUI is an experiment: can we build something simpler that does exactly what w
 
 ---
 
-## 2. Architecture Overview
+## 2. Design Principles
+
+### Convenience, Not Restriction
+
+win_gui provides abstractions for **convenience**, not for hiding or restricting access.
+
+```
+Client code
+    ↓ (uses for convenience)
+win_gui abstractions (WinApp, WinWindow, FontData, etc.)
+    ↓ (built on top of)
+FFM bindings (Windows_h, comdlg32, etc.)
+    ↓
+Win32 API
+```
+
+**Key principle:** Client can work at ANY level. The higher levels make common tasks easier, but nothing prevents access to lower levels.
+
+- Client uses `WinWindow` for convenience — but CAN call `Windows_h.CreateWindowExW()` directly if needed
+- Client uses `FontDialog.show()` for convenience — but CAN call `Windows_h.ChooseFontW()` directly if needed
+- All FFM bindings are accessible, not hidden
+
+### Zero-Config with Full Customization
+
+Classes should work out of the box with sensible defaults, while allowing full customization when needed.
+
+**Pattern:**
+```java
+public class WinApp {
+    // Zero-config constructor — sensible defaults
+    public WinApp() {
+        setDpiAwareness(DPI_PER_MONITOR_V2);  // default
+        initApp();
+    }
+
+    // Constructor with customization
+    public WinApp(long dpiAwareness) {
+        setDpiAwareness(dpiAwareness);
+        initApp();
+    }
+
+    // Methods accessible for direct use
+    public void setDpiAwareness(long context) { ... }
+
+    // Constants exposed for client use
+    public static final long DPI_PER_MONITOR_V2 = -4L;
+    public static final long DPI_SYSTEM_AWARE = -2L;
+}
+```
+
+**Usage:**
+```java
+// Zero-config — just works
+WinApp app = new WinApp();
+
+// Or customize if needed
+WinApp app = new WinApp(WinApp.DPI_SYSTEM_AWARE);
+
+// Or call methods directly
+WinApp app = new WinApp();
+app.setDpiAwareness(WinApp.DPI_UNAWARE);
+```
+
+### DPI Handling
+
+win_gui sets Per Monitor V2 DPI awareness by default. This means:
+
+- Windows gives raw pixel values — no automatic scaling
+- Font size 12 means 12 logical units (not points)
+- Values passed to win_gui are used as-is, no conversion
+
+**If client needs conversion:** Client does it, not the framework.
+
+```java
+// Client converts points to logical units if needed
+int pointSize = 12;
+int logicalUnits = pointSize * dpi / 72;
+window.setFontData(new FontData("Segoe UI", logicalUnits));
+```
+
+The framework does not impose DPI conversion logic. Client decides what values mean.
+
+### Protected Fields, Method Override
+
+Following DS Java Guide:
+
+- Fields are `protected`, not `private` — subclasses can access
+- Behavior customization via method override, not listeners
+- No dependency injection, no factories — direct construction
+
+```java
+// Customize via subclass and override
+Button saveButton = new Button("Save", 20, 60, 100, 30) {
+    @Override
+    protected void onClick() {
+        saveDocument();
+    }
+};
+```
+
+---
+
+## 3. Architecture Overview
 
 ### The Three-Layer Design
 

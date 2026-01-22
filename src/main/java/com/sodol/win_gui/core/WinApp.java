@@ -14,18 +14,58 @@ import com.sodol.win_gui.ffm.Windows_h;
 
 /**
  * Win32 application lifecycle manager.
- * Handles message loop and window registration.
+ * Handles DPI awareness, message loop, and window registration.
+ *
+ * Zero-config: default constructor sets Per Monitor V2 DPI awareness.
+ * Customizable: use constructor with DPI parameter or call setDpiAwareness().
  */
 public class WinApp {
 
     protected static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    // DPI awareness constants - expose for client use
+    public static final MemorySegment DPI_UNAWARE = Windows_h.DPI_AWARENESS_CONTEXT_UNAWARE();
+    public static final MemorySegment DPI_SYSTEM_AWARE = Windows_h.DPI_AWARENESS_CONTEXT_SYSTEM_AWARE();
+    public static final MemorySegment DPI_PER_MONITOR = Windows_h.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE();
+    public static final MemorySegment DPI_PER_MONITOR_V2 = Windows_h.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2();
+    public static final MemorySegment DPI_UNAWARE_GDISCALED = Windows_h.DPI_AWARENESS_CONTEXT_UNAWARE_GDISCALED();
 
     protected MemorySegment hInstance;
     protected boolean running;
     protected Arena arena;
     protected Map<Long, WinWindow> windows = new HashMap<>();
 
+    /**
+     * Zero-config constructor.
+     * Sets Per Monitor V2 DPI awareness by default.
+     */
     public WinApp() {
+        this(DPI_PER_MONITOR_V2);
+    }
+
+    /**
+     * Constructor with custom DPI awareness.
+     * @param dpiAwareness One of the DPI_* constants
+     */
+    public WinApp(MemorySegment dpiAwareness) {
+        setDpiAwareness(dpiAwareness);
+        initApp();
+    }
+
+    /**
+     * Set DPI awareness for this process.
+     * Must be called before any window creation.
+     * @param dpiAwareness One of the DPI_* constants
+     */
+    public void setDpiAwareness(MemorySegment dpiAwareness) {
+        int result = Windows_h.SetProcessDpiAwarenessContext(dpiAwareness);
+        log.debug("SetProcessDpiAwarenessContext({}) result: {}", dpiAwareness.address(), result);
+    }
+
+    /**
+     * Initialize the application.
+     */
+    protected void initApp() {
         arena = Arena.ofShared();
         hInstance = Windows_h.GetModuleHandleW(MemorySegment.NULL);
         log.debug("WinApp created, hInstance={}", hInstance);

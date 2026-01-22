@@ -7,8 +7,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.sodol.infra.AppLogger;
+import com.sodol.win_gui.core.FontData;
 import com.sodol.win_gui.core.WinApp;
 import com.sodol.win_gui.core.WinWindow;
+import com.sodol.win_gui.dialogs.FontDialog;
 import com.sodol.win_gui.widgets.Button;
 import com.sodol.win_gui.widgets.ComboBox;
 import com.sodol.win_gui.widgets.Label;
@@ -30,8 +32,10 @@ public class WinGuiDemo {
 
         WinApp app = new WinApp();
 
-        WinWindow window = new WinWindow(app, "Win GUI Demo", 100, 100, 400, 300);
-        window.create();
+        WinWindow window = new WinWindow(app, "Win GUI Demo", 100, 100, 400, 350);
+
+        // Set default font to size 30 (testing DPI awareness)
+        window.setFontData(new FontData("Segoe UI", 12));
 
         // Add a label
         Label label = new Label("Hello, Win32 FFM!", 20, 20, 200, 25);
@@ -61,6 +65,21 @@ public class WinGuiDemo {
         combo.addItem("Option 2");
         combo.addItem("Option 3");
         combo.setSelectedIndex(0);
+
+        // Add a button to change font
+        Button fontButton = new Button("Change Font...", 20, 170, 120, 30) {
+            @Override
+            protected void onClick() {
+                log.debug("Font button clicked");
+                FontData currentFont = window.getFontData();
+                FontData newFont = FontDialog.show(window, currentFont);
+                if (newFont != null) {
+                    log.debug("New font selected: {}", newFont);
+                    window.setFontData(newFont);
+                }
+            }
+        };
+        window.addControl(fontButton);
 
         window.show();
 
