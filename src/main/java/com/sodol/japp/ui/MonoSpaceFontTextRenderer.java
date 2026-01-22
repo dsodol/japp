@@ -50,7 +50,7 @@ import java.lang.invoke.MethodHandles;
  *   <li>Viewport query for efficient rendering</li>
  * </ul>
  */
-public class MonoCanvas extends Canvas {
+public class MonoSpaceFontTextRenderer extends Canvas {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     // Font management (component owns the Font)
@@ -107,7 +107,7 @@ public class MonoCanvas extends Canvas {
      * @param parent Parent composite
      * @param style  SWT style (SWT.DOUBLE_BUFFERED recommended)
      */
-    public MonoCanvas(Composite parent, int style) {
+    public MonoSpaceFontTextRenderer(Composite parent, int style) {
         super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL | SWT.DOUBLE_BUFFERED);
 
         // Allocate FFM buffer ONCE

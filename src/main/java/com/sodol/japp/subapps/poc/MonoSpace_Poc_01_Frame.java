@@ -3,7 +3,7 @@ package com.sodol.japp.subapps.poc;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
-import com.sodol.japp.ui.MonoCanvas;
+import com.sodol.japp.ui.MonoSpaceFontTextRenderer;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.FontData;
@@ -31,7 +31,7 @@ public class MonoSpace_Poc_01_Frame extends SingletonFrame {
 
     private static final Path TEST_FILE = Path.of("docs/japp_developer_guide.md");
 
-    private TestMonoCanvas monoCanvas;
+    private TestMonoSpaceFontTextRenderer monoCanvas;
     private Label infoLabel;
     private List<String> lines = new ArrayList<>();
     private int maxLineLength = 0;
@@ -95,7 +95,7 @@ public class MonoSpace_Poc_01_Frame extends SingletonFrame {
         infoLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 
         // MonoCanvas
-        monoCanvas = new TestMonoCanvas(this, SWT.BORDER);
+        monoCanvas = new TestMonoSpaceFontTextRenderer(this, SWT.BORDER);
         monoCanvas.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
         monoCanvas.setFontData(new FontData("Consolas", 11, SWT.NORMAL));
         monoCanvas.setContentSize(maxLineLength, lines.size());
@@ -233,11 +233,11 @@ public class MonoSpace_Poc_01_Frame extends SingletonFrame {
     /**
      * Inner class extending MonoCanvas to draw our content.
      */
-    private class TestMonoCanvas extends MonoCanvas {
+    private class TestMonoSpaceFontTextRenderer extends MonoSpaceFontTextRenderer {
         private final Color fgColor;
         private final Color bgColor;
 
-        public TestMonoCanvas(Composite parent, int style) {
+        public TestMonoSpaceFontTextRenderer(Composite parent, int style) {
             super(parent, style);
             fgColor = getDisplay().getSystemColor(SWT.COLOR_BLACK);
             bgColor = getDisplay().getSystemColor(SWT.COLOR_WHITE);
