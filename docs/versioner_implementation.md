@@ -6,7 +6,7 @@ Versioner is a file synchronization system consisting of:
 
 1. **VersionerSyncServer** — A subapp that connects to PostgreSQL and exposes an HTTP API for managing file roots
 2. **VersionerControlCenter** — A client subapp that connects to the sync server via HTTP to view and manage file roots
-3. **VersionerClient** — A reusable HTTP client library with configurable retry support
+3. **VersionerClient** — A reusable HTTP client library with configurable retry and long-poll change notifications
 
 This document describes the implementation decisions and architecture.
 
@@ -27,8 +27,9 @@ This document describes the implementation decisions and architecture.
 │  ┌───────────────▼───────────────────┐  │     │  ┌───────────────▼───────────────────┐  │
 │  │      VersionerSyncServer          │  │     │  │      VersionerClient              │  │
 │  │   - PostgreSQL connection         │  │     │  │   - HTTP client with retry        │  │
-│  │   - HTTP server (port 8090)       │◄─┼─────┼──│   - RetryPolicy configuration     │  │
-│  │   - REST endpoints                │  │HTTP │  │   - ConnectionListener callbacks  │  │
+│  │   - HTTP server (port 8090)       │◄─┼─────┼──│   - Long-poll change notifications│  │
+│  │   - REST endpoints                │  │HTTP │  │   - POJO-in, POJO-out API         │  │
+│  │   - Long-poll /api/changes        │  │     │  │   - ConnectionListener callbacks  │  │
 │  └───────────────┬───────────────────┘  │     │  └───────────────────────────────────┘  │
 │                  │                      │     │                                         │
 │  ┌───────────────▼───────────────────┐  │     └─────────────────────────────────────────┘
@@ -46,14 +47,19 @@ This document describes the implementation decisions and architecture.
 ```
 com.sodol.japp.versioner/
 ├── shared/
-│   └── FileRoot.java                    # Shared entity (DS_Cfg for JSON)
-└── client/
-    ├── RetryPolicy.java                 # Retry configuration
-    ├── ConnectionListener.java          # Status callback interface
-    └── VersionerClient.java             # Reusable HTTP client
+│   ├── FileRoot.java                    # Shared entity (DS_Cfg for JSON)
+│   └── ChangeType.java                  # Enum for change notification types
+├── client/
+│   ├── RetryPolicy.java                 # Retry configuration
+│   ├── ConnectionListener.java          # Connection status callback interface
+│   ├── ChangeListener.java              # Change notification callback interface
+│   └── VersionerClient.java             # Reusable HTTP client with long-poll
+└── tests/
+    ├── VersionerTest_01.java            # Basic CRUD test
+    └── VersionerTest_02.java            # Long-poll notification test
 
 com.sodol.japp.subapps.versioner_sync_server/
-├── VersionerSyncServer.java             # DB connection + HTTP server
+├── VersionerSyncServer.java             # DB connection + HTTP server + long-poll
 ├── VersionerSyncServerSubapp.java       # Subapp integration
 └── VersionerSyncServerFrame.java        # Monitor frame
 
@@ -137,18 +143,54 @@ private FileRoot rowToFileRoot(ResultSet rs) throws SQLException {
 ```java
 httpServer = HttpServer.create(new InetSocketAddress(8090), 0);
 httpServer.createContext("/api/roots", this::handleRootsEndpoint);
+httpServer.createContext("/api/changes", this::handleChangesEndpoint);
 httpServer.start();
 ```
 
-### 4.4 HTTP Client: JDK Built-in
+### 4.4 HTTP Client: JDK Built-in with POJO Abstraction
 
-**Decision:** Use `java.net.http.HttpClient` (JDK 11+).
+**Decision:** Use `java.net.http.HttpClient` (JDK 11+) with layered abstraction.
 
 **Rationale:**
 - Zero external dependencies
 - Modern async-capable API
 - Built-in timeout support
-- Matches server choice (both JDK built-in)
+- Three-layer abstraction hides HTTP details from business logic
+
+**HTTP Abstraction Layers:**
+```
+Public API:     createRoot(FileRoot) → FileRoot
+                    ↓
+POJO helpers:   post(path, body, type) → T
+                    ↓
+HTTP helper:    request(method, path, body, status) → String
+```
+
+**Implementation:**
+```java
+// Public API - clean POJO-in, POJO-out
+public FileRoot createRoot(FileRoot root) throws IOException {
+    return post("/api/roots", root, FileRoot.class);
+}
+
+public List<FileRoot> getRoots() throws IOException {
+    return getList("/api/roots", FileRoot.class);
+}
+
+// POJO-level helpers (private)
+private <T extends DS_Cfg> T post(String path, DS_Cfg body, Class<T> responseType) throws IOException {
+    checkConnected();
+    String response = request("POST", path, serialize(body), 201);
+    T result = deserialize(response, responseType);
+    log.debug("POST {} -> {}", path, result);
+    return result;
+}
+
+// Low-level HTTP helper (private)
+private String request(String method, String path, String body, int expectedStatus) throws IOException {
+    // Build HttpRequest, send, check status, return body
+}
+```
 
 ### 4.5 Retry Strategy: Configurable Policy
 
@@ -188,9 +230,47 @@ public interface ConnectionListener {
 }
 ```
 
+### 4.7 Change Types: Enum
+
+**Decision:** Use `ChangeType` enum instead of string constants.
+
+**Rationale:**
+- Type-safe, IDE auto-complete
+- No risk of typos
+- Easy to add new types in future
+- Wire format conversion via `value()` and `fromValue()`
+
+**Implementation:**
+```java
+public enum ChangeType {
+    ROOTS;
+
+    public String value() { return name().toLowerCase(); }
+    public static ChangeType fromValue(String v) { return valueOf(v.toUpperCase()); }
+}
+```
+
+### 4.8 Change Notifications: Long-Poll
+
+**Decision:** Use HTTP long-polling for real-time change notifications.
+
+**Rationale:**
+- Works through firewalls and proxies (unlike WebSockets)
+- Simple to implement with JDK HttpServer
+- Client controls polling rate via retry policy
+- No persistent connections to manage
+
+**How it works:**
+1. Client sends `GET /api/changes?since=<version>&types=roots`
+2. Server holds request until change occurs OR 30s timeout
+3. Server returns `{"version": N, "changed": ["roots"]}`
+4. Client immediately re-polls with new version
+
 ---
 
 ## 5. HTTP API
+
+### 5.1 CRUD Endpoints
 
 | Method | Path | Request Body | Response | Description |
 |--------|------|--------------|----------|-------------|
@@ -208,6 +288,29 @@ public interface ConnectionListener {
     "createdAt": "2026-01-22 10:30:00.0"
 }
 ```
+
+### 5.2 Long-Poll Endpoint
+
+| Method | Path | Query Params | Response | Description |
+|--------|------|--------------|----------|-------------|
+| GET | /api/changes | since, types | `{version, changed}` | Wait for changes |
+
+**Query Parameters:**
+- `since` — Client's last known version (default: 0)
+- `types` — Comma-separated change types to watch (e.g., `roots,files`)
+
+**Response:**
+```json
+{
+    "version": 8,
+    "changed": ["roots"]
+}
+```
+
+**Behavior:**
+- If `version > since`: Returns immediately with changed types
+- If `version == since`: Holds request up to 30 seconds
+- On timeout: Returns current version with empty `changed` array
 
 ---
 
@@ -233,34 +336,87 @@ CREATE INDEX idx_file_roots_name ON file_roots(name);
 
 ### 7.1 VersionerSyncServer
 
-Combines PostgreSQL connection management and HTTP API server.
+Combines PostgreSQL connection management, HTTP API server, and long-poll notifications.
 
 **Lifecycle:**
 1. `connect()` — Connect to PostgreSQL, create schema if needed, start HTTP server
 2. HTTP server handles requests on port 8090
-3. `disconnect()` — Stop HTTP server, close database connection
+3. `disconnect()` — Stop HTTP server, cancel waiting polls, close database connection
 
-**Key Methods:**
-- `getAllRoots()` — Query database, return list of FileRoot
-- `createRoot(FileRoot)` — INSERT, return with generated ID
-- `updateRoot(FileRoot)` — UPDATE by ID
+**Key Fields for Long-Poll:**
+```java
+private final AtomicLong changeVersion = new AtomicLong(0);
+private final List<PendingPoll> waitingPolls = new CopyOnWriteArrayList<>();
+private ScheduledExecutorService pollTimeoutExecutor;
+
+private record PendingPoll(HttpExchange exchange, long sinceVersion,
+                           Set<ChangeType> types, ScheduledFuture<?> timeout) {}
+```
+
+**Change Notification Flow:**
+```java
+// Called from createRoot(), updateRoot()
+private void notifyChange(ChangeType type) {
+    changeVersion.incrementAndGet();
+    wakeWaitingPolls(type);
+}
+
+private void wakeWaitingPolls(ChangeType changedType) {
+    List<PendingPoll> toWake = new ArrayList<>();
+    for (PendingPoll poll : waitingPolls) {
+        if (poll.types.isEmpty() || poll.types.contains(changedType)) {
+            toWake.add(poll);
+        }
+    }
+    for (PendingPoll poll : toWake) {
+        waitingPolls.remove(poll);
+        poll.timeout.cancel(false);
+        sendChangesResponse(poll.exchange, changeVersion.get(), Set.of(changedType));
+    }
+}
+```
 
 ### 7.2 VersionerClient
 
-Reusable HTTP client with configurable retry.
+Reusable HTTP client with configurable retry and long-poll change notifications.
 
 **Key Features:**
 - Non-blocking `connect()` — retries happen on background thread
 - Configurable retry policy
-- Listener for status updates
+- Listener for connection status updates
+- Long-poll listener for change notifications
 - Thread-safe atomic state
+- POJO-in, POJO-out public API
 
-**State Machine:**
+**Change Notification API:**
+```java
+// Subscribe to change types (before connect)
+client.subscribe(ChangeType.ROOTS);
+
+// Set listener (before connect)
+client.setChangeListener(types -> {
+    System.out.println("Changed: " + types);
+    refreshUI();
+});
+
+client.connect();  // Starts polling after connection
 ```
-DISCONNECTED → CONNECTING → CONNECTED
-      ↑            │             │
-      └────────────┴─────────────┘
-           (on error or disconnect)
+
+**Poll Loop:**
+```java
+private void pollLoop() {
+    while (connected.get() && !stopRequested.get()) {
+        try {
+            String path = "/api/changes?since=" + knownVersion + "&types=" + types;
+            String response = requestWithTimeout("GET", path, null, 200, 35_000);
+
+            // Parse response, update knownVersion, notify listener if changed
+
+        } catch (IOException e) {
+            // Use retryPolicy for reconnection attempts
+        }
+    }
+}
 ```
 
 ### 7.3 VersionerControlCenterFrame
@@ -303,7 +459,7 @@ Configured via Options dialog:
 - Password: versioner
 - Auto-connect: checkbox
 
-### Client Side — UI App
+### Client Side — UI App with Change Notifications
 
 ```java
 VersionerClient client = new VersionerClient(
@@ -311,14 +467,15 @@ VersionerClient client = new VersionerClient(
     RetryPolicy.limited(5)
 );
 
+// Subscribe to changes before connecting
+client.subscribe(ChangeType.ROOTS);
+client.setChangeListener(types -> {
+    Display.getDefault().asyncExec(() -> {
+        refreshTable();  // Reload data when server changes
+    });
+});
+
 client.setConnectionListener(new ConnectionListener() {
-    @Override
-    public void onConnecting(int attempt, int max) {
-        Display.getDefault().asyncExec(() -> {
-            statusLabel.setText("Connecting... (" + attempt + "/" + max + ")");
-        });
-    }
-    
     @Override
     public void onConnected() {
         Display.getDefault().asyncExec(() -> {
@@ -326,7 +483,6 @@ client.setConnectionListener(new ConnectionListener() {
             refreshTable();
         });
     }
-    
     // ... other callbacks
 });
 
@@ -341,26 +497,70 @@ VersionerClient client = new VersionerClient(
     RetryPolicy.permanent()
 );
 
-client.connect();  // Will retry forever until connected
+client.subscribe(ChangeType.ROOTS);
+client.setChangeListener(types -> {
+    log.info("Server data changed: {}", types);
+    syncLocalCache();
+});
 
-// Later, when connected:
-List<FileRoot> roots = client.getRoots();
-client.createRoot(new FileRoot("backup", "Backup files", "*.tmp"));
+client.connect();  // Will retry forever until connected
 ```
 
 ---
 
-## 9. Future Extensions
+## 9. Tests
+
+### 9.1 VersionerTest_01 — Basic CRUD
+
+Location: `com.sodol.japp.versioner.tests.VersionerTest_01`
+
+Tests:
+1. Drop and create test database
+2. Start VersionerSyncServer
+3. Connect VersionerClient
+4. Create two file roots
+5. List all roots
+6. Verify counts and IDs
+
+Run:
+```
+mcp runJavaUtilityClassWithoutCompilation
+source_file: src/main/java/com/sodol/japp/versioner/tests/VersionerTest_01.java
+```
+
+### 9.2 VersionerTest_02 — Long-Poll Notifications
+
+Location: `com.sodol.japp.versioner.tests.VersionerTest_02`
+
+Tests:
+1. Drop and create test database
+2. Start VersionerSyncServer
+3. Connect Client A (no subscriptions)
+4. Connect Client B (subscribed to ROOTS)
+5. Client A creates a root
+6. Verify Client B receives change notification
+7. Client B fetches updated list
+
+Run:
+```
+mcp runJavaUtilityClassWithoutCompilation
+source_file: src/main/java/com/sodol/japp/versioner/tests/VersionerTest_02.java
+```
+
+---
+
+## 10. Future Extensions
 
 Based on `docs/versioner_phase01.md`, future phases will add:
 
 - File uploads and storage (`file_entries` table)
 - Version history
 - File scanning and change detection
-- Real-time notifications
 - Batch comparison API
+- Additional change types (FILES, VERSIONS)
 
 The current architecture supports these extensions:
-- `VersionerClient` can add new HTTP methods
-- `FileRoot` pattern can be replicated for `FileEntry`
+- `ChangeType` enum can add new values
+- `VersionerClient` helpers work with any `DS_Cfg` entity
+- Long-poll infrastructure handles multiple change types
 - Retry logic works for any HTTP operation

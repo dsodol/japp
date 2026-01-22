@@ -3,6 +3,8 @@ package com.sodol.japp.subapps.versioner_sync_server;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sodol.japp.versioner.shared.ChangeType;
 import com.sodol.japp.versioner.shared.FileRoot;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -16,22 +18,32 @@ import java.lang.invoke.MethodHandles;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.sql.*;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * PostgreSQL connection manager and HTTP API server for Versioner.
- * Exposes REST endpoints for file root management.
+ * Exposes REST endpoints for file root management and long-poll change notifications.
  */
 public class VersionerSyncServer {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
     private static final int HTTP_PORT = 8090;
+    private static final long POLL_TIMEOUT_MS = 30_000;
     private static final ObjectMapper mapper = new ObjectMapper();
 
     private Connection connection;
     private String lastError;
     private HttpServer httpServer;
+
+    // Long-poll support
+    private final AtomicLong changeVersion = new AtomicLong(0);
+    private final List<PendingPoll> waitingPolls = new CopyOnWriteArrayList<>();
+    private ScheduledExecutorService pollTimeoutExecutor;
+
+    private record PendingPoll(HttpExchange exchange, long sinceVersion,
+                               Set<ChangeType> types, ScheduledFuture<?> timeout) {}
 
     // =========================================================================
     // Database Connection
@@ -86,6 +98,16 @@ public class VersionerSyncServer {
     }
 
     public void disconnect() {
+        // Stop timeout executor and complete waiting polls
+        if (pollTimeoutExecutor != null) {
+            pollTimeoutExecutor.shutdownNow();
+            pollTimeoutExecutor = null;
+        }
+        for (PendingPoll poll : waitingPolls) {
+            poll.timeout.cancel(false);
+        }
+        waitingPolls.clear();
+
         stopHttpServer();
 
         if (connection != null) {
@@ -125,8 +147,15 @@ public class VersionerSyncServer {
     // =========================================================================
 
     private void startHttpServer() throws IOException {
+        pollTimeoutExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "PollTimeout");
+            t.setDaemon(true);
+            return t;
+        });
+
         httpServer = HttpServer.create(new InetSocketAddress(HTTP_PORT), 0);
         httpServer.createContext("/api/roots", this::handleRootsEndpoint);
+        httpServer.createContext("/api/changes", this::handleChangesEndpoint);
         httpServer.setExecutor(null);
         httpServer.start();
         log.info("HTTP server started on port {}", HTTP_PORT);
@@ -139,6 +168,10 @@ public class VersionerSyncServer {
             log.info("HTTP server stopped");
         }
     }
+
+    // =========================================================================
+    // /api/roots endpoint
+    // =========================================================================
 
     private void handleRootsEndpoint(HttpExchange exchange) throws IOException {
         String method = exchange.getRequestMethod();
@@ -181,13 +214,14 @@ public class VersionerSyncServer {
         root.loadFromNode(node, null);
 
         FileRoot created = createRoot(root);
+        notifyChange(ChangeType.ROOTS);
+
         String json = mapper.writeValueAsString(created.saveToNode());
         sendResponse(exchange, 201, json);
     }
 
     private void handleUpdateRoot(HttpExchange exchange) throws IOException, SQLException {
         String path = exchange.getRequestURI().getPath();
-        // Extract ID from /api/roots/{id}
         String[] parts = path.split("/");
         if (parts.length < 4) {
             sendError(exchange, 400, "Missing root ID in path");
@@ -215,9 +249,128 @@ public class VersionerSyncServer {
             return;
         }
 
+        notifyChange(ChangeType.ROOTS);
+
         String json = mapper.writeValueAsString(updated.saveToNode());
         sendResponse(exchange, 200, json);
     }
+
+    // =========================================================================
+    // /api/changes endpoint (long-poll)
+    // =========================================================================
+
+    private void handleChangesEndpoint(HttpExchange exchange) {
+        String query = exchange.getRequestURI().getQuery();
+        log.trace("HTTP GET /api/changes?{}", query);
+
+        long since = parseQueryParamLong(query, "since", 0);
+        Set<ChangeType> types = parseChangeTypes(query);
+
+        long currentVersion = changeVersion.get();
+
+        if (currentVersion > since) {
+            // Already changed, return immediately
+            sendChangesResponse(exchange, currentVersion, types);
+        } else {
+            // Queue for long-poll with timeout
+            ScheduledFuture<?> timeout = pollTimeoutExecutor.schedule(() -> {
+                completePollWithTimeout(exchange, since);
+            }, POLL_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+
+            PendingPoll poll = new PendingPoll(exchange, since, types, timeout);
+            waitingPolls.add(poll);
+            log.trace("Queued long-poll, {} waiting", waitingPolls.size());
+        }
+    }
+
+    private void completePollWithTimeout(HttpExchange exchange, long sinceVersion) {
+        // Find and remove this poll
+        Iterator<PendingPoll> it = waitingPolls.iterator();
+        while (it.hasNext()) {
+            PendingPoll poll = it.next();
+            if (poll.exchange == exchange) {
+                it.remove();
+                // Return current version with no changes (timeout)
+                sendChangesResponse(exchange, changeVersion.get(), Set.of());
+                log.trace("Long-poll timeout, {} remaining", waitingPolls.size());
+                return;
+            }
+        }
+    }
+
+    private void notifyChange(ChangeType type) {
+        changeVersion.incrementAndGet();
+        log.debug("Change notification: {} (version={})", type, changeVersion.get());
+        wakeWaitingPolls(type);
+    }
+
+    private void wakeWaitingPolls(ChangeType changedType) {
+        // CopyOnWriteArrayList doesn't support iterator.remove(), so collect and remove
+        List<PendingPoll> toWake = new ArrayList<>();
+        for (PendingPoll poll : waitingPolls) {
+            if (poll.types.isEmpty() || poll.types.contains(changedType)) {
+                toWake.add(poll);
+            }
+        }
+        for (PendingPoll poll : toWake) {
+            waitingPolls.remove(poll);
+            poll.timeout.cancel(false);
+            sendChangesResponse(poll.exchange, changeVersion.get(), Set.of(changedType));
+        }
+        log.trace("Woke {} polls for {}, {} remaining", toWake.size(), changedType, waitingPolls.size());
+    }
+
+    private void sendChangesResponse(HttpExchange exchange, long version, Set<ChangeType> changed) {
+        try {
+            ObjectNode response = mapper.createObjectNode();
+            response.put("version", version);
+            ArrayNode arr = response.putArray("changed");
+            for (ChangeType t : changed) {
+                arr.add(t.value());
+            }
+            sendResponse(exchange, 200, response.toString());
+        } catch (IOException e) {
+            log.debug("Failed to send changes response (client disconnected?): {}", e.getMessage());
+        }
+    }
+
+    private long parseQueryParamLong(String query, String name, long defaultValue) {
+        if (query == null) return defaultValue;
+        for (String param : query.split("&")) {
+            String[] kv = param.split("=", 2);
+            if (kv.length == 2 && kv[0].equals(name)) {
+                try {
+                    return Long.parseLong(kv[1]);
+                } catch (NumberFormatException e) {
+                    return defaultValue;
+                }
+            }
+        }
+        return defaultValue;
+    }
+
+    private Set<ChangeType> parseChangeTypes(String query) {
+        if (query == null) return Set.of();
+        for (String param : query.split("&")) {
+            String[] kv = param.split("=", 2);
+            if (kv.length == 2 && kv[0].equals("types") && !kv[1].isEmpty()) {
+                Set<ChangeType> types = new HashSet<>();
+                for (String value : kv[1].split(",")) {
+                    try {
+                        types.add(ChangeType.fromValue(value.trim()));
+                    } catch (IllegalArgumentException e) {
+                        log.debug("Unknown change type: {}", value);
+                    }
+                }
+                return types;
+            }
+        }
+        return Set.of();
+    }
+
+    // =========================================================================
+    // HTTP Helpers
+    // =========================================================================
 
     private String readRequestBody(HttpExchange exchange) throws IOException {
         try (InputStream is = exchange.getRequestBody()) {
@@ -293,7 +446,6 @@ public class VersionerSyncServer {
             }
         }
 
-        // Reload to get current state
         return getRootById(root.getId());
     }
 
