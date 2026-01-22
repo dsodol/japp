@@ -1,4 +1,4 @@
-package com.sodol.japp.subapps.poc.literator.dom_batch_tree;
+package com.sodol.japp.subapps.poc.literator.dom_batch_tree.old;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Color;

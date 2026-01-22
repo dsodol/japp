@@ -1,504 +1,345 @@
 package com.sodol.japp.subapps.poc.literator.dom_batch_tree;
 
-import com.sodol.infra.windows.GDI32;
+import com.sodol.japp.ui.MonoSpaceFontTextRenderer;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.PaintEvent;
-import org.eclipse.swt.graphics.Font;
-import org.eclipse.swt.graphics.GC;
-import org.eclipse.swt.graphics.Point;
-import org.eclipse.swt.graphics.Rectangle;
-import org.eclipse.swt.widgets.Canvas;
+import org.eclipse.swt.graphics.Color;
+import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.widgets.Composite;
-import org.eclipse.swt.widgets.ScrollBar;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.eclipse.swt.widgets.Event;
 
-import java.lang.foreign.Arena;
-import java.lang.foreign.MemorySegment;
-import java.lang.foreign.ValueLayout;
-import java.lang.invoke.MethodHandles;
 import java.util.List;
+import java.util.Map;
 
 /**
- * SWT Canvas that renders formatted DOM source from a FormattedDOMTree.
- * Read-only view with syntax highlighting and line numbers.
+ * Renders DOM tree as formatted source code.
+ *
+ * No global line list. Renders directly from tree structure.
+ * Line counts derived from structure (List.size(), traversal).
  */
-public class DOMSourceView extends Canvas {
+public class DOMSourceView extends MonoSpaceFontTextRenderer {
 
-    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+    private static final int INDENT_SIZE = 4;
 
-    protected static final int GUTTER_PADDING = 8;
-    protected static final int LINE_SPACING = 2;
-
-    protected FormattedDOMTree tree;
-    protected SyntaxStyles styles;
-
-    protected int scrollX;
-    protected int scrollY;
-    protected int charWidth;
-    protected int lineHeight;
-    protected int gutterWidth;
-
-    protected boolean metricsComputed;
-
-    protected int caretLine = -1;
-    protected int caretColumn = -1;
-
-    // Pre-allocated buffer for single wchar_t (2 bytes), reused for every char draw
-    private MemorySegment charBuffer;
-    private Arena charBufferArena;
+    protected DOMBatchTree tree;
+    protected Color tagColor;
+    protected Color attrNameColor;
+    protected Color attrValueColor;
+    protected Color textColor;
 
     public DOMSourceView(Composite parent, int style) {
-        super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL | SWT.DOUBLE_BUFFERED | SWT.NO_BACKGROUND);
+        super(parent, style);
+        setFontData(new FontData("Consolas", 10, SWT.NORMAL));
+        setContentSize(80, 25);
+        setBackgroundColor(getDisplay().getSystemColor(SWT.COLOR_WHITE));
+        setGutterVisible(true);
+        setGridVisible(true);
+        setCaretBlinking(false);
+        setCaretWidth(4);
+        setCaretColor(255, 0, 0);
 
-        addPaintListener(this::onPaint);
-        addListener(SWT.Resize, e -> onResize());
-        addListener(SWT.Dispose, e -> onDispose());
-
-        ScrollBar vbar = getVerticalBar();
-        if (vbar != null) {
-            vbar.addListener(SWT.Selection, e -> {
-                scrollY = vbar.getSelection();
-                redraw();
-            });
-        }
-
-        ScrollBar hbar = getHorizontalBar();
-        if (hbar != null) {
-            hbar.addListener(SWT.Selection, e -> {
-                scrollX = hbar.getSelection();
-                redraw();
-            });
-        }
-
-        addListener(SWT.MouseWheel, e -> {
-            if (lineHeight > 0) {
-                scrollY -= e.count * lineHeight * 3;
-                scrollY = Math.max(0, scrollY);
-                updateVerticalScrollBar();
-                redraw();
-            }
-        });
+        tagColor = getDisplay().getSystemColor(SWT.COLOR_DARK_BLUE);
+        attrNameColor = getDisplay().getSystemColor(SWT.COLOR_DARK_RED);
+        attrValueColor = getDisplay().getSystemColor(SWT.COLOR_DARK_GREEN);
+        textColor = getDisplay().getSystemColor(SWT.COLOR_BLACK);
     }
 
-    public void setTree(FormattedDOMTree tree) {
+    public void setTree(DOMBatchTree tree) {
         this.tree = tree;
         if (tree != null) {
-            tree.setOnUpdate(this::onTreeUpdate);
+            tree.setOnContentChanged(this::onTreeChanged);
         }
-        metricsComputed = false;
+        updateContentSize();
         redraw();
     }
 
-    private void onTreeUpdate() {
-        if (metricsComputed) {
-            setupScrollBars();
-        }
+    private void onTreeChanged() {
+        updateContentSize();
         redraw();
     }
 
-    public FormattedDOMTree getTree() {
+    public DOMBatchTree getTree() {
         return tree;
     }
 
-    public void setStyles(SyntaxStyles styles) {
-        if (this.styles != null) {
-            this.styles.dispose();
-        }
-        this.styles = styles;
-        metricsComputed = false;
-        redraw();
-    }
-
-    public SyntaxStyles getStyles() {
-        return styles;
-    }
-
-    public void refresh() {
-        redraw();
-    }
-
-    public void scrollToLine(int lineIndex) {
-        if (lineHeight <= 0) {
-            return;
-        }
-        scrollY = lineIndex * lineHeight;
-        updateVerticalScrollBar();
-        redraw();
-    }
-
-    protected void ensureCaretVisible() {
-        if (caretLine < 0 || lineHeight <= 0 || charWidth <= 0 || tree == null) {
-            return;
-        }
-
-        Rectangle clientArea = getClientArea();
-
-        // Vertical scroll
-        int lineY = caretLine * lineHeight;
-        int viewportHeight = clientArea.height;
-        if (lineY < scrollY) {
-            scrollY = lineY;
-        } else if (lineY + lineHeight > scrollY + viewportHeight) {
-            scrollY = lineY + lineHeight - viewportHeight;
-        }
-
-        // Horizontal scroll
-        List<Line> lines = tree.getLines();
-        if (caretLine < lines.size()) {
-            Line line = lines.get(caretLine);
-            int indent = line.getIndentLevel() * tree.getIndentSize();
-            int caretX = (indent + caretColumn) * charWidth;
-            int viewportWidth = clientArea.width - gutterWidth - GUTTER_PADDING;
-
-            if (caretX < scrollX) {
-                scrollX = caretX;
-            } else if (caretX > scrollX + viewportWidth - charWidth) {
-                scrollX = caretX - viewportWidth + charWidth;
-            }
-        }
-
-        updateVerticalScrollBar();
-        updateHorizontalScrollBar();
-    }
-
-    public void scrollToElement(String elementId) {
-        if (tree == null) {
-            return;
-        }
-        LineRange range = tree.getLineRange(elementId);
-        if (range != null) {
-            scrollToLine(range.getStartLine());
-        }
-    }
-
     public void setCaretPosition(String elementId, int offset) {
-        caretLine = -1;
-        caretColumn = -1;
-
         if (tree == null || elementId == null) {
-            redraw();
+            setCaretEnabled(false);
             return;
         }
 
-        LineRange range = tree.getLineRange(elementId);
-        if (range == null) {
-            redraw();
+        BaseElement element = tree.getElementById(elementId);
+        if (element == null) {
+            setCaretEnabled(false);
             return;
         }
 
-        // Find first CONTENT line for this element
-        List<Line> lines = tree.getLines();
-        for (int i = range.getStartLine(); i <= range.getEndLine(); i++) {
-            Line line = lines.get(i);
-            if (line.getType() == LineType.CONTENT && line.getElementId().equals(elementId)) {
-                caretLine = i;
-                caretColumn = offset;
-                break;
+        // Find the row for this element's content
+        int row = findElementContentRow(elementId);
+        if (row < 0) {
+            setCaretEnabled(false);
+            return;
+        }
+
+        int indent = computeIndentLevel(element);
+        int col = (indent + 1) * INDENT_SIZE + offset;
+        setCaretEnabled(true);
+        setCaretPosition(col, row);
+        ensureVisible(row, col);
+    }
+
+    private int findElementContentRow(String elementId) {
+        if (tree == null) return -1;
+        FindRowContext ctx = new FindRowContext(elementId);
+        findRowInElement(tree.getRoot(), 0, ctx);
+        return ctx.foundRow;
+    }
+
+    private void findRowInElement(BaseElement element, int currentRow, FindRowContext ctx) {
+        if (ctx.foundRow >= 0) return;  // already found
+
+        // Open tag
+        currentRow++;
+
+        // Content lines - check if this is our element
+        if (element.getId() != null && element.getId().equals(ctx.targetId)) {
+            if (!element.getContentLines().isEmpty()) {
+                ctx.foundRow = currentRow;  // first content line
+                return;
             }
         }
+        currentRow += element.getContentLines().size();
 
-
-        // Auto-scroll to make caret visible
-        if (caretLine >= 0) {
-            ensureCaretVisible();
+        // Children
+        for (BaseElement child : element.getChildren()) {
+            if (ctx.foundRow >= 0) return;
+            findRowInElement(child, currentRow, ctx);
+            currentRow += child.getSubtreeLineCount();
         }
 
-        redraw();
+        // Close tag
+        currentRow++;
     }
 
-    // === Paint ===
+    private static class FindRowContext {
+        String targetId;
+        int foundRow = -1;
+        FindRowContext(String targetId) { this.targetId = targetId; }
+    }
 
-    protected void onPaint(PaintEvent event) {
-        GC gc = event.gc;
-        Rectangle clientArea = getClientArea();
+    private int computeIndentLevel(BaseElement element) {
+        int level = 0;
+        BaseElement current = element.getParent();
+        while (current != null) {
+            level++;
+            current = current.getParent();
+        }
+        return level;
+    }
 
-        if (clientArea.width == 0 || clientArea.height == 0) {
+    private void updateContentSize() {
+        if (tree == null) {
+            setContentSize(80, 25);
             return;
         }
-
-        // Initialize styles if needed
-        if (styles == null) {
-            styles = SyntaxStyles.createDefault(getDisplay());
-        }
-
-        // Compute metrics if needed
-        if (!metricsComputed) {
-            computeMetrics(gc);
-            computeGutterWidth();
-            setupScrollBars();
-            metricsComputed = true;
-        }
-
-        // Draw background
-        gc.setBackground(styles.getBackgroundColor());
-        gc.fillRectangle(clientArea);
-
-        // Draw gutter background
-        gc.setBackground(styles.getGutterColor());
-        gc.fillRectangle(0, 0, gutterWidth, clientArea.height);
-
-        // Draw character grid
-        drawGrid(gc, clientArea);
-
-        if (tree == null || lineHeight <= 0) {
-            return;
-        }
-
-        List<Line> lines = tree.getLines();
-        if (lines.isEmpty()) {
-            return;
-        }
-
-        // Calculate visible lines
-        int firstVisibleLine = scrollY / lineHeight;
-        int lastVisibleLine = (scrollY + clientArea.height) / lineHeight + 1;
-        lastVisibleLine = Math.min(lastVisibleLine, lines.size() - 1);
-
-        // Draw visible lines (clip content area to exclude gutter)
-        gc.setClipping(gutterWidth, 0, clientArea.width - gutterWidth, clientArea.height);
-        for (int i = firstVisibleLine; i <= lastVisibleLine; i++) {
-            int y = i * lineHeight - scrollY;
-            drawLineNumber(gc, i, y);
-            drawLine(gc, lines.get(i), y);
-        }
-        gc.setClipping((Rectangle) null);
-
-        // Draw caret indicator
-        drawCaret(gc);
+        int rows = tree.getTotalLineCount();
+        int maxCols = computeMaxLineWidth();
+        setContentSize(Math.max(80, maxCols + 10), Math.max(25, rows));
     }
 
-    protected void drawLineNumber(GC gc, int lineIndex, int y) {
-        String num = String.valueOf(lineIndex + 1);
-        gc.setForeground(styles.getLineNumberColor());
-        gc.setFont(styles.getFont());
-
-        Point extent = gc.textExtent(num);
-        int x = gutterWidth - extent.x - GUTTER_PADDING;
-        gc.drawText(num, x, y, true);
+    private int computeMaxLineWidth() {
+        if (tree == null) return 80;
+        return computeMaxWidthInElement(tree.getRoot(), 0);
     }
 
-    protected void drawLine(GC gc, Line line, int y) {
-        ensureCharBuffer();
-
-        int baseX = gutterWidth + GUTTER_PADDING;
-        int col = line.getIndentLevel() * tree.getIndentSize();
-
-        gc.setFont(styles.getFont());
-
-        for (StyledRun run : line.getRuns()) {
-            gc.setForeground(styles.getColor(run.getStyle()));
-
-            // Get HDC with state prepared (font, text color applied to DC)
-            long hdc = gc.prepareAndGetHandle(true);
-            MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
-
-            String text = run.getText();
-            for (int i = 0; i < text.length(); i++) {
-                int x = baseX + (col * charWidth) - scrollX;
-
-                // Write char to pre-allocated buffer
-                charBuffer.set(ValueLayout.JAVA_CHAR, 0, text.charAt(i));
-
-                // Draw single char at exact position
-                GDI32.ExtTextOutW(hdcSeg, x, y, charBuffer, 1);
-
-                col++;
-            }
-        }
-    }
-
-    private void ensureCharBuffer() {
-        if (charBuffer == null) {
-            charBufferArena = Arena.ofConfined();
-            charBuffer = charBufferArena.allocate(ValueLayout.JAVA_CHAR);  // 2 bytes for wchar_t
-        }
-    }
-
-    protected void drawCaret(GC gc) {
-        if (caretLine < 0 || tree == null) {
-            return;
-        }
-
-        List<Line> lines = tree.getLines();
-        if (caretLine >= lines.size()) {
-            return;
-        }
-
-        Line line = lines.get(caretLine);
-        int indent = line.getIndentLevel() * tree.getIndentSize();
-
-        int y = caretLine * lineHeight - scrollY;
-        int x = gutterWidth + GUTTER_PADDING + (indent + caretColumn) * charWidth - scrollX;
-
-        log.trace("drawCaret: caretLine={}, caretColumn={}, indent={}, charWidth={}, x={}",
-                  caretLine, caretColumn, indent, charWidth, x);
-
-        gc.setForeground(getDisplay().getSystemColor(SWT.COLOR_RED));
-        gc.setLineWidth(2);
-        gc.drawLine(x, y, x, y + lineHeight);
-    }
-
-    protected void drawGrid(GC gc, Rectangle clientArea) {
-        if (charWidth <= 0 || lineHeight <= 0) {
-            return;
-        }
-
-        gc.setForeground(styles.getGridColor());
-        gc.setLineStyle(SWT.LINE_DOT);
-
-        int contentStartX = gutterWidth + GUTTER_PADDING;
-
-        // Vertical lines (column boundaries)
-        int maxColumns = (clientArea.width - contentStartX) / charWidth + 2;
-        int firstCol = scrollX / charWidth;
-        for (int col = firstCol; col < firstCol + maxColumns; col++) {
-            int x = contentStartX + (col * charWidth) - scrollX;
-            if (x > gutterWidth && x < clientArea.width) {
-                gc.drawLine(x, 0, x, clientArea.height);
-            }
-        }
-
-        // Horizontal lines (row boundaries)
-        int lineCount = tree != null ? tree.getLineCount() : 0;
-        int firstLine = scrollY / lineHeight;
-        int lastLine = (scrollY + clientArea.height) / lineHeight + 1;
-        lastLine = Math.min(lastLine, lineCount);
-        for (int i = firstLine; i <= lastLine; i++) {
-            int y = i * lineHeight - scrollY;
-            gc.drawLine(gutterWidth, y, clientArea.width, y);
-        }
-
-        gc.setLineStyle(SWT.LINE_SOLID);
-    }
-
-    // === Metrics ===
-
-    protected void computeMetrics(GC gc) {
-        ensureCharBuffer();
-
-        // Set font and get HDC with font selected
-        Font font = styles != null ? styles.getFont() : null;
-        if (font != null) {
-            gc.setFont(font);
-        }
-        long hdc = gc.prepareAndGetHandle(true);
-        MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
-
-        // Measure "M" using WinAPI on the same DC we'll draw on
-        charBuffer.set(ValueLayout.JAVA_CHAR, 0, 'M');
-        GDI32.TextExtent extent = GDI32.GetTextExtentPoint32W(hdcSeg, charBuffer, 1, charBufferArena);
-
-        if (extent != null) {
-            charWidth = extent.cx();
-            lineHeight = extent.cy() + LINE_SPACING;
-        }
-    }
-
-    protected void computeGutterWidth() {
-        int lineCount = tree != null ? tree.getLineCount() : 0;
-        int digits = Math.max(3, String.valueOf(lineCount).length());
-        gutterWidth = digits * charWidth + GUTTER_PADDING * 2;
-        // if (log.isTraceEnabled()) {
-        //     log.trace("Computed gutterWidth={} for {} lines", gutterWidth, lineCount);
-        // }
-    }
-
-    // === Scroll bars ===
-
-    protected void setupScrollBars() {
-        updateVerticalScrollBar();
-        updateHorizontalScrollBar();
-    }
-
-    protected void updateVerticalScrollBar() {
-        ScrollBar vbar = getVerticalBar();
-        if (vbar == null) {
-            return;
-        }
-
-        Rectangle clientArea = getClientArea();
-        int lineCount = tree != null ? tree.getLineCount() : 0;
-        int totalHeight = lineCount * lineHeight;
-        int viewportHeight = clientArea.height;
-
-        if (totalHeight <= viewportHeight) {
-            vbar.setEnabled(false);
-            vbar.setSelection(0);
-            scrollY = 0;
-        } else {
-            vbar.setEnabled(true);
-            vbar.setMinimum(0);
-            vbar.setMaximum(totalHeight);
-            vbar.setThumb(viewportHeight);
-            vbar.setIncrement(lineHeight);
-            vbar.setPageIncrement(viewportHeight);
-            scrollY = Math.min(scrollY, totalHeight - viewportHeight);
-            vbar.setSelection(scrollY);
-        }
-    }
-
-    protected void updateHorizontalScrollBar() {
-        ScrollBar hbar = getHorizontalBar();
-        if (hbar == null) {
-            return;
-        }
-
-        Rectangle clientArea = getClientArea();
-        int maxWidth = computeMaxLineWidth();
-        int viewportWidth = clientArea.width - gutterWidth - GUTTER_PADDING;
-
-        if (maxWidth <= viewportWidth) {
-            hbar.setEnabled(false);
-            hbar.setSelection(0);
-            scrollX = 0;
-        } else {
-            hbar.setEnabled(true);
-            hbar.setMinimum(0);
-            hbar.setMaximum(maxWidth);
-            hbar.setThumb(viewportWidth);
-            hbar.setIncrement(charWidth * 4);
-            hbar.setPageIncrement(viewportWidth);
-            scrollX = Math.min(scrollX, maxWidth - viewportWidth);
-            hbar.setSelection(scrollX);
-        }
-    }
-
-    protected int computeMaxLineWidth() {
-        if (tree == null || charWidth <= 0) {
-            return 0;
-        }
-
+    private int computeMaxWidthInElement(BaseElement element, int indent) {
         int maxWidth = 0;
-        for (Line line : tree.getLines()) {
-            int lineWidth = line.getIndentLevel() * tree.getIndentSize() * charWidth;
-            lineWidth += line.getTextLength() * charWidth;
-            maxWidth = Math.max(maxWidth, lineWidth);
+
+        // Open tag width
+        int openTagWidth = indent * INDENT_SIZE + computeOpenTagWidth(element);
+        maxWidth = Math.max(maxWidth, openTagWidth);
+
+        // Content lines width
+        for (StringBuffer line : element.getContentLines()) {
+            int contentWidth = (indent + 1) * INDENT_SIZE + line.length();
+            maxWidth = Math.max(maxWidth, contentWidth);
         }
+
+        // Children
+        for (BaseElement child : element.getChildren()) {
+            int childMax = computeMaxWidthInElement(child, indent + 1);
+            maxWidth = Math.max(maxWidth, childMax);
+        }
+
+        // Close tag width
+        int closeTagWidth = indent * INDENT_SIZE + computeCloseTagWidth(element);
+        maxWidth = Math.max(maxWidth, closeTagWidth);
+
         return maxWidth;
     }
 
-    // === Event handlers ===
+    private int computeOpenTagWidth(BaseElement element) {
+        int width = 1;  // <
+        width += element.getTagName().length();
 
-    protected void onResize() {
-        if (metricsComputed) {
-            setupScrollBars();
+        String id = element.getId();
+        if (id != null && !id.startsWith("___internal_id_")) {
+            width += 1 + 2 + 1 + id.length() + 1;  // space + id= + quote + value + quote
         }
-        redraw();
+
+        for (Map.Entry<String, String> attr : element.getAttributes().entrySet()) {
+            width += 1 + attr.getKey().length() + 1 + 1 + attr.getValue().length() + 1;
+        }
+
+        width += 1;  // >
+        return width;
     }
 
-    protected void onDispose() {
-        if (styles != null) {
-            styles.dispose();
-            styles = null;
+    private int computeCloseTagWidth(BaseElement element) {
+        return 2 + element.getTagName().length() + 1;  // </ + tagName + >
+    }
+
+    @Override
+    protected void paint(Event event) {
+        super.paint(event);
+
+        if (tree == null) return;
+
+        int firstRow = getFirstVisibleRow();
+        int lastRow = getLastVisibleRow();
+
+        // Render tree, tracking current row
+        RenderContext ctx = new RenderContext(firstRow, lastRow);
+        renderElement(tree.getRoot(), 0, ctx);
+
+        drawCaret();
+    }
+
+    /**
+     * Render an element and its subtree.
+     * Returns the row after the last rendered row.
+     */
+    private void renderElement(BaseElement element, int indent, RenderContext ctx) {
+        // Open tag
+        if (ctx.isVisible()) {
+            renderOpenTag(element, indent, ctx.currentRow);
         }
-        if (tree != null) {
-            tree.setOnUpdate(null);
+        ctx.currentRow++;
+
+        // Content lines
+        List<StringBuffer> contentLines = element.getContentLines();
+        for (StringBuffer line : contentLines) {
+            if (ctx.isVisible()) {
+                renderContentLine(line, indent + 1, ctx.currentRow);
+            }
+            ctx.currentRow++;
         }
-        if (charBufferArena != null) {
-            charBufferArena.close();
-            charBufferArena = null;
-            charBuffer = null;
+
+        // Children
+        for (BaseElement child : element.getChildren()) {
+            // Check if we can skip this subtree entirely
+            int subtreeLines = child.getSubtreeLineCount();
+            if (ctx.currentRow + subtreeLines <= ctx.firstRow) {
+                // Entire subtree is before visible region, skip
+                ctx.currentRow += subtreeLines;
+            } else if (ctx.currentRow > ctx.lastRow) {
+                // Past visible region, skip
+                ctx.currentRow += subtreeLines;
+            } else {
+                // Subtree overlaps visible region, recurse
+                renderElement(child, indent + 1, ctx);
+            }
+        }
+
+        // Close tag
+        if (ctx.isVisible()) {
+            renderCloseTag(element, indent, ctx.currentRow);
+        }
+        ctx.currentRow++;
+    }
+
+    private void renderOpenTag(BaseElement element, int indent, int row) {
+        int col = indent * INDENT_SIZE;
+
+        // <tagName
+        drawChar(col++, row, '<', tagColor, null);
+        String tagName = element.getTagName();
+        for (int i = 0; i < tagName.length(); i++) {
+            drawChar(col++, row, tagName.charAt(i), tagColor, null);
+        }
+
+        // id attribute
+        String id = element.getId();
+        if (id != null && !id.startsWith("___internal_id_")) {
+            col = renderAttribute(col, row, "id", id);
+        }
+
+        // other attributes
+        for (Map.Entry<String, String> attr : element.getAttributes().entrySet()) {
+            col = renderAttribute(col, row, attr.getKey(), attr.getValue());
+        }
+
+        // >
+        drawChar(col, row, '>', tagColor, null);
+    }
+
+    private int renderAttribute(int col, int row, String name, String value) {
+        // space
+        drawChar(col++, row, ' ', textColor, null);
+
+        // name
+        for (int i = 0; i < name.length(); i++) {
+            drawChar(col++, row, name.charAt(i), attrNameColor, null);
+        }
+
+        // =
+        drawChar(col++, row, '=', textColor, null);
+
+        // "value"
+        drawChar(col++, row, '"', attrValueColor, null);
+        for (int i = 0; i < value.length(); i++) {
+            drawChar(col++, row, value.charAt(i), attrValueColor, null);
+        }
+        drawChar(col++, row, '"', attrValueColor, null);
+
+        return col;
+    }
+
+    private void renderContentLine(StringBuffer line, int indent, int row) {
+        int col = indent * INDENT_SIZE;
+        for (int i = 0; i < line.length(); i++) {
+            drawChar(col++, row, line.charAt(i), textColor, null);
+        }
+    }
+
+    private void renderCloseTag(BaseElement element, int indent, int row) {
+        int col = indent * INDENT_SIZE;
+
+        // </tagName>
+        drawChar(col++, row, '<', tagColor, null);
+        drawChar(col++, row, '/', tagColor, null);
+        String tagName = element.getTagName();
+        for (int i = 0; i < tagName.length(); i++) {
+            drawChar(col++, row, tagName.charAt(i), tagColor, null);
+        }
+        drawChar(col, row, '>', tagColor, null);
+    }
+
+    /**
+     * Context for rendering - tracks current row and visible range.
+     */
+    private static class RenderContext {
+        int firstRow;
+        int lastRow;
+        int currentRow;
+
+        RenderContext(int firstRow, int lastRow) {
+            this.firstRow = firstRow;
+            this.lastRow = lastRow;
+            this.currentRow = 0;
+        }
+
+        boolean isVisible() {
+            return currentRow >= firstRow && currentRow <= lastRow;
         }
     }
 }

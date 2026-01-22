@@ -11,17 +11,19 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Concrete implementation of IElement.
- * Tracks mutations and notifies the owning tree when attached.
+ * DOM element with O(1) line count architecture.
+ *
+ * Content is stored as List<StringBuffer> where each entry is one line.
+ * Line count = contentLines.size() (structural, no cache).
  */
-public class BaseElement implements IElement {
+public class BaseElement {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private String id;
     private final String tagName;
     private final Map<String, String> attributes;
-    private final StringBuffer textContent;
+    private final List<StringBuffer> contentLines;
     private final List<BaseElement> children;
     private BaseElement parent;
     private DOMBatchTree tree;
@@ -29,48 +31,70 @@ public class BaseElement implements IElement {
     public BaseElement(String tagName) {
         this.tagName = tagName;
         this.attributes = new LinkedHashMap<>();
+        this.contentLines = new ArrayList<>();
         this.children = new ArrayList<>();
-        this.textContent = new StringBuffer();
     }
 
-    // === IElement implementation ===
+    // === Line count (structural) ===
 
-    @Override
+    /**
+     * Lines for this element only: open tag + content + close tag.
+     */
+    public int getOwnLineCount() {
+        return 2 + contentLines.size();
+    }
+
+    /**
+     * Total lines for this element and all descendants.
+     * Computed by traversal, no cache.
+     */
+    public int getSubtreeLineCount() {
+        int total = getOwnLineCount();
+        for (BaseElement child : children) {
+            total += child.getSubtreeLineCount();
+        }
+        return total;
+    }
+
+    // === Accessors ===
+
     public String getId() {
         return id;
     }
 
-    @Override
     public String getTagName() {
         return tagName;
     }
 
-    @Override
     public Map<String, String> getAttributes() {
         return Collections.unmodifiableMap(attributes);
     }
 
-    @Override
-    public StringBuffer getTextContent() {
-        return textContent;
+    public List<StringBuffer> getContentLines() {
+        return Collections.unmodifiableList(contentLines);
     }
 
-    @Override
     public List<BaseElement> getChildren() {
         return Collections.unmodifiableList(children);
     }
 
-    @Override
     public BaseElement getParent() {
         return parent;
     }
 
-    @Override
-    public boolean handleInput(String inputType, String data, int offset) {
-        return false;  // block by default
+    public int getChildCount() {
+        return children.size();
     }
 
-    // === Mutation methods ===
+    public BaseElement getChildAt(int index) {
+        return children.get(index);
+    }
+
+    public int indexOfChild(BaseElement child) {
+        return children.indexOf(child);
+    }
+
+    // === Attribute mutation ===
 
     public void setAttribute(String name, String value) {
         if (name == null) {
@@ -104,49 +128,148 @@ public class BaseElement implements IElement {
         return attributes.containsKey(name);
     }
 
+    // === Content mutation ===
+
+    /**
+     * Sets text content, replacing all existing content lines.
+     * Splits by newline into separate StringBuffers.
+     */
     public void setTextContent(String text) {
-        String newText = text == null ? "" : text;
-        if (!newText.equals(textContent.toString())) {
-            textContent.setLength(0);
-            textContent.append(newText);
-            if (tree != null) {
-                tree.recordSetText(this, newText);
+        contentLines.clear();
+        if (text != null && !text.isEmpty()) {
+            String[] lines = text.split("\n", -1);
+            for (String line : lines) {
+                contentLines.add(new StringBuffer(line));
             }
         }
+        if (tree != null) {
+            tree.recordSetText(this);
+        }
+    }
+
+    /**
+     * Returns full text content as a single string (lines joined by newline).
+     */
+    public String getTextContent() {
+        if (contentLines.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < contentLines.size(); i++) {
+            if (i > 0) sb.append('\n');
+            sb.append(contentLines.get(i));
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Get a specific content line.
+     */
+    public StringBuffer getContentLine(int lineIndex) {
+        return contentLines.get(lineIndex);
+    }
+
+    /**
+     * Insert a new content line at the specified index.
+     */
+    public void insertContentLine(int lineIndex, String text) {
+        contentLines.add(lineIndex, new StringBuffer(text != null ? text : ""));
+        if (tree != null) {
+            tree.notifyContentChanged(this);
+        }
+    }
+
+    /**
+     * Remove a content line at the specified index.
+     */
+    public void removeContentLine(int lineIndex) {
+        contentLines.remove(lineIndex);
+        if (tree != null) {
+            tree.notifyContentChanged(this);
+        }
+    }
+
+    /**
+     * Insert text into a specific line at the given offset.
+     */
+    public void insertTextInLine(int lineIndex, int offset, String text) {
+        contentLines.get(lineIndex).insert(offset, text);
+        if (tree != null) {
+            tree.notifyContentChanged(this);
+        }
+    }
+
+    /**
+     * Delete text from a specific line.
+     */
+    public void deleteTextInLine(int lineIndex, int offset, int length) {
+        StringBuffer line = contentLines.get(lineIndex);
+        line.delete(offset, offset + length);
+        if (tree != null) {
+            tree.notifyContentChanged(this);
+        }
+    }
+
+    // === Input handling ===
+
+    /**
+     * Called when browser proposes input. Subclasses override to allow/block.
+     * @return true to allow, false to block
+     */
+    public boolean handleInput(String inputType, String data, int offset) {
+        return false;  // block by default
     }
 
     /**
      * Browser-sync insert: updates model without recording to changeLog.
      * Called when browser proposes insert and Java approves.
-     * Throws IndexOutOfBoundsException if offset invalid (reveals sync bugs).
      */
     public void syncInsertText(int offset, String text) {
-        textContent.insert(offset, text);
+        // Insert into the flat text representation, then rebuild contentLines
+        String current = getTextContent();
+        String newText = current.substring(0, offset) + text + current.substring(offset);
+
+        contentLines.clear();
+        if (!newText.isEmpty()) {
+            String[] lines = newText.split("\n", -1);
+            for (String line : lines) {
+                contentLines.add(new StringBuffer(line));
+            }
+        }
+
         if (tree != null) {
-            tree.notifyTextInsert(this, offset, text);
+            tree.notifyContentChanged(this);
         }
     }
 
     /**
      * Browser-sync delete: updates model without recording to changeLog.
      * Called when browser proposes delete and Java approves.
-     * Throws IndexOutOfBoundsException if offset/length invalid (reveals sync bugs).
      */
     public void syncDeleteText(int offset, int length) {
-        textContent.delete(offset, offset + length);
+        String current = getTextContent();
+        String newText = current.substring(0, offset) + current.substring(offset + length);
+
+        contentLines.clear();
+        if (!newText.isEmpty()) {
+            String[] lines = newText.split("\n", -1);
+            for (String line : lines) {
+                contentLines.add(new StringBuffer(line));
+            }
+        }
+
         if (tree != null) {
-            tree.notifyTextDelete(this, offset, length);
+            tree.notifyContentChanged(this);
         }
     }
+
+    // === Child mutation ===
 
     public void addChild(BaseElement child) {
         insertChildAt(children.size(), child);
     }
 
     public void insertChildAt(int index, BaseElement child) {
-        // if (log.isTraceEnabled()) {
-        //     log.trace("insertChildAt({}, {}) on {}#{}, tree={}", index, child, tagName, id, tree != null);
-        // }
         if (child == null) {
             throw new IllegalArgumentException("Child cannot be null");
         }
@@ -158,14 +281,8 @@ public class BaseElement implements IElement {
         children.add(index, child);
 
         if (tree != null) {
-            // if (log.isTraceEnabled()) {
-            //     log.trace("  -> attaching child to tree");
-            // }
             child.attachToTree(tree, index);
         }
-        // else if (log.isTraceEnabled()) {
-        //     log.trace("  -> tree is null, child not attached");
-        // }
     }
 
     public void insertChildAfter(BaseElement after, BaseElement child) {
@@ -208,38 +325,16 @@ public class BaseElement implements IElement {
         }
     }
 
-    public int getChildCount() {
-        return children.size();
-    }
-
-    public BaseElement getChildAt(int index) {
-        return children.get(index);
-    }
-
-    public int indexOfChild(BaseElement child) {
-        return children.indexOf(child);
-    }
-
     // === Tree attachment ===
 
-    /**
-     * Returns the tree this element is attached to, or null if detached.
-     */
     public DOMBatchTree getTree() {
         return tree;
     }
 
-    /**
-     * Returns true if this element is attached to a tree.
-     */
     public boolean isAttached() {
         return tree != null;
     }
 
-    /**
-     * Called when this element is added to the tree (directly or via parent).
-     * Two passes: first assign IDs to entire subtree, then record creation.
-     */
     void attachToTree(DOMBatchTree tree, int indexInParent) {
         assignIds(tree);
         recordAttachment(indexInParent);
@@ -265,10 +360,6 @@ public class BaseElement implements IElement {
         }
     }
 
-    /**
-     * Called when this element is removed from the tree.
-     * Clears tree reference recursively but does NOT record removal (caller does that).
-     */
     void detachFromTree() {
         if (this.tree != null) {
             tree.unregisterElement(this);
@@ -279,16 +370,10 @@ public class BaseElement implements IElement {
         }
     }
 
-    /**
-     * Sets the ID directly. Used by DOMBatchTree for root elements.
-     */
     void setId(String id) {
         this.id = id;
     }
 
-    /**
-     * Sets the tree reference directly without recording. Used by DOMBatchTree for initial setup.
-     */
     void setTreeDirect(DOMBatchTree tree) {
         this.tree = tree;
     }
