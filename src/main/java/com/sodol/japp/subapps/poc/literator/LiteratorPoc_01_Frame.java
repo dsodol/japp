@@ -128,7 +128,7 @@ public class LiteratorPoc_01_Frame extends SingletonFrame {
 
     private void initializeEditor() {
         tree = new FormattedDOMTree(this::domBatchFlushUpdates);
-        // sourceView.setTree(tree);  // TODO: restore when DOMSourceView2 is complete
+        sourceView.setTree(tree);
         tree.createEditor();
         setupInputInterceptHost();
         setupCaretSyncHost();

@@ -389,6 +389,24 @@ public class MonoSpaceFontTextRenderer extends Canvas {
         }
     }
 
+    /**
+     * Draw characters from a CharSequence (String, StringBuffer, etc.) at the specified grid position.
+     * Only valid during paint(). Zero allocation — reads directly from the CharSequence.
+     *
+     * @param col   Column (0-based)
+     * @param row   Row (0-based)
+     * @param cs    CharSequence to draw from (String, StringBuffer, StringBuilder)
+     * @param start Start index (inclusive)
+     * @param end   End index (exclusive)
+     * @param fg    Foreground color
+     * @param bg    Background color (null for transparent)
+     */
+    protected void drawChars(int col, int row, CharSequence cs, int start, int end, Color fg, Color bg) {
+        for (int i = start; i < end; i++) {
+            drawChar(col + (i - start), row, cs.charAt(i), fg, bg);
+        }
+    }
+
     // =========================================================================
     // Caret
     // =========================================================================

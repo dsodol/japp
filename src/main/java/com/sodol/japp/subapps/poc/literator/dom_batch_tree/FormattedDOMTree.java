@@ -326,26 +326,31 @@ public class FormattedDOMTree extends DOMBatchTree {
             return result;
         }
 
-        // Trim leading and trailing newlines
-        String trimmed = text;
-        while (trimmed.startsWith("\n")) {
-            trimmed = trimmed.substring(1);
+        // Find content bounds (skip leading/trailing newlines)
+        int contentStart = 0;
+        int contentEnd = text.length();
+
+        while (contentStart < contentEnd && text.charAt(contentStart) == '\n') {
+            contentStart++;
         }
-        while (trimmed.endsWith("\n")) {
-            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        while (contentEnd > contentStart && text.charAt(contentEnd - 1) == '\n') {
+            contentEnd--;
         }
 
-        if (trimmed.isEmpty()) {
+        if (contentStart >= contentEnd) {
             return result;
         }
 
-        // Split on newlines
-        String[] textLines = trimmed.split("\n", -1); // -1 to keep empty strings
+        // Create one Line per text line, storing offsets into the original StringBuffer
+        int start = contentStart;
+        while (start < contentEnd) {
+            int end = text.indexOf('\n', start);
+            if (end < 0 || end > contentEnd) {
+                end = contentEnd;
+            }
 
-        for (String textLine : textLines) {
-            Line line = new Line(elementId, LineType.CONTENT, indentLevel);
-            line.addRun(escapeText(textLine), SyntaxStyle.TEXT);
-            result.add(line);
+            result.add(new Line(elementId, LineType.CONTENT, indentLevel, start, end));
+            start = end + 1;  // skip newline
         }
 
         return result;

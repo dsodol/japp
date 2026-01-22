@@ -10,15 +10,25 @@ import java.util.List;
  */
 public class Line {
 
-    protected final List<StyledRun> runs = new ArrayList<>();
+    protected final List<StyledRun> runs = new ArrayList<>();  // TODO: remove after migration
     protected int indentLevel;
     protected String elementId;
     protected LineType type;
+    protected int startOffset;  // for CONTENT lines: start index into element's textContent
+    protected int endOffset;    // exclusive end index
 
     public Line(String elementId, LineType type, int indentLevel) {
         this.elementId = elementId;
         this.type = type;
         this.indentLevel = indentLevel;
+    }
+
+    public Line(String elementId, LineType type, int indentLevel, int startOffset, int endOffset) {
+        this.elementId = elementId;
+        this.type = type;
+        this.indentLevel = indentLevel;
+        this.startOffset = startOffset;
+        this.endOffset = endOffset;
     }
 
     public void addRun(StyledRun run) {
@@ -43,6 +53,14 @@ public class Line {
 
     public LineType getType() {
         return type;
+    }
+
+    public int getStartOffset() {
+        return startOffset;
+    }
+
+    public int getEndOffset() {
+        return endOffset;
     }
 
     /**
