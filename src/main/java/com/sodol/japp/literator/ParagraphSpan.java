@@ -22,6 +22,6 @@ public class ParagraphSpan extends TextSpan {
         }
         // TODO: Handle Enter key - split paragraph
         // TODO: Handle Backspace at start - merge with previous
-        return false;
+        return super.handleInput(inputType, data, offset);
     }
 }

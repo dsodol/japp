@@ -25,8 +25,23 @@ public class TextSpan extends BaseElement {
     @Override
     public boolean handleInput(String inputType, String data, int offset) {
         if ("insertText".equals(inputType)) {
-            syncInsertText(offset, data);  // Self-editing: span does its own sync
+            syncInsertText(offset, data);
             return true;
+        }
+        if ("deleteContentBackward".equals(inputType)) {
+            if (offset > 0) {
+                syncDeleteText(offset - 1, 1);
+                return true;
+            }
+            return false;  // At start of element, block
+        }
+        if ("deleteContentForward".equals(inputType)) {
+            String content = getTextContent();
+            if (offset < content.length()) {
+                syncDeleteText(offset, 1);
+                return true;
+            }
+            return false;  // At end of element, block
         }
         return false;
     }

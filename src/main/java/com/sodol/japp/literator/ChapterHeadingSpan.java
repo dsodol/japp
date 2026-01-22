@@ -24,6 +24,6 @@ public class ChapterHeadingSpan extends TextSpan {
             return true;
         }
         // TODO: Handle Enter key - create first paragraph in chapter
-        return false;
+        return super.handleInput(inputType, data, offset);
     }
 }

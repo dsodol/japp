@@ -24,6 +24,6 @@ public class TitleSpan extends TextSpan {
             return true;
         }
         // TODO: Handle Enter key - move to first chapter/paragraph
-        return false;
+        return super.handleInput(inputType, data, offset);
     }
 }
