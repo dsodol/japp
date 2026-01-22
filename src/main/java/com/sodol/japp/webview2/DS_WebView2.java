@@ -164,6 +164,7 @@ public class DS_WebView2 extends DS_CustomControl {
         this.arena = Arena.ofShared();
 
         addListener(SWT.Dispose, e -> releaseComObjects());
+        addListener(SWT.Resize, e -> updateWebView2Bounds());
 
         if (onReady != null) {
             readyCallbacks.add(onReady);
