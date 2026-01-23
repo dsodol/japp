@@ -9,7 +9,8 @@
       "WebFetch(domain:alediaferia.com)",
       "WebFetch(domain:raw.githubusercontent.com)",
       "WebFetch(domain:tomassetti.me)",
-      "WebFetch(domain:www.eclipse.org)"
+      "WebFetch(domain:www.eclipse.org)",
+      "WebFetch(domain:prosemirror.net)"
     ]
   }
 }
