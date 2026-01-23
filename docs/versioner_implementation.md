@@ -58,7 +58,12 @@ This document describes the implementation decisions and architecture.
 com.sodol.japp.versioner/
 ├── shared/
 │   ├── FileRoot.java                    # Shared entity for file roots
-│   ├── FileEntry.java                   # Shared entity for file entries (versions)
+│   ├── FileEntry.java                   # Shared entity for file entries (legacy)
+│   ├── DirEntry.java                    # Directory hierarchy entity
+│   ├── FileInfo.java                    # File metadata entity
+│   ├── FileVersion.java                 # Version history entity
+│   ├── TreeResponse.java                # Response for tree endpoint
+│   ├── FileUploadResult.java            # Response for file upload (file + version)
 │   └── ChangeType.java                  # Enum for change notification types
 ├── client/
 │   ├── RetryPolicy.java                 # Retry configuration
@@ -79,12 +84,13 @@ com.sodol.japp.subapps.versioner_sync_server/
 
 com.sodol.japp.subapps.versioner_control_center/
 ├── VersionerControlCenterSubapp.java    # Admin client subapp
-├── VersionerControlCenterFrame.java     # Table + buttons frame
-└── FileRootEditDialog.java              # Add/Edit modal dialog
+├── VersionerControlCenterFrame.java     # Tree-based DB explorer with detail panel
+├── FileRootEditDialog.java              # Add/Edit root modal dialog
+└── InputDialog.java                     # Simple text input dialog
 
 com.sodol.japp.subapps.versioner_sync_client/
 ├── VersionerSyncClientSubapp.java       # Sync client subapp
-├── VersionerSyncClientFrame.java        # Roots table + upload (title: "Versioner Sync Client")
+├── VersionerSyncClientFrame.java        # Roots table with local path mappings
 └── RootMappingCfg.java                  # Persisted root→local path mapping
 ```
 
@@ -361,6 +367,104 @@ public enum ChangeType {
 - If `version == since`: Holds request up to 30 seconds
 - On timeout: Returns current version with empty `changed` array
 
+### 5.4 Tree and Version Endpoints (New Schema)
+
+| Method | Path | Query Params | Response | Description |
+|--------|------|--------------|----------|-------------|
+| GET | /api/roots/{id}/tree | includeDeleted | `{dirs, files}` | Get full tree for a root |
+| POST | /api/dirs | - | `DirEntry` | Create directory |
+| PUT | /api/dirs/{id} | - | `DirEntry` | Rename directory |
+| DELETE | /api/dirs/{id} | - | 204 | Soft-delete directory and contents |
+| POST | /api/dirs/{id}/files | - | `FileUploadResult` | Upload file to directory |
+| GET | /api/files/{id}/versions | - | `[FileVersion, ...]` | Get version history |
+| DELETE | /api/files/{id} | - | 204 | Soft-delete file |
+| GET | /api/versions/{id}/content | - | Binary | Download version content |
+| DELETE | /api/roots/{id} | - | 204 | Soft-delete root and contents |
+
+### 5.5 Directory and File Operations
+
+**POST /api/dirs — Create Directory**
+
+Request:
+```json
+{"rootId": 1, "parentId": 5, "name": "new_folder"}
+```
+Note: `parentId` is null for root-level directories.
+
+Response (201 Created):
+```json
+{"dirId": 10, "rootId": 1, "parentId": 5, "name": "new_folder", "isDeleted": false, "createdAt": "..."}
+```
+
+**PUT /api/dirs/{id} — Rename Directory**
+
+Request:
+```json
+{"name": "renamed_folder"}
+```
+
+Response (200 OK): Updated `DirEntry`
+
+**POST /api/dirs/{dirId}/files — Upload File**
+
+Creates file record if needed, always creates new version. Auto-links version history.
+
+Request:
+```json
+{
+    "name": "document.txt",
+    "content": "SGVsbG8gV29ybGQh...",
+    "contentHash": "a591a6d40bf420404a...",
+    "sizeBytes": 12,
+    "machineName": "WORKSTATION-1",
+    "fileModifiedAt": "2026-01-22 10:30:00"
+}
+```
+
+Response (201 Created):
+```json
+{
+    "file": {"fileId": 1, "dirId": 5, "name": "document.txt", "lastVersionId": 1, ...},
+    "version": {"versionId": 1, "fileId": 1, "sizeBytes": 12, ...}
+}
+```
+
+**Upload Logic:**
+1. Check if file with same name exists in directory (not deleted)
+2. If exists: use existing fileId, get lastVersionId for linking
+3. If not exists: INSERT into files table
+4. INSERT into versions table with prevVersionId = lastVersionId
+5. UPDATE files.lastVersionId to new versionId
+6. Return both file and version info
+
+**TreeResponse JSON:**
+```json
+{
+    "dirs": [
+        {"dirId": 1, "rootId": 1, "parentId": null, "name": "docs", "isDeleted": false, "createdAt": "..."},
+        {"dirId": 2, "rootId": 1, "parentId": 1, "name": "images", "isDeleted": false, "createdAt": "..."}
+    ],
+    "files": [
+        {"fileId": 1, "dirId": 1, "name": "readme.txt", "lastVersionId": 3, "isDeleted": false, "createdAt": "..."}
+    ]
+}
+```
+
+**FileVersion JSON (in list, no content):**
+```json
+{
+    "versionId": 3,
+    "fileId": 1,
+    "prevVersionId": 2,
+    "contentHash": "a591a6d40bf420404a011733cfb7b190d62c65bf0bcda32b57b277d9ad9f146e",
+    "sizeBytes": 1234,
+    "fileModifiedAt": "2026-01-22 10:30:00",
+    "clientIp": "192.168.1.100",
+    "machineName": "WORKSTATION-1",
+    "serverReceivedAt": "2026-01-22 14:55:01"
+}
+```
+
 ---
 
 ## 6. Database Schema
@@ -406,6 +510,60 @@ CREATE INDEX idx_file_entries_root_path ON file_entries(file_root_id, relative_p
 - `relative_path` — Path within root using forward slashes (e.g., "docs/readme.txt")
 - `client_ip` — Captured from HTTP request, not client-provided
 - `server_received_at` — Auto-set on insert via DEFAULT
+
+### 6.3 New Schema: dirs, files, versions
+
+The new schema provides hierarchical directory structure and version history.
+
+**dirs Table:**
+```sql
+CREATE TABLE dirs (
+    dir_id SERIAL PRIMARY KEY,
+    root_id INT NOT NULL,
+    parent_id INT,                    -- NULL = root-level directory
+    name VARCHAR(255) NOT NULL,
+    is_deleted BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_dirs_root ON dirs(root_id);
+CREATE INDEX idx_dirs_parent ON dirs(parent_id);
+```
+
+**files Table:**
+```sql
+CREATE TABLE files (
+    file_id SERIAL PRIMARY KEY,
+    dir_id INT NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    last_version_id BIGINT,           -- Pointer to head of version chain
+    is_deleted BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_files_dir ON files(dir_id);
+```
+
+**versions Table:**
+```sql
+CREATE TABLE versions (
+    version_id BIGSERIAL PRIMARY KEY,
+    file_id INT NOT NULL,
+    prev_version_id BIGINT,           -- Linked list for version history
+    content BYTEA NOT NULL,
+    content_hash CHAR(64) NOT NULL,
+    size_bytes BIGINT NOT NULL,
+    file_modified_at TIMESTAMP,
+    client_ip INET,
+    machine_name VARCHAR(255),
+    server_received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_versions_file ON versions(file_id);
+```
+
+**Design Notes:**
+- `is_deleted` — Soft delete flag, allows recovery
+- `last_version_id` — Points to newest version (head of linked list)
+- `prev_version_id` — Links versions in reverse chronological order
+- No foreign key constraints — integrity maintained in application code
 
 **Schema Creation:** Tables are created automatically on first connection via `CREATE TABLE IF NOT EXISTS`. This is idempotent — safe to run every time.
 
@@ -556,7 +714,7 @@ public FileEntry uploadFile(int rootId, Path filePath, Path rootLocalPath) {
 
 ### 7.4 VersionerSyncClientFrame
 
-UI for the sync client — shows roots table with local mappings and upload button.
+UI for the sync client — shows roots table with local path mappings.
 
 **Layout:**
 ```
@@ -570,18 +728,9 @@ UI for the sync client — shows roots table with local mappings and upload butt
 │  │ backup    │ Backups     │        │ (not mapped)     │    │
 │  └─────────────────────────────────────────────────────┘    │
 ├─────────────────────────────────────────────────────────────┤
-│  [Upload File...]                                            │
-├─────────────────────────────────────────────────────────────┤
 │  (Reserved area for future sync status/log)                 │
 └─────────────────────────────────────────────────────────────┘
 ```
-
-**Upload Button Behavior:**
-- Enabled when: connected AND row selected AND row has local path mapped
-- Opens file dialog starting at root's local path
-- Validates file is within root path
-- Uploads file to server via `syncClient.uploadFile()`
-- Shows success/error message
 
 **Root Mappings Configuration:**
 - Stored in subapp: `Map<Integer, RootMappingCfg> rootMappings`
@@ -589,31 +738,56 @@ UI for the sync client — shows roots table with local mappings and upload butt
 - Value: `RootMappingCfg` containing `Path localPath`
 - Configured in Options dialog (double-click to browse)
 
+**Note:** Manual file upload was removed. Future automatic sync will use these mappings.
+
 ### 7.5 VersionerControlCenterFrame
 
-UI for managing file roots (admin).
+Tree-based DB explorer for managing file roots, directories, files, and version history.
 
 **Layout:**
 ```
-┌─────────────────────────────────────────────────────┐
-│  Status: Connecting... (2/5)    [Connect] [Disconn] │
-├─────────────────────────────────────────────────────┤
-│  ┌─────────────────────────────────────────────┐    │
-│  │ ID │ Name        │ Description    │ Ignore  │    │
-│  ├────┼─────────────┼────────────────┼─────────┤    │
-│  │ 1  │ project_docs│ Main docs      │ *.tmp   │    │
-│  └─────────────────────────────────────────────┘    │
-│                                                     │
-│  [Add Root...]  [Edit Root...]                      │
-│                                                     │
-│  Error: Connection failed after 5 attempts          │
-└─────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────┐
+│  Status: Connected                           [Connect] [Disconnect]     │
+├─────────────────────────────────────────────────────────────────────────┤
+│  [ ] Show deleted                                                       │
+├────────────────────────────┬────────────────────────────────────────────┤
+│                            │                                            │
+│  ▼ project_docs            │  ┌─ Root Properties ─────────────────────┐ │
+│    ▼ docs/                 │  │ Name: project_docs                    │ │
+│        readme.txt          │  │ Description: Main documentation       │ │
+│        guide.md            │  │ Ignore: *.tmp, .git/                  │ │
+│    ▼ src/                  │  │ Created: 2026-01-22 10:30             │ │
+│        main.java           │  │                                       │ │
+│  ▼ backup_files            │  │ [Edit Root...] [Delete Root...]       │ │
+│    ▼ archive/              │  └───────────────────────────────────────┘ │
+│        old.zip             │                                            │
+│                            │                                            │
+├────────────────────────────┴────────────────────────────────────────────┤
+│  [Add Root...]                                          Error label     │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
+
+**Context-Sensitive Detail Panel:**
+- **Root selected:** Shows properties (name, description, ignore, created_at) + Edit/Add Directory/Delete buttons
+- **Directory selected:** Shows path, created_at + Add Subdirectory/Rename/Upload File/Delete buttons
+- **File selected:** Shows version history table + Download/Delete buttons
+
+**Version History Table (when file selected):**
+| # | Modified | Size | Machine |
+|---|----------|------|---------|
+| 3 | 2026-01-22 14:30 | 1.1KB | WORK-1 |
+| 2 | 2026-01-21 09:15 | 1.0KB | WORK-1 |
+| 1 | 2026-01-20 16:00 | 0.9KB | WORK-1 |
+
+**Show Deleted Checkbox:**
+- When checked: re-fetches tree with `?includeDeleted=true`
+- Deleted items shown in gray
 
 **Status Colors:**
 - Green: Connected
 - Orange: Connecting / Retrying
 - Red: Disconnected / Error
+- Gray: Deleted items
 
 ---
 
@@ -726,27 +900,37 @@ source_file: src/main/java/com/sodol/japp/versioner/tests/VersionerTest_02.java
 | Feature | Status |
 |---------|--------|
 | file_roots table + CRUD API | ✓ |
-| file_entries table + upload API | ✓ |
+| file_entries table + upload API (legacy) | ✓ |
+| New schema: dirs, files, versions tables | ✓ |
 | Long-poll change notifications | ✓ |
-| VersionerControlCenter (admin UI) | ✓ |
+| VersionerControlCenter (tree-based DB explorer) | ✓ |
 | VersionerSyncClient (sync agent) | ✓ |
-| Manual file upload | ✓ |
 | Root→local path mappings | ✓ |
+| Tree endpoint (/api/roots/{id}/tree) | ✓ |
+| Version history endpoint (/api/files/{id}/versions) | ✓ |
+| Version download (/api/versions/{id}/content) | ✓ |
+| Soft delete (roots, dirs, files) | ✓ |
+| Show/hide deleted items toggle | ✓ |
+| Create directory (POST /api/dirs) | ✓ |
+| Rename directory (PUT /api/dirs/{id}) | ✓ |
+| Upload file (POST /api/dirs/{id}/files) | ✓ |
+| Control Center: Add Directory button | ✓ |
+| Control Center: Rename Directory button | ✓ |
+| Control Center: Upload File button | ✓ |
 
 ### Future Work
 
 Based on `docs/versioner-requirements.md`, future phases will add:
 
 - **Automatic upload** — File watcher or polling-based change detection
-- **Download** — Manual pull with backup-before-overwrite
-- **Version history** — Browse and retrieve previous versions
 - **Reconnect synchronization** — Compare local state with server on reconnect
 - **Real-time notifications** — File change broadcasts to other clients
 - **Batch comparison API** — Compare local files with server history
+- **Version comparison** — Compare two versions of a file
 
 The current architecture supports these extensions:
 - `ChangeType` enum can add new values (FILES, VERSIONS)
 - `VersionerClient` helpers work with any `DS_Cfg` entity
 - Long-poll infrastructure handles multiple change types
 - Retry logic works for any HTTP operation
-- `file_entries` table stores complete version history
+- `versions` table with linked list supports full version history

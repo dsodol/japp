@@ -2,10 +2,16 @@ package com.sodol.japp.versioner.client;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.versioner.shared.ChangeType;
+import com.sodol.japp.versioner.shared.DirEntry;
 import com.sodol.japp.versioner.shared.FileEntry;
+import com.sodol.japp.versioner.shared.FileInfo;
+import com.sodol.japp.versioner.shared.FileUploadResult;
 import com.sodol.japp.versioner.shared.FileRoot;
+import com.sodol.japp.versioner.shared.FileVersion;
+import com.sodol.japp.versioner.shared.TreeResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -16,7 +22,10 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.Base64;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -363,9 +372,125 @@ public class VersionerClient {
         return post("/api/entries", entry, FileEntry.class);
     }
 
+    /**
+     * Get the directory/file tree for a root.
+     * @param rootId the root ID
+     * @param includeDeleted if true, include soft-deleted items
+     */
+    public TreeResponse getTree(int rootId, boolean includeDeleted) throws IOException {
+        String path = "/api/roots/" + rootId + "/tree";
+        if (includeDeleted) {
+            path += "?includeDeleted=true";
+        }
+        return get(path, TreeResponse.class);
+    }
+
+    /**
+     * Get version history for a file (without content).
+     */
+    public List<FileVersion> getVersions(int fileId) throws IOException {
+        return getList("/api/files/" + fileId + "/versions", FileVersion.class);
+    }
+
+    /**
+     * Download the content of a specific version.
+     */
+    public byte[] downloadVersion(long versionId) throws IOException {
+        return getBinary("/api/versions/" + versionId + "/content");
+    }
+
+    /**
+     * Soft-delete a root and all its contents.
+     */
+    public void deleteRoot(int rootId) throws IOException {
+        delete("/api/roots/" + rootId);
+    }
+
+    /**
+     * Soft-delete a directory and all its contents.
+     */
+    public void deleteDir(int dirId) throws IOException {
+        delete("/api/dirs/" + dirId);
+    }
+
+    /**
+     * Soft-delete a file.
+     */
+    public void deleteFile(int fileId) throws IOException {
+        delete("/api/files/" + fileId);
+    }
+
+    /**
+     * Create a new directory.
+     * @param rootId the root this directory belongs to
+     * @param parentId parent directory ID, or null for root-level
+     * @param name directory name
+     */
+    public DirEntry createDir(int rootId, Integer parentId, String name) throws IOException {
+        DirEntry dir = new DirEntry(rootId, parentId, name);
+        return post("/api/dirs", dir, DirEntry.class);
+    }
+
+    /**
+     * Rename a directory.
+     */
+    public DirEntry renameDir(int dirId, String newName) throws IOException {
+        checkConnected();
+        ObjectNode body = mapper.createObjectNode();
+        body.put("name", newName);
+        String response = request("PUT", "/api/dirs/" + dirId, body.toString(), 200);
+        return deserialize(response, DirEntry.class);
+    }
+
+    /**
+     * Upload a file to a directory.
+     * Creates the file record if it doesn't exist, adds a new version.
+     */
+    public FileUploadResult uploadFile(int dirId, String fileName, byte[] content,
+            String machineName) throws IOException {
+        checkConnected();
+
+        String contentHash = computeSha256(content);
+        String contentBase64 = Base64.getEncoder().encodeToString(content);
+
+        ObjectNode body = mapper.createObjectNode();
+        body.put("name", fileName);
+        body.put("content", contentBase64);
+        body.put("contentHash", contentHash);
+        body.put("sizeBytes", content.length);
+        if (machineName != null) {
+            body.put("machineName", machineName);
+        }
+
+        String response = request("POST", "/api/dirs/" + dirId + "/files", body.toString(), 201);
+        return deserialize(response, FileUploadResult.class);
+    }
+
+    private String computeSha256(byte[] data) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] hash = md.digest(data);
+            StringBuilder sb = new StringBuilder();
+            for (byte b : hash) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new RuntimeException("SHA-256 not available", e);
+        }
+    }
+
     // =========================================================================
     // POJO-level helpers
     // =========================================================================
+
+    private <T extends DS_Cfg> T get(String path, Class<T> responseType) throws IOException {
+        checkConnected();
+        String response = request("GET", path, null, 200);
+        T result = deserialize(response, responseType);
+        log.debug("GET {} -> {}", path, result);
+        return result;
+    }
 
     private <T extends DS_Cfg> T post(String path, DS_Cfg body, Class<T> responseType) throws IOException {
         checkConnected();
@@ -389,6 +514,19 @@ public class VersionerClient {
         List<T> result = deserializeList(response, elementType);
         log.debug("GET {} -> {} items", path, result.size());
         return result;
+    }
+
+    private byte[] getBinary(String path) throws IOException {
+        checkConnected();
+        byte[] result = requestBinary("GET", path, 200);
+        log.debug("GET {} -> {} bytes", path, result.length);
+        return result;
+    }
+
+    private void delete(String path) throws IOException {
+        checkConnected();
+        request("DELETE", path, null, 204);
+        log.debug("DELETE {}", path);
     }
 
     // =========================================================================
@@ -445,6 +583,7 @@ public class VersionerClient {
             case "GET" -> builder.GET();
             case "POST" -> builder.POST(HttpRequest.BodyPublishers.ofString(body));
             case "PUT" -> builder.PUT(HttpRequest.BodyPublishers.ofString(body));
+            case "DELETE" -> builder.DELETE();
             default -> throw new IllegalArgumentException("Unsupported method: " + method);
         }
 
@@ -454,6 +593,31 @@ public class VersionerClient {
             HttpResponse<String> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != expectedStatus) {
                 throw new IOException("Server returned " + response.statusCode() + ": " + response.body());
+            }
+            return response.body();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Request interrupted", e);
+        }
+    }
+
+    private byte[] requestBinary(String method, String path, int expectedStatus) throws IOException {
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
+                .uri(URI.create(serverUrl + path))
+                .timeout(Duration.ofMillis(30_000));
+
+        if (method.equals("GET")) {
+            builder.GET();
+        } else {
+            throw new IllegalArgumentException("Unsupported method for binary: " + method);
+        }
+
+        log.trace("{} {}{} (binary)", method, serverUrl, path);
+
+        try {
+            HttpResponse<byte[]> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
+            if (response.statusCode() != expectedStatus) {
+                throw new IOException("Server returned " + response.statusCode());
             }
             return response.body();
         } catch (InterruptedException e) {

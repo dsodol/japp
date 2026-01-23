@@ -7,7 +7,6 @@ import com.sodol.japp.ui.dstable.DSColumn;
 import com.sodol.japp.ui.dstable.DSColumnType;
 import com.sodol.japp.ui.dstable.DSTable;
 import com.sodol.japp.ui.dstable.DSTableModel;
-import com.sodol.japp.versioner.shared.FileEntry;
 import com.sodol.japp.versioner.shared.FileRoot;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Color;
@@ -17,7 +16,6 @@ import org.eclipse.swt.widgets.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -41,7 +39,6 @@ public class VersionerSyncClientFrame extends SingletonFrame {
     private Button connectButton;
     private Button disconnectButton;
     private DSTable<FileRoot> table;
-    private Button uploadButton;
     private Label errorLabel;
     private Composite reservedArea;
 
@@ -136,19 +133,6 @@ public class VersionerSyncClientFrame extends SingletonFrame {
             }
         });
 
-        // Table selection listener
-        table.getTable().addListener(SWT.Selection, e -> updateUploadButton());
-
-        // Button row
-        Composite buttonRow = new Composite(this, SWT.NONE);
-        buttonRow.setLayout(new GridLayout(2, false));
-        buttonRow.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
-
-        uploadButton = new Button(buttonRow, SWT.PUSH);
-        uploadButton.setText("Upload File...");
-        uploadButton.setEnabled(false);
-        uploadButton.addListener(SWT.Selection, e -> onUpload());
-
         // Error row
         errorLabel = new Label(this, SWT.WRAP);
         errorLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
@@ -192,65 +176,6 @@ public class VersionerSyncClientFrame extends SingletonFrame {
         table.refresh();
     }
 
-    private void onUpload() {
-        FileRoot selected = table.getSelection();
-        if (selected == null) {
-            showError("No root selected");
-            return;
-        }
-
-        Path localPath = subapp.getLocalPath(selected.getId());
-        if (localPath == null) {
-            showError("Root is not mapped to a local path");
-            return;
-        }
-
-        // Open file dialog starting at the root's local path
-        FileDialog dialog = new FileDialog(getShell(), SWT.OPEN);
-        dialog.setText("Select File to Upload");
-        dialog.setFilterPath(localPath.toString());
-
-        String selectedFile = dialog.open();
-        if (selectedFile == null) {
-            return;  // User cancelled
-        }
-
-        Path filePath = Path.of(selectedFile);
-
-        // Verify file is within the root's local path
-        if (!filePath.startsWith(localPath)) {
-            showError("File must be within the root's local path: " + localPath);
-            return;
-        }
-
-        // Upload the file
-        try {
-            FileEntry entry = subapp.getSyncClient().uploadFile(selected.getId(), filePath, localPath);
-            clearError();
-            log.info("Uploaded file: {} (id={})", entry.getRelativePath(), entry.getId());
-
-            // Show success in reserved area or status
-            MessageBox msgBox = new MessageBox(getShell(), SWT.ICON_INFORMATION | SWT.OK);
-            msgBox.setText("Upload Successful");
-            msgBox.setMessage("Uploaded: " + entry.getRelativePath() + "\nSize: " + entry.getSizeBytes() + " bytes");
-            msgBox.open();
-
-        } catch (IOException e) {
-            log.error("Upload failed: {}", e.getMessage(), e);
-            showError("Upload failed: " + e.getMessage());
-        }
-    }
-
-    private void updateUploadButton() {
-        if (uploadButton == null || uploadButton.isDisposed()) return;
-
-        boolean connected = subapp.isConnected();
-        FileRoot selected = table.getSelection();
-        boolean hasMappedSelection = selected != null && subapp.getLocalPath(selected.getId()) != null;
-
-        uploadButton.setEnabled(connected && hasMappedSelection);
-    }
-
     // =========================================================================
     // Connection Callbacks (called from subapp via Display.asyncExec)
     // =========================================================================
@@ -266,7 +191,6 @@ public class VersionerSyncClientFrame extends SingletonFrame {
 
         connectButton.setEnabled(false);
         disconnectButton.setEnabled(true);
-        uploadButton.setEnabled(false);
 
         clearError();
         statusLabel.getParent().layout(true);
@@ -288,7 +212,6 @@ public class VersionerSyncClientFrame extends SingletonFrame {
         statusLabel.getParent().layout(true);
 
         refreshRoots();
-        updateUploadButton();
     }
 
     /**
@@ -302,7 +225,6 @@ public class VersionerSyncClientFrame extends SingletonFrame {
 
         connectButton.setEnabled(true);
         disconnectButton.setEnabled(false);
-        uploadButton.setEnabled(false);
 
         if (reason != null) {
             showError(reason);
