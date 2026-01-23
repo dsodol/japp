@@ -108,4 +108,6 @@ public interface App {
 
     DefaultSubapp getdefaultSubapp();
 
+    void setSaveHandler(Runnable handler);
+
 }

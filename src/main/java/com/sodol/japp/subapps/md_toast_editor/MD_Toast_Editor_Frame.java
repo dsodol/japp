@@ -144,8 +144,9 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
             return null;
         });
 
-        hostObject.addMethod("contentChanged", args -> {
-            getDisplay().asyncExec(this::onContentChanged);
+        hostObject.addMethod("dirtyStateChanged", args -> {
+            boolean isDirty = args.length > 0 && Boolean.parseBoolean(String.valueOf(args[0]));
+            getDisplay().asyncExec(() -> onDirtyStateChanged(isDirty));
             return null;
         });
 
@@ -199,12 +200,15 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
     }
 
     /**
-     * Called when editor content changes.
+     * Called when editor dirty state changes (from JS doc.eq() comparison).
      */
-    private void onContentChanged() {
-        if (!dirty) {
-            dirty = true;
+    private void onDirtyStateChanged(boolean isDirty) {
+        if (dirty != isDirty) {
+            dirty = isDirty;
             updateTitle();
+            if (getFrameState() == FrameState.ACTIVE_FOCUS) {
+                getApp().setSaveHandler(dirty ? this::save : null);
+            }
         }
     }
 
@@ -235,7 +239,7 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
 
         // Escape content for JavaScript string
         String escaped = escapeJsString(content);
-        executeScript("setMarkdown('" + escaped + "'); clearDirty();");
+        executeScript("loadMarkdown('" + escaped + "'); markSaved();");
         dirty = false;
     }
 
@@ -268,7 +272,8 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
             try {
                 Files.writeString(filePath, content, StandardCharsets.UTF_8);
                 dirty = false;
-                executeScript("clearDirty()");
+                getApp().setSaveHandler(null);  // Disable save button
+                executeScript("markSaved()");
                 updateTitle();
                 log.info("Saved: {}", filePath);
             } catch (IOException e) {
@@ -328,7 +333,8 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
             try {
                 Files.writeString(filePath, content, StandardCharsets.UTF_8);
                 dirty = false;
-                executeScript("clearDirty()");
+                getApp().setSaveHandler(null);  // Disable save button
+                executeScript("markSaved()");
                 updateTitle();
                 log.info("Saved: {}", filePath);
             } catch (IOException e) {
@@ -373,11 +379,13 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
     @Override
     public void onFrameStateChanged(FrameState oldState, FrameState newState) {
         if (newState == FrameState.ACTIVE_FOCUS) {
-            // Take Save menu ownership
-            getApp().getMenu().setSaveHandler(this::save);
+            // Take Save menu ownership (only enable if dirty)
+            if (dirty) {
+                getApp().setSaveHandler(this::save);
+            }
         } else if (oldState == FrameState.ACTIVE_FOCUS) {
             // Release Save menu
-            getApp().getMenu().setSaveHandler(null);
+            getApp().setSaveHandler(null);
         }
     }
 

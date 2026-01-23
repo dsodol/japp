@@ -48,6 +48,7 @@
         var currentMode = 'editor';  // 'editor' or 'viewer'
         var viewerContent = '';      // Stores markdown when in viewer mode
         window._isDirty = false;
+        var savedDoc = null;  // ProseMirror document at last save/load point
 
         // =========================================================================
         // Initialize Editor
@@ -69,11 +70,18 @@
                             callHostObject('editorReady');
                         },
                         change: function() {
-                            window._isDirty = true;
-                            callHostObject('contentChanged');
+                            if (!savedDoc) return;  // Not yet initialized
+                            var currentDoc = editor.getCurrentModeEditor().view.state.doc;
+                            var nowDirty = !currentDoc.eq(savedDoc);
+                            if (nowDirty !== window._isDirty) {
+                                window._isDirty = nowDirty;
+                                callHostObject('dirtyStateChanged', nowDirty);
+                            }
                         }
                     }
                 });
+                // Capture initial document state after editor is created
+                savedDoc = editor.getCurrentModeEditor().view.state.doc;
             } catch (e) {
                 console.error('Failed to initialize Toast UI Editor:', e);
                 window._initError = e.message || String(e);
@@ -126,6 +134,17 @@
             return true;
         }
 
+        // Load content without triggering dirty state (for programmatic loading)
+        function loadMarkdown(md) {
+            if (!editorReady || !editor) return false;
+            var oldSavedDoc = savedDoc;
+            savedDoc = null;  // Disable change handler during load
+            editor.setMarkdown(md);
+            savedDoc = oldSavedDoc;  // Restore
+            setTimeout(function() { scrollToTop(); }, 50);
+            return true;
+        }
+
         function scrollToTop() {
             // Scroll editor to top after content load
             if (currentMode === 'editor' && editor) {
@@ -163,8 +182,12 @@
             return window._isDirty || false;
         }
 
-        function clearDirty() {
-            window._isDirty = false;
+        function markSaved() {
+            savedDoc = editor ? editor.getCurrentModeEditor().view.state.doc : null;
+            if (window._isDirty) {
+                window._isDirty = false;
+                callHostObject('dirtyStateChanged', false);
+            }
         }
 
         function focus() {
@@ -285,11 +308,15 @@
 
         // Helper to call Java methods via DS_HostObject
         // Uses chrome.webview.hostObjects.sync for synchronous calls
-        function callHostObject(methodName) {
+        function callHostObject(methodName, arg) {
             try {
                 var hostObj = chrome.webview.hostObjects.sync.toastEditor;
                 if (hostObj && typeof hostObj[methodName] === 'function') {
-                    hostObj[methodName]();
+                    if (arg !== undefined) {
+                        hostObj[methodName](String(arg));
+                    } else {
+                        hostObj[methodName]();
+                    }
                 }
             } catch (e) {
                 console.log('HostObject call failed (' + methodName + '):', e);

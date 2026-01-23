@@ -80,6 +80,7 @@ public class IconCache {
     public static final IconDef FOLDER_OPEN = IconDef.of("data/google_icons/01_file_operations/open.png").scale(0.67);
     public static final IconDef CHEVRON_LEFT = IconDef.of("data/google_icons/04_navigation/chevron_left.png").scale(0.67);
     public static final IconDef MD_EDITOR = IconDef.of("data/google_icons/01_file_operations/file.png").scale(0.67);
+    public static final IconDef SAVE = IconDef.of("data/google_icons/01_file_operations/save.png").scale(0.67);
 
     // Multi-image (.ico)
     public static final IcoDef APP = IcoDef.of("data/icons/ds_cw.ico");

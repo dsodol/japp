@@ -426,6 +426,12 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     }
 
     @Override
+    public void setSaveHandler(Runnable handler) {
+        appMenu.setSaveHandler(handler);
+        toolbar.setSaveHandler(handler);
+    }
+
+    @Override
     public List<String> getAppClasses() {
         return appClasses;
     }

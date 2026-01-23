@@ -122,6 +122,10 @@ public class TextEditorFrame extends ContentFrame implements DS_SingleRowCfg {
             dirty = !currentText.equals(savedContent);
             if (dirty != wasDirty) {
                 updateTabText();
+                // Update save button
+                if (getFrameState() == FrameState.ACTIVE_FOCUS) {
+                    getApp().setSaveHandler(dirty ? this::save : null);
+                }
             }
         });
 
@@ -168,9 +172,11 @@ public class TextEditorFrame extends ContentFrame implements DS_SingleRowCfg {
         super.onFrameStateChanged(oldState, newState);
 
         if (newState == FrameState.ACTIVE_FOCUS) {
-            // Gaining app focus — take control of menus
+            // Gaining app focus — take control of menus (only enable save if dirty)
+            if (dirty) {
+                getApp().setSaveHandler(this::save);
+            }
             BaseAppMenu menu = getApp().getMenu();
-            menu.setSaveHandler(this::save);
             menu.setSaveAsHandler(this::saveAs);
             menu.setUndoHandler(this::undo);
             menu.setRedoHandler(this::redo);
@@ -180,8 +186,8 @@ public class TextEditorFrame extends ContentFrame implements DS_SingleRowCfg {
             menu.setSelectAllHandler(textWidget::selectAll);
         } else if (oldState == FrameState.ACTIVE_FOCUS) {
             // Losing app focus — release control
+            getApp().setSaveHandler(null);
             BaseAppMenu menu = getApp().getMenu();
-            menu.setSaveHandler(null);
             menu.setSaveAsHandler(null);
             menu.setUndoHandler(null);
             menu.setRedoHandler(null);
@@ -217,6 +223,7 @@ public class TextEditorFrame extends ContentFrame implements DS_SingleRowCfg {
             Files.writeString(filePath, textWidget.getText());
             savedContent = textWidget.getText();
             dirty = false;
+            getApp().setSaveHandler(null);  // Disable save button
             updateTabText();
             log.info("Saved file: {}", filePath);
             return true;
@@ -274,6 +281,9 @@ public class TextEditorFrame extends ContentFrame implements DS_SingleRowCfg {
             dirty = !previousText.equals(savedContent);
             if (dirty != wasDirty) {
                 updateTabText();
+                if (getFrameState() == FrameState.ACTIVE_FOCUS) {
+                    getApp().setSaveHandler(dirty ? this::save : null);
+                }
             }
         } finally {
             undoInProgress = false;
@@ -296,6 +306,9 @@ public class TextEditorFrame extends ContentFrame implements DS_SingleRowCfg {
             dirty = !nextText.equals(savedContent);
             if (dirty != wasDirty) {
                 updateTabText();
+                if (getFrameState() == FrameState.ACTIVE_FOCUS) {
+                    getApp().setSaveHandler(dirty ? this::save : null);
+                }
             }
         } finally {
             undoInProgress = false;

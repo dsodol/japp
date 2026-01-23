@@ -204,7 +204,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         /// /////////////////////////////////////
 
-        this.toolbar = new BaseAppToolbar(this.appFontDataCfg.toFontData(), shell);
+        this.toolbar = new BaseAppToolbar(this.appFontDataCfg.toFontData(), shell, iconCache);
 
         //Label label = new Label(toolbar.getSection(0), SWT.NONE);
         //label.setFont(toolbar.getFont());
