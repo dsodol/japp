@@ -1281,11 +1281,20 @@ public class FilePanel extends Composite {
                 WatchKey key = watchService.take();
 
                 for (WatchEvent<?> event : key.pollEvents()) {
-                    lastChangeTime = System.currentTimeMillis();
+                    WatchEvent.Kind<?> kind = event.kind();
+
+                    if (kind == StandardWatchEventKinds.OVERFLOW) {
+                        // Too many events, fall back to full refresh
+                        scheduleFullRefresh();
+                        continue;
+                    }
+
+                    Path changedFile = (Path) event.context();
+                    log.trace("File system event: {} on {}", kind.name(), changedFile);
+
+                    scheduleUpdate(kind, changedFile);
                 }
                 key.reset();
-
-                scheduleRefresh();
 
             } catch (InterruptedException | ClosedWatchServiceException e) {
                 break;
@@ -1293,7 +1302,28 @@ public class FilePanel extends Composite {
         }
     }
 
-    private void scheduleRefresh() {
+    private void scheduleUpdate(WatchEvent.Kind<?> kind, Path fileName) {
+        if (isDisposed()) return;
+
+        Display display = getDisplay();
+        if (display == null || display.isDisposed()) return;
+
+        display.asyncExec(() -> {
+            if (isDisposed() || fileTable == null || fileTable.isDisposed()) return;
+
+            File file = new File(currentDirectory, fileName.toString());
+
+            if (kind == StandardWatchEventKinds.ENTRY_CREATE) {
+                addFileToTable(file);
+            } else if (kind == StandardWatchEventKinds.ENTRY_DELETE) {
+                removeFileFromTable(fileName.toString());
+            } else if (kind == StandardWatchEventKinds.ENTRY_MODIFY) {
+                updateFileInTable(fileName.toString(), file);
+            }
+        });
+    }
+
+    private void scheduleFullRefresh() {
         if (isDisposed()) return;
 
         Display display = getDisplay();
@@ -1301,11 +1331,7 @@ public class FilePanel extends Composite {
 
         display.asyncExec(() -> {
             if (isDisposed()) return;
-            display.timerExec((int) DEBOUNCE_MS, () -> {
-                if (System.currentTimeMillis() - lastChangeTime >= DEBOUNCE_MS) {
-                    refreshPreservingSelection();
-                }
-            });
+            refreshPreservingSelection();
         });
     }
 
@@ -1315,7 +1341,97 @@ public class FilePanel extends Composite {
         File selectedFile = getSelectedFile();
         navigateToDirectory(currentDirectory, selectedFile);
 
-        log.trace("Auto-refreshed due to file system change");
+        log.trace("Full refresh due to overflow or manual trigger");
+    }
+
+    private void addFileToTable(File file) {
+        if (!file.exists()) return;
+
+        // Check if already in table (avoid duplicates)
+        for (int i = 0; i < fileTable.getItemCount(); i++) {
+            File f = (File) fileTable.getItem(i).getData();
+            if (f != null && f.getName().equals(file.getName())) {
+                return; // Already exists
+            }
+        }
+
+        // Find correct sorted position
+        int insertIndex = findInsertPosition(file);
+
+        TableItem item = new TableItem(fileTable, SWT.NONE, insertIndex);
+        populateTableItem(item, file);
+
+        log.trace("Added to table: {}", file.getName());
+    }
+
+    private int findInsertPosition(File newFile) {
+        // Skip ".." entry if present
+        int startIndex = 0;
+        if (fileTable.getItemCount() > 0) {
+            TableItem firstItem = fileTable.getItem(0);
+            if (Boolean.TRUE.equals(firstItem.getData("isParent"))) {
+                startIndex = 1;
+            }
+        }
+
+        // Directories come before files
+        boolean isNewDir = newFile.isDirectory();
+
+        for (int i = startIndex; i < fileTable.getItemCount(); i++) {
+            File existingFile = (File) fileTable.getItem(i).getData();
+            if (existingFile == null) continue;
+
+            boolean isExistingDir = existingFile.isDirectory();
+
+            // Directories before files
+            if (isNewDir && !isExistingDir) {
+                return i;
+            }
+            if (!isNewDir && isExistingDir) {
+                continue; // Keep looking past directories
+            }
+
+            // Same type - sort alphabetically (case-insensitive)
+            if (newFile.getName().compareToIgnoreCase(existingFile.getName()) < 0) {
+                return i;
+            }
+        }
+
+        return fileTable.getItemCount(); // Add at end
+    }
+
+    private void removeFileFromTable(String fileName) {
+        for (int i = 0; i < fileTable.getItemCount(); i++) {
+            TableItem item = fileTable.getItem(i);
+            File f = (File) item.getData();
+            if (f != null && f.getName().equals(fileName)) {
+                item.dispose();
+                log.trace("Removed from table: {}", fileName);
+                return;
+            }
+        }
+    }
+
+    private void updateFileInTable(String fileName, File file) {
+        for (int i = 0; i < fileTable.getItemCount(); i++) {
+            TableItem item = fileTable.getItem(i);
+            File f = (File) item.getData();
+            if (f != null && f.getName().equals(fileName)) {
+                // Update the data reference
+                item.setData(file);
+
+                // Update size column (files only)
+                if (file.isFile()) {
+                    item.setText(2, formatFileSize(file.length()));
+                }
+
+                // Update modified date column
+                item.setText(3, formatDate(file.lastModified()));
+
+                log.trace("Updated in table: {}", fileName);
+                return;
+            }
+        }
     }
 
     // =========================================================================

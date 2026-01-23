@@ -2,6 +2,7 @@ package com.sodol.japp.subapps.poc.literator;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sodol.japp.core.FrameState;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
@@ -46,6 +47,9 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
     private Button autoRefreshCheckbox;
     private Runnable refreshTimerTask;
 
+    // Deferred heavy content creation
+    private boolean heavyContentCreated = false;
+
     public LiteratorPoc_01_Frame(Subapp owner) {
         super(owner);
         createContent();
@@ -60,18 +64,26 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
 
     @Override
     public ObjectNode getPersistenceSuffix() {
-        int[] w = mainSash.getWeights();
-        editorWeight = w[0];
-        sourceViewWeight = w[1];
-        actualDomWeight = w[2];
+        // Only read weights if heavy content exists (sash has children)
+        if (heavyContentCreated) {
+            int[] w = mainSash.getWeights();
+            editorWeight = w[0];
+            sourceViewWeight = w[1];
+            actualDomWeight = w[2];
+        }
+        // Otherwise keep the current field values (defaults or previously loaded)
         return super.getPersistenceSuffix();
     }
 
     @Override
     public void loadPersistenceSuffix(ObjectNode suffix) {
         super.loadPersistenceSuffix(suffix);
-        mainSash.setWeights(new int[]{editorWeight, sourceViewWeight, actualDomWeight});
-        mainSash.layout(true);
+        // Only apply weights if heavy content already created;
+        // otherwise createHeavyContent() will use the loaded field values
+        if (heavyContentCreated) {
+            mainSash.setWeights(new int[]{editorWeight, sourceViewWeight, actualDomWeight});
+            mainSash.layout(true);
+        }
     }
 
     // === Content ===
@@ -116,7 +128,18 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
         mainSash = new DS_SashForm(this, SWT.HORIZONTAL);
         mainSash.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        // Editor
+        // Apply weights (children will be added in createHeavyContent)
+        // Weights will be reapplied after children are created
+
+        log.debug("LiteratorPoc_01_Frame lightweight content created");
+    }
+
+    /**
+     * Creates heavyweight components (WebView, DOMSourceViews).
+     * Called on first visibility.
+     */
+    private void createHeavyContent() {
+        // Editor (contains WebView)
         editor = new LiteratorEditor(mainSash, SWT.NONE);
 
         // DOMSourceView (debug - shows Java model)
@@ -129,7 +152,7 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
         // Wire selection sync to sourceView
         editor.setOnSelectionChange((elementId, start, end) -> sourceView.setSelection(elementId, start, end));
 
-        // Apply weights
+        // Apply weights now that children exist
         mainSash.setWeights(new int[]{editorWeight, sourceViewWeight, actualDomWeight});
 
         // Load test content and refresh
@@ -139,7 +162,27 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
         // Initial DOM refresh after page loads
         getDisplay().timerExec(500, this::refreshActualDom);
 
-        log.debug("LiteratorPoc_01_Frame created");
+        // Re-layout to show new content
+        mainSash.layout(true);
+        layout(true);
+
+        log.debug("LiteratorPoc_01_Frame heavyweight content created");
+    }
+
+    // === State Changes ===
+
+    @Override
+    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
+        if (!heavyContentCreated && isVisible(newState)) {
+            createHeavyContent();
+            heavyContentCreated = true;
+        }
+        super.onFrameStateChanged(oldState, newState);
+    }
+
+    private boolean isVisible(FrameState state) {
+        return state == FrameState.ROUTED_FOREGROUND
+            || state == FrameState.ACTIVE_FOCUS;
     }
 
     private void loadTestContent() {
@@ -162,6 +205,10 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
     // === Stats ===
 
     private void logInputStats() {
+        if (editor == null) {
+            log.warn("logInputStats: editor not yet created");
+            return;
+        }
         editor.getInputStats(result -> log.info("Input stats: {}", result));
         log.info("SourceView stats: {}", sourceView.getStats());
     }
