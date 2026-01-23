@@ -6,6 +6,7 @@ out/
 
 logs/
 data_runtime/
+test_reports/
 
 
 # Build number (local counter)
