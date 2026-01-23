@@ -3,6 +3,7 @@ package com.sodol.japp.subapps.md_toast_editor;
 import com.sodol.japp.core.*;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.ui.dialogs.UnsavedChangesDialog;
 import com.sodol.japp.webview2.DS_HostObject;
 import com.sodol.japp.webview2.DS_WebView2;
 import org.eclipse.swt.SWT;
@@ -373,19 +374,20 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
             return;
         }
 
-        MessageBox mb = new MessageBox(getShell(),
-            SWT.ICON_QUESTION | SWT.YES | SWT.NO | SWT.CANCEL);
-        mb.setText("Save Changes?");
-        mb.setMessage("Save changes to " + getTitle().replace("*", "") + "?");
+        UnsavedChangesDialog dialog = new UnsavedChangesDialog(
+            getShell(),
+            getTitle().replace("*", "")
+        );
 
-        int result = mb.open();
+        UnsavedChangesDialog.Result result = dialog.open();
 
-        if (result == SWT.CANCEL) {
-            callback.accept(false);  // Veto exit
-        } else if (result == SWT.NO) {
-            callback.accept(true);   // Discard changes
-        } else {
-            saveWithCallback(() -> callback.accept(true));
+        switch (result) {
+            case CANCEL -> callback.accept(false);
+            case DISCARD -> {
+                close();              // Close immediately — user's decision is final
+                callback.accept(true);     // Continue to next frame
+            }
+            case SAVE -> saveWithCallback(() -> callback.accept(true));
         }
     }
 
@@ -409,7 +411,7 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
                     }
                     try {
                         Files.writeString(filePath, content, StandardCharsets.UTF_8);
-                        closeFrame();
+                        close();
                     } catch (IOException e) {
                         log.error("Failed to save on close: {}", e.getMessage());
                     }
@@ -418,12 +420,7 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
             }
             // SWT.NO - fall through to close without saving
         }
-        closeFrame();
-    }
-
-    private void closeFrame() {
-        subapp.onFrameClosed(this);
-        dispose();
+        close();
     }
 
     private void updateTitle() {

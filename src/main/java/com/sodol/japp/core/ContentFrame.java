@@ -198,6 +198,18 @@ public abstract class ContentFrame extends Composite {
         callback.accept(true);  // Default: allow
     }
 
+    /**
+     * Close this frame completely: notify subapp, remove from panel, dispose.
+     * Use this instead of dispose() when closing a frame from code.
+     *
+     * SingletonFrame overrides to hide instead of dispose.
+     */
+    public void close() {
+        ownerSubapp.onFrameClosed(this);
+        getApp().removeFrame(this);
+        dispose();
+    }
+
     // =========================================================================
     // Access
     // =========================================================================

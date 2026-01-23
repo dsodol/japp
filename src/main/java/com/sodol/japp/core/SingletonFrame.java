@@ -25,4 +25,12 @@ public abstract class SingletonFrame extends ContentFrame {
     public void handleCloseRequest() {
         this.getApp().hide(this);
     }
+
+    /**
+     * Singleton frames hide instead of disposing.
+     */
+    @Override
+    public void close() {
+        getApp().hide(this);
+    }
 }
