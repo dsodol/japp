@@ -1,5 +1,6 @@
 package com.sodol.japp.subapps.md_toast_editor;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.*;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_ORM;
@@ -68,11 +69,6 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
     }
 
     @Override
-    public boolean getDefaultPinned() {
-        return true;
-    }
-
-    @Override
     public void createContent() {
         log.info("Creating MD_Toast_Editor_Frame: {}", getTitle());
 
@@ -106,7 +102,7 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
         Composite center = toolbar.getSectionCenter();
         spellCheckButton = new Button(center, SWT.CHECK);
         spellCheckButton.setText("Spell Check");
-        spellCheckButton.setSelection(true);
+        spellCheckButton.setSelection(false);
         spellCheckButton.addListener(SWT.Selection, e -> {
             boolean enabled = spellCheckButton.getSelection();
             executeScript("setSpellCheck(" + enabled + ")");
@@ -162,26 +158,44 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
         // Register host object
         webView.addHostObjectToScript("toastEditor", hostObject);
 
-        // Load editor HTML
+        // Load editor HTML, then initialize with content
         Path editorPath = getApp().getWorkingDirectory().resolve("data/toastui/editor.html");
         log.debug("Loading editor from: {}", editorPath);
-        webView.navigate(editorPath.toUri().toString());
+        webView.navigate(editorPath.toUri().toString(), this::onNavigationComplete);
+    }
+
+    /**
+     * Called when editor.html has finished loading.
+     * Initializes the editor with file content (via initialValue = no dirty flag).
+     */
+    private void onNavigationComplete() {
+        log.debug("Navigation complete, initializing editor for: {}", getTitle());
+
+        String content = "";
+        if (filePath != null && Files.exists(filePath)) {
+            try {
+                content = Files.readString(filePath, StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                log.error("Failed to read file: {}", filePath, e);
+            }
+        } else if (pendingContent != null) {
+            content = pendingContent;
+            pendingContent = null;
+        }
+        String escaped = escapeJsString(content);
+        executeScript("initEditor('" + escaped + "')");
     }
 
     /**
      * Called when Toast UI Editor signals it's ready.
+     * Content is already loaded via initEditor() in onWebViewReady().
      */
     private void onEditorReady() {
         editorReady = true;
         log.info("Toast UI Editor ready for: {}", getTitle());
 
-        // Load file content if we have a file
-        if (filePath != null && Files.exists(filePath)) {
-            loadFileContent();
-        } else if (pendingContent != null) {
-            setMarkdown(pendingContent);
-            pendingContent = null;
-        }
+        // Initialize spell check to off (match UI default)
+        executeScript("setSpellCheck(false)");
     }
 
     /**
@@ -471,5 +485,11 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
 
     public boolean isDirty() {
         return dirty;
+    }
+
+    @Override
+    public ObjectNode getPersistenceSuffix() {
+        ObjectNode node = super.getPersistenceSuffix();
+        return node;
     }
 }

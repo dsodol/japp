@@ -57,7 +57,7 @@
                 editor = new toastui.Editor({
                     el: document.querySelector('#editor'),
                     height: '100%',
-                    initialEditType: 'markdown',
+                    initialEditType: 'wysiwyg',
                     previewStyle: 'vertical',
                     usageStatistics: false,
                     initialValue: initialContent || '',
@@ -96,8 +96,12 @@
             }
         }
 
-        // Initial creation
-        createEditor('');
+        // Initialize editor with content (called from Java)
+        function initEditor(content) {
+            if (editor) return false;  // Already initialized
+            createEditor(content || '');
+            return true;
+        }
 
         // =========================================================================
         // API Functions for Java (called via browser.evaluate)

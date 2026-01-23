@@ -249,9 +249,16 @@ public class DS_WebView2 extends DS_CustomControl {
     }
 
     public void navigate(String url) {
+        navigate(url, null);
+    }
+
+    public void navigate(String url, Runnable onComplete) {
         long wvAddr = this.webviewAddr;
         if (wvAddr == 0) {
             log.warn("navigate: webview not ready");
+            if (onComplete != null) {
+                getDisplay().asyncExec(onComplete);
+            }
             return;
         }
         // log.trace("navigate: {}", url);
@@ -261,6 +268,11 @@ public class DS_WebView2 extends DS_CustomControl {
 
         MemorySegment vtblPtr = wv.get(ValueLayout.ADDRESS, 0);
         MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
+
+        if (onComplete != null) {
+            registerNavigationCompletedHandler(wv, vtbl, onComplete);
+        }
+
         MemorySegment fn = ICoreWebView2Vtbl.Navigate(vtbl);
         int hr = ICoreWebView2Vtbl.Navigate.invoke(fn, wv, toWideString(url));
         // log.trace("navigate: hr=0x{}", Integer.toHexString(hr));
