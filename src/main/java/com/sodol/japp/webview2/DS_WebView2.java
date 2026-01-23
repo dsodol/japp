@@ -95,6 +95,29 @@ public class DS_WebView2 extends DS_CustomControl {
     private final AtomicInteger navigationCompletedHandlerRefCount = new AtomicInteger(1);
     private MemorySegment navigationCompletedToken;
 
+    // ========== AcceleratorKeyPressed handler ==========
+    private AcceleratorKeyFilter acceleratorKeyFilter;
+    private MemorySegment acceleratorKeyHandlerInstance;
+    private MemorySegment acceleratorKeyHandlerVtbl;
+    private final AtomicInteger acceleratorKeyHandlerRefCount = new AtomicInteger(1);
+
+    /**
+     * Filter for accelerator keys. By default, ALL accelerators are BLOCKED.
+     * Return true from the filter to ALLOW a key through to the browser.
+     */
+    @FunctionalInterface
+    public interface AcceleratorKeyFilter {
+        /**
+         * Called when an accelerator key is pressed.
+         * @param virtualKey Windows virtual key code (e.g., 'S' = 0x53, VK_F5 = 0x74)
+         * @param ctrl true if Ctrl is held
+         * @param shift true if Shift is held
+         * @param alt true if Alt is held
+         * @return true to ALLOW key through to browser, false to BLOCK (default)
+         */
+        boolean allowKey(int virtualKey, boolean ctrl, boolean shift, boolean alt);
+    }
+
     /**
      * Handler interface for intercepted web resource requests.
      */
@@ -460,6 +483,41 @@ public class DS_WebView2 extends DS_CustomControl {
      * @param name JavaScript name for the object (e.g., "myHost")
      * @param hostObject the DS_HostObject with registered methods
      */
+    /**
+     * Set filter for accelerator keys (Ctrl+*, Alt+*, F-keys).
+     * By default, ALL accelerators are BLOCKED (no browser shortcuts work).
+     * The filter is called for each accelerator key - return true to ALLOW it through.
+     *
+     * @param filter callback that returns true to ALLOW key, false to BLOCK
+     */
+    public void setAcceleratorKeyFilter(AcceleratorKeyFilter filter) {
+        this.acceleratorKeyFilter = filter;
+    }
+
+    // ========== Static: Modifier Key State ==========
+
+    /**
+     * Check if Ctrl key is currently pressed.
+     * Call from within AcceleratorKeyHandler to check modifier state.
+     */
+    public static boolean isCtrlDown() {
+        return getKeyState(0x11) < 0;  // VK_CONTROL
+    }
+
+    /**
+     * Check if Shift key is currently pressed.
+     */
+    public static boolean isShiftDown() {
+        return getKeyState(0x10) < 0;  // VK_SHIFT
+    }
+
+    /**
+     * Check if Alt key is currently pressed.
+     */
+    public static boolean isAltDown() {
+        return getKeyState(0x12) < 0;  // VK_MENU
+    }
+
     public void addHostObjectToScript(String name, DS_HostObject hostObject) {
         long wvAddr = this.webviewAddr;
         if (wvAddr == 0) {
@@ -567,6 +625,7 @@ public class DS_WebView2 extends DS_CustomControl {
         this.webviewAddr = wv.address();
 
         registerWebMessageHandler(wv, wvVtbl);
+        registerAcceleratorKeyHandler(ctrl, ctrlVtbl);
 
         // log.trace("[VW02] onControllerCreated: about to call asyncExec, display={}, isDisposed={}", getDisplay(), isDisposed());
         getDisplay().asyncExec(this::onControllerReady);
@@ -587,6 +646,24 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment addFn = ICoreWebView2Vtbl.add_WebMessageReceived(wvVtbl);
         int hr = ICoreWebView2Vtbl.add_WebMessageReceived.invoke(addFn, wv, webMessageHandlerInstance, tokenOut);
         // log.info("registerWebMessageHandler: hr=0x{}", Integer.toHexString(hr));
+    }
+
+    private void registerAcceleratorKeyHandler(MemorySegment ctrl, MemorySegment ctrlVtbl) {
+        // Always register - blocks all accelerators by default
+        // Reuse WebMessageReceivedEventHandler layout - same structure (4 pointers)
+        acceleratorKeyHandlerVtbl = arena.allocate(ICoreWebView2WebMessageReceivedEventHandlerVtbl.layout());
+        ICoreWebView2WebMessageReceivedEventHandlerVtbl.QueryInterface(acceleratorKeyHandlerVtbl, createQueryInterfaceStub());
+        ICoreWebView2WebMessageReceivedEventHandlerVtbl.AddRef(acceleratorKeyHandlerVtbl, createAddRefStub(acceleratorKeyHandlerRefCount));
+        ICoreWebView2WebMessageReceivedEventHandlerVtbl.Release(acceleratorKeyHandlerVtbl, createReleaseStub(acceleratorKeyHandlerRefCount));
+        ICoreWebView2WebMessageReceivedEventHandlerVtbl.Invoke(acceleratorKeyHandlerVtbl, createAcceleratorKeyInvokeStub());
+
+        acceleratorKeyHandlerInstance = arena.allocate(ICoreWebView2WebMessageReceivedEventHandler.layout());
+        acceleratorKeyHandlerInstance.set(ValueLayout.ADDRESS, 0, acceleratorKeyHandlerVtbl);
+
+        MemorySegment tokenOut = arena.allocate(EventRegistrationToken.layout());
+        MemorySegment addFn = ICoreWebView2ControllerVtbl.add_AcceleratorKeyPressed(ctrlVtbl);
+        int hr = ICoreWebView2ControllerVtbl.add_AcceleratorKeyPressed.invoke(addFn, ctrl, acceleratorKeyHandlerInstance, tokenOut);
+        log.info("registerAcceleratorKeyHandler: hr=0x{}", Integer.toHexString(hr));
     }
 
     private void onControllerReady() {
@@ -993,6 +1070,123 @@ public class DS_WebView2 extends DS_CustomControl {
         }
     }
 
+    private MemorySegment createAcceleratorKeyInvokeStub() {
+        try {
+            MethodHandle mh = MethodHandles.lookup()
+                    .findVirtual(this.getClass(), "acceleratorKeyInvoke",
+                            MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class, MemorySegment.class))
+                    .bindTo(this);
+            return Linker.nativeLinker().upcallStub(mh,
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT,
+                            ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS),
+                    arena);
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /**
+     * Invoke callback for AcceleratorKeyPressed event.
+     * EventArgs vtable slots:
+     *   3: get_KeyEventKind  -> int (0=KeyDown, 1=KeyUp, 2=SystemKeyDown, 3=SystemKeyUp)
+     *   4: get_VirtualKey    -> int (Windows VK code)
+     *   8: put_Handled       -> void (int handled)
+     *
+     * Default behavior: BLOCK all accelerators.
+     * Filter can return true to ALLOW specific keys through.
+     */
+    @SuppressWarnings("unused")
+    private int acceleratorKeyInvoke(MemorySegment self, MemorySegment sender, MemorySegment argsRaw) {
+        try {
+            // Reinterpret args to access vtable
+            MemorySegment args = argsRaw.reinterpret(8, arena, null);  // Just need vtbl pointer
+            MemorySegment argsVtblPtr = args.get(ValueLayout.ADDRESS, 0);
+            // Vtable has 9 function pointers (IUnknown + 6 methods)
+            MemorySegment argsVtbl = argsVtblPtr.reinterpret(9 * 8, arena, null);
+
+            // get_KeyEventKind (slot 3): HRESULT (*)(this, int* value)
+            MemorySegment getKeyEventKindFn = argsVtbl.getAtIndex(ValueLayout.ADDRESS, 3);
+            MemorySegment keyEventKindOut = arena.allocate(ValueLayout.JAVA_INT);
+            invokeVtblMethod(getKeyEventKindFn, argsRaw, keyEventKindOut);
+            int keyEventKind = keyEventKindOut.get(ValueLayout.JAVA_INT, 0);
+
+            // Only process KeyDown events (0=KeyDown, 2=SystemKeyDown)
+            boolean isKeyDown = (keyEventKind == 0 || keyEventKind == 2);
+            if (!isKeyDown) {
+                return 0;  // Don't block KeyUp events
+            }
+
+            // get_VirtualKey (slot 4): HRESULT (*)(this, int* value)
+            MemorySegment getVirtualKeyFn = argsVtbl.getAtIndex(ValueLayout.ADDRESS, 4);
+            MemorySegment virtualKeyOut = arena.allocate(ValueLayout.JAVA_INT);
+            invokeVtblMethod(getVirtualKeyFn, argsRaw, virtualKeyOut);
+            int virtualKey = virtualKeyOut.get(ValueLayout.JAVA_INT, 0);
+
+            // Get modifier state
+            boolean ctrl = isCtrlDown();
+            boolean shift = isShiftDown();
+            boolean alt = isAltDown();
+
+            // Default: BLOCK. Filter can return true to ALLOW.
+            boolean allow = false;
+            if (acceleratorKeyFilter != null) {
+                allow = acceleratorKeyFilter.allowKey(virtualKey, ctrl, shift, alt);
+            }
+
+            if (!allow) {
+                // Block the key - tell WebView2 we handled it
+                MemorySegment putHandledFn = argsVtbl.getAtIndex(ValueLayout.ADDRESS, 8);
+                invokeVtblMethodPutHandled(putHandledFn, argsRaw, 1);
+            }
+
+        } catch (Throwable t) {
+            log.error("acceleratorKeyInvoke: EXCEPTION", t);
+        }
+        return 0;
+    }
+
+    // Helper to call vtable method: HRESULT method(this, int* outValue)
+    private static final MethodHandle VTBL_GET_INT;
+    static {
+        try {
+            VTBL_GET_INT = Linker.nativeLinker().downcallHandle(
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+        } catch (Throwable t) {
+            throw new RuntimeException(t);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private int invokeVtblMethod(MemorySegment fn, MemorySegment thisPtr, MemorySegment outPtr) {
+        try {
+            return (int) VTBL_GET_INT.invokeExact(fn, thisPtr, outPtr);
+        } catch (Throwable t) {
+            log.error("invokeVtblMethod: EXCEPTION", t);
+            return -1;
+        }
+    }
+
+    // Helper to call put_Handled: HRESULT method(this, int value)
+    private static final MethodHandle VTBL_PUT_INT;
+    static {
+        try {
+            VTBL_PUT_INT = Linker.nativeLinker().downcallHandle(
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+        } catch (Throwable t) {
+            throw new RuntimeException(t);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private int invokeVtblMethodPutHandled(MemorySegment fn, MemorySegment thisPtr, int value) {
+        try {
+            return (int) VTBL_PUT_INT.invokeExact(fn, thisPtr, value);
+        } catch (Throwable t) {
+            log.error("invokeVtblMethodPutHandled: EXCEPTION", t);
+            return -1;
+        }
+    }
+
     @SuppressWarnings("unused")
     private int webMessageInvoke(MemorySegment self, MemorySegment sender, MemorySegment argsRaw) {
         try {
@@ -1269,6 +1463,38 @@ public class DS_WebView2 extends DS_CustomControl {
         } catch (Throwable t) {
             log.error("createStreamOnHGlobal: EXCEPTION", t);
             return -1;
+        }
+    }
+
+    // ========== Internal: user32.dll GetKeyState (lazy loaded) ==========
+
+    private static volatile MethodHandle getKeyStateHandle;
+
+    private static MethodHandle getGetKeyStateHandle() {
+        MethodHandle h = getKeyStateHandle;
+        if (h == null) {
+            synchronized (DS_WebView2.class) {
+                h = getKeyStateHandle;
+                if (h == null) {
+                    SymbolLookup user32 = SymbolLookup.libraryLookup("user32.dll", Arena.global());
+                    MemorySegment addr = user32.findOrThrow("GetKeyState");
+                    h = Linker.nativeLinker().downcallHandle(addr,
+                            FunctionDescriptor.of(ValueLayout.JAVA_SHORT,  // returns SHORT
+                                    ValueLayout.JAVA_INT   // int nVirtKey
+                            ));
+                    getKeyStateHandle = h;
+                }
+            }
+        }
+        return h;
+    }
+
+    private static short getKeyState(int nVirtKey) {
+        try {
+            return (short) getGetKeyStateHandle().invokeExact(nVirtKey);
+        } catch (Throwable t) {
+            log.error("getKeyState: EXCEPTION", t);
+            return 0;
         }
     }
 }
