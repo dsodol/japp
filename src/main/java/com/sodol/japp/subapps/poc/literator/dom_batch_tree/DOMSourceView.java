@@ -25,6 +25,7 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
     protected Color attrNameColor;
     protected Color attrValueColor;
     protected Color textColor;
+    protected Color selectionColor;
 
     public DOMSourceView(Composite parent, int style) {
         super(parent, style);
@@ -41,6 +42,7 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
         attrNameColor = getDisplay().getSystemColor(SWT.COLOR_DARK_RED);
         attrValueColor = getDisplay().getSystemColor(SWT.COLOR_DARK_GREEN);
         textColor = getDisplay().getSystemColor(SWT.COLOR_BLACK);
+        selectionColor = getDisplay().getSystemColor(SWT.COLOR_LIST_SELECTION);
     }
 
     public void setTree(DOMBatchTree tree) {
@@ -61,15 +63,26 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
         return tree;
     }
 
-    public void setCaretPosition(String elementId, int offset) {
+    // Selection state
+    private String selectionElementId;
+    private int selectionStart;
+    private int selectionEnd;
+
+    public void setSelection(String elementId, int start, int end) {
+        this.selectionElementId = elementId;
+        this.selectionStart = Math.min(start, end);
+        this.selectionEnd = Math.max(start, end);
+
         if (tree == null || elementId == null) {
             setCaretEnabled(false);
+            redraw();
             return;
         }
 
         BaseElement element = tree.getElementById(elementId);
         if (element == null) {
             setCaretEnabled(false);
+            redraw();
             return;
         }
 
@@ -77,14 +90,28 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
         int row = findElementContentRow(elementId);
         if (row < 0) {
             setCaretEnabled(false);
+            redraw();
             return;
         }
 
         int indent = computeIndentLevel(element);
-        int col = (indent + 1) * INDENT_SIZE + offset;
-        setCaretEnabled(true);
-        setCaretPosition(col, row);
-        ensureVisible(row, col);
+        int baseCol = (indent + 1) * INDENT_SIZE;
+
+        if (selectionStart == selectionEnd) {
+            // Collapsed selection - show caret
+            setCaretEnabled(true);
+            setCaretPosition(baseCol + selectionStart, row);
+        } else {
+            // Range selection - hide caret, will draw selection in paint
+            setCaretEnabled(false);
+        }
+
+        ensureVisible(row, baseCol + selectionStart);
+        redraw();
+    }
+
+    public void setCaretPosition(String elementId, int offset) {
+        setSelection(elementId, offset, offset);
     }
 
     private int findElementContentRow(String elementId) {
@@ -248,7 +275,7 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
         List<StringBuffer> contentLines = element.getContentLines();
         for (StringBuffer line : contentLines) {
             if (ctx.isVisible()) {
-                renderContentLine(line, indent + 1, ctx.currentRow);
+                renderContentLine(element, line, indent + 1, ctx.currentRow);
             }
             ctx.currentRow++;
         }
@@ -285,7 +312,7 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
         }
         for (StringBuffer line : contentLines) {
             if (ctx.isVisible()) {
-                renderContentLine(line, indent, ctx.currentRow);
+                renderContentLine(element, line, indent, ctx.currentRow);
             }
             ctx.currentRow++;
         }
@@ -332,10 +359,16 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
         return col;
     }
 
-    private void renderContentLine(StringBuffer line, int indent, int row) {
+    private void renderContentLine(BaseElement element, StringBuffer line, int indent, int row) {
         int col = indent * INDENT_SIZE;
+        boolean isSelectedElement = element.getId() != null && element.getId().equals(selectionElementId);
+
         for (int i = 0; i < line.length(); i++) {
-            drawChar(col++, row, line.charAt(i), textColor, null);
+            Color bg = null;
+            if (isSelectedElement && selectionStart != selectionEnd && i >= selectionStart && i < selectionEnd) {
+                bg = selectionColor;
+            }
+            drawChar(col++, row, line.charAt(i), textColor, bg);
         }
     }
 

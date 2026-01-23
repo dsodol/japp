@@ -126,8 +126,8 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
         // Actual DOM view (debug - shows browser DOM parsed with Jsoup)
         actualDomView = new DOMSourceView(mainSash, SWT.BORDER);
 
-        // Wire caret sync to sourceView
-        editor.setOnCaretMove((elementId, offset) -> sourceView.setCaretPosition(elementId, offset));
+        // Wire selection sync to sourceView
+        editor.setOnSelectionChange((elementId, start, end) -> sourceView.setSelection(elementId, start, end));
 
         // Apply weights
         mainSash.setWeights(new int[]{editorWeight, sourceViewWeight, actualDomWeight});

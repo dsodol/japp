@@ -40,7 +40,6 @@ public class LiteratorEditor extends Composite {
     private final BaseElement editor;
 
     private DS_HostObject inputHost;
-    private Runnable onCaretMove;
 
     public LiteratorEditor(Composite parent, int style) {
         super(parent, style);
@@ -110,21 +109,18 @@ public class LiteratorEditor extends Composite {
     }
 
     /**
-     * Sets callback for caret position changes.
-     * Called with (elementId, offset) when caret moves in browser.
+     * Sets callback for selection changes.
+     * Called with (elementId, start, end) when selection changes in browser.
      */
-    public void setOnCaretMove(CaretMoveListener listener) {
-        this.onCaretMove = listener != null
-            ? () -> {} // Placeholder - actual implementation uses the listener
-            : null;
-        this.caretMoveListener = listener;
+    public void setOnSelectionChange(SelectionChangeListener listener) {
+        this.selectionChangeListener = listener;
     }
 
-    private CaretMoveListener caretMoveListener;
+    private SelectionChangeListener selectionChangeListener;
 
     @FunctionalInterface
-    public interface CaretMoveListener {
-        void onCaretMove(String elementId, int offset);
+    public interface SelectionChangeListener {
+        void onSelectionChange(String elementId, int start, int end);
     }
 
     /**
@@ -188,12 +184,13 @@ public class LiteratorEditor extends Composite {
     }
 
     private void setupCaretSyncHost() {
-        inputHost.addMethod("onCaretMove", args -> {
+        inputHost.addMethod("onSelectionChange", args -> {
             String elementId = args.length > 0 && args[0] != null ? args[0].toString() : null;
-            int offset = args.length > 1 && args[1] instanceof Number ? ((Number) args[1]).intValue() : 0;
+            int start = args.length > 1 && args[1] instanceof Number ? ((Number) args[1]).intValue() : 0;
+            int end = args.length > 2 && args[2] instanceof Number ? ((Number) args[2]).intValue() : start;
 
-            if (caretMoveListener != null) {
-                getDisplay().asyncExec(() -> caretMoveListener.onCaretMove(elementId, offset));
+            if (selectionChangeListener != null) {
+                getDisplay().asyncExec(() -> selectionChangeListener.onSelectionChange(elementId, start, end));
             }
             return null;
         });
@@ -275,7 +272,9 @@ public class LiteratorEditor extends Composite {
                 let node = sel.anchorNode;
                 let el = node.nodeType === 3 ? node.parentElement : node;
                 if (el && el.id) {
-                    chrome.webview.hostObjects.sync.caretTracker.onCaretMove(el.id, sel.anchorOffset);
+                    chrome.webview.hostObjects.sync.caretTracker.onSelectionChange(
+                        el.id, sel.anchorOffset, sel.focusOffset
+                    );
                 }
             });
             </script>
