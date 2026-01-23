@@ -495,6 +495,7 @@ public final class User32 {
 
     /**
      * Activate an existing window - show if hidden, restore if minimized, bring to foreground.
+     * Uses the TOPMOST trick to bypass Windows foreground lock restrictions.
      *
      * @param hWnd Window handle
      */
@@ -502,6 +503,8 @@ public final class User32 {
         if (hWnd == null || hWnd.address() == 0) {
             return;
         }
+
+        long hwndAddr = hWnd.address();
 
         // Show if hidden (e.g., minimized to tray)
         if (!IsWindowVisible(hWnd)) {
@@ -513,7 +516,14 @@ public final class User32 {
             ShowWindow(hWnd, SW_RESTORE);
         }
 
-        // Bring to foreground
+        // TOPMOST trick: temporarily make window topmost, then remove the flag.
+        // This bypasses Windows' foreground lock restrictions.
+        SetWindowPos(hwndAddr, HWND_TOPMOST, 0, 0, 0, 0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+        SetWindowPos(hwndAddr, HWND_TOP, 0, 0, 0, 0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+
+        // Now SetForegroundWindow should succeed
         SetForegroundWindow(hWnd);
     }
 
