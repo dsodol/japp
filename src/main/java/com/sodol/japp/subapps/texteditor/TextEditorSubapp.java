@@ -63,8 +63,7 @@ public class TextEditorSubapp extends Subapp {
     private void createMenuItem() {
         Menu newMenu = this.getApp().getMenu().getNewMenu();
         menuItem = new MenuItem(newMenu, SWT.PUSH);
-        menuItem.setText("&Text File\tCtrl+Shift+T");
-        menuItem.setAccelerator(SWT.CTRL | SWT.SHIFT | 'T');
+        menuItem.setText("&Text File");
         menuItem.addListener(SWT.Selection, e -> createNew());
         log.debug("Added TextEditor menu item");
     }

@@ -77,7 +77,7 @@ public class ClaudeSubapp extends Subapp implements DS_SingleRowCfg {
         } else {
             toolbarButton.setText("C");
         }
-        toolbarButton.setToolTipText("New Claude (Ctrl+Shift+C)");
+        toolbarButton.setToolTipText("New Claude");
         toolbarButton.addListener(SWT.Selection, e -> createNew());
         app.getToolbar().layout(true);
         log.debug("Added Claude button to toolbar");
@@ -89,8 +89,7 @@ public class ClaudeSubapp extends Subapp implements DS_SingleRowCfg {
     private void createMenuItem() {
         Menu newMenu = app.getMenu().getNewMenu();
         menuItem = new MenuItem(newMenu, SWT.PUSH);
-        menuItem.setText("&Claude\tCtrl+Shift+C");
-        menuItem.setAccelerator(SWT.CTRL | SWT.SHIFT | 'C');
+        menuItem.setText("&Claude");
         menuItem.addListener(SWT.Selection, e -> createNew());
         log.debug("Added Claude menu item");
     }

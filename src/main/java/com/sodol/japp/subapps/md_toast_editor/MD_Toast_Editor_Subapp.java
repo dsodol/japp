@@ -57,7 +57,7 @@ public class MD_Toast_Editor_Subapp extends Subapp {
         } else {
             toolbarButton.setText("MD");
         }
-        toolbarButton.setToolTipText("New Markdown Editor (Ctrl+Shift+M)");
+        toolbarButton.setToolTipText("New Markdown Editor");
         toolbarButton.addListener(SWT.Selection, e -> createNew());
         app.getToolbar().requestLayout();
         log.debug("Added Markdown Editor button to toolbar");
@@ -66,8 +66,7 @@ public class MD_Toast_Editor_Subapp extends Subapp {
     private void createMenuItem() {
         Menu newMenu = app.getMenu().getNewMenu();
         menuItem = new MenuItem(newMenu, SWT.PUSH);
-        menuItem.setText("&Markdown Editor (Toast)\tCtrl+Shift+M");
-        menuItem.setAccelerator(SWT.CTRL | SWT.SHIFT | 'M');
+        menuItem.setText("&Markdown Editor (Toast)");
         menuItem.addListener(SWT.Selection, e -> createNew());
         log.debug("Added Markdown Editor menu item");
     }

@@ -42,6 +42,9 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
     @DS_ORM
     private Path filePath;
 
+    @DS_ORM
+    protected int fontSizeCfg = 13;
+
     private DS_WebView2 webView;
     private DS_HostObject hostObject;
 
@@ -130,7 +133,7 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
 
         fontSizeCombo = new Combo(right, SWT.DROP_DOWN | SWT.READ_ONLY);
         fontSizeCombo.setItems("11", "12", "13", "14", "15", "16", "18", "20");
-        fontSizeCombo.select(2);  // Default 13px
+        fontSizeCombo.select(findFontSizeIndex(fontSizeCfg));
         fontSizeCombo.addListener(SWT.Selection, e -> {
             String size = fontSizeCombo.getText();
             executeScript("setFontSize(" + size + ")");
@@ -232,7 +235,8 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
         if (dirty != isDirty) {
             dirty = isDirty;
             updateTitle();
-            if (getFrameState() == FrameState.ACTIVE_FOCUS) {
+
+            if (this.frameState == FrameState.ACTIVE_FOCUS) {
                 getApp().setSaveHandler(dirty ? this::save : null);
             }
         }
@@ -528,8 +532,25 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
 
     @Override
     public ObjectNode getPersistenceSuffix() {
-        ObjectNode node = super.getPersistenceSuffix();
-        return node;
+        fontSizeCfg = Integer.parseInt(fontSizeCombo.getText());
+        return super.getPersistenceSuffix();
+    }
+
+    @Override
+    public void loadPersistenceSuffix(ObjectNode suffix) {
+        super.loadPersistenceSuffix(suffix);
+        fontSizeCombo.select(findFontSizeIndex(fontSizeCfg));
+        if (editorReady) {
+            executeScript("setFontSize(" + fontSizeCfg + ")");
+        }
+    }
+
+    private int findFontSizeIndex(int size) {
+        String[] items = fontSizeCombo.getItems();
+        for (int i = 0; i < items.length; i++) {
+            if (Integer.parseInt(items[i]) == size) return i;
+        }
+        return 2;  // Default to 13px (index 2)
     }
 
     // =========================================================================
