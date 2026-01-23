@@ -34,6 +34,11 @@ public class LiteratorEditor extends Composite {
     private final DS_WebView2 webView;
     private final Composite toolbar;
 
+    // HTML structure — owned by this editor, not the tree
+    private final BaseElement head;
+    private final BaseElement body;
+    private final BaseElement editor;
+
     private DS_HostObject inputHost;
     private Runnable onCaretMove;
 
@@ -60,8 +65,28 @@ public class LiteratorEditor extends Composite {
         webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         // Tree with flush callback
-        tree = new DOMBatchTree(this::flushDomUpdates);
-        tree.createEditor();
+        tree = new DOMBatchTree(this::flushDomUpdates, true);
+
+        // Create HTML structure (client's responsibility, not the tree's)
+        BaseElement html = new BaseElement("html");
+        html.setId("___internal_id_html");
+
+        head = new BaseElement("head");
+        head.setId("___internal_id_head");
+        html.addChild(head);
+
+        body = new BaseElement("body");
+        body.setId("___internal_id_body");
+        html.addChild(body);
+
+        tree.setRoot(html);
+
+        // Create editor div inside body
+        editor = new BaseElement("div");
+        editor.setId("___internal_id_editor");
+        editor.setAttribute("contenteditable", "true");
+        editor.setAttribute("spellcheck", "false");
+        body.addChild(editor);
 
         log.debug("LiteratorEditor created");
     }
@@ -73,7 +98,7 @@ public class LiteratorEditor extends Composite {
     }
 
     public BaseElement getEditorRoot() {
-        return tree.getEditor();
+        return editor;
     }
 
     public Composite getToolbar() {

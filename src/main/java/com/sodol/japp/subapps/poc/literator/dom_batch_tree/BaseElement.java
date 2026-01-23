@@ -20,7 +20,6 @@ public class BaseElement {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    private String id;
     private final String tagName;
     private final Map<String, String> attributes;
     private final List<StringBuffer> contentLines;
@@ -59,11 +58,15 @@ public class BaseElement {
     // === Accessors ===
 
     public String getId() {
-        return id;
+        return attributes.get("id");
     }
 
     public String getTagName() {
         return tagName;
+    }
+
+    public boolean isTextNode() {
+        return TextNode.TAG_NAME.equals(tagName);
     }
 
     public Map<String, String> getAttributes() {
@@ -105,8 +108,17 @@ public class BaseElement {
             return;
         }
         String oldValue = attributes.put(name, value);
-        if (tree != null && !value.equals(oldValue)) {
-            tree.recordSetAttribute(this, name, value);
+        if (!value.equals(oldValue)) {
+            // Update index when id changes
+            if ("id".equals(name) && tree != null) {
+                if (oldValue != null) {
+                    tree.unregisterElement(oldValue);
+                }
+                tree.registerElement(this);
+            }
+            if (tree != null) {
+                tree.recordSetAttribute(this, name, value);
+            }
         }
     }
 
@@ -115,8 +127,14 @@ public class BaseElement {
             return;
         }
         String oldValue = attributes.remove(name);
-        if (tree != null && oldValue != null) {
-            tree.recordRemoveAttribute(this, name);
+        if (oldValue != null) {
+            // Update index when id is removed
+            if ("id".equals(name) && tree != null) {
+                tree.unregisterElement(oldValue);
+            }
+            if (tree != null) {
+                tree.recordRemoveAttribute(this, name);
+            }
         }
     }
 
@@ -342,10 +360,13 @@ public class BaseElement {
 
     private void assignIds(DOMBatchTree tree) {
         this.tree = tree;
-        if (this.id == null) {
-            this.id = tree.generateId();
+        if (getId() == null && tree.isAutoGenerateIds()) {
+            // Use attributes.put directly to avoid recording a change during attachment
+            attributes.put("id", tree.generateId());
         }
-        tree.registerElement(this);
+        if (getId() != null) {
+            tree.registerElement(this);
+        }
 
         for (BaseElement child : children) {
             child.assignIds(tree);
@@ -370,8 +391,15 @@ public class BaseElement {
         }
     }
 
-    void setId(String id) {
-        this.id = id;
+    public void setId(String id) {
+        setAttribute("id", id);
+    }
+
+    /**
+     * Sets ID directly without recording a change. For use during attachment.
+     */
+    void setIdDirect(String id) {
+        attributes.put("id", id);
     }
 
     void setTreeDirect(DOMBatchTree tree) {
@@ -380,6 +408,7 @@ public class BaseElement {
 
     @Override
     public String toString() {
+        String id = getId();
         return "<" + tagName + (id != null ? " id=\"" + id + "\"" : "") + ">";
     }
 }

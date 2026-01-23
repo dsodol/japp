@@ -97,6 +97,15 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
     private void findRowInElement(BaseElement element, int currentRow, FindRowContext ctx) {
         if (ctx.foundRow >= 0) return;  // already found
 
+        // TextNode: no open/close tags
+        if (element.isTextNode()) {
+            if (element.getId() != null && element.getId().equals(ctx.targetId)) {
+                ctx.foundRow = currentRow;  // first content line (or the empty line)
+            }
+            // TextNode line count is handled by getOwnLineCount() override
+            return;
+        }
+
         // Open tag
         currentRow++;
 
@@ -154,6 +163,15 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
     private int computeMaxWidthInElement(BaseElement element, int indent) {
         int maxWidth = 0;
 
+        // TextNode: just content width, no tags
+        if (element.isTextNode()) {
+            for (StringBuffer line : element.getContentLines()) {
+                int contentWidth = indent * INDENT_SIZE + line.length();
+                maxWidth = Math.max(maxWidth, contentWidth);
+            }
+            return maxWidth;
+        }
+
         // Open tag width
         int openTagWidth = indent * INDENT_SIZE + computeOpenTagWidth(element);
         maxWidth = Math.max(maxWidth, openTagWidth);
@@ -180,11 +198,6 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
     private int computeOpenTagWidth(BaseElement element) {
         int width = 1;  // <
         width += element.getTagName().length();
-
-        String id = element.getId();
-        if (id != null && !id.startsWith("___internal_id_")) {
-            width += 1 + 2 + 1 + id.length() + 1;  // space + id= + quote + value + quote
-        }
 
         for (Map.Entry<String, String> attr : element.getAttributes().entrySet()) {
             width += 1 + attr.getKey().length() + 1 + 1 + attr.getValue().length() + 1;
@@ -219,6 +232,12 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
      * Returns the row after the last rendered row.
      */
     private void renderElement(BaseElement element, int indent, RenderContext ctx) {
+        // TextNode: render content only, no tags
+        if (element.isTextNode()) {
+            renderTextNode(element, indent, ctx);
+            return;
+        }
+
         // Open tag
         if (ctx.isVisible()) {
             renderOpenTag(element, indent, ctx.currentRow);
@@ -257,6 +276,21 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
         ctx.currentRow++;
     }
 
+    private void renderTextNode(BaseElement element, int indent, RenderContext ctx) {
+        List<StringBuffer> contentLines = element.getContentLines();
+        if (contentLines.isEmpty()) {
+            // Empty text node: still takes 1 line
+            ctx.currentRow++;
+            return;
+        }
+        for (StringBuffer line : contentLines) {
+            if (ctx.isVisible()) {
+                renderContentLine(line, indent, ctx.currentRow);
+            }
+            ctx.currentRow++;
+        }
+    }
+
     private void renderOpenTag(BaseElement element, int indent, int row) {
         int col = indent * INDENT_SIZE;
 
@@ -267,13 +301,7 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
             drawChar(col++, row, tagName.charAt(i), tagColor, null);
         }
 
-        // id attribute
-        String id = element.getId();
-        if (id != null && !id.startsWith("___internal_id_")) {
-            col = renderAttribute(col, row, "id", id);
-        }
-
-        // other attributes
+        // attributes
         for (Map.Entry<String, String> attr : element.getAttributes().entrySet()) {
             col = renderAttribute(col, row, attr.getKey(), attr.getValue());
         }

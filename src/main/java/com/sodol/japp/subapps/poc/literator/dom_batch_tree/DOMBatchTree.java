@@ -14,49 +14,36 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * DOM tree with O(1) insertion architecture.
+ * Generic element tree with change tracking and JS sync.
  *
- * No global line list. No line ranges. Line counts derived from structure.
+ * The tree is content-agnostic — it knows nothing about HTML structure.
+ * Clients populate it with whatever elements they need.
+ *
  * Change log is for JS browser sync only.
  */
 public class DOMBatchTree {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    private final BaseElement root;
-    private final BaseElement head;
-    private final BaseElement body;
-    private BaseElement editor;
+    private BaseElement root;
     private final Map<String, BaseElement> elementsById;
     private final List<DOMChange> changeLog;
     private final IdGenerator idGenerator;
     private final Consumer<String> jsCallback;
+    private final boolean autoGenerateIds;
     private Runnable onContentChanged;
 
     public DOMBatchTree(Consumer<String> jsCallback) {
+        this(jsCallback, true);
+    }
+
+    public DOMBatchTree(Consumer<String> jsCallback, boolean autoGenerateIds) {
         this.jsCallback = jsCallback;
+        this.autoGenerateIds = autoGenerateIds;
         this.elementsById = new HashMap<>();
         this.changeLog = new ArrayList<>();
         this.idGenerator = new IdGenerator();
-
-        // Create document structure without recording
-        this.root = new BaseElement("html");
-        this.head = new BaseElement("head");
-        this.body = new BaseElement("body");
-
-        root.setId("___internal_id_html");
-        root.setTreeDirect(this);
-        registerElement(root);
-
-        head.setId("___internal_id_head");
-        head.setTreeDirect(this);
-        registerElement(head);
-        addChildDirect(root, head);
-
-        body.setId("___internal_id_body");
-        body.setTreeDirect(this);
-        registerElement(body);
-        addChildDirect(root, body);
+        // Tree starts empty — client sets root
     }
 
     // === Core accessors ===
@@ -65,12 +52,29 @@ public class DOMBatchTree {
         return root;
     }
 
-    public BaseElement getHead() {
-        return head;
+    /**
+     * Sets the root element and attaches it (and all descendants) to this tree.
+     */
+    public void setRoot(BaseElement root) {
+        this.root = root;
+        if (root != null) {
+            root.setTreeDirect(this);
+            attachSubtree(root);
+        }
     }
 
-    public BaseElement getBody() {
-        return body;
+    private void attachSubtree(BaseElement element) {
+        // Generate ID if auto-generation is enabled and element has none
+        if (element.getId() == null && autoGenerateIds) {
+            element.setIdDirect(generateId());
+        }
+        if (element.getId() != null) {
+            registerElement(element);
+        }
+        for (BaseElement child : element.getChildren()) {
+            child.setTreeDirect(this);
+            attachSubtree(child);
+        }
     }
 
     public BaseElement getElementById(String id) {
@@ -85,7 +89,7 @@ public class DOMBatchTree {
      * Total line count for entire document.
      */
     public int getTotalLineCount() {
-        return root.getSubtreeLineCount();
+        return root != null ? root.getSubtreeLineCount() : 0;
     }
 
     // === Content change notification ===
@@ -101,6 +105,10 @@ public class DOMBatchTree {
     }
 
     // === ID generation ===
+
+    public boolean isAutoGenerateIds() {
+        return autoGenerateIds;
+    }
 
     public String generateId() {
         return idGenerator.generate();
@@ -121,6 +129,12 @@ public class DOMBatchTree {
     void unregisterElement(BaseElement element) {
         if (element.getId() != null) {
             elementsById.remove(element.getId());
+        }
+    }
+
+    void unregisterElement(String id) {
+        if (id != null) {
+            elementsById.remove(id);
         }
     }
 
@@ -212,20 +226,26 @@ public class DOMBatchTree {
         String varName = "e" + (++varCounter);
         createdVars.put(element.getId(), varName);
 
-        js.append("var ").append(varName).append("=document.createElement('")
-          .append(element.getTagName()).append("');\n");
+        if (element.isTextNode()) {
+            // TextNode: use createTextNode instead of createElement
+            String textContent = element.getTextContent();
+            js.append("var ").append(varName).append("=document.createTextNode('")
+              .append(escapeJS(textContent)).append("');\n");
+        } else {
+            // Regular element
+            js.append("var ").append(varName).append("=document.createElement('")
+              .append(element.getTagName()).append("');\n");
 
-        js.append(varName).append(".id='").append(element.getId()).append("';\n");
+            for (Map.Entry<String, String> attr : element.getAttributes().entrySet()) {
+                js.append(varName).append(".setAttribute('")
+                  .append(escapeJS(attr.getKey())).append("','")
+                  .append(escapeJS(attr.getValue())).append("');\n");
+            }
 
-        for (Map.Entry<String, String> attr : element.getAttributes().entrySet()) {
-            js.append(varName).append(".setAttribute('")
-              .append(escapeJS(attr.getKey())).append("','")
-              .append(escapeJS(attr.getValue())).append("');\n");
-        }
-
-        String textContent = element.getTextContent();
-        if (!textContent.isEmpty()) {
-            js.append(varName).append(".textContent='").append(escapeJS(textContent)).append("';\n");
+            String textContent = element.getTextContent();
+            if (!textContent.isEmpty()) {
+                js.append(varName).append(".textContent='").append(escapeJS(textContent)).append("';\n");
+            }
         }
 
         String parentRef = getElementRef(parent, createdVars);
@@ -283,24 +303,52 @@ public class DOMBatchTree {
         }
     }
 
-    // === HTML snapshot ===
+    // === HTML generation ===
 
-    public String getSnapshot() {
+    /**
+     * Generate HTML from tree. Pure function, no side effects.
+     * @param pretty true for indented/readable output, false for compact
+     */
+    public String toHtml(boolean pretty) {
+        if (root == null) {
+            return "";
+        }
         StringBuilder html = new StringBuilder();
         html.append("<!DOCTYPE html>\n");
-        serializeElement(root, html);
-        changeLog.clear();
+        serializeElement(root, html, pretty, 0);
         return html.toString();
     }
 
-    private void serializeElement(BaseElement element, StringBuilder html) {
+    /**
+     * Generate compact HTML and clear change log. For browser sync.
+     */
+    public String getSnapshot() {
+        String html = toHtml(false);
+        changeLog.clear();
+        return html;
+    }
+
+    private void serializeElement(BaseElement element, StringBuilder html, boolean pretty, int indent) {
+        String indentStr = pretty ? "  ".repeat(indent) : "";
+        String newline = pretty ? "\n" : "";
+
+        // TextNode: output text only, no tags
+        if (element.isTextNode()) {
+            String textContent = element.getTextContent();
+            if (!textContent.isEmpty()) {
+                if (pretty) {
+                    html.append(indentStr);
+                }
+                html.append(escapeHTML(textContent));
+                html.append(newline);
+            }
+            return;
+        }
+
         String tagName = element.getTagName();
 
-        html.append("<").append(tagName);
-
-        if (element.getId() != null) {
-            html.append(" id=\"").append(escapeHTML(element.getId())).append("\"");
-        }
+        // Open tag
+        html.append(indentStr).append("<").append(tagName);
 
         for (Map.Entry<String, String> attr : element.getAttributes().entrySet()) {
             html.append(" ").append(attr.getKey()).append("=\"")
@@ -309,36 +357,27 @@ public class DOMBatchTree {
 
         html.append(">");
 
+        // Text content (for elements that have both text and children, text comes first)
         String textContent = element.getTextContent();
         if (!textContent.isEmpty()) {
             html.append(escapeHTML(textContent));
         }
 
+        // Children
         List<BaseElement> children = element.getChildren();
         if (!children.isEmpty()) {
-            html.append("\n");
+            html.append(newline);
             for (BaseElement child : children) {
-                serializeElement(child, html);
+                serializeElement(child, html, pretty, indent + 1);
             }
+            html.append(indentStr);
         }
 
-        html.append("</").append(tagName).append(">\n");
+        // Close tag
+        html.append("</").append(tagName).append(">").append(newline);
     }
 
-    // === Convenience ===
-
-    public BaseElement createEditor() {
-        editor = new BaseElement("div");
-        editor.setId("___internal_id_editor");
-        editor.setAttribute("contenteditable", "true");
-        editor.setAttribute("spellcheck", "false");
-        body.addChild(editor);
-        return editor;
-    }
-
-    public BaseElement getEditor() {
-        return editor;
-    }
+    // === Change log status ===
 
     public boolean hasPendingChanges() {
         return !changeLog.isEmpty();
@@ -391,21 +430,4 @@ public class DOMBatchTree {
         return sb.toString();
     }
 
-    // === Private helpers ===
-
-    private void addChildDirect(BaseElement parent, BaseElement child) {
-        try {
-            java.lang.reflect.Field childrenField = BaseElement.class.getDeclaredField("children");
-            childrenField.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            List<BaseElement> children = (List<BaseElement>) childrenField.get(parent);
-            children.add(child);
-
-            java.lang.reflect.Field parentField = BaseElement.class.getDeclaredField("parent");
-            parentField.setAccessible(true);
-            parentField.set(child, parent);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to add child directly", e);
-        }
-    }
 }

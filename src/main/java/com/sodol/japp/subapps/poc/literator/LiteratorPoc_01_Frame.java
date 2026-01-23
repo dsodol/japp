@@ -10,14 +10,15 @@ import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.swt.DS_SashForm;
 import com.sodol.japp.literator.ChapterCollection;
 import com.sodol.japp.literator.Title;
+import com.sodol.japp.subapps.poc.literator.dom_batch_tree.DOMBatchTree;
 import com.sodol.japp.subapps.poc.literator.dom_batch_tree.DOMSourceView;
+import com.sodol.japp.subapps.poc.literator.dom_batch_tree.JsoupConverter;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.layout.RowLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
-import org.eclipse.swt.widgets.Text;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -39,7 +40,7 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
     private DS_SashForm mainSash;
     private LiteratorEditor editor;
     private DOMSourceView sourceView;
-    private Text actualDomText;
+    private DOMSourceView actualDomView;
 
     // Auto-refresh
     private Button autoRefreshCheckbox;
@@ -96,6 +97,10 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
         statsButton.setText("Log Stats");
         statsButton.addListener(SWT.Selection, e -> logInputStats());
 
+        Button refreshDomButton = new Button(toolbarArea, SWT.PUSH);
+        refreshDomButton.setText("Refresh DOM");
+        refreshDomButton.addListener(SWT.Selection, e -> refreshActualDom());
+
         autoRefreshCheckbox = new Button(toolbarArea, SWT.CHECK);
         autoRefreshCheckbox.setText("Auto-refresh DOM (1s)");
         setupAutoRefresh();
@@ -118,8 +123,8 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
         sourceView = new DOMSourceView(mainSash, SWT.BORDER);
         sourceView.setTree(editor.getTree());
 
-        // Actual DOM text (debug - shows browser DOM)
-        actualDomText = new Text(mainSash, SWT.BORDER | SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL);
+        // Actual DOM view (debug - shows browser DOM parsed with Jsoup)
+        actualDomView = new DOMSourceView(mainSash, SWT.BORDER);
 
         // Wire caret sync to sourceView
         editor.setOnCaretMove((elementId, offset) -> sourceView.setCaretPosition(elementId, offset));
@@ -188,14 +193,29 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
     }
 
     private void refreshActualDom() {
-        if (editor == null || editor.getWebView() == null) return;
+        if (editor == null || editor.getWebView() == null) {
+            log.warn("refreshActualDom: editor or webView is null");
+            return;
+        }
 
+        log.info("refreshActualDom: requesting outerHTML from browser...");
         editor.getWebView().executeScript("document.documentElement.outerHTML", result -> {
             getDisplay().asyncExec(() -> {
+                log.info("refreshActualDom: raw result length = {}", result != null ? result.length() : "null");
+                log.trace("refreshActualDom: raw result = {}", result);
+
                 if (result != null) {
-                    actualDomText.setText(unescapeJsonString(result));
+                    String html = unescapeJsonString(result);
+                    log.info("refreshActualDom: unescaped HTML length = {}", html.length());
+                    log.trace("refreshActualDom: unescaped HTML = {}", html);
+
+                    DOMBatchTree parsedTree = JsoupConverter.convert(html);
+                    log.info("refreshActualDom: parsed tree element count = {}, total lines = {}",
+                            parsedTree.getAllElements().size(), parsedTree.getTotalLineCount());
+
+                    actualDomView.setTree(parsedTree);
                 } else {
-                    actualDomText.setText("Error fetching DOM");
+                    log.warn("refreshActualDom: result is null");
                 }
             });
         });
