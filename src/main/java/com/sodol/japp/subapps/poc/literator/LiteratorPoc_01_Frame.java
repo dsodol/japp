@@ -202,12 +202,10 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
         editor.getWebView().executeScript("document.documentElement.outerHTML", result -> {
             getDisplay().asyncExec(() -> {
                 log.info("refreshActualDom: raw result length = {}", result != null ? result.length() : "null");
-                log.trace("refreshActualDom: raw result = {}", result);
 
                 if (result != null) {
                     String html = unescapeJsonString(result);
                     log.info("refreshActualDom: unescaped HTML length = {}", html.length());
-                    log.trace("refreshActualDom: unescaped HTML = {}", html);
 
                     DOMBatchTree parsedTree = JsoupConverter.convert(html);
                     log.info("refreshActualDom: parsed tree element count = {}, total lines = {}",

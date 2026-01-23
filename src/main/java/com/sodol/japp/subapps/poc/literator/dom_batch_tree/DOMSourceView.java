@@ -6,7 +6,10 @@ import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Event;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.lang.invoke.MethodHandles;
 import java.util.List;
 import java.util.Map;
 
@@ -18,6 +21,7 @@ import java.util.Map;
  */
 public class DOMSourceView extends MonoSpaceFontTextRenderer {
 
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
     private static final int INDENT_SIZE = 4;
 
     protected DOMBatchTree tree;
@@ -68,12 +72,24 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
     private int selectionStart;
     private int selectionEnd;
 
+    private boolean isInSelection(String elementId, int charIndex) {
+        if (selectionElementId == null) return false;
+        if (selectionStart == selectionEnd) return false;
+        if (!selectionElementId.equals(elementId)) return false;
+        return charIndex >= selectionStart && charIndex < selectionEnd;
+    }
+
     public void setSelection(String elementId, int start, int end) {
         this.selectionElementId = elementId;
         this.selectionStart = Math.min(start, end);
         this.selectionEnd = Math.max(start, end);
 
+        if (log.isTraceEnabled()) {
+            log.trace("setSelection: elementId={}, start={}, end={}", elementId, selectionStart, selectionEnd);
+        }
+
         if (tree == null || elementId == null) {
+            log.trace("setSelection: tree or elementId is null, disabling caret");
             setCaretEnabled(false);
             redraw();
             return;
@@ -81,6 +97,7 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
 
         BaseElement element = tree.getElementById(elementId);
         if (element == null) {
+            log.trace("setSelection: element not found in tree for id={}", elementId);
             setCaretEnabled(false);
             redraw();
             return;
@@ -89,6 +106,7 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
         // Find the row for this element's content
         int row = findElementContentRow(elementId);
         if (row < 0) {
+            log.trace("setSelection: row not found for elementId={}", elementId);
             setCaretEnabled(false);
             redraw();
             return;
@@ -101,9 +119,11 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
             // Collapsed selection - show caret
             setCaretEnabled(true);
             setCaretPosition(baseCol + selectionStart, row);
+            log.trace("setSelection: collapsed, caret at row={}, col={}", row, baseCol + selectionStart);
         } else {
             // Range selection - hide caret, will draw selection in paint
             setCaretEnabled(false);
+            log.trace("setSelection: range selection, caret disabled, row={}", row);
         }
 
         ensureVisible(row, baseCol + selectionStart);
@@ -361,14 +381,13 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
 
     private void renderContentLine(BaseElement element, StringBuffer line, int indent, int row) {
         int col = indent * INDENT_SIZE;
-        boolean isSelectedElement = element.getId() != null && element.getId().equals(selectionElementId);
+        String elemId = element.getId();
 
         for (int i = 0; i < line.length(); i++) {
-            Color bg = null;
-            if (isSelectedElement && selectionStart != selectionEnd && i >= selectionStart && i < selectionEnd) {
-                bg = selectionColor;
-            }
-            drawChar(col++, row, line.charAt(i), textColor, bg);
+            boolean selected = isInSelection(elemId, i);
+            Color fg = selected ? getDisplay().getSystemColor(SWT.COLOR_LIST_SELECTION_TEXT) : textColor;
+            Color bg = selected ? selectionColor : null;
+            drawChar(col++, row, line.charAt(i), fg, bg);
         }
     }
 

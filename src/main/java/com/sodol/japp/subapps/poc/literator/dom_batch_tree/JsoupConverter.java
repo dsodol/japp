@@ -42,22 +42,24 @@ public class JsoupConverter {
             tree.setRoot(root);
         }
 
-        log.info("""
+        if (log.isTraceEnabled()) {
+            log.trace("""
 
 
-                 ================ Html dump 1: original from browser =====================
-                 {}
+                     ================ Html dump 1: original from browser =====================
+                     {}
 
 
-                 ================ Html dump 2: Jsoup parsed =====================
-                 {}
+                     ================ Html dump 2: Jsoup parsed =====================
+                     {}
 
 
-                 ================ Html dump 3: Result tree ({} elements) =====================
-                 {}
+                     ================ Html dump 3: Result tree ({} elements) =====================
+                     {}
 
-                 """,
-                html, doc.outerHtml(), tree.getAllElements().size(), tree.toHtml(true));
+                     """,
+                    html, doc.outerHtml(), tree.getAllElements().size(), tree.toHtml(true));
+        }
 
         return tree;
     }
