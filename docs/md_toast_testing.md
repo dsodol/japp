@@ -23,7 +23,7 @@
 - [3. Standard Preconditions](#3-standard-preconditions)
 - [4. Phase 1: Infrastructure Tests](#4-phase-1-infrastructure-tests)
   - [4.1. TEST-001: Create via Toolbar](#41-test-001-create-via-toolbar)
-  - [4.2. TEST-003: Open from FB2 (double-click)](#42-test-003-open-from-fb2-double-click)
+  - [4.2. TEST-003: Open from FB2 (context menu)](#42-test-003-open-from-fb2-context-menu)
   - [4.3. TEST-007: Save Loaded Dirty](#43-test-007-save-loaded-dirty)
   - [4.4. TEST-015: Close New Dirty - Discard](#44-test-015-close-new-dirty---discard)
   - [4.5. TEST-021: Edit Marks Dirty](#45-test-021-edit-marks-dirty)
@@ -45,9 +45,8 @@ The authoritative list of all test cases. Each test is defined here first; detai
 
 | ID | Name | Description |
 |----|------|-------------|
-| TEST-003 | Open from FB2 (double-click) | Double-click .md file opens in editor |
-| TEST-004 | Open from FB2 (context menu) | Right-click → Edit in Markdown Editor opens file |
-| TEST-005 | Open Already Open (deduplication) | Opening same file activates existing editor |
+| TEST-003 | Open from FB2 (context menu) | Right-click → Edit in Markdown Editor opens file |
+| TEST-004 | Open Already Open (deduplication) | Opening same file via context menu activates existing editor |
 
 ### 1.3. Save
 
@@ -119,7 +118,7 @@ The authoritative list of all test cases. Each test is defined here first; detai
 | TEST-034 | Open Nonexistent | Attempting to open deleted file shows error |
 | TEST-035 | Save Failure | Save failure shows error, document stays dirty |
 
-**Total: 35 test cases**
+**Total: 34 test cases**
 
 ---
 
@@ -185,9 +184,9 @@ Before each test, ensure:
 
 ---
 
-### 4.2. TEST-003: Open from FB2 (double-click)
+### 4.2. TEST-003: Open from FB2 (context menu)
 
-**Purpose:** Verify that double-clicking a .md file in FileBrowser2 opens it in the MD Toast Editor with correct content and clean state.
+**Purpose:** Verify that right-clicking a .md file in FileBrowser2 and selecting "Edit in Markdown Editor" opens it in the MD Toast Editor with correct content and clean state.
 
 **Preconditions:**
 - Standard preconditions met
@@ -198,8 +197,9 @@ Before each test, ensure:
 
 **Steps:**
 1. Locate `test_open.md` in FileBrowser2
-2. Double-click the file
-3. Wait for editor to open and content to load
+2. Right-click the file to open context menu
+3. Click "Edit in Markdown Editor" menu item
+4. Wait for editor to open and content to load
 
 **Verification:**
 - [ ] New tab appears in CENTER_LEFT panel

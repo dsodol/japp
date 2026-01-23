@@ -6,6 +6,7 @@ import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.debug_api.DebugApiUtils;
+import com.sodol.japp.debug_api.DebugCursor;
 import com.sodol.japp.debug_api.MenuWalker;
 import com.sodol.japp.debug_api.MouseHelpers;
 import org.eclipse.swt.SWT;
@@ -32,6 +33,7 @@ public class CursorInfoFrame extends SingletonFrame {
     private static final int POLL_MS = 200;
 
     private StyledText text;
+    private Button debugCursorToggle;
     private boolean polling;
     private final DebugApiUtils debugApiUtils = new DebugApiUtils();
 
@@ -57,11 +59,15 @@ public class CursorInfoFrame extends SingletonFrame {
         // Button panel
         Composite buttonPanel = new Composite(this, SWT.NONE);
         buttonPanel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-        buttonPanel.setLayout(new GridLayout(2, false));
+        buttonPanel.setLayout(new GridLayout(3, false));
 
         Button moveToFileBtn = new Button(buttonPanel, SWT.PUSH);
         moveToFileBtn.setText("Move to File Menu");
         moveToFileBtn.addListener(SWT.Selection, e -> moveMouseToFileMenu());
+
+        debugCursorToggle = new Button(buttonPanel, SWT.CHECK);
+        debugCursorToggle.setText("Debug Cursor");
+        debugCursorToggle.addListener(SWT.Selection, e -> toggleDebugCursor());
 
         // Text area
         text = new StyledText(this, SWT.MULTI | SWT.V_SCROLL | SWT.H_SCROLL | SWT.READ_ONLY);
@@ -126,6 +132,25 @@ public class CursorInfoFrame extends SingletonFrame {
         log.warn("File menu item not found");
     }
 
+    /**
+     * Toggle the debug cursor overlay on/off.
+     */
+    private void toggleDebugCursor() {
+        DebugCursor debugCursor = getApp().getDebugCursor();
+        if (debugCursor == null) {
+            log.warn("Debug cursor not available");
+            return;
+        }
+
+        if (debugCursorToggle.getSelection()) {
+            log.info("Activating debug cursor via UI toggle");
+            debugCursor.activate(getDisplay());
+        } else {
+            log.info("Deactivating debug cursor via UI toggle");
+            debugCursor.deactivate();
+        }
+    }
+
     @Override
     protected void moveTo(DSPanel newPanel) {
         super.moveTo(newPanel);
@@ -177,6 +202,15 @@ public class CursorInfoFrame extends SingletonFrame {
             return;
         }
 
+        // Sync debug cursor toggle button state
+        DebugCursor debugCursor = getApp().getDebugCursor();
+        if (debugCursor != null && debugCursorToggle != null && !debugCursorToggle.isDisposed()) {
+            boolean isActive = debugCursor.isActive();
+            if (debugCursorToggle.getSelection() != isActive) {
+                debugCursorToggle.setSelection(isActive);
+            }
+        }
+
         StringBuilder sb = new StringBuilder();
 
         int cursorX = (int) info.get("cursorX");
@@ -184,6 +218,8 @@ public class CursorInfoFrame extends SingletonFrame {
         double dpiX = (double) info.get("dpiScaleX");
         double dpiY = (double) info.get("dpiScaleY");
 
+        // Debug cursor status
+        sb.append(String.format("Debug Cursor: %s%n", debugCursor != null && debugCursor.isActive() ? "ON" : "OFF"));
         sb.append(String.format("Cursor: [%d, %d]%n", cursorX, cursorY));
         sb.append(String.format("DPI: %.1f x %.1f%n", dpiX, dpiY));
 

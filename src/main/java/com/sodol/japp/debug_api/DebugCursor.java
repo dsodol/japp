@@ -68,17 +68,20 @@ public class DebugCursor {
      * @param display SWT display for shell creation and timer
      */
     public void activate(Display display) {
+        log.trace("activate() called, current state: active={}", active);
         if (active) {
             log.debug("Debug cursor already active");
             return;
         }
 
         if (image == null || !image.isCreated()) {
-            log.error("Cannot activate debug cursor: image not created");
+            log.error("Cannot activate debug cursor: image not created (image={}, isCreated={})",
+                    image, image != null ? image.isCreated() : "N/A");
             return;
         }
 
         this.display = display;
+        log.trace("Creating overlay shell...");
 
         // Create overlay shell (no trim, always on top)
         overlayShell = new Shell(display, SWT.NO_TRIM | SWT.ON_TOP);
@@ -86,13 +89,16 @@ public class DebugCursor {
 
         // Get native window handle
         long hwnd = overlayShell.handle;
+        log.trace("Overlay shell created, hwnd=0x{}", Long.toHexString(hwnd));
 
         // Set extended window styles for layered, click-through window
         int exStyle = User32.GetWindowLong(hwnd, User32.GWL_EXSTYLE);
-        exStyle |= User32.WS_EX_LAYERED | User32.WS_EX_TRANSPARENT | User32.WS_EX_TOOLWINDOW;
-        User32.SetWindowLong(hwnd, User32.GWL_EXSTYLE, exStyle);
+        int newExStyle = exStyle | User32.WS_EX_LAYERED | User32.WS_EX_TRANSPARENT | User32.WS_EX_TOOLWINDOW;
+        User32.SetWindowLong(hwnd, User32.GWL_EXSTYLE, newExStyle);
+        log.trace("Set extended style: 0x{} -> 0x{}", Integer.toHexString(exStyle), Integer.toHexString(newExStyle));
 
         // Apply the bitmap via UpdateLayeredWindow
+        log.trace("Calling UpdateLayeredWindow (memoryDC={}, size={})", image.getMemoryDC(), image.getSize());
         boolean success = User32.UpdateLayeredWindow(
                 hwnd,
                 image.getMemoryDC(),
@@ -102,16 +108,18 @@ public class DebugCursor {
         );
 
         if (!success) {
-            log.error("UpdateLayeredWindow failed");
+            log.error("UpdateLayeredWindow failed for hwnd=0x{}", Long.toHexString(hwnd));
             overlayShell.dispose();
             return;
         }
+        log.trace("UpdateLayeredWindow succeeded");
 
         // Position at current cursor location before showing
         int[] pos = User32.GetPhysicalCursorPos();
         if (pos != null) {
             int half = image.getSize() / 2;
             overlayShell.setLocation(pos[0] - half, pos[1] - half);
+            log.trace("Initial position: ({}, {})", pos[0] - half, pos[1] - half);
         }
 
         // Create tracking runnable
@@ -121,11 +129,12 @@ public class DebugCursor {
         active = true;
         overlayShell.open();
         display.timerExec(UPDATE_INTERVAL_MS, trackingRunnable);
+        log.trace("Overlay shell opened, timer started");
 
         // Hide system cursor on main shell
         hideSystemCursor();
 
-        log.info("Debug cursor activated");
+        log.info("Debug cursor activated (hwnd=0x{}, size={})", Long.toHexString(hwnd), image.getSize());
     }
 
     /**
@@ -172,13 +181,13 @@ public class DebugCursor {
             int x = pos[0] - half;
             int y = pos[1] - half;
 
-            // Use SetWindowPos for faster updates (no resize, no z-order change, no activation)
+            // Use SetWindowPos for faster updates (keep topmost, no resize, no activation)
             User32.SetWindowPos(
                     overlayShell.handle,
-                    User32.HWND_TOP,
+                    User32.HWND_TOPMOST,
                     x, y,
                     0, 0,  // size ignored due to SWP_NOSIZE
-                    User32.SWP_NOSIZE | User32.SWP_NOZORDER | User32.SWP_NOACTIVATE
+                    User32.SWP_NOSIZE | User32.SWP_NOACTIVATE
             );
         }
     }
@@ -188,6 +197,7 @@ public class DebugCursor {
      * Stops tracking and disposes the shell. The image is kept for reuse.
      */
     public void deactivate() {
+        log.trace("deactivate() called, current state: active={}", active);
         if (!active) {
             return;
         }
@@ -199,6 +209,7 @@ public class DebugCursor {
 
         if (overlayShell != null && !overlayShell.isDisposed()) {
             overlayShell.dispose();
+            log.trace("Overlay shell disposed");
         }
         overlayShell = null;
 

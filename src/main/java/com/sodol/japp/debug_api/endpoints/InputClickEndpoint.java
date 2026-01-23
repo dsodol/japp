@@ -2,6 +2,7 @@ package com.sodol.japp.debug_api.endpoints;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.sodol.japp.core.App;
+import com.sodol.japp.debug_api.DebugApiUtils;
 import com.sodol.japp.debug_api.HttpHelpers;
 import com.sodol.japp.debug_api.MouseHelpers;
 import com.sodol.japp.debug_api.ScreenshotCapture;
@@ -28,6 +29,7 @@ public class InputClickEndpoint {
 
     public static void handle(App app, HttpExchange exchange) throws IOException {
         if (!HttpHelpers.requireMethod(exchange, "POST")) return;
+        new DebugApiUtils().ensureCursorActivated(app);
         Robot r = MouseHelpers.requireRobot(exchange);
         if (r == null) return;
 
