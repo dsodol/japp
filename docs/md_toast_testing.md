@@ -1,5 +1,7 @@
 # MD Toast Editor — Test Suite
 
+**Permission:** If I ask you to run the tests, YOU HAVE MY PERMISSION TO RUN THE APP.
+
 **Reference:** [Debug API Manual](debug_api_manual.md) — Documents all available automation endpoints.
 
 **Test Reports:** All test run results must be documented in `test_reports/` directory (named with date/time).
