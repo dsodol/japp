@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.*;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_ORM;
-import com.sodol.japp.ui.dialogs.UnsavedChangesDialog;
 import com.sodol.japp.webview2.DS_HostObject;
 import com.sodol.japp.webview2.DS_WebView2;
 import org.eclipse.swt.SWT;
@@ -34,7 +33,7 @@ import java.util.function.Consumer;
  * - JS→Java: DS_HostObject (chrome.webview.hostObjects.sync.toastEditor.*)
  * - Java→JS: executeScript() with callback
  */
-public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
+public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg, EditableFrame {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private final MD_Toast_Editor_Subapp subapp;
@@ -424,28 +423,18 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
         }
     }
 
+    // =========================================================================
+    // EditableFrame Implementation
+    // =========================================================================
+
     @Override
-    public void prepareForExit(Consumer<Boolean> callback) {
-        if (!dirty) {
-            callback.accept(true);
-            return;
-        }
+    public void revertToSaved() {
+        loadFileContent();
+    }
 
-        UnsavedChangesDialog dialog = new UnsavedChangesDialog(
-            getShell(),
-            getTitle().replace("*", "")
-        );
-
-        UnsavedChangesDialog.Result result = dialog.open();
-
-        switch (result) {
-            case CANCEL -> callback.accept(false);
-            case DISCARD -> {
-                close();              // Close immediately — user's decision is final
-                callback.accept(true);     // Continue to next frame
-            }
-            case SAVE -> saveWithCallback(() -> callback.accept(true));
-        }
+    @Override
+    public void save(Runnable onComplete) {
+        saveWithCallback(onComplete);
     }
 
     @Override

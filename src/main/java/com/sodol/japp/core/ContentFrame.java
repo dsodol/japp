@@ -3,6 +3,7 @@ package com.sodol.japp.core;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.cfg.AppCfgJson;
 import com.sodol.japp.core.cfg.DS_Cfg;
+import com.sodol.japp.ui.dialogs.UnsavedChangesDialog;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.CTabItem;
 import org.eclipse.swt.graphics.Font;
@@ -189,13 +190,39 @@ public abstract class ContentFrame extends Composite {
     public abstract void handleCloseRequest();
 
     /**
-     * Called before app exit. Override to prompt for unsaved changes.
-     * MUST call callback exactly once: true to allow exit, false to veto.
+     * Called before app exit to handle unsaved changes.
+     *
+     * For frames implementing EditableFrame: shows Save/Discard/Cancel dialog.
+     * - Save: calls save(), then continues exit
+     * - Discard: reverts to saved state, continues exit (frame stays in list for pinned save)
+     * - Cancel: vetoes exit
+     *
+     * For other frames: allows exit immediately.
+     *
+     * Subclasses can override for custom behavior, but must call callback exactly once.
      *
      * @param callback Call with true to allow exit, false to veto
      */
     public void prepareForExit(Consumer<Boolean> callback) {
-        callback.accept(true);  // Default: allow
+        if (this instanceof EditableFrame ef && ef.isDirty()) {
+            UnsavedChangesDialog dialog = new UnsavedChangesDialog(
+                getShell(),
+                getTitle().replace("*", "")
+            );
+
+            UnsavedChangesDialog.Result result = dialog.open();
+
+            switch (result) {
+                case CANCEL -> callback.accept(false);
+                case DISCARD -> {
+                    ef.revertToSaved();
+                    callback.accept(true);
+                }
+                case SAVE -> ef.save(() -> callback.accept(true));
+            }
+        } else {
+            callback.accept(true);
+        }
     }
 
     /**

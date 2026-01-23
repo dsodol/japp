@@ -1,6 +1,7 @@
 package com.sodol.japp.subapps.texteditor;
 
 import com.sodol.japp.core.*;
+import com.sodol.japp.core.EditableFrame;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import org.eclipse.swt.SWT;
@@ -22,7 +23,7 @@ import java.util.Deque;
  * Text editor frame - demonstrates stateful frame with dirty tracking.
  * Implements DS_SingleRowCfg for automatic persistence suffix serialization.
  */
-public class TextEditorFrame extends ContentFrame implements DS_SingleRowCfg {
+public class TextEditorFrame extends ContentFrame implements DS_SingleRowCfg, EditableFrame {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private static int untitledCounter = 0;
@@ -259,6 +260,25 @@ public class TextEditorFrame extends ContentFrame implements DS_SingleRowCfg {
 
     public boolean isDirty() {
         return dirty;
+    }
+
+    @Override
+    public void revertToSaved() {
+        if (textWidget != null && !textWidget.isDisposed()) {
+            textWidget.setText(savedContent);
+            lastSnapshot = savedContent;
+            dirty = false;
+            updateTabText();
+            if (getFrameState() == FrameState.ACTIVE_FOCUS) {
+                getApp().setSaveHandler(null);
+            }
+        }
+    }
+
+    @Override
+    public void save(Runnable onComplete) {
+        save();
+        onComplete.run();
     }
 
     // =========================================================================
