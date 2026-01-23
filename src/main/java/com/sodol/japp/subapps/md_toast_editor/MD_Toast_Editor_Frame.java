@@ -650,4 +650,10 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
         if (redCircle != null && !redCircle.isDisposed()) redCircle.dispose();
         super.close();
     }
+
+    @Override
+    protected void setFrameState(FrameState newState) {
+        log.trace("frame state: "+this.frameState);
+        super.setFrameState(newState);
+    }
 }

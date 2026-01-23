@@ -241,8 +241,9 @@ public abstract class ContentFrame extends Composite {
      * Set the frame state. Called by FrameManager on state transitions.
      * Triggers onFrameStateChanged() callback if state actually changes.
      */
-    void setFrameState(FrameState newState) {
-        if (frameState == newState) return;
+    protected void setFrameState(FrameState newState) {
+        if (frameState == newState)
+            return;
         FrameState oldState = frameState;
         frameState = newState;
         onFrameStateChanged(oldState, newState);
