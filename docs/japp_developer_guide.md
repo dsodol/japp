@@ -415,8 +415,6 @@ A singleton frame exists once for the lifetime of its subapp. FileBrowser is a s
 
 Create singletons in the subapp constructor or `initSubapp()`. When the user clicks the close button, hide the frame (move to staging) rather than disposing it — the singleton persists, ready to show again via the context menu. The subapp keeps a direct reference: `this.fileBrowserFrame = new FileBrowser2Frame(this)`.
 
-Singleton frames typically return `true` from `getDefaultPinned()`. They survive restarts.
-
 **Multi-Instance Frames**
 
 A multi-instance frame exists per file or document. TextEditorSubapp creates one TextEditorFrame per open file. Open three files, get three frames. Close a file, that frame disposes.
@@ -447,7 +445,6 @@ See `core/ContentFrame.java` for the base class. Key methods to override:
 - `createContent()` — build UI (use `this` as parent)
 - `handleCloseRequest()` — what happens when user clicks X
 - `getDefaultPanel()` — initial panel placement
-- `getDefaultPinned()` — persist across restarts?
 - `onFrameStateChanged(old, new)` — react to visibility/focus changes
 
 ---
@@ -963,11 +960,6 @@ public class MyViewerFrame extends ContentFrame implements DS_SingleRowCfg {
     public MyViewerFrame(MyViewerSubapp subapp, Path filePath) {
         super(subapp);
         this.filePath = filePath;
-    }
-
-    @Override
-    public boolean getDefaultPinned() {
-        return true;  // Persist across restarts
     }
 
     @Override

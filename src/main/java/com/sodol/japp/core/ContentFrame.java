@@ -264,6 +264,8 @@ public abstract class ContentFrame extends Composite {
      * <p>The suffix is never null. Combined with the frame's class, this
      * uniquely identifies the frame for persistence.
      *
+     * see com.sodol.japp.core.BaseApp#savePinnedFrames()
+     *
      * @return JSON object containing frame identity and/or configuration
      */
     public ObjectNode getPersistenceSuffix() {
@@ -298,14 +300,6 @@ public abstract class ContentFrame extends Composite {
      */
     public PanelName getDefaultPanel() {
         return PanelName.STAGING;
-    }
-
-    /**
-     * Get the default pinned state for first-time creation.
-     * Override to make frame persist across restarts by default.
-     */
-    public boolean getDefaultPinned() {
-        return false;
     }
 
     /**

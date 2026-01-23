@@ -53,11 +53,6 @@ public class FileBrowser2Frame extends SingletonFrame implements DS_SingleRowCfg
     }
 
     @Override
-    public boolean getDefaultPinned() {
-        return false;
-    }
-
-    @Override
     public void saveInnerUISettings() {
 /*
         if (filePanel != null) {

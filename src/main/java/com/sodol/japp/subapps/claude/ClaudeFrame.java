@@ -91,11 +91,6 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
         return defaultPanel;
     }
 
-    @Override
-    public boolean getDefaultPinned() {
-        return true;
-    }
-
     /**
      * Send the message to Claude.ai.
      */

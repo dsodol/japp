@@ -125,11 +125,6 @@ public class VersionerControlCenterFrame extends SingletonFrame {
     }
 
     @Override
-    public boolean getDefaultPinned() {
-        return true;
-    }
-
-    @Override
     public void createContent() {
         setLayout(new GridLayout(1, false));
 

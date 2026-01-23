@@ -53,11 +53,6 @@ public class VersionerSyncServerFrame extends SingletonFrame {
     }
 
     @Override
-    public boolean getDefaultPinned() {
-        return true;  // Persist across restarts
-    }
-
-    @Override
     public void createContent() {
         setLayout(new GridLayout(1, false));
 

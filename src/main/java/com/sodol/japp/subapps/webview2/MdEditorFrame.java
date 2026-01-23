@@ -54,11 +54,6 @@ public class MdEditorFrame extends ContentFrame implements DS_SingleRowCfg {
     }
 
     @Override
-    public boolean getDefaultPinned() {
-        return true;
-    }
-
-    @Override
     public void createContent() {
         setLayout(new FillLayout());
         webView = new DS_WebView2(this, SWT.NONE);

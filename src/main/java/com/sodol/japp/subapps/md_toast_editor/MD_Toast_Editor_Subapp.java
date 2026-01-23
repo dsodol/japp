@@ -32,7 +32,6 @@ public class MD_Toast_Editor_Subapp extends Subapp {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private final Map<String, MD_Toast_Editor_Frame> openFrames = new HashMap<>();
-    private Consumer<Path> doubleClickCallback;
     private BiConsumer<Menu, Path> contextMenuExtender;
     private MenuItem menuItem;
     private Button toolbarButton;
@@ -45,7 +44,6 @@ public class MD_Toast_Editor_Subapp extends Subapp {
     public void initSubapp() {
         createToolbarButton();
         createMenuItem();
-        registerDoubleClickHandler();
         registerContextMenuExtender();
         log.info("MD_Toast_Editor_Subapp initialized");
     }
@@ -74,13 +72,6 @@ public class MD_Toast_Editor_Subapp extends Subapp {
         log.debug("Added Markdown Editor menu item");
     }
 
-    private void registerDoubleClickHandler() {
-        FileBrowser2Frame fb = app.getdefaultSubapp().getFileBrowserFrame();
-        doubleClickCallback = this::handleDoubleClick;
-        fb.addOnDoubleClick(doubleClickCallback);
-        log.debug("Registered double-click handler with FileBrowser2");
-    }
-
     private void registerContextMenuExtender() {
         contextMenuExtender = (menu, path) -> {
             if (path == null || !Files.isRegularFile(path)) return;
@@ -95,16 +86,6 @@ public class MD_Toast_Editor_Subapp extends Subapp {
         FileBrowser2Frame fb = app.getdefaultSubapp().getFileBrowserFrame();
         fb.addContextMenuExtender(contextMenuExtender);
         log.debug("Registered context menu extender with FileBrowser2");
-    }
-
-    private void handleDoubleClick(Path path) {
-        if (path == null || !Files.isRegularFile(path)) {
-            return;
-        }
-        String filename = path.getFileName().toString().toLowerCase();
-        if (filename.endsWith(".md") || filename.endsWith(".markdown")) {
-            openFile(path);
-        }
     }
 
     /**
@@ -190,15 +171,6 @@ public class MD_Toast_Editor_Subapp extends Subapp {
         if (menuItem != null && !menuItem.isDisposed()) {
             menuItem.dispose();
             menuItem = null;
-        }
-
-        // Remove double-click handler
-        if (doubleClickCallback != null) {
-            FileBrowser2Frame fb = app.getdefaultSubapp().getFileBrowserFrame();
-            if (fb != null) {
-                fb.removeOnDoubleClick(doubleClickCallback);
-            }
-            doubleClickCallback = null;
         }
 
         // Remove context menu extender

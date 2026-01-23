@@ -33,7 +33,7 @@ public class WebView2Subapp extends Subapp {
     protected MonoFontTestFrame monoFontTestFrame;
 
     // Multi-instance frames for MD Editor
-    private final Map<Path, MdEditorFrame> mdEditorFrames = new HashMap<>();
+    //private final Map<Path, MdEditorFrame> mdEditorFrames = new HashMap<>();
 
     public WebView2Subapp(App app) {
         super(app);
@@ -55,8 +55,7 @@ public class WebView2Subapp extends Subapp {
         log.info("Initializing WebView2Subapp");
 
         // Register context menu extender for .md files
-        getApp().getdefaultSubapp().getFileBrowserFrame()
-                .addContextMenuExtender(this::extendContextMenu);
+        //getApp().getdefaultSubapp().getFileBrowserFrame().addContextMenuExtender(this::extendContextMenu);
     }
 
     @Override
@@ -68,20 +67,24 @@ public class WebView2Subapp extends Subapp {
                 .removeContextMenuExtender(this::extendContextMenu);
 
         // Close all MD editor frames
+/*
         for (MdEditorFrame frame : mdEditorFrames.values()) {
             if (!frame.isDisposed()) {
                 frame.dispose();
             }
         }
         mdEditorFrames.clear();
+*/
     }
 
     @Override
     public void onFrameClosed(ContentFrame frame) {
+/*
         if (frame instanceof MdEditorFrame mdf) {
             mdEditorFrames.remove(mdf.getFilePath());
             log.debug("MD Editor frame closed: {}", mdf.getFilePath());
         }
+*/
     }
 
     // ========== MonoFont Test ==========
@@ -104,6 +107,7 @@ public class WebView2Subapp extends Subapp {
      * If already open, activates the existing frame.
      */
     public void openMdFile(Path path) {
+/*
         path = path.toAbsolutePath().normalize();
 
         // Check if already open
@@ -118,6 +122,7 @@ public class WebView2Subapp extends Subapp {
         mdEditorFrames.put(path, frame);
         getApp().route(frame, PanelName.CENTER_LEFT);
         log.info("Opened MD Editor: {}", path);
+*/
     }
 
     /**

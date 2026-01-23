@@ -103,11 +103,6 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
     }
 
     @Override
-    public boolean getDefaultPinned() {
-        return true;
-    }
-
-    @Override
     public void createContent() {
         // Load settings directly into this frame (implements DS_SingleRowCfg)
         loadCfg();

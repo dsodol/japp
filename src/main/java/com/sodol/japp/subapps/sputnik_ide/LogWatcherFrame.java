@@ -102,11 +102,6 @@ public class LogWatcherFrame extends SingletonFrame implements DS_SingleRowCfg {
     }
 
     @Override
-    public boolean getDefaultPinned() {
-        return true;
-    }
-
-    @Override
     public void createContent() {
         loadCfg();
 

@@ -88,11 +88,6 @@ public class SnippetsFrame extends ContentFrame {
     }
 
     @Override
-    public boolean getDefaultPinned() {
-        return false;
-    }
-
-    @Override
     public void handleCloseRequest() {
         getApp().hide(this);  // Hide to staging instead of dispose
     }
