@@ -14,11 +14,17 @@ import org.eclipse.swt.widgets.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.eclipse.swt.graphics.Color;
+import org.eclipse.swt.graphics.GC;
+import org.eclipse.swt.graphics.Image;
+
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
 /**
@@ -47,6 +53,15 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
     private Combo previewStyleCombo;
     private Button spellCheckButton;
     private Combo fontSizeCombo;
+
+    // Backup feature
+    private static final int BACKUP_INTERVAL_MS = 10_000;  // 10 seconds
+    private static final int BACKUP_BLINK_MS = 500;        // Icon blink duration
+    private static final Path BACKUP_DIR = Path.of("data_runtime/md_toast_backup");
+    private String lastBackupContent = null;
+    private Label backupIndicator;
+    private Image greyCircle;
+    private Image redCircle;
 
     public MD_Toast_Editor_Frame(MD_Toast_Editor_Subapp subapp, Path filePath) {
         super(subapp);
@@ -120,6 +135,12 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
             String size = fontSizeCombo.getText();
             executeScript("setFontSize(" + size + ")");
         });
+
+        // Backup indicator
+        createBackupIndicatorImages();
+        backupIndicator = new Label(right, SWT.NONE);
+        backupIndicator.setImage(greyCircle);
+        backupIndicator.setToolTipText("Auto-backup status");
 
         toolbar.requestLayout();
     }
@@ -197,6 +218,11 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
 
         // Initialize spell check to off (match UI default)
         executeScript("setSpellCheck(false)");
+
+        // Start backup timer if frame already has focus
+        if (getFrameState() == FrameState.ACTIVE_FOCUS) {
+            scheduleBackup();
+        }
     }
 
     /**
@@ -383,9 +409,14 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
             if (dirty) {
                 getApp().setSaveHandler(this::save);
             }
+            // Start backup timer
+            if (editorReady) {
+                scheduleBackup();
+            }
         } else if (oldState == FrameState.ACTIVE_FOCUS) {
             // Release Save menu
             getApp().setSaveHandler(null);
+            // Backup timer stops naturally (performBackup won't reschedule)
         }
     }
 
@@ -499,5 +530,103 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
     public ObjectNode getPersistenceSuffix() {
         ObjectNode node = super.getPersistenceSuffix();
         return node;
+    }
+
+    // =========================================================================
+    // Backup Feature
+    // =========================================================================
+
+    private void createBackupIndicatorImages() {
+        int size = 8;
+
+        // Grey circle
+        greyCircle = new Image(getDisplay(), size, size);
+        GC gc = new GC(greyCircle);
+        gc.setAntialias(SWT.ON);
+        gc.setBackground(new Color(180, 180, 180));
+        gc.fillOval(0, 0, size, size);
+        gc.dispose();
+
+        // Red circle
+        redCircle = new Image(getDisplay(), size, size);
+        gc = new GC(redCircle);
+        gc.setAntialias(SWT.ON);
+        gc.setBackground(new Color(220, 60, 60));
+        gc.fillOval(0, 0, size, size);
+        gc.dispose();
+    }
+
+    private void scheduleBackup() {
+        if (isDisposed()) return;
+        getDisplay().timerExec(BACKUP_INTERVAL_MS, this::performBackup);
+    }
+
+    private void performBackup() {
+        if (isDisposed()) return;
+        if (getFrameState() != FrameState.ACTIVE_FOCUS) return;  // Stop, don't reschedule
+
+        getMarkdown(content -> {
+            // Skip if content unchanged since last backup
+            if (content.equals(lastBackupContent)) {
+                if (getFrameState() == FrameState.ACTIVE_FOCUS) {
+                    scheduleBackup();
+                }
+                return;
+            }
+
+            // Capture values for async operation
+            String name = getBackupName();
+            String timestamp = LocalDateTime.now().format(Globals.FILENAME_TIMESTAMP_FORMAT);
+
+            // File I/O on background thread
+            CompletableFuture.runAsync(() -> {
+                try {
+                    Files.createDirectories(BACKUP_DIR);
+                    Path backupFile = BACKUP_DIR.resolve(name + "_" + timestamp + ".md");
+                    Files.writeString(backupFile, content, StandardCharsets.UTF_8);
+                    lastBackupContent = content;
+                    log.trace("Backup saved: {}", backupFile);
+                } catch (IOException e) {
+                    log.warn("Backup failed: {}", e.getMessage());
+                }
+            }).whenComplete((v, ex) -> {
+                if (!isDisposed()) {
+                    getDisplay().asyncExec(() -> {
+                        blinkBackupIndicator();
+                        if (getFrameState() == FrameState.ACTIVE_FOCUS) {
+                            scheduleBackup();
+                        }
+                    });
+                }
+            });
+        });
+    }
+
+    private void blinkBackupIndicator() {
+        if (backupIndicator == null || backupIndicator.isDisposed()) return;
+
+        backupIndicator.setImage(redCircle);
+
+        getDisplay().timerExec(BACKUP_BLINK_MS, () -> {
+            if (!backupIndicator.isDisposed()) {
+                backupIndicator.setImage(greyCircle);
+            }
+        });
+    }
+
+    private String getBackupName() {
+        if (filePath != null) {
+            String name = filePath.getFileName().toString();
+            int dot = name.lastIndexOf('.');
+            return dot > 0 ? name.substring(0, dot) : name;
+        }
+        return "Untitled";
+    }
+
+    @Override
+    public void close() {
+        if (greyCircle != null && !greyCircle.isDisposed()) greyCircle.dispose();
+        if (redCircle != null && !redCircle.isDisposed()) redCircle.dispose();
+        super.close();
     }
 }
