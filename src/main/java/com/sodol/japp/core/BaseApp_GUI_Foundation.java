@@ -424,8 +424,13 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
     }
 
+    /**
+     * Called when app is about to close. Override to add async exit logic.
+     * BaseApp overrides this to query subapps before allowing exit.
+     */
     protected void onAppClose() {
-
+        // Default: proceed immediately
+        actuallyClose();
     }
 
     protected void saveLayoutAndFrames() {
@@ -434,24 +439,28 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
     @Override
     public void shellClosed(ShellEvent e) {
-
-        // Check if force exit (File→Exit bypasses tray)
-        if (!forceExit) {
-            if (minimizeOnClose) {
-                e.doit = false; // Cancel close
-                hideToTray(this::restoreFromTray);
-                log.debug("Close intercepted, hiding to tray");
-                return;
-            }
+        // Minimize to tray if configured (and not force exit)
+        if (!forceExit && minimizeOnClose) {
+            e.doit = false;
+            hideToTray(this::restoreFromTray);
+            log.debug("Close intercepted, hiding to tray");
+            return;
         }
 
+        // Exiting — prevent immediate close, delegate to onAppClose
+        e.doit = false;
+        onAppClose();
+    }
+
+    /**
+     * Actually close the application. Called after all subapps approve exit.
+     * Saves window state, disposes resources, and calls shell.dispose().
+     */
+    protected void actuallyClose() {
         log.info("Application closing");
 
-        onAppClose();
-
+        // Save window state
         windowMaximized = shell.getMaximized();
-
-        // Only save bounds when not maximized (preserve the restore size)
         if (!windowMaximized) {
             windowBounds.fromRectangle(shell.getBounds());
         }
@@ -463,56 +472,10 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         }
         windowMonitorIndex = Global_UI_Utils.getMonitorIndex(display, windowMonitor);
 
-        //e.doit = false;
-
-
-/*
-        // Deactivate debug cursor if active
-        if (getDebugCursor() != null) {
-            getDebugCursor().deactivate();
-        }
-
-        // Dispose debug cursor image (static resource)
-        if (getDebugCursorImage() != null) {
-            getDebugCursorImage().dispose();
-        }
-
-        getDebugApiServer().stop();
-
-        // Update window position in settings before saving
-        saveWindowState();
-
-        // Save current layout weights and persist to database
-        getFrameManager().getLayout().saveWeights();
-        AppSettings2.save(getFrameManager().getLayout());
-
-        // Collect pinned frames before saving settings
-        getFrameManager().collectPinnedFrames(getDefaultSubappSettings().getPinnedFrames());
-
-        // Collect selected tabs before saving settings
-        getFrameManager().collectSelectedTabs(getDefaultSubappSettings().getSelectedTabs());
-
-        // Save all settings via DefaultSubapp cascade
-        saveSubapp();
-
-        // Save subapp frame states, then stop all subapps
-        saveFrameStates();
-        stopSubapps();
-
-        if (getTrayItem() != null) {
-            getTrayItem().dispose();
-        }
-
-
-        // Log dispose queue size at exit
-        DisposeQueue.logAndClear();
-*/
-
         this.saveCfg();
-
         iconCache.disposeAll();
         AppLogger.shutdown();
-
+        shell.dispose();
     }
 
     @Override

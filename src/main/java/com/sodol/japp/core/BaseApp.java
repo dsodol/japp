@@ -25,6 +25,7 @@ import java.lang.reflect.Constructor;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, App {
@@ -778,25 +779,61 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
     @Override
     protected void onAppClose() {
-        super.onAppClose();
+        // Query all frames before allowing exit (sequential, fail-fast)
+        List<ContentFrame> allFrames = getAllFrames();
+        log.debug("onAppClose: checking {} frames", allFrames.size());
 
-        savePinnedFrames();
+        prepareNextFrame(allFrames, 0, allApproved -> {
+            if (!allApproved) {
+                log.info("Exit cancelled by frame");
+                forceExit = false;  // Reset flag so user can try again
+                return;
+            }
 
-        // Save file path favorites
-        filePathFavorites.saveCfg(getFilePathFavoritesPath());
+            // All frames approved — proceed with shutdown
+            savePinnedFrames();
 
-        // Deactivate and dispose debug cursor
-        if (debugCursor != null) {
-            debugCursor.deactivate();
+            // Save file path favorites
+            filePathFavorites.saveCfg(getFilePathFavoritesPath());
+
+            // Deactivate and dispose debug cursor
+            if (debugCursor != null) {
+                debugCursor.deactivate();
+            }
+            if (debugCursorImage != null) {
+                debugCursorImage.dispose();
+            }
+
+            // Stop debug API server
+            DebugApiServer.stop();
+
+            stopSubapps();
+
+            // Now actually close (saves window state, disposes resources)
+            actuallyClose();
+        });
+    }
+
+    /**
+     * Ask frames sequentially if they allow exit. Fail-fast on any veto.
+     */
+    private void prepareNextFrame(List<ContentFrame> frames, int index, Consumer<Boolean> onComplete) {
+        if (index >= frames.size()) {
+            onComplete.accept(true);
+            return;
         }
-        if (debugCursorImage != null) {
-            debugCursorImage.dispose();
-        }
 
-        // Stop debug API server
-        DebugApiServer.stop();
+        ContentFrame frame = frames.get(index);
+        log.debug("Asking frame {} of {}: {}", index + 1, frames.size(), frame.getTitle());
 
-        stopSubapps();
+        frame.prepareForExit(approved -> {
+            if (!approved) {
+                log.debug("Frame vetoed exit: {}", frame.getTitle());
+                onComplete.accept(false);  // Stop immediately
+                return;
+            }
+            prepareNextFrame(frames, index + 1, onComplete);
+        });
     }
 
     public static void main(String[] args) {

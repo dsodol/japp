@@ -4,11 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
+import com.sodol.japp.core.IconCache;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.subapps.default_subapp.FileBrowser2Frame;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.widgets.Menu;
-import org.eclipse.swt.widgets.MenuItem;
+import org.eclipse.swt.graphics.Image;
+import org.eclipse.swt.widgets.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,6 +19,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
@@ -31,7 +33,9 @@ public class MD_Toast_Editor_Subapp extends Subapp {
 
     private final Map<String, MD_Toast_Editor_Frame> openFrames = new HashMap<>();
     private Consumer<Path> doubleClickCallback;
+    private BiConsumer<Menu, Path> contextMenuExtender;
     private MenuItem menuItem;
+    private Button toolbarButton;
 
     public MD_Toast_Editor_Subapp(App app) {
         super(app);
@@ -39,9 +43,26 @@ public class MD_Toast_Editor_Subapp extends Subapp {
 
     @Override
     public void initSubapp() {
+        createToolbarButton();
         createMenuItem();
         registerDoubleClickHandler();
+        registerContextMenuExtender();
         log.info("MD_Toast_Editor_Subapp initialized");
+    }
+
+    private void createToolbarButton() {
+        Composite section = app.getToolbar().getSectionLeft();
+        toolbarButton = new Button(section, SWT.PUSH | SWT.FLAT);
+        Image icon = app.getIconCache().get(IconCache.MD_EDITOR);
+        if (icon != null) {
+            toolbarButton.setImage(icon);
+        } else {
+            toolbarButton.setText("MD");
+        }
+        toolbarButton.setToolTipText("New Markdown Editor (Ctrl+Shift+M)");
+        toolbarButton.addListener(SWT.Selection, e -> createNew());
+        app.getToolbar().requestLayout();
+        log.debug("Added Markdown Editor button to toolbar");
     }
 
     private void createMenuItem() {
@@ -58,6 +79,22 @@ public class MD_Toast_Editor_Subapp extends Subapp {
         doubleClickCallback = this::handleDoubleClick;
         fb.addOnDoubleClick(doubleClickCallback);
         log.debug("Registered double-click handler with FileBrowser2");
+    }
+
+    private void registerContextMenuExtender() {
+        contextMenuExtender = (menu, path) -> {
+            if (path == null || !Files.isRegularFile(path)) return;
+            String filename = path.getFileName().toString().toLowerCase();
+            if (filename.endsWith(".md") || filename.endsWith(".markdown")) {
+                new MenuItem(menu, SWT.SEPARATOR);
+                MenuItem editItem = new MenuItem(menu, SWT.PUSH);
+                editItem.setText("Edit in Markdown Editor");
+                editItem.addListener(SWT.Selection, e -> openFile(path));
+            }
+        };
+        FileBrowser2Frame fb = app.getdefaultSubapp().getFileBrowserFrame();
+        fb.addContextMenuExtender(contextMenuExtender);
+        log.debug("Registered context menu extender with FileBrowser2");
     }
 
     private void handleDoubleClick(Path path) {
@@ -142,11 +179,20 @@ public class MD_Toast_Editor_Subapp extends Subapp {
     public void stopSubapp() {
         log.debug("Stopping MD_Toast_Editor_Subapp");
 
+        // Dispose toolbar button
+        if (toolbarButton != null && !toolbarButton.isDisposed()) {
+            toolbarButton.dispose();
+            toolbarButton = null;
+            app.getToolbar().requestLayout();
+        }
+
+        // Dispose menu item
         if (menuItem != null && !menuItem.isDisposed()) {
             menuItem.dispose();
             menuItem = null;
         }
 
+        // Remove double-click handler
         if (doubleClickCallback != null) {
             FileBrowser2Frame fb = app.getdefaultSubapp().getFileBrowserFrame();
             if (fb != null) {
@@ -155,6 +201,16 @@ public class MD_Toast_Editor_Subapp extends Subapp {
             doubleClickCallback = null;
         }
 
+        // Remove context menu extender
+        if (contextMenuExtender != null) {
+            FileBrowser2Frame fb = app.getdefaultSubapp().getFileBrowserFrame();
+            if (fb != null) {
+                fb.removeContextMenuExtender(contextMenuExtender);
+            }
+            contextMenuExtender = null;
+        }
+
+        // Close all frames
         for (MD_Toast_Editor_Frame frame : new ArrayList<>(openFrames.values())) {
             app.removeFrame(frame);
         }

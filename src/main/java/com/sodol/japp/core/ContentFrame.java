@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.util.function.Consumer;
 
 /**
  * Abstract base class for content frames that live as tabs in panels.
@@ -186,6 +187,16 @@ public abstract class ContentFrame extends Composite {
      * SingletonFrame hides; subapp instances notify subapp and dispose.
      */
     public abstract void handleCloseRequest();
+
+    /**
+     * Called before app exit. Override to prompt for unsaved changes.
+     * MUST call callback exactly once: true to allow exit, false to veto.
+     *
+     * @param callback Call with true to allow exit, false to veto
+     */
+    public void prepareForExit(Consumer<Boolean> callback) {
+        callback.accept(true);  // Default: allow
+    }
 
     // =========================================================================
     // Access

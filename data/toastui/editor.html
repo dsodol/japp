@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="toastui-editor.css" />
+    <link rel="stylesheet" href="toastui-editor-viewer.css" />
+    <link rel="stylesheet" href="toastui-editor-plugin-code-syntax-highlight.css" />
+    <link rel="stylesheet" href="toastui-editor-plugin-color-syntax.css" />
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            overflow: hidden;
+        }
+        #editor {
+            height: 100%;
+        }
+        .toastui-editor-defaultUI {
+            height: 100% !important;
+        }
+    </style>
+</head>
+<body>
+    <div id="editor"></div>
+
+    <!-- Load Prism first (required by syntax highlight plugin) -->
+    <script src="prism.js"></script>
+
+    <!-- Core editor (includes viewer via factory method) -->
+    <script src="toastui-editor-all.js"></script>
+
+    <!-- Plugins -->
+    <script src="toastui-editor-plugin-chart.js"></script>
+    <script src="toastui-editor-plugin-code-syntax-highlight.js"></script>
+    <script src="toastui-editor-plugin-color-syntax.js"></script>
+    <script src="toastui-editor-plugin-table-merged-cell.js"></script>
+    <script src="toastui-editor-plugin-uml.js"></script>
+
+    <script>
+        // =========================================================================
+        // State
+        // =========================================================================
+        var editor = null;
+        var viewer = null;
+        var editorReady = false;
+        var currentMode = 'editor';  // 'editor' or 'viewer'
+        var viewerContent = '';      // Stores markdown when in viewer mode
+        window._isDirty = false;
+
+        // =========================================================================
+        // Initialize Editor
+        // =========================================================================
+        function createEditor(initialContent) {
+            try {
+                editor = new toastui.Editor({
+                    el: document.querySelector('#editor'),
+                    height: '100%',
+                    initialEditType: 'markdown',
+                    previewStyle: 'vertical',
+                    usageStatistics: false,
+                    initialValue: initialContent || '',
+                    events: {
+                        load: function() {
+                            editorReady = true;
+                            currentMode = 'editor';
+                            console.log('Toast UI Editor ready');
+                            callHostObject('editorReady');
+                        },
+                        change: function() {
+                            window._isDirty = true;
+                            callHostObject('contentChanged');
+                        }
+                    }
+                });
+            } catch (e) {
+                console.error('Failed to initialize Toast UI Editor:', e);
+                window._initError = e.message || String(e);
+            }
+        }
+
+        function createViewer(content) {
+            try {
+                viewer = new toastui.Editor.factory({
+                    el: document.querySelector('#editor'),
+                    viewer: true,
+                    initialValue: content || ''
+                });
+                currentMode = 'viewer';
+                console.log('Toast UI Viewer ready');
+                // Scroll to top after viewer creation
+                setTimeout(function() { scrollToTop(); }, 50);
+            } catch (e) {
+                console.error('Failed to initialize Toast UI Viewer:', e);
+            }
+        }
+
+        // Initial creation
+        createEditor('');
+
+        // =========================================================================
+        // API Functions for Java (called via browser.evaluate)
+        // =========================================================================
+
+        function isReady() {
+            return editorReady;
+        }
+
+        function getMarkdown() {
+            if (!editorReady) return '';
+            if (currentMode === 'viewer') return viewerContent;
+            if (!editor) return '';
+            return editor.getMarkdown();
+        }
+
+        function setMarkdown(md) {
+            if (!editorReady || !editor) return false;
+            editor.setMarkdown(md);
+            // Delay scroll to ensure content is rendered
+            setTimeout(function() { scrollToTop(); }, 50);
+            return true;
+        }
+
+        function scrollToTop() {
+            // Scroll editor to top after content load
+            if (currentMode === 'editor' && editor) {
+                // Toast UI Editor uses CodeMirror - scroll the container
+                var mdContainer = document.querySelector('.toastui-editor-md-container');
+                if (mdContainer) mdContainer.scrollTop = 0;
+                var previewContainer = document.querySelector('.toastui-editor-md-preview');
+                if (previewContainer) previewContainer.scrollTop = 0;
+                var wysiwygContainer = document.querySelector('.toastui-editor-ww-container');
+                if (wysiwygContainer) wysiwygContainer.scrollTop = 0;
+            } else if (currentMode === 'viewer' && viewer) {
+                var viewerContainer = document.querySelector('.toastui-editor-contents');
+                if (viewerContainer) viewerContainer.scrollTop = 0;
+            }
+        }
+
+        function getHTML() {
+            if (!editorReady || !editor) return '';
+            return editor.getHTML();
+        }
+
+        function getMode() {
+            if (!editorReady || !editor) return 'markdown';
+            return editor.isMarkdownMode() ? 'markdown' : 'wysiwyg';
+        }
+
+        function setMode(mode) {
+            if (!editorReady || !editor) return false;
+            if (mode !== 'markdown' && mode !== 'wysiwyg') return false;
+            editor.changeMode(mode);
+            return true;
+        }
+
+        function isDirty() {
+            return window._isDirty || false;
+        }
+
+        function clearDirty() {
+            window._isDirty = false;
+        }
+
+        function focus() {
+            if (editorReady && editor) editor.focus();
+        }
+
+        function blur() {
+            if (editorReady && editor) editor.blur();
+        }
+
+        function getPreviewStyle() {
+            if (!editorReady || !editor) return 'vertical';
+            return editor.getCurrentPreviewStyle();
+        }
+
+        function setPreviewStyle(style) {
+            if (!editorReady || !editor) return false;
+            if (style !== 'vertical' && style !== 'tab') return false;
+            editor.changePreviewStyle(style);
+            return true;
+        }
+
+        function setSpellCheck(enabled) {
+            // Disable/enable browser spell check on all editable areas
+            var editables = document.querySelectorAll('[contenteditable="true"], textarea');
+            editables.forEach(function(el) {
+                el.spellcheck = enabled;
+                el.setAttribute('spellcheck', enabled ? 'true' : 'false');
+            });
+            return true;
+        }
+
+        function getSpellCheck() {
+            // Check first contenteditable element
+            var editable = document.querySelector('[contenteditable="true"]');
+            if (editable) {
+                return editable.spellcheck !== false;
+            }
+            return true; // default is enabled
+        }
+
+        function findAndReplace(searchText, replaceText) {
+            if (!editorReady || !editor) return { success: false, count: 0 };
+            var content = editor.getMarkdown();
+            var regex = new RegExp(searchText, 'g');
+            var matches = content.match(regex);
+            var count = matches ? matches.length : 0;
+            if (count > 0) {
+                var newContent = content.replace(regex, replaceText);
+                editor.setMarkdown(newContent);
+            }
+            return { success: true, count: count };
+        }
+
+        // =========================================================================
+        // Read-Only Mode (Editor <-> Viewer switching)
+        // =========================================================================
+
+        function setReadOnly(readonly) {
+            if (!editorReady) return false;
+
+            if (readonly && currentMode === 'editor') {
+                // Switch to viewer: save content, destroy editor, create viewer
+                viewerContent = editor.getMarkdown();  // Store for later retrieval
+                editor.destroy();
+                editor = null;
+                document.querySelector('#editor').innerHTML = '';
+                createViewer(viewerContent);
+                return true;
+            } else if (!readonly && currentMode === 'viewer') {
+                // Switch to editor: use stored content
+                viewer.destroy();
+                viewer = null;
+                document.querySelector('#editor').innerHTML = '';
+                createEditor(viewerContent);
+                viewerContent = '';  // Clear stored content
+                return true;
+            }
+            return false;  // Already in requested mode
+        }
+
+        function isReadOnly() {
+            return currentMode === 'viewer';
+        }
+
+        // =========================================================================
+        // Font Size
+        // =========================================================================
+
+        function setFontSize(sizePx) {
+            // Target WYSIWYG container and preview via dynamic style element
+            var style = document.getElementById('custom-font-style');
+            if (!style) {
+                style = document.createElement('style');
+                style.id = 'custom-font-style';
+                document.head.appendChild(style);
+            }
+            style.textContent =
+                '.toastui-editor-ww-container .toastui-editor-contents { font-size: ' + sizePx + 'px; }' +
+                '.toastui-editor-md-preview .toastui-editor-contents { font-size: ' + sizePx + 'px; }';
+            return true;
+        }
+
+        function getFontSize() {
+            var style = document.getElementById('custom-font-style');
+            if (!style) return 13; // default
+            var match = style.textContent.match(/font-size:\s*(\d+)px/);
+            return match ? parseInt(match[1]) : 13;
+        }
+
+        // =========================================================================
+        // Keyboard Shortcuts
+        // =========================================================================
+
+        // =========================================================================
+        // DS_WebView2 HostObject Communication
+        // =========================================================================
+
+        // Helper to call Java methods via DS_HostObject
+        // Uses chrome.webview.hostObjects.sync for synchronous calls
+        function callHostObject(methodName) {
+            try {
+                var hostObj = chrome.webview.hostObjects.sync.toastEditor;
+                if (hostObj && typeof hostObj[methodName] === 'function') {
+                    hostObj[methodName]();
+                }
+            } catch (e) {
+                console.log('HostObject call failed (' + methodName + '):', e);
+            }
+        }
+
+        // WebView2 intercepts keystrokes before shell accelerators.
+        // Must handle Ctrl+S here and call back to Java.
+        document.addEventListener('keydown', function(e) {
+            if (e.ctrlKey && e.key === 's') {
+                e.preventDefault();
+                e.stopPropagation();
+                callHostObject('saveRequested');
+            }
+        }, true);
+    </script>
+</body>
+</html>

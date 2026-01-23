@@ -1,27 +1,30 @@
 package com.sodol.japp.subapps.md_toast_editor;
 
-import com.sodol.japp.core.ContentFrame;
-import com.sodol.japp.core.FrameState;
-import com.sodol.japp.core.PanelName;
+import com.sodol.japp.core.*;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.webview2.DS_HostObject;
 import com.sodol.japp.webview2.DS_WebView2;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
-import org.eclipse.swt.widgets.Composite;
-import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.lang.invoke.MethodHandles;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.Consumer;
 
 /**
- * Markdown Editor frame using DS_WebView2.
+ * Markdown Editor frame using Toast UI Editor via DS_WebView2.
  *
- * Phase 1: Skeleton with toolbar, focusing on accelerator key handling.
- * Phase 2: Full Toast UI Editor integration.
+ * JS↔Java communication:
+ * - JS→Java: DS_HostObject (chrome.webview.hostObjects.sync.toastEditor.*)
+ * - Java→JS: executeScript() with callback
  */
 public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -32,8 +35,16 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
     private Path filePath;
 
     private DS_WebView2 webView;
-    private Label keyStatusLabel;
-    private int keyCount = 0;
+    private DS_HostObject hostObject;
+
+    private boolean editorReady = false;
+    private boolean dirty = false;
+    private String pendingContent = null;  // Content to load when editor becomes ready
+
+    // Toolbar controls
+    private Combo previewStyleCombo;
+    private Button spellCheckButton;
+    private Combo fontSizeCombo;
 
     public MD_Toast_Editor_Frame(MD_Toast_Editor_Subapp subapp, Path filePath) {
         super(subapp);
@@ -43,10 +54,11 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
 
     @Override
     public String getTitle() {
+        String prefix = dirty ? "*" : "";
         if (filePath != null) {
-            return filePath.getFileName().toString();
+            return prefix + filePath.getFileName().toString();
         }
-        return "Untitled.md";
+        return prefix + "Untitled.md";
     }
 
     @Override
@@ -69,125 +81,278 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
         layout.verticalSpacing = 0;
         setLayout(layout);
 
-        // Toolbar row
-        Composite toolbar = new Composite(this, SWT.NONE);
-        GridLayout toolbarLayout = new GridLayout(3, false);
-        toolbarLayout.marginWidth = 8;
-        toolbarLayout.marginHeight = 4;
-        toolbar.setLayout(toolbarLayout);
-        toolbar.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        createToolbar();
+        createWebView();
+    }
 
-        Label titleLabel = new Label(toolbar, SWT.NONE);
-        titleLabel.setText("Accelerator Key Test");
+    private void createToolbar() {
+        SectionedBar3 toolbar = new SectionedBar3(this, getApp().getAppFontDataCfg().toFontData());
 
-        Label separator = new Label(toolbar, SWT.SEPARATOR | SWT.VERTICAL);
-        separator.setLayoutData(new GridData(SWT.CENTER, SWT.FILL, false, false));
+        // Left section: Preview style
+        Composite left = toolbar.getSectionLeft();
+        Label previewLabel = new Label(left, SWT.NONE);
+        previewLabel.setText("Preview:");
 
-        keyStatusLabel = new Label(toolbar, SWT.NONE);
-        keyStatusLabel.setText("Press Ctrl+S, Ctrl+Z, Ctrl+Y, or F5...");
-        keyStatusLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        previewStyleCombo = new Combo(left, SWT.DROP_DOWN | SWT.READ_ONLY);
+        previewStyleCombo.setItems("Split", "Tabs");
+        previewStyleCombo.select(0);
+        previewStyleCombo.addListener(SWT.Selection, e -> {
+            String style = previewStyleCombo.getSelectionIndex() == 0 ? "vertical" : "tab";
+            executeScript("setPreviewStyle('" + style + "')");
+        });
 
-        // WebView2 - all accelerators blocked by default
+        // Center section: Spell check
+        Composite center = toolbar.getSectionCenter();
+        spellCheckButton = new Button(center, SWT.CHECK);
+        spellCheckButton.setText("Spell Check");
+        spellCheckButton.setSelection(true);
+        spellCheckButton.addListener(SWT.Selection, e -> {
+            boolean enabled = spellCheckButton.getSelection();
+            executeScript("setSpellCheck(" + enabled + ")");
+        });
+
+        // Right section: Font size
+        Composite right = toolbar.getSectionRight();
+        Label fontLabel = new Label(right, SWT.NONE);
+        fontLabel.setText("Font:");
+
+        fontSizeCombo = new Combo(right, SWT.DROP_DOWN | SWT.READ_ONLY);
+        fontSizeCombo.setItems("11", "12", "13", "14", "15", "16", "18", "20");
+        fontSizeCombo.select(2);  // Default 13px
+        fontSizeCombo.addListener(SWT.Selection, e -> {
+            String size = fontSizeCombo.getText();
+            executeScript("setFontSize(" + size + ")");
+        });
+
+        toolbar.requestLayout();
+    }
+
+    private void createWebView() {
         webView = new DS_WebView2(this, SWT.NONE, this::onWebViewReady);
         webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+
+        // Set up accelerator filter - let normal typing through, block shell accelerators
         webView.setAcceleratorKeyFilter(this::filterAcceleratorKey);
     }
 
     private void onWebViewReady() {
-        log.info("WebView ready for: {}", getTitle());
+        log.info("WebView ready, setting up HostObject for: {}", getTitle());
 
-        // Load minimal empty page - no key logging in browser
-        String html = """
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <meta charset="UTF-8">
-                <style>
-                    body {
-                        font-family: system-ui, sans-serif;
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        height: 100vh;
-                        margin: 0;
-                        background: #fafafa;
-                        color: #999;
-                    }
-                </style>
-            </head>
-            <body>
-                <p>WebView2 content area</p>
-            </body>
-            </html>
-            """;
+        // Create host object for JS→Java calls
+        hostObject = new DS_HostObject("toastEditor");
 
-        webView.navigateToString(html);
+        hostObject.addMethod("editorReady", args -> {
+            log.debug("Editor ready callback received");
+            getDisplay().asyncExec(this::onEditorReady);
+            return null;
+        });
+
+        hostObject.addMethod("contentChanged", args -> {
+            getDisplay().asyncExec(this::onContentChanged);
+            return null;
+        });
+
+        hostObject.addMethod("saveRequested", args -> {
+            log.debug("Save requested from JS (Ctrl+S)");
+            getDisplay().asyncExec(this::save);
+            return null;
+        });
+
+        // Register host object
+        webView.addHostObjectToScript("toastEditor", hostObject);
+
+        // Load editor HTML
+        Path editorPath = getApp().getWorkingDirectory().resolve("data/toastui/editor.html");
+        log.debug("Loading editor from: {}", editorPath);
+        webView.navigate(editorPath.toUri().toString());
+    }
+
+    /**
+     * Called when Toast UI Editor signals it's ready.
+     */
+    private void onEditorReady() {
+        editorReady = true;
+        log.info("Toast UI Editor ready for: {}", getTitle());
+
+        // Load file content if we have a file
+        if (filePath != null && Files.exists(filePath)) {
+            loadFileContent();
+        } else if (pendingContent != null) {
+            setMarkdown(pendingContent);
+            pendingContent = null;
+        }
+    }
+
+    /**
+     * Called when editor content changes.
+     */
+    private void onContentChanged() {
+        if (!dirty) {
+            dirty = true;
+            updateTitle();
+        }
+    }
+
+    /**
+     * Load content from file into editor.
+     */
+    private void loadFileContent() {
+        if (filePath == null || !Files.exists(filePath)) return;
+
+        try {
+            String content = Files.readString(filePath, StandardCharsets.UTF_8);
+            setMarkdown(content);
+            dirty = false;
+            updateTitle();
+        } catch (IOException e) {
+            log.error("Failed to load file: {}", filePath, e);
+        }
+    }
+
+    /**
+     * Set markdown content in editor.
+     */
+    public void setMarkdown(String content) {
+        if (!editorReady) {
+            pendingContent = content;
+            return;
+        }
+
+        // Escape content for JavaScript string
+        String escaped = escapeJsString(content);
+        executeScript("setMarkdown('" + escaped + "'); clearDirty();");
+        dirty = false;
+    }
+
+    /**
+     * Get markdown content from editor (async).
+     */
+    public void getMarkdown(Consumer<String> callback) {
+        if (!editorReady) {
+            callback.accept("");
+            return;
+        }
+
+        webView.executeScript("getMarkdown()", result -> {
+            // Result is JSON-escaped string with quotes
+            String md = unescapeJsResult(result);
+            callback.accept(md);
+        });
+    }
+
+    /**
+     * Save the current content.
+     */
+    public void save() {
+        if (filePath == null) {
+            saveAs();
+            return;
+        }
+
+        getMarkdown(content -> {
+            try {
+                Files.writeString(filePath, content, StandardCharsets.UTF_8);
+                dirty = false;
+                executeScript("clearDirty()");
+                updateTitle();
+                log.info("Saved: {}", filePath);
+            } catch (IOException e) {
+                log.error("Failed to save: {}", filePath, e);
+                MessageBox mb = new MessageBox(getShell(), SWT.ICON_ERROR | SWT.OK);
+                mb.setText("Save Error");
+                mb.setMessage("Failed to save file:\n" + e.getMessage());
+                mb.open();
+            }
+        });
+    }
+
+    /**
+     * Save As dialog.
+     */
+    public void saveAs() {
+        FileDialog dialog = new FileDialog(getShell(), SWT.SAVE);
+        dialog.setText("Save Markdown File");
+        dialog.setFilterExtensions(new String[]{"*.md", "*.*"});
+        dialog.setFilterNames(new String[]{"Markdown Files (*.md)", "All Files (*.*)"});
+
+        if (filePath != null) {
+            dialog.setFileName(filePath.getFileName().toString());
+            dialog.setFilterPath(filePath.getParent().toString());
+        }
+
+        String result = dialog.open();
+        if (result != null) {
+            filePath = Path.of(result);
+            save();
+        }
+    }
+
+    /**
+     * Save with callback notification when complete.
+     * Used for saves during app exit.
+     */
+    public void saveWithCallback(Runnable onComplete) {
+        if (filePath == null) {
+            // Show Save As dialog inline
+            FileDialog dialog = new FileDialog(getShell(), SWT.SAVE);
+            dialog.setText("Save Markdown File");
+            dialog.setFilterExtensions(new String[]{"*.md", "*.*"});
+            dialog.setFilterNames(new String[]{"Markdown Files (*.md)", "All Files (*.*)"});
+
+            String result = dialog.open();
+            if (result == null) {
+                // User cancelled Save As — still allow exit (matches "No" behavior)
+                onComplete.run();
+                return;
+            }
+            filePath = Path.of(result);
+            // Fall through to save with new path
+        }
+
+        getMarkdown(content -> {
+            try {
+                Files.writeString(filePath, content, StandardCharsets.UTF_8);
+                dirty = false;
+                executeScript("clearDirty()");
+                updateTitle();
+                log.info("Saved: {}", filePath);
+            } catch (IOException e) {
+                log.error("Failed to save: {}", filePath, e);
+            }
+            onComplete.run();
+        });
     }
 
     /**
      * Filter accelerator keys from WebView2.
-     * ALL keys are BLOCKED by default. Return true to ALLOW a key through.
-     *
-     * @param virtualKey Windows VK code
-     * @param ctrl true if Ctrl held
-     * @param shift true if Shift held
-     * @param alt true if Alt held
-     * @return true to ALLOW key through to browser, false to BLOCK
+     * Returns true to ALLOW key through to browser, false to BLOCK.
      */
     private boolean filterAcceleratorKey(int virtualKey, boolean ctrl, boolean shift, boolean alt) {
-        String keyName = null;
-
-        // Ctrl+S = Save
+        // Ctrl+S handled by JS (calls saveRequested), but also block here
         if (ctrl && !shift && !alt && virtualKey == 'S') {
-            keyName = "Ctrl+S (Save)";
-            // Handle save action here
-        }
-        // Ctrl+Z = Undo
-        else if (ctrl && !shift && !alt && virtualKey == 'Z') {
-            keyName = "Ctrl+Z (Undo)";
-        }
-        // Ctrl+Y = Redo
-        else if (ctrl && !shift && !alt && virtualKey == 'Y') {
-            keyName = "Ctrl+Y (Redo)";
-        }
-        // F5 = Refresh
-        else if (!ctrl && !shift && !alt && virtualKey == 0x74) {  // VK_F5
-            keyName = "F5 (Refresh)";
-        }
-        // Any other accelerator - show it
-        else {
-            keyName = formatKeyName(virtualKey, ctrl, shift, alt);
+            return false;  // Block - JS handles it via hostObject
         }
 
-        keyCount++;
-        final String displayText = "#" + keyCount + ": " + keyName + " - BLOCKED";
-        log.info("Key blocked: {}", keyName);
+        // Block F5 (refresh) - don't want browser refresh
+        if (!ctrl && !shift && !alt && virtualKey == 0x74) {
+            return false;
+        }
 
-        // Update toolbar label on UI thread
-        getDisplay().asyncExec(() -> {
-            if (!keyStatusLabel.isDisposed()) {
-                keyStatusLabel.setText(displayText);
+        // Allow Ctrl+Z, Ctrl+Y, Ctrl+X, Ctrl+C, Ctrl+V through to editor
+        if (ctrl && !shift && !alt) {
+            if (virtualKey == 'Z' || virtualKey == 'Y' ||
+                virtualKey == 'X' || virtualKey == 'C' || virtualKey == 'V') {
+                return true;  // Let editor handle undo/redo/cut/copy/paste
             }
-        });
-
-        return false;  // BLOCK all keys (default)
-    }
-
-    private String formatKeyName(int vk, boolean ctrl, boolean shift, boolean alt) {
-        StringBuilder sb = new StringBuilder();
-        if (ctrl) sb.append("Ctrl+");
-        if (shift) sb.append("Shift+");
-        if (alt) sb.append("Alt+");
-
-        // Common VK codes
-        if (vk >= 'A' && vk <= 'Z') {
-            sb.append((char) vk);
-        } else if (vk >= 0x70 && vk <= 0x7B) {  // F1-F12
-            sb.append("F").append(vk - 0x70 + 1);
-        } else {
-            sb.append("0x").append(Integer.toHexString(vk).toUpperCase());
         }
-        return sb.toString();
+
+        // Block other accelerators to prevent shell conflicts
+        if (ctrl || alt) {
+            return false;
+        }
+
+        // Allow normal typing
+        return true;
     }
 
     @Override
@@ -201,18 +366,113 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg {
         }
     }
 
-    public void save() {
-        log.info("Save requested for: {}", getTitle());
-        // TODO: Phase 2 - actual save implementation
+    @Override
+    public void prepareForExit(Consumer<Boolean> callback) {
+        if (!dirty) {
+            callback.accept(true);
+            return;
+        }
+
+        MessageBox mb = new MessageBox(getShell(),
+            SWT.ICON_QUESTION | SWT.YES | SWT.NO | SWT.CANCEL);
+        mb.setText("Save Changes?");
+        mb.setMessage("Save changes to " + getTitle().replace("*", "") + "?");
+
+        int result = mb.open();
+
+        if (result == SWT.CANCEL) {
+            callback.accept(false);  // Veto exit
+        } else if (result == SWT.NO) {
+            callback.accept(true);   // Discard changes
+        } else {
+            saveWithCallback(() -> callback.accept(true));
+        }
     }
 
     @Override
     public void handleCloseRequest() {
+        if (dirty) {
+            MessageBox mb = new MessageBox(getShell(), SWT.ICON_QUESTION | SWT.YES | SWT.NO | SWT.CANCEL);
+            mb.setText("Save Changes?");
+            mb.setMessage("Save changes to " + getTitle().replace("*", "") + "?");
+            int result = mb.open();
+
+            if (result == SWT.CANCEL) {
+                return;  // Don't close
+            }
+            if (result == SWT.YES) {
+                // Save first, then close on success
+                getMarkdown(content -> {
+                    if (filePath == null) {
+                        saveAs();
+                        if (filePath == null) return;  // User cancelled
+                    }
+                    try {
+                        Files.writeString(filePath, content, StandardCharsets.UTF_8);
+                        closeFrame();
+                    } catch (IOException e) {
+                        log.error("Failed to save on close: {}", e.getMessage());
+                    }
+                });
+                return;
+            }
+            // SWT.NO - fall through to close without saving
+        }
+        closeFrame();
+    }
+
+    private void closeFrame() {
         subapp.onFrameClosed(this);
         dispose();
     }
 
+    private void updateTitle() {
+        updateTabText();
+    }
+
+    private void executeScript(String script) {
+        if (webView != null && !webView.isDisposed()) {
+            webView.executeScript(script, null);
+        }
+    }
+
+    /**
+     * Escape string for JavaScript single-quoted string literal.
+     */
+    private String escapeJsString(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\")
+                .replace("'", "\\'")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("\t", "\\t");
+    }
+
+    /**
+     * Unescape JSON-encoded string result from executeScript.
+     * Result comes as "\"content\"" - need to strip quotes and unescape.
+     */
+    private String unescapeJsResult(String result) {
+        if (result == null || result.equals("null")) return "";
+
+        // Strip surrounding quotes if present
+        if (result.startsWith("\"") && result.endsWith("\"")) {
+            result = result.substring(1, result.length() - 1);
+        }
+
+        // Unescape JSON escapes
+        return result.replace("\\n", "\n")
+                     .replace("\\r", "\r")
+                     .replace("\\t", "\t")
+                     .replace("\\\"", "\"")
+                     .replace("\\\\", "\\");
+    }
+
     public Path getFilePath() {
         return filePath;
+    }
+
+    public boolean isDirty() {
+        return dirty;
     }
 }
