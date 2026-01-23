@@ -221,6 +221,9 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg, Edita
         // Initialize spell check to off (match UI default)
         executeScript("setSpellCheck(false)");
 
+        // Apply persisted font size (may have been loaded before editor was ready)
+        executeScript("setFontSize(" + fontSizeCfg + ")");
+
         // Start backup timer if frame already has focus
         if (getFrameState() == FrameState.ACTIVE_FOCUS) {
             scheduleBackup();

@@ -139,7 +139,11 @@ public class MD_Toast_Editor_Subapp extends Subapp {
                 return null;
             }
             openFile(path);
-            return openFrames.get(path.toString());
+            MD_Toast_Editor_Frame frame = openFrames.get(path.toString());
+            if (frame != null) {
+                frame.loadPersistenceSuffix(suffix);
+            }
+            return frame;
         }
         return null;
     }
