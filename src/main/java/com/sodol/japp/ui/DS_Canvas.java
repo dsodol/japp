@@ -1,0 +1,470 @@
+package com.sodol.japp.ui;
+
+import com.sodol.infra.windows.GDI32;
+import com.sodol.infra.windows.User32;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.graphics.Font;
+import org.eclipse.swt.graphics.FontData;
+import org.eclipse.swt.graphics.GC;
+import org.eclipse.swt.widgets.Canvas;
+import org.eclipse.swt.widgets.Composite;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.lang.invoke.MethodHandles;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * SWT Canvas with WinAPI-based drawing.
+ *
+ * <p>Provides convenient methods for direct GDI32 drawing without
+ * requiring clients to know FFM or WinAPI details.</p>
+ *
+ * <h2>Usage</h2>
+ * <pre>
+ * public class MyCanvas extends DS_Canvas {
+ *     public MyCanvas(Composite parent, int style, FontData defaultFont) {
+ *         super(parent, style, defaultFont);
+ *     }
+ *
+ *     protected void paint() {
+ *         super.paint();  // fills background
+ *
+ *         // State-based drawing
+ *         setFillColor(255, 0, 0);
+ *         fillRect(10, 10, 100, 50);
+ *
+ *         // Explicit color drawing
+ *         fillRect(120, 10, 100, 50, GDI32.RGB(0, 255, 0));
+ *
+ *         // Text
+ *         drawText(10, 70, "Hello World");
+ *     }
+ * }
+ * </pre>
+ */
+public class DS_Canvas extends Canvas {
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    // =========================================================================
+    // Font Registry
+    // =========================================================================
+
+    /**
+     * Handle to a registered font. Obtain via {@link #registerFont(FontData)}.
+     */
+    public class FontRef {
+        private final int id;
+
+        private FontRef(int id) {
+            this.id = id;
+        }
+    }
+
+    private final List<Font> fonts = new ArrayList<>();
+    private final Map<FontData, FontRef> fontIndex = new HashMap<>();
+    private FontRef defaultFontRef;
+    private FontRef currentFontRef;
+
+    // =========================================================================
+    // Color State
+    // =========================================================================
+
+    protected int backgroundColor = GDI32.RGB(255, 255, 255);  // white
+    protected int fillColor = GDI32.RGB(255, 255, 255);        // white
+    protected int lineColor = GDI32.RGB(0, 0, 0);              // black
+    protected int textColor = GDI32.RGB(0, 0, 0);              // black
+
+    // =========================================================================
+    // Physical Dimensions
+    // =========================================================================
+
+    protected int physicalWidth;
+    protected int physicalHeight;
+
+    // =========================================================================
+    // Paint State (valid only during paint cycle)
+    // =========================================================================
+
+    protected MemorySegment currentHdc;
+    protected GC currentGC;
+
+    // =========================================================================
+    // FFM Resources
+    // =========================================================================
+
+    protected final Arena arena;
+    protected final MemorySegment charBuffer;
+
+    // =========================================================================
+    // Constructor
+    // =========================================================================
+
+    /**
+     * Create a DS_Canvas with a default font.
+     *
+     * @param parent      Parent composite
+     * @param style       SWT style flags
+     * @param defaultFont Font to use by default (required)
+     */
+    public DS_Canvas(Composite parent, int style, FontData defaultFont) {
+        super(parent, style | SWT.DOUBLE_BUFFERED);
+
+        // Allocate FFM resources once
+        arena = Arena.ofAuto();
+        charBuffer = arena.allocate(ValueLayout.JAVA_CHAR);
+
+        // Register default font
+        defaultFontRef = registerFont(defaultFont);
+        currentFontRef = defaultFontRef;
+
+        addListener(SWT.Paint, e -> {
+            currentGC = e.gc;
+            currentGC.setFont(fonts.get(currentFontRef.id));
+            long hdc = currentGC.prepareAndGetHandle(true);
+            currentHdc = MemorySegment.ofAddress(hdc);
+            updatePhysicalDimensions();
+            paint();
+            currentHdc = null;
+            currentGC = null;
+        });
+
+        addListener(SWT.Resize, e -> updatePhysicalDimensions());
+
+        log.trace("DS_Canvas created with font: {}", defaultFont);
+    }
+
+    // =========================================================================
+    // Font Management
+    // =========================================================================
+
+    /**
+     * Register a font for use. If the same FontData was already registered,
+     * returns the existing FontRef (getOrCreate semantics).
+     *
+     * @param fd Font data describing the font
+     * @return Handle to use with {@link #setFont(FontRef)}
+     */
+    public FontRef registerFont(FontData fd) {
+        FontRef existing = fontIndex.get(fd);
+        if (existing != null) {
+            return existing;
+        }
+
+        Font font = new Font(getDisplay(), fd);
+        FontRef ref = new FontRef(fonts.size());
+        fonts.add(font);
+        fontIndex.put(fd, ref);
+        log.trace("Registered font {}: {}", ref.id, fd);
+        return ref;
+    }
+
+    /**
+     * Set the current font for text drawing.
+     */
+    public void setFont(FontRef font) {
+        this.currentFontRef = font;
+        if (currentGC != null) {
+            currentGC.setFont(fonts.get(font.id));
+        }
+    }
+
+    /**
+     * Get the default font reference.
+     */
+    public FontRef getDefaultFont() {
+        return defaultFontRef;
+    }
+
+    // =========================================================================
+    // Color Setters (state-based)
+    // =========================================================================
+
+    /**
+     * Set background color. Drawn automatically by {@link #paint()}.
+     */
+    public void setBackgroundColor(int r, int g, int b) {
+        this.backgroundColor = GDI32.RGB(r, g, b);
+        redraw();
+    }
+
+    /**
+     * Set fill color for subsequent {@link #fillRect(int, int, int, int)} calls.
+     */
+    public void setFillColor(int r, int g, int b) {
+        this.fillColor = GDI32.RGB(r, g, b);
+    }
+
+    /**
+     * Set line color for subsequent {@link #drawLine(int, int, int, int)} calls.
+     */
+    public void setLineColor(int r, int g, int b) {
+        this.lineColor = GDI32.RGB(r, g, b);
+    }
+
+    /**
+     * Set text color for subsequent {@link #drawText(int, int, String)} calls.
+     */
+    public void setTextColor(int r, int g, int b) {
+        this.textColor = GDI32.RGB(r, g, b);
+    }
+
+    // =========================================================================
+    // Paint
+    // =========================================================================
+
+    /**
+     * Override to draw content. Default fills canvas with background color.
+     * Call super.paint() first, then draw your content.
+     */
+    protected void paint() {
+        fillBackground();
+    }
+
+    protected void fillBackground() {
+        if (currentHdc == null) return;
+
+        MemorySegment dcBrush = GDI32.GetStockObject(GDI32.DC_BRUSH);
+        GDI32.SelectObject(currentHdc, dcBrush);
+        GDI32.SetDCBrushColor(currentHdc, backgroundColor);
+
+        MemorySegment nullPen = GDI32.GetStockObject(GDI32.NULL_PEN);
+        GDI32.SelectObject(currentHdc, nullPen);
+
+        GDI32.Rectangle(currentHdc, 0, 0, physicalWidth + 1, physicalHeight + 1);
+    }
+
+    // =========================================================================
+    // Fill Rectangle
+    // =========================================================================
+
+    /**
+     * Fill a rectangle using current fill color.
+     */
+    public void fillRect(int x, int y, int width, int height) {
+        fillRectImpl(x, y, width, height, fillColor);
+    }
+
+    /**
+     * Fill a rectangle with explicit color.
+     *
+     * @param colorRef Color in COLORREF format (use {@link GDI32#RGB(int, int, int)})
+     */
+    public void fillRect(int x, int y, int width, int height, int colorRef) {
+        fillRectImpl(x, y, width, height, colorRef);
+    }
+
+    private void fillRectImpl(int x, int y, int width, int height, int colorRef) {
+        if (currentHdc == null) return;
+
+        MemorySegment dcBrush = GDI32.GetStockObject(GDI32.DC_BRUSH);
+        GDI32.SelectObject(currentHdc, dcBrush);
+        GDI32.SetDCBrushColor(currentHdc, colorRef);
+
+        MemorySegment nullPen = GDI32.GetStockObject(GDI32.NULL_PEN);
+        GDI32.SelectObject(currentHdc, nullPen);
+
+        // +1 because GDI32.Rectangle excludes right/bottom edge
+        GDI32.Rectangle(currentHdc, x, y, x + width + 1, y + height + 1);
+    }
+
+    // =========================================================================
+    // Draw Line
+    // =========================================================================
+
+    /**
+     * Draw a line using current line color.
+     */
+    public void drawLine(int x1, int y1, int x2, int y2) {
+        drawLineImpl(x1, y1, x2, y2, lineColor);
+    }
+
+    /**
+     * Draw a line with explicit color.
+     *
+     * @param colorRef Color in COLORREF format (use {@link GDI32#RGB(int, int, int)})
+     */
+    public void drawLine(int x1, int y1, int x2, int y2, int colorRef) {
+        drawLineImpl(x1, y1, x2, y2, colorRef);
+    }
+
+    private void drawLineImpl(int x1, int y1, int x2, int y2, int colorRef) {
+        if (currentHdc == null) return;
+
+        MemorySegment dcPen = GDI32.GetStockObject(GDI32.DC_PEN);
+        GDI32.SelectObject(currentHdc, dcPen);
+        GDI32.SetDCPenColor(currentHdc, colorRef);
+
+        GDI32.MoveToEx(currentHdc, x1, y1);
+        GDI32.LineTo(currentHdc, x2, y2);
+    }
+
+    // =========================================================================
+    // Draw Text
+    // =========================================================================
+
+    /**
+     * Draw a single character using current font and text color.
+     */
+    public void drawChar(int x, int y, char c) {
+        drawCharImpl(x, y, c, textColor);
+    }
+
+    /**
+     * Draw a single character with explicit color.
+     */
+    public void drawChar(int x, int y, char c, int colorRef) {
+        drawCharImpl(x, y, c, colorRef);
+    }
+
+    private void drawCharImpl(int x, int y, char c, int colorRef) {
+        if (currentHdc == null) return;
+
+        GDI32.SetTextColor(currentHdc, colorRef);
+        charBuffer.set(ValueLayout.JAVA_CHAR, 0, c);
+        GDI32.ExtTextOutW(currentHdc, x, y, charBuffer, 1);
+    }
+
+    /**
+     * Draw a string using current font and text color.
+     */
+    public void drawText(int x, int y, String s) {
+        drawTextImpl(x, y, s, textColor);
+    }
+
+    /**
+     * Draw a string with explicit color.
+     */
+    public void drawText(int x, int y, String s, int colorRef) {
+        drawTextImpl(x, y, s, colorRef);
+    }
+
+    private void drawTextImpl(int x, int y, String s, int colorRef) {
+        if (currentHdc == null || currentGC == null || s == null || s.isEmpty()) return;
+
+        // Sync font to GC and get fresh HDC
+        currentGC.setFont(fonts.get(currentFontRef.id));
+        long hdc = currentGC.prepareAndGetHandle(true);
+        currentHdc = MemorySegment.ofAddress(hdc);
+
+        // Set text color
+        GDI32.SetTextColor(currentHdc, colorRef);
+
+        // Allocate per-call, draw whole string (like SWT does)
+        char[] chars = s.toCharArray();
+        try (Arena tempArena = Arena.ofConfined()) {
+            MemorySegment strBuf = tempArena.allocate(ValueLayout.JAVA_CHAR, chars.length);
+            for (int i = 0; i < chars.length; i++) {
+                strBuf.setAtIndex(ValueLayout.JAVA_CHAR, i, chars[i]);
+            }
+            GDI32.ExtTextOutW(currentHdc, x, y, strBuf, chars.length);
+        }
+    }
+
+    // =========================================================================
+    // Text Measurement
+    // =========================================================================
+
+    /**
+     * Get the width of a string in pixels using current font.
+     * Can be called outside paint() cycle.
+     */
+    public int getTextWidth(String s) {
+        if (s == null || s.isEmpty()) return 0;
+
+        GC gc = new GC(this);
+        gc.setFont(fonts.get(currentFontRef.id));
+
+        long hdc = gc.prepareAndGetHandle(true);
+        MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
+
+        int width = 0;
+        try (Arena tempArena = Arena.ofConfined()) {
+            MemorySegment buf = tempArena.allocate(ValueLayout.JAVA_CHAR);
+            for (int i = 0; i < s.length(); i++) {
+                buf.set(ValueLayout.JAVA_CHAR, 0, s.charAt(i));
+                GDI32.TextExtent ext = GDI32.GetTextExtentPoint32W(hdcSeg, buf, 1, tempArena);
+                if (ext != null) {
+                    width += ext.cx();
+                }
+            }
+        }
+
+        gc.dispose();
+        return width;
+    }
+
+    /**
+     * Get the height of text in pixels using current font.
+     * Can be called outside paint() cycle.
+     */
+    public int getTextHeight() {
+        GC gc = new GC(this);
+        gc.setFont(fonts.get(currentFontRef.id));
+
+        long hdc = gc.prepareAndGetHandle(true);
+        MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
+
+        int height = 16;  // fallback
+        try (Arena tempArena = Arena.ofConfined()) {
+            MemorySegment buf = tempArena.allocate(ValueLayout.JAVA_CHAR);
+            buf.set(ValueLayout.JAVA_CHAR, 0, 'M');
+            GDI32.TextExtent ext = GDI32.GetTextExtentPoint32W(hdcSeg, buf, 1, tempArena);
+            if (ext != null) {
+                height = ext.cy();
+            }
+        }
+
+        gc.dispose();
+        return height;
+    }
+
+    // =========================================================================
+    // Dimensions
+    // =========================================================================
+
+    /**
+     * Get canvas width in pixels.
+     */
+    public int getCanvasWidth() {
+        return physicalWidth;
+    }
+
+    /**
+     * Get canvas height in pixels.
+     */
+    public int getCanvasHeight() {
+        return physicalHeight;
+    }
+
+    protected void updatePhysicalDimensions() {
+        int[] rect = User32.GetClientRect(handle);
+        if (rect != null) {
+            physicalWidth = rect[2];
+            physicalHeight = rect[3];
+        }
+    }
+
+    // =========================================================================
+    // Dispose
+    // =========================================================================
+
+    @Override
+    public void dispose() {
+        for (Font font : fonts) {
+            if (font != null && !font.isDisposed()) {
+                font.dispose();
+            }
+        }
+        fonts.clear();
+        fontIndex.clear();
+        super.dispose();
+    }
+
+}

@@ -80,6 +80,7 @@ public final class GDI32 {
     private static final MethodHandle getStockObject;
     private static final MethodHandle setDCPenColor;
     private static final MethodHandle setDCBrushColor;
+    private static final MethodHandle setTextColor;
     private static final MethodHandle rectangle;
 
     static {
@@ -221,6 +222,16 @@ public final class GDI32 {
         // COLORREF SetDCBrushColor(HDC hdc, COLORREF color)
         setDCBrushColor = LINKER.downcallHandle(
                 GDI32_LIB.find("SetDCBrushColor").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // COLORREF return (previous color)
+                        ValueLayout.ADDRESS,    // hdc
+                        ValueLayout.JAVA_INT    // color (COLORREF = 0x00BBGGRR)
+                )
+        );
+
+        // COLORREF SetTextColor(HDC hdc, COLORREF color)
+        setTextColor = LINKER.downcallHandle(
+                GDI32_LIB.find("SetTextColor").orElseThrow(),
                 FunctionDescriptor.of(
                         ValueLayout.JAVA_INT,   // COLORREF return (previous color)
                         ValueLayout.ADDRESS,    // hdc
@@ -503,6 +514,21 @@ public final class GDI32 {
             return (int) setDCBrushColor.invokeExact(hdc, color);
         } catch (Throwable t) {
             throw new RuntimeException("SetDCBrushColor failed", t);
+        }
+    }
+
+    /**
+     * Set the text color for subsequent text drawing operations.
+     *
+     * @param hdc   Device context handle
+     * @param color Color as COLORREF (0x00BBGGRR)
+     * @return Previous text color, or CLR_INVALID on failure
+     */
+    public static int SetTextColor(MemorySegment hdc, int color) {
+        try {
+            return (int) setTextColor.invokeExact(hdc, color);
+        } catch (Throwable t) {
+            throw new RuntimeException("SetTextColor failed", t);
         }
     }
 

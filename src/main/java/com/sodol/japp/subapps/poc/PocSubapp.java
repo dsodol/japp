@@ -20,6 +20,7 @@ public class PocSubapp extends Subapp {
     private MonoSpace_Poc_01_Frame monoSpaceFrame;
     protected LiteratorPoc_01_Frame literatorPoc_01_frame;
     private DOMSourceViewTestFrame domSourceViewTestFrame;
+    private DS_Canvas_Poc_Frame dsCanvasPocFrame;
 
     public PocSubapp(App app) {
         super(app);
@@ -30,6 +31,7 @@ public class PocSubapp extends Subapp {
         monoSpaceFrame = new MonoSpace_Poc_01_Frame(this);
         literatorPoc_01_frame = new LiteratorPoc_01_Frame(this);
         domSourceViewTestFrame = new DOMSourceViewTestFrame(this);
+        dsCanvasPocFrame = new DS_Canvas_Poc_Frame(this);
 
         // Frame starts in staging (hidden). Show via context menu "Show Hidden".
         log.info("PocSubapp initialized");
