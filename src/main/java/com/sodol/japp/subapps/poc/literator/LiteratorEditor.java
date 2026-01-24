@@ -160,32 +160,20 @@ public class LiteratorEditor extends Composite {
     }
 
     private boolean filterAcceleratorKey(int virtualKey, boolean ctrl, boolean shift, boolean alt) {
-        // Block F5 (browser refresh)
-        if (!ctrl && !shift && !alt && virtualKey == 0x74) {
-            return false;
+        boolean isArrowKey = virtualKey == 0x25 || virtualKey == 0x26 ||
+                             virtualKey == 0x27 || virtualKey == 0x28;
+
+        // Plain arrow keys
+        if (!ctrl && !shift && !alt && isArrowKey) {
+            return true;
         }
 
-        // Allow standard editing keys with Ctrl
-        if (ctrl && !alt) {
-            // Undo/redo/cut/copy/paste
-            if (virtualKey == 'Z' || virtualKey == 'Y' ||
-                virtualKey == 'X' || virtualKey == 'C' || virtualKey == 'V') {
-                return true;
-            }
-            // Arrow keys for word navigation (Ctrl+Left/Right/Up/Down)
-            if (virtualKey == 0x25 || virtualKey == 0x26 ||
-                virtualKey == 0x27 || virtualKey == 0x28) {
-                return true;
-            }
-            return false;  // Block other Ctrl combos
+        // Ctrl+arrow keys
+        if (ctrl && !shift && !alt && isArrowKey) {
+            return true;
         }
 
-        if (alt) {
-            return false;  // Block Alt combos
-        }
-
-        // Allow everything else: arrow keys, letters, numbers, etc.
-        return true;
+        return false;
     }
 
     private void setupInputInterceptHost() {
