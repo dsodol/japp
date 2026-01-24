@@ -44,6 +44,7 @@ public class TextSpan extends BaseElement {
                 // Empty element — browser would misplace text
                 // Use setTextContent which records to change log
                 setTextContent(data);
+                getTree().recordSetCaret(this, data.length());
                 return false;  // Reject browser action, editor will flush our change
             }
             syncInsertText(offset, data);

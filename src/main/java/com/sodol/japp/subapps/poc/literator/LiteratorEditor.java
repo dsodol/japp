@@ -183,7 +183,11 @@ public class LiteratorEditor extends Composite {
 
     private void flushDomUpdates(String js) {
         if (webView != null && webViewReady) {
+            log.trace("Executing script {}", js);
             webView.executeScript(js, null);
+        }
+        else {
+            log.trace("Script execution requested but webview null or not ready: {}", js);
         }
     }
 
@@ -257,8 +261,14 @@ public class LiteratorEditor extends Composite {
 
             function setCaret(elementId, offset) {
                 const el = document.getElementById(elementId);
+                if (!el) return;
                 const range = document.createRange();
-                range.setStart(el, 0);
+                // If element has a text node child, set caret in the text node
+                if (el.firstChild && el.firstChild.nodeType === 3) {
+                    range.setStart(el.firstChild, offset);
+                } else {
+                    range.setStart(el, offset);
+                }
                 range.collapse(true);
                 const sel = window.getSelection();
                 sel.removeAllRanges();

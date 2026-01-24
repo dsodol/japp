@@ -33,6 +33,10 @@ public class DOMBatchTree {
     private final boolean autoGenerateIds;
     private Runnable onContentChanged;
 
+    // Pending caret position (set during input handling, cleared on flush)
+    private String pendingCaretElementId;
+    private int pendingCaretOffset = -1;
+
     public DOMBatchTree(Consumer<String> jsCallback) {
         this(jsCallback, true);
     }
@@ -165,10 +169,19 @@ public class DOMBatchTree {
         notifyContentChanged(element);
     }
 
+    public void recordSetCaret(String elementId, int offset) {
+        this.pendingCaretElementId = elementId;
+        this.pendingCaretOffset = offset;
+    }
+
+    public void recordSetCaret(BaseElement element, int offset) {
+        recordSetCaret(element.getId(), offset);
+    }
+
     // === JavaScript generation ===
 
     public String generateUpdateJS() {
-        if (changeLog.isEmpty()) {
+        if (changeLog.isEmpty() && pendingCaretElementId == null) {
             return "";
         }
 
@@ -204,6 +217,14 @@ public class DOMBatchTree {
                     generateSetTextJS(js, change, createdVars);
                     break;
             }
+        }
+
+        // Caret movement (after DOM updates)
+        if (pendingCaretElementId != null && pendingCaretOffset >= 0) {
+            js.append("setCaret('").append(pendingCaretElementId)
+              .append("',").append(pendingCaretOffset).append(");\n");
+            pendingCaretElementId = null;
+            pendingCaretOffset = -1;
         }
 
         js.append("})();");
