@@ -34,6 +34,25 @@ public abstract class StructuralBlockBase extends Block implements StructuralBlo
         child.setParent(this);
     }
 
+    @Override
+    public void addChildAt(int index, Block child) {
+        children.add(index, child);
+        child.setParent(this);
+    }
+
+    @Override
+    public void removeChildAt(int index) {
+        Block removed = children.remove(index);
+        if (removed != null) {
+            removed.setParent(null);
+        }
+    }
+
+    @Override
+    public int indexOfChild(Block child) {
+        return children.indexOf(child);
+    }
+
     // === Border settings delegation (walk up to DocumentBlock) ===
 
     @Override

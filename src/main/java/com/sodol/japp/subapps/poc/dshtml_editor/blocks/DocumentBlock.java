@@ -3,6 +3,8 @@ package com.sodol.japp.subapps.poc.dshtml_editor.blocks;
 import com.sodol.japp.subapps.poc.dshtml_editor.Char;
 import com.sodol.japp.subapps.poc.dshtml_editor.FontProps;
 import com.sodol.japp.subapps.poc.dshtml_editor.Line;
+import com.sodol.japp.subapps.poc.dshtml_editor.blocks.undo.TextChangeCommand;
+import com.sodol.japp.subapps.poc.dshtml_editor.blocks.undo.UndoManager;
 import com.sodol.japp.ui.DS_Canvas;
 
 import java.util.ArrayList;
@@ -42,6 +44,9 @@ public class DocumentBlock extends StructuralBlockBase {
 
     /** Last layout context - stored for re-layout during editing */
     private LayoutContext lastLayoutContext;
+
+    /** Undo/redo manager */
+    private final UndoManager undoManager = new UndoManager();
 
     @Override
     public String getLabel() {
@@ -277,6 +282,69 @@ public class DocumentBlock extends StructuralBlockBase {
         if (anchorLine < 0) {
             anchorLine = caretLine;
             anchorOffset = caretOffset;
+        }
+    }
+
+    /**
+     * Set the selection anchor to specific position.
+     * Used by undo to restore selection state.
+     */
+    public void setSelectionAnchor(int line, int offset) {
+        this.anchorLine = line;
+        this.anchorOffset = offset;
+    }
+
+    // ========================================================================
+    // UNDO/REDO
+    // ========================================================================
+
+    /**
+     * Undo the last editing operation.
+     *
+     * @return true if undo was performed
+     */
+    public boolean undo() {
+        return undoManager.undo();
+    }
+
+    /**
+     * Redo the last undone operation.
+     *
+     * @return true if redo was performed
+     */
+    public boolean redo() {
+        return undoManager.redo();
+    }
+
+    /**
+     * Check if undo is available.
+     */
+    public boolean canUndo() {
+        return undoManager.canUndo();
+    }
+
+    /**
+     * Check if redo is available.
+     */
+    public boolean canRedo() {
+        return undoManager.canRedo();
+    }
+
+    /**
+     * Re-layout the SPB containing a TextBlock and rebuild canonical lines.
+     * Used by TextChangeCommand after modifying text.
+     */
+    public void relayoutAndRebuild(TextBlock textBlock) {
+        relayoutContainingSPB(textBlock);
+    }
+
+    /**
+     * Full document re-layout.
+     * Used by block commands after adding/removing blocks.
+     */
+    public void fullRelayout() {
+        if (lastLayoutContext != null) {
+            layout(lastLayoutContext);
         }
     }
 
@@ -777,18 +845,32 @@ public class DocumentBlock extends StructuralBlockBase {
 
         if (targetBlock == null || insertIndex < 0) return false;
 
+        // Capture state for undo
+        String oldText = targetBlock.getText();
+        if (oldText == null) oldText = "";
+        int oldCaretLine = caretLine;
+        int oldCaretOffset = caretOffset;
+        int oldAnchorLine = anchorLine;
+        int oldAnchorOffset = anchorOffset;
+
         // Modify the TextBlock's text
-        String text = targetBlock.getText();
-        if (text == null) text = "";
-        String newText = text.substring(0, insertIndex) + ch + text.substring(insertIndex);
+        String newText = oldText.substring(0, insertIndex) + ch + oldText.substring(insertIndex);
         targetBlock.setText(newText);
 
         // Re-layout the containing SPB (rebuilds canonical lines)
         relayoutContainingSPB(targetBlock);
 
         // Find new caret position: after the inserted character
-        // The inserted char is now at index insertIndex in targetBlock
         positionCaretAfterCharInBlock(targetBlock, insertIndex);
+
+        // Create and push undo command (already executed)
+        TextChangeCommand cmd = new TextChangeCommand(
+                this, targetBlock, oldText, newText,
+                oldCaretLine, oldCaretOffset,
+                caretLine, caretOffset,
+                oldAnchorLine, oldAnchorOffset
+        );
+        undoManager.pushExecuted(cmd);
 
         return true;
     }
@@ -918,18 +1000,32 @@ public class DocumentBlock extends StructuralBlockBase {
 
         if (targetBlock == null || deleteIndex < 0) return false;
 
+        // Capture state for undo
+        String oldText = targetBlock.getText();
+        if (oldText == null || oldText.isEmpty()) return false;
+        int oldCaretLine = caretLine;
+        int oldCaretOffset = caretOffset;
+        int oldAnchorLine = anchorLine;
+        int oldAnchorOffset = anchorOffset;
+
         // Modify the TextBlock's text
-        String text = targetBlock.getText();
-        if (text == null || text.isEmpty()) return false;
-        String newText = text.substring(0, deleteIndex) + text.substring(deleteIndex + 1);
+        String newText = oldText.substring(0, deleteIndex) + oldText.substring(deleteIndex + 1);
         targetBlock.setText(newText);
 
         // Re-layout the containing SPB (rebuilds canonical lines)
         relayoutContainingSPB(targetBlock);
 
         // Position caret at where the deleted char was
-        // This is now the position of deleteIndex (or end if it was last char)
         positionCaretBeforeCharInBlock(targetBlock, deleteIndex);
+
+        // Create and push undo command
+        TextChangeCommand cmd = new TextChangeCommand(
+                this, targetBlock, oldText, newText,
+                oldCaretLine, oldCaretOffset,
+                caretLine, caretOffset,
+                oldAnchorLine, oldAnchorOffset
+        );
+        undoManager.pushExecuted(cmd);
 
         return true;
     }
@@ -963,10 +1059,16 @@ public class DocumentBlock extends StructuralBlockBase {
 
         if (targetBlock == null || deleteIndex < 0) return false;
 
+        // Capture state for undo
+        String oldText = targetBlock.getText();
+        if (oldText == null || oldText.isEmpty()) return false;
+        int oldCaretLine = caretLine;
+        int oldCaretOffset = caretOffset;
+        int oldAnchorLine = anchorLine;
+        int oldAnchorOffset = anchorOffset;
+
         // Modify the TextBlock's text
-        String text = targetBlock.getText();
-        if (text == null || text.isEmpty()) return false;
-        String newText = text.substring(0, deleteIndex) + text.substring(deleteIndex + 1);
+        String newText = oldText.substring(0, deleteIndex) + oldText.substring(deleteIndex + 1);
         targetBlock.setText(newText);
 
         // Re-layout the containing SPB (rebuilds canonical lines)
@@ -974,6 +1076,15 @@ public class DocumentBlock extends StructuralBlockBase {
 
         // Position caret at where deleted char was (same logical position)
         positionCaretBeforeCharInBlock(targetBlock, deleteIndex);
+
+        // Create and push undo command
+        TextChangeCommand cmd = new TextChangeCommand(
+                this, targetBlock, oldText, newText,
+                oldCaretLine, oldCaretOffset,
+                caretLine, caretOffset,
+                oldAnchorLine, oldAnchorOffset
+        );
+        undoManager.pushExecuted(cmd);
 
         return true;
     }

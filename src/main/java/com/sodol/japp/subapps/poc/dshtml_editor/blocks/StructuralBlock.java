@@ -27,9 +27,26 @@ public interface StructuralBlock {
     List<Block> getChildren();
 
     /**
-     * Add a child block.
+     * Add a child block at the end.
      */
     void addChild(Block child);
+
+    /**
+     * Add a child block at a specific index.
+     */
+    void addChildAt(int index, Block child);
+
+    /**
+     * Remove a child block at a specific index.
+     */
+    void removeChildAt(int index);
+
+    /**
+     * Get the index of a child block.
+     *
+     * @return index of the child, or -1 if not found
+     */
+    int indexOfChild(Block child);
 
     /**
      * Get spacing after a child block.

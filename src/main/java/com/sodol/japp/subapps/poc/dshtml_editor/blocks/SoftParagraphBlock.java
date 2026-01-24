@@ -83,6 +83,25 @@ public class SoftParagraphBlock extends TextBlock implements StructuralBlock {
     }
 
     @Override
+    public void addChildAt(int index, Block child) {
+        children.add(index, child);
+        child.setParent(this);
+    }
+
+    @Override
+    public void removeChildAt(int index) {
+        Block removed = children.remove(index);
+        if (removed != null) {
+            removed.setParent(null);
+        }
+    }
+
+    @Override
+    public int indexOfChild(Block child) {
+        return children.indexOf(child);
+    }
+
+    @Override
     public String getDisplayName() {
         return "SoftParagraphBlock";
     }

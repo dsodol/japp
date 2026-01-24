@@ -238,6 +238,35 @@ public class DshtmlEditorBase extends DS_Canvas {
             case SWT.PAGE_UP -> setScrollY(scrollY - getCanvasHeight());
             case SWT.PAGE_DOWN -> setScrollY(scrollY + getCanvasHeight());
 
+            // Undo/Redo
+            case 'z', 'Z' -> {
+                if (ctrl && !shift) {
+                    // Ctrl+Z = Undo
+                    if (document.undo()) {
+                        resetCaretBlink();
+                        ensureCaretVisible();
+                        redraw();
+                    }
+                } else if (ctrl && shift) {
+                    // Ctrl+Shift+Z = Redo
+                    if (document.redo()) {
+                        resetCaretBlink();
+                        ensureCaretVisible();
+                        redraw();
+                    }
+                }
+            }
+            case 'y', 'Y' -> {
+                if (ctrl) {
+                    // Ctrl+Y = Redo
+                    if (document.redo()) {
+                        resetCaretBlink();
+                        ensureCaretVisible();
+                        redraw();
+                    }
+                }
+            }
+
             // Caret navigation (with optional selection)
             case SWT.ARROW_LEFT -> {
                 if (shift) {
