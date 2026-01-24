@@ -14,6 +14,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.util.List;
 
 /**
  * DSHTML Editor component.
@@ -89,8 +90,10 @@ public class DshtmlEditorBase extends DS_Canvas {
         // Keyboard handling (caret navigation)
         addListener(SWT.KeyDown, this::handleKeyDown);
 
-        // Mouse click handling (caret positioning)
+        // Mouse handling (caret positioning and drag selection)
         addListener(SWT.MouseDown, this::handleMouseDown);
+        addListener(SWT.MouseMove, this::handleMouseMove);
+        addListener(SWT.MouseUp, this::handleMouseUp);
 
         // Setup caret blink timer
         setupCaretBlink();
@@ -228,34 +231,60 @@ public class DshtmlEditorBase extends DS_Canvas {
         if (document == null) return;
 
         boolean ctrl = (e.stateMask & SWT.CTRL) != 0;
+        boolean shift = (e.stateMask & SWT.SHIFT) != 0;
 
         switch (e.keyCode) {
             // Page scrolling (no caret movement)
             case SWT.PAGE_UP -> setScrollY(scrollY - getCanvasHeight());
             case SWT.PAGE_DOWN -> setScrollY(scrollY + getCanvasHeight());
 
-            // Caret navigation
+            // Caret navigation (with optional selection)
             case SWT.ARROW_LEFT -> {
+                if (shift) {
+                    document.setAnchorAtCaret();
+                } else {
+                    document.clearSelection();
+                }
                 document.moveCaretLeft();
                 resetCaretBlink();
                 ensureCaretVisible();
             }
             case SWT.ARROW_RIGHT -> {
+                if (shift) {
+                    document.setAnchorAtCaret();
+                } else {
+                    document.clearSelection();
+                }
                 document.moveCaretRight();
                 resetCaretBlink();
                 ensureCaretVisible();
             }
             case SWT.ARROW_UP -> {
+                if (shift) {
+                    document.setAnchorAtCaret();
+                } else {
+                    document.clearSelection();
+                }
                 document.moveCaretUp();
                 resetCaretBlink();
                 ensureCaretVisible();
             }
             case SWT.ARROW_DOWN -> {
+                if (shift) {
+                    document.setAnchorAtCaret();
+                } else {
+                    document.clearSelection();
+                }
                 document.moveCaretDown();
                 resetCaretBlink();
                 ensureCaretVisible();
             }
             case SWT.HOME -> {
+                if (shift) {
+                    document.setAnchorAtCaret();
+                } else {
+                    document.clearSelection();
+                }
                 if (ctrl) {
                     document.moveCaretToDocumentStart();
                 } else {
@@ -265,6 +294,11 @@ public class DshtmlEditorBase extends DS_Canvas {
                 ensureCaretVisible();
             }
             case SWT.END -> {
+                if (shift) {
+                    document.setAnchorAtCaret();
+                } else {
+                    document.clearSelection();
+                }
                 if (ctrl) {
                     document.moveCaretToDocumentEnd();
                 } else {
@@ -317,11 +351,17 @@ public class DshtmlEditorBase extends DS_Canvas {
         }
     }
 
+    /** Flag for mouse drag selection */
+    private boolean isDragging = false;
+
     /**
      * Handle mouse click - position caret at click location.
+     * With Shift: extend selection. Without: start potential drag.
      */
     private void handleMouseDown(Event e) {
         if (document == null) return;
+
+        boolean shift = (e.stateMask & SWT.SHIFT) != 0;
 
         // Get physical cursor position (avoids SWT DPI scaling issues)
         int[] screenPos = User32.GetPhysicalCursorPos();
@@ -335,9 +375,60 @@ public class DshtmlEditorBase extends DS_Canvas {
         int docX = clientPos[0] + scrollX;
         int docY = clientPos[1] + scrollY;
 
-        document.setCaretFromDocumentPosition(docX, docY);
+        if (shift) {
+            // Shift+click: extend selection from current caret to click position
+            document.setAnchorAtCaret();
+            document.setCaretFromDocumentPosition(docX, docY);
+        } else {
+            // Normal click: clear selection, start potential drag
+            document.clearSelection();
+            document.setAnchorAtCaret();  // Set anchor for potential drag
+            document.setCaretFromDocumentPosition(docX, docY);
+            // Re-set anchor at new position for drag
+            document.clearSelection();
+            document.setAnchorAtCaret();
+            isDragging = true;
+        }
+
         resetCaretBlink();
         setFocus();  // Ensure keyboard focus
+    }
+
+    /**
+     * Handle mouse move - extend selection during drag.
+     */
+    private void handleMouseMove(Event e) {
+        if (document == null || !isDragging) return;
+
+        // Get physical cursor position
+        int[] screenPos = User32.GetPhysicalCursorPos();
+        if (screenPos == null) return;
+
+        int[] clientPos = User32.ScreenToClient(handle, screenPos[0], screenPos[1]);
+        if (clientPos == null) return;
+
+        int docX = clientPos[0] + scrollX;
+        int docY = clientPos[1] + scrollY;
+
+        document.setCaretFromDocumentPosition(docX, docY);
+        resetCaretBlink();
+        redraw();
+    }
+
+    /**
+     * Handle mouse up - end drag selection.
+     */
+    private void handleMouseUp(Event e) {
+        if (isDragging) {
+            isDragging = false;
+            // If anchor equals caret (no actual selection), clear selection
+            if (document != null) {
+                DocumentBlock.SelectionRange sel = document.getSelectionRange();
+                if (sel != null && sel.isEmpty()) {
+                    document.clearSelection();
+                }
+            }
+        }
     }
 
     /**
@@ -378,6 +469,9 @@ public class DshtmlEditorBase extends DS_Canvas {
             return;
         }
 
+        // Draw selection highlight behind text
+        drawSelectionHighlight();
+
         // Create render context with canonical lines and delegate to document
         // Blocks traverse the tree, draw their borders + content from pre-computed data
         boolean showBlockBorders = document.isShowBorders();
@@ -393,6 +487,24 @@ public class DshtmlEditorBase extends DS_Canvas {
 
         // Draw caret on top of everything
         drawCaret();
+    }
+
+    /**
+     * Draw selection highlight rectangles behind text.
+     */
+    private void drawSelectionHighlight() {
+        if (document == null) return;
+
+        List<DocumentBlock.SelectionRect> rects = document.getSelectionRects();
+        if (rects.isEmpty()) return;
+
+        int highlightColor = GDI32.RGB(173, 214, 255);  // Light blue
+
+        for (DocumentBlock.SelectionRect rect : rects) {
+            int x = rect.x() - scrollX;
+            int y = rect.y() - scrollY;
+            fillRect(x, y, rect.width(), rect.height(), highlightColor);
+        }
     }
 
     /**

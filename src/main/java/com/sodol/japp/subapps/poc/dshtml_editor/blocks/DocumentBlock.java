@@ -234,6 +234,180 @@ public class DocumentBlock extends StructuralBlockBase {
     /** Caret position: character offset within line (boundary position) */
     private int caretOffset = 0;
 
+    // ========================================================================
+    // SELECTION
+    // ========================================================================
+
+    /** Selection anchor line (-1 = no selection) */
+    private int anchorLine = -1;
+
+    /** Selection anchor offset within line */
+    private int anchorOffset = -1;
+
+    /**
+     * Selection range with normalized start/end positions.
+     * Start is always before or equal to end.
+     */
+    public record SelectionRange(int startLine, int startOffset, int endLine, int endOffset) {
+        public boolean isEmpty() {
+            return startLine == endLine && startOffset == endOffset;
+        }
+    }
+
+    /**
+     * Check if there's an active selection.
+     */
+    public boolean hasSelection() {
+        return anchorLine >= 0;
+    }
+
+    /**
+     * Clear the current selection.
+     */
+    public void clearSelection() {
+        anchorLine = -1;
+        anchorOffset = -1;
+    }
+
+    /**
+     * Set the selection anchor at current caret position.
+     * Call this when Shift is pressed before moving caret.
+     */
+    public void setAnchorAtCaret() {
+        if (anchorLine < 0) {
+            anchorLine = caretLine;
+            anchorOffset = caretOffset;
+        }
+    }
+
+    /**
+     * Get the normalized selection range (start <= end).
+     * Returns null if no selection.
+     */
+    public SelectionRange getSelectionRange() {
+        if (anchorLine < 0) return null;
+
+        // Determine which position is first
+        boolean anchorFirst = (anchorLine < caretLine) ||
+                (anchorLine == caretLine && anchorOffset <= caretOffset);
+
+        if (anchorFirst) {
+            return new SelectionRange(anchorLine, anchorOffset, caretLine, caretOffset);
+        } else {
+            return new SelectionRange(caretLine, caretOffset, anchorLine, anchorOffset);
+        }
+    }
+
+    /**
+     * Rectangle for selection highlight rendering.
+     */
+    public record SelectionRect(int x, int y, int width, int height) {}
+
+    /**
+     * Get rectangles for rendering selection highlight.
+     * Returns empty list if no selection.
+     */
+    public List<SelectionRect> getSelectionRects() {
+        SelectionRange sel = getSelectionRange();
+        if (sel == null || sel.isEmpty()) return List.of();
+
+        List<SelectionRect> rects = new ArrayList<>();
+
+        for (int lineIdx = sel.startLine(); lineIdx <= sel.endLine(); lineIdx++) {
+            if (lineIdx >= canonicalLines.size()) break;
+
+            Line line = canonicalLines.get(lineIdx);
+            LinePosition linePos = computeLinePosition(lineIdx);
+            if (linePos == null) continue;
+
+            // Determine selection start/end offsets for this line
+            int startOff = (lineIdx == sel.startLine()) ? sel.startOffset() : 0;
+            int endOff = (lineIdx == sel.endLine()) ? sel.endOffset() : line.chars.size();
+
+            if (startOff >= endOff) continue;  // Nothing selected on this line
+
+            // Calculate X coordinates
+            int x1, x2;
+            if (line.chars.isEmpty()) {
+                // Empty line - draw small rectangle at margin
+                x1 = linePos.blockX() + 50;
+                x2 = x1 + 10;
+            } else {
+                // X of first selected char
+                if (startOff < line.chars.size()) {
+                    x1 = linePos.blockX() + line.chars.get(startOff).x;
+                } else {
+                    Char lastChar = line.chars.get(line.chars.size() - 1);
+                    x1 = linePos.blockX() + lastChar.x + lastChar.width;
+                }
+
+                // X after last selected char
+                if (endOff <= line.chars.size() && endOff > 0) {
+                    Char lastSelChar = line.chars.get(endOff - 1);
+                    x2 = linePos.blockX() + lastSelChar.x + lastSelChar.width;
+                } else if (!line.chars.isEmpty()) {
+                    Char lastChar = line.chars.get(line.chars.size() - 1);
+                    x2 = linePos.blockX() + lastChar.x + lastChar.width;
+                } else {
+                    x2 = x1 + 10;
+                }
+            }
+
+            rects.add(new SelectionRect(x1, linePos.lineY(), x2 - x1, line.height));
+        }
+
+        return rects;
+    }
+
+    /**
+     * Delete the currently selected text.
+     * Caret moves to start of selection.
+     *
+     * @return true if selection was deleted, false if no selection
+     */
+    public boolean deleteSelection() {
+        SelectionRange sel = getSelectionRange();
+        if (sel == null || sel.isEmpty()) return false;
+
+        // Delete characters from end to start to avoid index shifting issues
+        // For simplicity, we'll delete char by char from end position backward
+        // Position caret at end of selection, then repeatedly delete backward
+
+        // Move caret to end of selection
+        caretLine = sel.endLine();
+        caretOffset = sel.endOffset();
+
+        // Calculate total chars to delete
+        int charsToDelete = countCharsInRange(sel);
+
+        // Delete backward one char at a time
+        for (int i = 0; i < charsToDelete; i++) {
+            deleteCharBeforeCaretInternal();
+        }
+
+        // Clear selection
+        clearSelection();
+
+        return true;
+    }
+
+    /**
+     * Count characters in a selection range.
+     */
+    private int countCharsInRange(SelectionRange sel) {
+        int count = 0;
+        for (int lineIdx = sel.startLine(); lineIdx <= sel.endLine(); lineIdx++) {
+            if (lineIdx >= canonicalLines.size()) break;
+            Line line = canonicalLines.get(lineIdx);
+
+            int startOff = (lineIdx == sel.startLine()) ? sel.startOffset() : 0;
+            int endOff = (lineIdx == sel.endLine()) ? sel.endOffset() : line.chars.size();
+
+            count += Math.max(0, endOff - startOff);
+        }
+        return count;
+    }
+
     /**
      * Simple record for caret screen position.
      */
@@ -557,11 +731,17 @@ public class DocumentBlock extends StructuralBlockBase {
 
     /**
      * Insert a character at the current caret position.
+     * If there's a selection, it is deleted first.
      *
      * @param ch the character to insert
      * @return true if insertion succeeded
      */
     public boolean insertCharAtCaret(char ch) {
+        // Delete selection first if exists
+        if (hasSelection()) {
+            deleteSelection();
+        }
+
         if (canonicalLines.isEmpty()) return false;
 
         // Clamp caretLine to valid range
@@ -696,10 +876,24 @@ public class DocumentBlock extends StructuralBlockBase {
 
     /**
      * Delete the character before the caret (Backspace).
+     * If there's a selection, the selection is deleted instead.
      *
      * @return true if deletion succeeded
      */
     public boolean deleteCharBeforeCaret() {
+        // If selection exists, delete it instead
+        if (hasSelection()) {
+            return deleteSelection();
+        }
+
+        return deleteCharBeforeCaretInternal();
+    }
+
+    /**
+     * Internal: delete character before caret without checking selection.
+     * Used by deleteSelection() to delete multiple chars.
+     */
+    private boolean deleteCharBeforeCaretInternal() {
         if (canonicalLines.isEmpty()) return false;
 
         // Nothing to delete if at start
@@ -742,10 +936,16 @@ public class DocumentBlock extends StructuralBlockBase {
 
     /**
      * Delete the character after the caret (Delete key).
+     * If there's a selection, the selection is deleted instead.
      *
      * @return true if deletion succeeded
      */
     public boolean deleteCharAfterCaret() {
+        // If selection exists, delete it instead
+        if (hasSelection()) {
+            return deleteSelection();
+        }
+
         if (canonicalLines.isEmpty()) return false;
 
         Line line = canonicalLines.get(caretLine);
