@@ -15,13 +15,14 @@ import java.util.regex.Pattern;
 /**
  * Parses DSHTML (normalized HTML subset) into Document model.
  *
- * <p>Handles both direct XHTML and CommonMark output. Normalizes input:
- * <ul>
- *   <li>{@code <strong>} → {@code <b>}, {@code <em>} → {@code <i>}</li>
- *   <li>Wraps naked text in {@code <span>}</li>
- *   <li>Moves {@code <b>}/{@code <i>} outside spans</li>
- *   <li>Merges adjacent spans with same styling</li>
- * </ul>
+ * <p>The parsing pipeline has explicit stages:
+ * <ol>
+ *   <li>{@link #parseToRawDom(String)} — parse HTML to Jsoup DOM</li>
+ *   <li>{@link DshtmlNormalizer#normalize(org.jsoup.nodes.Document)} — normalize DOM structure</li>
+ *   <li>{@link #extractDocument(org.jsoup.nodes.Document)} — extract our Document model</li>
+ * </ol>
+ *
+ * <p>The convenience method {@link #parse(String)} runs all stages.
  */
 public class DshtmlParser {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -34,25 +35,77 @@ public class DshtmlParser {
     private static final String DEFAULT_FONT_FAMILY = "Segoe UI";
     private static final int DEFAULT_FONT_SIZE = 14;
 
+    private final DshtmlNormalizer normalizer = new DshtmlNormalizer();
+
+    // ========== Pipeline Stage 1: Parse to Raw DOM ==========
+
     /**
-     * Parse HTML string into Document model.
+     * Parse HTML string to raw Jsoup Document.
+     * This is the first pipeline stage - no normalization applied.
+     *
+     * @param html the HTML string to parse
+     * @return parsed Jsoup Document
      */
-    public Document parse(String html) {
-        org.jsoup.nodes.Document jsoupDoc = Jsoup.parse(html);
+    public org.jsoup.nodes.Document parseToRawDom(String html) {
+        log.debug("Parsing HTML to raw DOM");
+        return Jsoup.parse(html);
+    }
+
+    // ========== Pipeline Stage 2: Normalize ==========
+
+    /**
+     * Normalize a Jsoup Document using DshtmlNormalizer.
+     * Creates a clone to preserve the original.
+     *
+     * @param rawDom the raw Jsoup Document
+     * @return normalized Jsoup Document (a clone, original unchanged)
+     */
+    public org.jsoup.nodes.Document normalize(org.jsoup.nodes.Document rawDom) {
+        log.debug("Normalizing DOM");
+        org.jsoup.nodes.Document clone = rawDom.clone();
+        return normalizer.normalize(clone);
+    }
+
+    // ========== Pipeline Stage 3: Extract Document ==========
+
+    /**
+     * Extract our Document model from a normalized Jsoup Document.
+     *
+     * @param normalizedDom the normalized Jsoup Document
+     * @return our Document model with blocks and text runs
+     */
+    public Document extractDocument(org.jsoup.nodes.Document normalizedDom) {
+        log.debug("Extracting Document model");
         Document doc = new Document();
 
         // Parse CSS styles from <style> tag
-        parseStyles(jsoupDoc, doc);
+        parseStyles(normalizedDom, doc);
 
         // Walk body and extract blocks
-        Element body = jsoupDoc.body();
+        Element body = normalizedDom.body();
         if (body != null) {
             walkBody(body, doc);
         }
 
-        log.debug("Parsed document: {} styles, {} blocks", doc.styles.size(), doc.blocks.size());
+        log.debug("Extracted document: {} styles, {} blocks", doc.styles.size(), doc.blocks.size());
         return doc;
     }
+
+    // ========== Convenience Method: Full Pipeline ==========
+
+    /**
+     * Parse HTML string into Document model (runs all pipeline stages).
+     *
+     * @param html the HTML string to parse
+     * @return our Document model
+     */
+    public Document parse(String html) {
+        org.jsoup.nodes.Document rawDom = parseToRawDom(html);
+        org.jsoup.nodes.Document normalizedDom = normalize(rawDom);
+        return extractDocument(normalizedDom);
+    }
+
+    // ========== CSS Parsing ==========
 
     /**
      * Parse CSS from {@code <style>} tag into document styles map.
@@ -121,6 +174,8 @@ public class DshtmlParser {
         return -1;
     }
 
+    // ========== Document Extraction ==========
+
     /**
      * Walk body element and extract blocks.
      */
@@ -171,7 +226,14 @@ public class DshtmlParser {
 
     /**
      * Process inline content within a block element.
-     * Handles nested b/i/span elements and text nodes.
+     * Handles nested b/i/span elements.
+     *
+     * <p>After normalization, the DOM structure is:
+     * <ul>
+     *   <li>Text is always inside {@code <span>} elements</li>
+     *   <li>Bold/italic indicated by wrapping {@code <b>}/{@code <i>} tags</li>
+     *   <li>No {@code <strong>} or {@code <em>} tags (converted by normalizer)</li>
+     * </ul>
      *
      * @param element    Element to process
      * @param block      Target block for runs
@@ -184,8 +246,8 @@ public class DshtmlParser {
                                        boolean bold, boolean italic, Document doc) {
         for (Node child : element.childNodes()) {
             if (child instanceof TextNode textNode) {
-                // Naked text - wrap in implicit span
-                // Use getWholeText() to preserve whitespace
+                // After normalization, naked text should be rare (wrapped in span)
+                // But handle it for robustness
                 String text = textNode.getWholeText();
                 if (!text.isEmpty()) {
                     block.addRun(new TextRun(text, bold, italic, null, parentFont));
@@ -194,12 +256,12 @@ public class DshtmlParser {
                 String tag = childElement.tagName().toLowerCase();
 
                 switch (tag) {
-                    case "strong", "b" -> {
-                        // Bold wrapper
+                    case "b" -> {
+                        // Bold wrapper - after normalization, no "strong" expected
                         processInlineContent(childElement, block, parentFont, true, italic, doc);
                     }
-                    case "em", "i" -> {
-                        // Italic wrapper
+                    case "i" -> {
+                        // Italic wrapper - after normalization, no "em" expected
                         processInlineContent(childElement, block, parentFont, bold, true, doc);
                     }
                     case "span" -> {
@@ -213,8 +275,7 @@ public class DshtmlParser {
                             }
                         }
 
-                        // Get text content from span (spans should only contain text)
-                        // Use wholeText() to preserve whitespace
+                        // Get text content from span
                         String text = childElement.wholeText();
                         if (!text.isEmpty()) {
                             String cls = cssClass.isEmpty() ? null : cssClass;

@@ -58,7 +58,7 @@ public class LayoutEngine {
             int height = maxAscent + maxDescent;
 
             // Calculate line spacing: use externalLeading or 20% of height as fallback
-            int spacingAfter = Math.max(maxExternalLeading, height / 5);
+            int spacingAfter = Math.max(maxExternalLeading, height / 2);
 
             // Compute X positions
             List<Char> chars = new ArrayList<>(charList.size());
