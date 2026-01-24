@@ -200,8 +200,8 @@ public class SoftParagraphBlock extends TextBlock implements StructuralBlock {
                 charIndex++;
             }
 
-            // Create Line and add to local list
-            Line line = new Line(y, lineHeight, maxAscent, spacingAfter, lineChars);
+            // Create Line and add to local list (no Y stored - computed at render time)
+            Line line = new Line(lineHeight, maxAscent, spacingAfter, lineChars);
             localLines.add(line);
 
             y += lineHeight + spacingAfter;
@@ -212,10 +212,10 @@ public class SoftParagraphBlock extends TextBlock implements StructuralBlock {
     }
 
     /**
-     * Render: draw block border if enabled, then draw chars from canonical list.
+     * Render: draw block border if enabled, then draw chars.
      *
-     * <p>Uses index range to get this block's portion of the document's canonical
-     * line list, then draws each character. This is the ONLY place text is drawn.
+     * <p>Uses local lines with computed Y positions. The RenderContext
+     * is already translated to this SPB's position via parent traversal.
      */
     @Override
     public void render(RenderContext ctx) {
@@ -226,18 +226,19 @@ public class SoftParagraphBlock extends TextBlock implements StructuralBlock {
         // Set default text color
         ctx.setTextColor(0, 0, 0);
 
-        // Draw chars from our portion of the canonical line list
-        List<Line> lines = ctx.getCanonicalLines();
-        for (int i = canonicalStartIndex; i < canonicalEndIndex && i < lines.size(); i++) {
-            Line line = lines.get(i);
-            int baseline = line.getBaseline();
+        // Draw local lines, computing Y by accumulating heights
+        int lineY = 0;
+        for (Line line : localLines) {
+            int baseline = lineY + line.maxAscent;
 
             for (Char c : line.chars) {
                 if (ctx.isShowCharBoxes()) {
-                    ctx.drawCharBoxAbsolute(c, baseline);
+                    ctx.drawCharBox(c, baseline);
                 }
-                ctx.drawCharAbsolute(c, baseline);
+                ctx.drawChar(c, baseline);
             }
+
+            lineY += line.height + line.spacingAfter;
         }
     }
 

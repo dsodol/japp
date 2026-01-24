@@ -65,29 +65,27 @@ public class RenderContext {
     }
 
     /**
-     * Draw a character using ABSOLUTE position (from canonical list).
-     * Only applies scroll offset, not translation offset.
+     * Draw a character using relative position (applies translation offset).
      *
      * <p>ExtTextOutW uses TA_TOP by default, so Y must be the TOP of the text cell,
      * not the baseline. We calculate: top = baseline - ascent.
      *
-     * @param c the Char from canonical list (has absolute x position)
-     * @param baseline absolute baseline Y position
+     * @param c the Char (position relative to current block)
+     * @param baseline baseline Y position relative to current block
      */
-    public void drawCharAbsolute(Char c, int baseline) {
-        int screenX = c.x - scrollX;
-        int screenY = baseline - c.ascent - scrollY;  // TOP of text cell, not baseline
+    public void drawChar(Char c, int baseline) {
+        int screenX = offsetX + c.x - scrollX;
+        int screenY = offsetY + baseline - c.ascent - scrollY;  // TOP of text cell
         canvas.setFont(c.font);
         canvas.drawChar(screenX, screenY, c.codepoint);
     }
 
     /**
-     * Draw a character box using ABSOLUTE position (from canonical list).
-     * Only applies scroll offset, not translation offset.
+     * Draw a character box using relative position (applies translation offset).
      */
-    public void drawCharBoxAbsolute(Char c, int baseline) {
-        int top = baseline - c.ascent - scrollY;
-        int x = c.x - scrollX;
+    public void drawCharBox(Char c, int baseline) {
+        int top = offsetY + baseline - c.ascent - scrollY;
+        int x = offsetX + c.x - scrollX;
         int height = c.ascent + c.descent;
         int color = GDI32.RGB(255, 0, 0);  // RED for visibility
 

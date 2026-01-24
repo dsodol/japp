@@ -10,6 +10,10 @@ import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.ScrollBar;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.invoke.MethodHandles;
 
 /**
  * DSHTML Editor component.
@@ -36,6 +40,8 @@ import org.eclipse.swt.widgets.ScrollBar;
  * the block tree; each block draws its borders + content (no computation).
  */
 public class DshtmlEditorBase extends DS_Canvas {
+
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     /** The document being edited/displayed */
     private DocumentBlock document;
@@ -266,6 +272,47 @@ public class DshtmlEditorBase extends DS_Canvas {
                 }
                 resetCaretBlink();
                 ensureCaretVisible();
+            }
+
+            // Editing: Backspace
+            case SWT.BS -> {
+                try {
+                    if (document.deleteCharBeforeCaret()) {
+                        resetCaretBlink();
+                        ensureCaretVisible();
+                        redraw();
+                    }
+                } catch (Exception ex) {
+                    log.error("Error deleting character before caret", ex);
+                }
+            }
+
+            // Editing: Delete
+            case SWT.DEL -> {
+                try {
+                    if (document.deleteCharAfterCaret()) {
+                        resetCaretBlink();
+                        ensureCaretVisible();
+                        redraw();
+                    }
+                } catch (Exception ex) {
+                    log.error("Error deleting character after caret", ex);
+                }
+            }
+
+            // Printable characters
+            default -> {
+                if (e.character >= 32 && e.character < 127) {
+                    try {
+                        if (document.insertCharAtCaret(e.character)) {
+                            resetCaretBlink();
+                            ensureCaretVisible();
+                            redraw();
+                        }
+                    } catch (Exception ex) {
+                        log.error("Error inserting character '{}' at caret", e.character, ex);
+                    }
+                }
             }
         }
     }

@@ -4,29 +4,22 @@ import java.util.List;
 
 /**
  * A laid-out line of text ready for rendering.
- * Has Y position and contains positioned characters.
+ *
+ * <p>Does NOT store Y position — Y is computed at render time by
+ * accumulating heights through the block hierarchy. This allows
+ * editing one block without invalidating positions in other blocks.
  */
 public class Line {
-    public final int y;            // Top of line box (pixels from document top)
     public final int height;       // maxAscent + maxDescent
     public final int maxAscent;    // Largest ascent in this line (for baseline calculation)
     public final int spacingAfter; // Space after this line before next line
     public final List<Char> chars;
 
-    public Line(int y, int height, int maxAscent, int spacingAfter, List<Char> chars) {
-        this.y = y;
+    public Line(int height, int maxAscent, int spacingAfter, List<Char> chars) {
         this.height = height;
         this.maxAscent = maxAscent;
         this.spacingAfter = spacingAfter;
         this.chars = chars;
-    }
-
-    /**
-     * Get the baseline Y position (for text rendering).
-     * Text should be drawn at (x, baseline) with TA_BASELINE alignment.
-     */
-    public int getBaseline() {
-        return y + maxAscent;
     }
 
     /**
@@ -53,6 +46,6 @@ public class Line {
 
     @Override
     public String toString() {
-        return "Line[y=" + y + " h=" + height + " spacing=" + spacingAfter + " \"" + getText() + "\"]";
+        return "Line[h=" + height + " spacing=" + spacingAfter + " \"" + getText() + "\"]";
     }
 }

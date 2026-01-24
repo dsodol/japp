@@ -179,10 +179,8 @@ public class DomFormatter {
         for (int i = 0; i < lines.size(); i++) {
             Line line = lines.get(i);
             sb.append("Line[").append(i).append("] ")
-              .append("y=").append(line.y)
-              .append(" h=").append(line.height)
+              .append("h=").append(line.height)
               .append(" ascent=").append(line.maxAscent)
-              .append(" baseline=").append(line.getBaseline())
               .append(" spacing=").append(line.spacingAfter)
               .append(" chars=").append(line.chars.size())
               .append("\n");

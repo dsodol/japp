@@ -40,6 +40,9 @@ public class DocumentBlock extends StructuralBlockBase {
     private int borderBottomMargin = 5;
     private DS_Canvas.FontRef labelFont;
 
+    /** Last layout context - stored for re-layout during editing */
+    private LayoutContext lastLayoutContext;
+
     @Override
     public String getLabel() {
         return "DOC";
@@ -73,6 +76,9 @@ public class DocumentBlock extends StructuralBlockBase {
 
     @Override
     public void layout(LayoutContext ctx) {
+        // Store context for re-layout during editing
+        this.lastLayoutContext = ctx;
+
         // Clear canonical list from previous layout
         canonicalLines.clear();
 
@@ -101,36 +107,22 @@ public class DocumentBlock extends StructuralBlockBase {
 
         // Build canonical line list with absolute positions
         // SPBs get assigned their index ranges into this list
-        buildCanonicalLines(this, 0, 0);
+        buildCanonicalLines(this);
     }
 
     /**
      * Build canonical line list by collecting from all SoftParagraphBlocks.
      * Assigns index ranges to SPBs so they can reference their portion.
+     *
+     * <p>Lines are added directly (not copied) — positions remain relative
+     * to their containing SPB. Absolute positions computed at render/hit-test time.
      */
-    private void buildCanonicalLines(Block block, int offsetX, int offsetY) {
-        int absX = offsetX + block.x;
-        int absY = offsetY + block.y;
-
+    private void buildCanonicalLines(Block block) {
         if (block instanceof SoftParagraphBlock spb) {
             int startIndex = canonicalLines.size();
 
-            // Collect lines, adjusting to absolute positions
-            for (Line line : spb.getLocalLines()) {
-                List<Char> adjustedChars = new ArrayList<>(line.chars.size());
-                for (Char c : line.chars) {
-                    Char adjusted = new Char(
-                            c.codepoint, c.x + absX, c.width,
-                            c.ascent, c.descent, c.font, c.bold, c.italic, c.owner
-                    );
-                    adjustedChars.add(adjusted);
-                }
-                Line adjustedLine = new Line(
-                        line.y + absY, line.height, line.maxAscent,
-                        line.spacingAfter, adjustedChars
-                );
-                canonicalLines.add(adjustedLine);
-            }
+            // Add lines directly - positions stay relative to SPB
+            canonicalLines.addAll(spb.getLocalLines());
 
             int endIndex = canonicalLines.size();
             spb.setCanonicalLineRange(startIndex, endIndex);
@@ -139,12 +131,12 @@ public class DocumentBlock extends StructuralBlockBase {
         // Recurse into children
         if (block instanceof StructuralBlock sb) {
             for (Block child : sb.getChildren()) {
-                buildCanonicalLines(child, absX, absY);
+                buildCanonicalLines(child);
             }
         }
         if (block instanceof TextBlock tb) {
             for (Block child : tb.getChildren()) {
-                buildCanonicalLines(child, absX, absY);
+                buildCanonicalLines(child);
             }
         }
     }
@@ -282,26 +274,81 @@ public class DocumentBlock extends StructuralBlockBase {
         int lineIdx = Math.max(0, Math.min(caretLine, lines.size() - 1));
         Line line = lines.get(lineIdx);
 
+        // Compute absolute position by traversing block tree
+        LinePosition linePos = computeLinePosition(lineIdx);
+        if (linePos == null) return null;
+
+        // X position: char X is relative to SPB, add SPB's absolute X
         int x;
         if (line.chars.isEmpty()) {
-            // Empty line - use a default X (e.g., left margin area)
-            x = 50;  // Approximate content start
+            x = linePos.blockX + 50;  // Default margin
         } else if (caretOffset <= 0) {
-            // Before first char
-            x = line.chars.get(0).x;
+            x = linePos.blockX + line.chars.get(0).x;
         } else if (caretOffset >= line.chars.size()) {
-            // After last char
             Char lastChar = line.chars.get(line.chars.size() - 1);
-            x = lastChar.x + lastChar.width;
+            x = linePos.blockX + lastChar.x + lastChar.width;
         } else {
-            // Between chars - position at left edge of char at offset
-            x = line.chars.get(caretOffset).x;
+            x = linePos.blockX + line.chars.get(caretOffset).x;
         }
 
-        int y = line.y;  // Top of line (absolute)
+        int y = linePos.lineY;
         int height = line.height;
 
         return new CaretPosition(x, y, height);
+    }
+
+    /**
+     * Position info for a line: absolute coordinates.
+     */
+    private record LinePosition(int blockX, int blockY, int lineY) {}
+
+    /**
+     * Compute absolute position for a line in the canonical list.
+     * Traverses block tree to find containing SPB and compute offsets.
+     */
+    private LinePosition computeLinePosition(int lineIndex) {
+        return computeLinePositionInBlock(this, lineIndex, 0, 0);
+    }
+
+    private LinePosition computeLinePositionInBlock(Block block, int targetLineIndex, int baseX, int baseY) {
+        int absX = baseX + block.x;
+        int absY = baseY + block.y;
+
+        if (block instanceof SoftParagraphBlock spb) {
+            int start = spb.getCanonicalStartIndex();
+            int end = spb.getCanonicalEndIndex();
+
+            if (targetLineIndex >= start && targetLineIndex < end) {
+                // Found the SPB - compute line Y within it
+                int localLineIndex = targetLineIndex - start;
+                int lineY = absY;
+
+                // Sum heights of preceding lines within this SPB
+                List<Line> localLines = spb.getLocalLines();
+                for (int i = 0; i < localLineIndex && i < localLines.size(); i++) {
+                    Line l = localLines.get(i);
+                    lineY += l.height + l.spacingAfter;
+                }
+
+                return new LinePosition(absX, absY, lineY);
+            }
+        }
+
+        // Recurse into children
+        if (block instanceof StructuralBlock sb) {
+            for (Block child : sb.getChildren()) {
+                LinePosition result = computeLinePositionInBlock(child, targetLineIndex, absX, absY);
+                if (result != null) return result;
+            }
+        }
+        if (block instanceof TextBlock tb) {
+            for (Block child : tb.getChildren()) {
+                LinePosition result = computeLinePositionInBlock(child, targetLineIndex, absX, absY);
+                if (result != null) return result;
+            }
+        }
+
+        return null;
     }
 
     // === Caret Navigation ===
@@ -383,26 +430,19 @@ public class DocumentBlock extends StructuralBlockBase {
     /**
      * Find best character offset for a target X coordinate on a given line.
      * Used for up/down navigation to maintain horizontal position.
+     *
+     * @param lineIndex index in canonical list
+     * @param targetX absolute X coordinate
      */
     private int findOffsetForX(int lineIndex, int targetX) {
         Line line = canonicalLines.get(lineIndex);
         if (line.chars.isEmpty()) return 0;
 
-        // Find closest boundary position
-        int bestOffset = 0;
-        int bestDistance = Math.abs(line.chars.get(0).x - targetX);
+        // Get SPB's absolute X to convert targetX to relative
+        LinePosition pos = computeLinePosition(lineIndex);
+        int localX = (pos != null) ? targetX - pos.blockX : targetX;
 
-        for (int i = 0; i < line.chars.size(); i++) {
-            Char c = line.chars.get(i);
-            // Check right edge of this char (= left edge of position i+1)
-            int rightEdge = c.x + c.width;
-            int distance = Math.abs(rightEdge - targetX);
-            if (distance < bestDistance) {
-                bestDistance = distance;
-                bestOffset = i + 1;
-            }
-        }
-        return bestOffset;
+        return findOffsetForXInLine(line, localX);
     }
 
     // === Hit Testing ===
@@ -414,22 +454,415 @@ public class DocumentBlock extends StructuralBlockBase {
      * @param docY Y coordinate in document space
      */
     public void setCaretFromDocumentPosition(int docX, int docY) {
-        List<Line> lines = canonicalLines;
-        if (lines.isEmpty()) return;
+        if (canonicalLines.isEmpty()) return;
 
-        // Find line containing Y coordinate
-        int targetLine = 0;
-        for (int i = 0; i < lines.size(); i++) {
-            Line line = lines.get(i);
-            int lineBottom = line.y + line.height + line.spacingAfter;
-            if (docY < lineBottom) {
-                targetLine = i;
-                break;
-            }
-            targetLine = i;  // Default to last line if click is below
+        // Traverse block tree to find line at position
+        HitTestResult result = hitTestBlock(this, docX, docY, 0, 0);
+        if (result != null) {
+            caretLine = result.lineIndex;
+            caretOffset = result.charOffset;
+        } else {
+            // Click below content - go to end
+            caretLine = canonicalLines.size() - 1;
+            caretOffset = canonicalLines.get(caretLine).chars.size();
+        }
+    }
+
+    private record HitTestResult(int lineIndex, int charOffset) {}
+
+    /**
+     * Hit test: find line and char offset at document coordinates.
+     */
+    private HitTestResult hitTestBlock(Block block, int docX, int docY, int baseX, int baseY) {
+        int absX = baseX + block.x;
+        int absY = baseY + block.y;
+
+        // Check if point is within this block
+        if (docY < absY || docY >= absY + block.height) {
+            return null;
         }
 
-        caretLine = targetLine;
-        caretOffset = findOffsetForX(targetLine, docX);
+        if (block instanceof SoftParagraphBlock spb) {
+            // Find line within SPB by accumulating heights
+            int lineY = absY;
+            List<Line> localLines = spb.getLocalLines();
+
+            for (int i = 0; i < localLines.size(); i++) {
+                Line line = localLines.get(i);
+                int lineBottom = lineY + line.height + line.spacingAfter;
+
+                if (docY < lineBottom) {
+                    // Found the line - find char offset
+                    int localX = docX - absX;  // X relative to SPB
+                    int charOffset = findOffsetForXInLine(line, localX);
+                    int globalLineIndex = spb.getCanonicalStartIndex() + i;
+                    return new HitTestResult(globalLineIndex, charOffset);
+                }
+                lineY = lineBottom;
+            }
+
+            // Below last line in SPB - use last line
+            if (!localLines.isEmpty()) {
+                int lastLocalIndex = localLines.size() - 1;
+                Line lastLine = localLines.get(lastLocalIndex);
+                int localX = docX - absX;
+                int charOffset = findOffsetForXInLine(lastLine, localX);
+                int globalLineIndex = spb.getCanonicalStartIndex() + lastLocalIndex;
+                return new HitTestResult(globalLineIndex, charOffset);
+            }
+        }
+
+        // Recurse into children
+        if (block instanceof StructuralBlock sb) {
+            for (Block child : sb.getChildren()) {
+                HitTestResult result = hitTestBlock(child, docX, docY, absX, absY);
+                if (result != null) return result;
+            }
+        }
+        if (block instanceof TextBlock tb) {
+            for (Block child : tb.getChildren()) {
+                HitTestResult result = hitTestBlock(child, docX, docY, absX, absY);
+                if (result != null) return result;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Find best char offset for X position within a line.
+     * X is relative to the line's containing SPB.
+     */
+    private int findOffsetForXInLine(Line line, int localX) {
+        if (line.chars.isEmpty()) return 0;
+
+        int bestOffset = 0;
+        int bestDistance = Math.abs(line.chars.get(0).x - localX);
+
+        for (int i = 0; i < line.chars.size(); i++) {
+            Char c = line.chars.get(i);
+            int rightEdge = c.x + c.width;
+            int distance = Math.abs(rightEdge - localX);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestOffset = i + 1;
+            }
+        }
+        return bestOffset;
+    }
+
+    // ========================================================================
+    // EDITING
+    // ========================================================================
+
+    /**
+     * Insert a character at the current caret position.
+     *
+     * @param ch the character to insert
+     * @return true if insertion succeeded
+     */
+    public boolean insertCharAtCaret(char ch) {
+        if (canonicalLines.isEmpty()) return false;
+
+        // Clamp caretLine to valid range
+        if (caretLine >= canonicalLines.size()) {
+            caretLine = canonicalLines.size() - 1;
+        }
+        Line line = canonicalLines.get(caretLine);
+
+        // Clamp caretOffset to valid range
+        if (caretOffset > line.chars.size()) {
+            caretOffset = line.chars.size();
+        }
+
+        // Find the TextBlock and position to insert into
+        TextBlock targetBlock;
+        int insertIndex;
+
+        if (line.chars.isEmpty()) {
+            // Empty line - need to find the SPB and its first text block
+            // For now, just return false (can't insert into empty line without more context)
+            return false;
+        } else if (caretOffset == 0) {
+            // Before first char - insert at start of first char's owner
+            Char firstChar = line.chars.get(0);
+            targetBlock = firstChar.owner;
+            insertIndex = findCharIndexInTextBlock(targetBlock, firstChar);
+        } else {
+            // After some char - insert after that char in its owner
+            Char charBefore = line.chars.get(caretOffset - 1);
+            targetBlock = charBefore.owner;
+            insertIndex = findCharIndexInTextBlock(targetBlock, charBefore) + 1;
+        }
+
+        if (targetBlock == null || insertIndex < 0) return false;
+
+        // Modify the TextBlock's text
+        String text = targetBlock.getText();
+        if (text == null) text = "";
+        String newText = text.substring(0, insertIndex) + ch + text.substring(insertIndex);
+        targetBlock.setText(newText);
+
+        // Re-layout the containing SPB (rebuilds canonical lines)
+        relayoutContainingSPB(targetBlock);
+
+        // Find new caret position: after the inserted character
+        // The inserted char is now at index insertIndex in targetBlock
+        positionCaretAfterCharInBlock(targetBlock, insertIndex);
+
+        return true;
+    }
+
+    /**
+     * Position caret after a specific character in a TextBlock.
+     * Used after edits to find the new caret position in rebuilt canonical lines.
+     *
+     * @param block the TextBlock containing the character
+     * @param charIndexInBlock index of the character within the block's text
+     */
+    private void positionCaretAfterCharInBlock(TextBlock block, int charIndexInBlock) {
+        // Search canonical lines to find the character
+        int charCount = 0;
+        for (int lineIdx = 0; lineIdx < canonicalLines.size(); lineIdx++) {
+            Line line = canonicalLines.get(lineIdx);
+            for (int offset = 0; offset < line.chars.size(); offset++) {
+                Char c = line.chars.get(offset);
+                if (c.owner == block) {
+                    if (charCount == charIndexInBlock) {
+                        // Found the character - position caret after it
+                        caretLine = lineIdx;
+                        caretOffset = offset + 1;
+                        return;
+                    }
+                    charCount++;
+                }
+            }
+        }
+        // Character not found - keep caret at end of document
+        if (!canonicalLines.isEmpty()) {
+            caretLine = canonicalLines.size() - 1;
+            caretOffset = canonicalLines.get(caretLine).chars.size();
+        }
+    }
+
+    /**
+     * Position caret before a specific character in a TextBlock.
+     * Used after deletes to find the new caret position in rebuilt canonical lines.
+     *
+     * @param block the TextBlock
+     * @param charIndexInBlock index of the character to position before (may be past end)
+     */
+    private void positionCaretBeforeCharInBlock(TextBlock block, int charIndexInBlock) {
+        // Search canonical lines to find the character at this index
+        int charCount = 0;
+        for (int lineIdx = 0; lineIdx < canonicalLines.size(); lineIdx++) {
+            Line line = canonicalLines.get(lineIdx);
+            for (int offset = 0; offset < line.chars.size(); offset++) {
+                Char c = line.chars.get(offset);
+                if (c.owner == block) {
+                    if (charCount == charIndexInBlock) {
+                        // Found the character - position caret before it
+                        caretLine = lineIdx;
+                        caretOffset = offset;
+                        return;
+                    }
+                    charCount++;
+                }
+            }
+        }
+        // Index is past end of block's chars - find last char of this block
+        // and position after it
+        int lastLineIdx = -1;
+        int lastOffset = -1;
+        for (int lineIdx = 0; lineIdx < canonicalLines.size(); lineIdx++) {
+            Line line = canonicalLines.get(lineIdx);
+            for (int offset = 0; offset < line.chars.size(); offset++) {
+                Char c = line.chars.get(offset);
+                if (c.owner == block) {
+                    lastLineIdx = lineIdx;
+                    lastOffset = offset + 1;
+                }
+            }
+        }
+        if (lastLineIdx >= 0) {
+            caretLine = lastLineIdx;
+            caretOffset = lastOffset;
+        } else if (!canonicalLines.isEmpty()) {
+            // Block has no chars - stay at start
+            caretLine = 0;
+            caretOffset = 0;
+        }
+    }
+
+    /**
+     * Delete the character before the caret (Backspace).
+     *
+     * @return true if deletion succeeded
+     */
+    public boolean deleteCharBeforeCaret() {
+        if (canonicalLines.isEmpty()) return false;
+
+        // Nothing to delete if at start
+        if (caretLine == 0 && caretOffset == 0) return false;
+
+        // If at start of line, move to end of previous line first
+        if (caretOffset == 0 && caretLine > 0) {
+            caretLine--;
+            Line prevLine = canonicalLines.get(caretLine);
+            caretOffset = prevLine.chars.size();
+            // TODO: Handle line joining (delete line break)
+            return false;  // For now, don't handle cross-line deletion
+        }
+
+        Line line = canonicalLines.get(caretLine);
+        if (line.chars.isEmpty() || caretOffset == 0) return false;
+
+        // Get the char to delete (the one before caret)
+        Char charToDelete = line.chars.get(caretOffset - 1);
+        TextBlock targetBlock = charToDelete.owner;
+        int deleteIndex = findCharIndexInTextBlock(targetBlock, charToDelete);
+
+        if (targetBlock == null || deleteIndex < 0) return false;
+
+        // Modify the TextBlock's text
+        String text = targetBlock.getText();
+        if (text == null || text.isEmpty()) return false;
+        String newText = text.substring(0, deleteIndex) + text.substring(deleteIndex + 1);
+        targetBlock.setText(newText);
+
+        // Re-layout the containing SPB (rebuilds canonical lines)
+        relayoutContainingSPB(targetBlock);
+
+        // Position caret at where the deleted char was
+        // This is now the position of deleteIndex (or end if it was last char)
+        positionCaretBeforeCharInBlock(targetBlock, deleteIndex);
+
+        return true;
+    }
+
+    /**
+     * Delete the character after the caret (Delete key).
+     *
+     * @return true if deletion succeeded
+     */
+    public boolean deleteCharAfterCaret() {
+        if (canonicalLines.isEmpty()) return false;
+
+        Line line = canonicalLines.get(caretLine);
+
+        // Nothing to delete if at end
+        if (caretOffset >= line.chars.size()) {
+            // TODO: Handle line joining (delete line break at end)
+            return false;
+        }
+
+        // Get the char to delete (the one at caret position)
+        Char charToDelete = line.chars.get(caretOffset);
+        TextBlock targetBlock = charToDelete.owner;
+        int deleteIndex = findCharIndexInTextBlock(targetBlock, charToDelete);
+
+        if (targetBlock == null || deleteIndex < 0) return false;
+
+        // Modify the TextBlock's text
+        String text = targetBlock.getText();
+        if (text == null || text.isEmpty()) return false;
+        String newText = text.substring(0, deleteIndex) + text.substring(deleteIndex + 1);
+        targetBlock.setText(newText);
+
+        // Re-layout the containing SPB (rebuilds canonical lines)
+        relayoutContainingSPB(targetBlock);
+
+        // Position caret at where deleted char was (same logical position)
+        positionCaretBeforeCharInBlock(targetBlock, deleteIndex);
+
+        return true;
+    }
+
+    /**
+     * Find the index of a Char within its owning TextBlock's text.
+     */
+    private int findCharIndexInTextBlock(TextBlock block, Char targetChar) {
+        String text = block.getText();
+        if (text == null) return -1;
+
+        // The chars in canonical list map to the text in order
+        // Count how many chars from this block appear before targetChar
+        int index = 0;
+        for (Line line : canonicalLines) {
+            for (Char c : line.chars) {
+                if (c == targetChar) {
+                    return index;
+                }
+                if (c.owner == block) {
+                    index++;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Re-layout the SoftParagraphBlock containing a given TextBlock,
+     * then notify parent to propagate height changes.
+     */
+    private void relayoutContainingSPB(TextBlock textBlock) {
+        if (lastLayoutContext == null) return;
+
+        // Walk up to find containing SPB
+        SoftParagraphBlock spb = null;
+        Block current = textBlock;
+        while (current != null) {
+            if (current instanceof SoftParagraphBlock s) {
+                spb = s;
+                break;
+            }
+            current = current.getParent();
+        }
+        if (spb == null) return;
+
+        // Re-layout the SPB
+        LayoutContext ctx = findLayoutContextForSPB(spb);
+        if (ctx != null) {
+            spb.layout(ctx);
+        }
+
+        // Notify parent to recalculate its height
+        // This propagates up the tree, stopping when height doesn't change
+        Block parent = spb.getParent();
+        if (parent != null) {
+            parent.onChildHeightChanged();
+        }
+
+        // Rebuild canonical list
+        canonicalLines.clear();
+        buildCanonicalLines(this);
+    }
+
+    /**
+     * Find the LayoutContext for an SPB by walking up to find width constraints.
+     * Uses the stored lastLayoutContext for measurer and wrapper.
+     */
+    private LayoutContext findLayoutContextForSPB(SoftParagraphBlock spb) {
+        if (lastLayoutContext == null) return null;
+
+        // Calculate available width by walking up parent chain
+        int width = this.width;
+        Block current = spb.getParent();
+        while (current != null && current != this) {
+            if (current instanceof StructuralBlock sb) {
+                // Subtract border margins if shown
+                if (sb.isShowBorders()) {
+                    width -= sb.getBorderIndent() + sb.getBorderRightMargin();
+                }
+            }
+            current = current.getParent();
+        }
+        // Subtract document margins
+        if (isShowBorders()) {
+            width -= getBorderIndent() + getBorderRightMargin();
+        }
+
+        // Create new context with computed width but same measurer/wrapper
+        return lastLayoutContext.withWidth(width);
     }
 }

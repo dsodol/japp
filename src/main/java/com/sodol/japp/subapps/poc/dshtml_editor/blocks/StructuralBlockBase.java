@@ -146,4 +146,44 @@ public abstract class StructuralBlockBase extends Block implements StructuralBlo
     public String getDisplayName() {
         return getClass().getSimpleName();
     }
+
+    // === Height Recalculation ===
+
+    /**
+     * Recalculate height from children without re-running their layout.
+     *
+     * <p>Also updates child Y positions since preceding siblings may have
+     * changed height. This is necessary for correct rendering after edits.
+     */
+    @Override
+    protected void recalculateHeight() {
+        if (isShowBorders()) {
+            recalculateHeightWithBorders();
+        } else {
+            recalculateHeightWithoutBorders();
+        }
+    }
+
+    private void recalculateHeightWithoutBorders() {
+        int childY = 0;
+        for (Block child : children) {
+            child.y = childY;
+            childY += child.height + getSpacingAfter(child);
+        }
+        this.height = childY;
+    }
+
+    private void recalculateHeightWithBorders() {
+        int topMargin = getLabelFontHeight();
+        int leftMargin = getBorderIndent();
+        int bottomMargin = getBorderBottomMargin();
+
+        int childY = topMargin;
+        for (Block child : children) {
+            child.x = leftMargin;
+            child.y = childY;
+            childY += child.height + getSpacingAfter(child);
+        }
+        this.height = childY + bottomMargin;
+    }
 }

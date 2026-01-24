@@ -110,4 +110,31 @@ public abstract class Block {
         }
         return absY;
     }
+
+    // === Height Change Notification ===
+
+    /**
+     * Notify this block that a child's height has changed.
+     *
+     * <p>Recalculates own height from children. If own height changed,
+     * notifies parent. This creates a propagation chain that stops
+     * when a block's height doesn't change (optimization).
+     */
+    public void onChildHeightChanged() {
+        int oldHeight = this.height;
+        recalculateHeight();
+        if (this.height != oldHeight && parent != null) {
+            parent.onChildHeightChanged();
+        }
+    }
+
+    /**
+     * Recalculate this block's height from its children.
+     *
+     * <p>Default implementation does nothing. Override in subclasses
+     * that contain children (StructuralBlockBase, SoftParagraphBlock).
+     */
+    protected void recalculateHeight() {
+        // Default: no children, height unchanged
+    }
 }
