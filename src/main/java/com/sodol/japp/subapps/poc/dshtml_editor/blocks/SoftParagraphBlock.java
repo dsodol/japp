@@ -1,0 +1,307 @@
+package com.sodol.japp.subapps.poc.dshtml_editor.blocks;
+
+import com.sodol.japp.subapps.poc.dshtml_editor.Char;
+import com.sodol.japp.subapps.poc.dshtml_editor.Line;
+import com.sodol.japp.subapps.poc.dshtml_editor.MeasuredChar;
+import com.sodol.japp.ui.DS_Canvas;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Hybrid block: extends TextBlock but implements StructuralBlock.
+ *
+ * <p>SoftParagraphBlock represents an inline flow unit created by line breaks ({@code <br>}).
+ * Within a hard paragraph ({@code <p>}), there can be multiple soft paragraphs.
+ *
+ * <p>This is the key class that bridges inline and structural worlds:
+ * <ul>
+ *   <li>Is a TextBlock (inline nature, can be nested)</li>
+ *   <li>Implements StructuralBlock (has boundaries, contains children)</li>
+ *   <li>Contains other TextBlocks (Span, Bold, Italic, etc.)</li>
+ *   <li>Manages word wrap for its content</li>
+ *   <li>Assigns positioned characters back to contained TextBlocks</li>
+ * </ul>
+ */
+public class SoftParagraphBlock extends TextBlock implements StructuralBlock {
+
+    /** Margin from left edge */
+    private static final int MARGIN_LEFT = 20;
+
+    /** Lines produced by layout (relative positions, used to build canonical list) */
+    private List<Line> localLines = new ArrayList<>();
+
+    /** Index range into document's canonical line list */
+    private int canonicalStartIndex = 0;
+    private int canonicalEndIndex = 0;
+
+    /**
+     * Get local lines produced by layout (relative positions).
+     * Used by DocumentBlock to build the canonical list.
+     */
+    public List<Line> getLocalLines() {
+        return localLines;
+    }
+
+    /**
+     * Set index range into document's canonical line list.
+     * Called by DocumentBlock after building canonical list.
+     */
+    public void setCanonicalLineRange(int startIndex, int endIndex) {
+        this.canonicalStartIndex = startIndex;
+        this.canonicalEndIndex = endIndex;
+    }
+
+    /**
+     * Get start index into canonical line list.
+     */
+    public int getCanonicalStartIndex() {
+        return canonicalStartIndex;
+    }
+
+    /**
+     * Get end index (exclusive) into canonical line list.
+     */
+    public int getCanonicalEndIndex() {
+        return canonicalEndIndex;
+    }
+
+    @Override
+    public String getLabel() {
+        return "SOFT";
+    }
+
+    @Override
+    public List<Block> getChildren() {
+        return Collections.unmodifiableList(children);
+    }
+
+    @Override
+    public int getSpacingAfter(Block child) {
+        return 0;
+    }
+
+    @Override
+    public String getDisplayName() {
+        return "SoftParagraphBlock";
+    }
+
+    // === Border settings delegation (walk up to DocumentBlock) ===
+
+    @Override
+    public boolean isShowBorders() {
+        return ((StructuralBlock) parent).isShowBorders();
+    }
+
+    @Override
+    public int getBorderIndent() {
+        return ((StructuralBlock) parent).getBorderIndent();
+    }
+
+    @Override
+    public int getLabelFontHeight() {
+        return ((StructuralBlock) parent).getLabelFontHeight();
+    }
+
+    @Override
+    public int getBorderBottomMargin() {
+        return ((StructuralBlock) parent).getBorderBottomMargin();
+    }
+
+    @Override
+    public int getBorderRightMargin() {
+        return ((StructuralBlock) parent).getBorderRightMargin();
+    }
+
+    @Override
+    public DS_Canvas.FontRef getLabelFont() {
+        return ((StructuralBlock) parent).getLabelFont();
+    }
+
+    /**
+     * Layout: collect text from children, word wrap, build Line structures.
+     * When block borders enabled, reserves margin space around content.
+     *
+     * <p>Produces List<Line> where each Line contains Char objects with
+     * back-references to their owning TextBlocks.
+     */
+    @Override
+    public void layout(LayoutContext ctx) {
+        // Clear previous layout
+        localLines.clear();
+        clearAllPositionedChars();
+
+        // Compute margins based on border mode (query parent chain)
+        // Asymmetric: wide left for label, narrow right
+        int topMargin = isShowBorders() ? getLabelFontHeight() : 0;
+        int leftMargin = isShowBorders() ? getBorderIndent() : 0;
+        int rightMargin = isShowBorders() ? getBorderRightMargin() : 0;
+        int bottomMargin = isShowBorders() ? getBorderBottomMargin() : 0;
+
+        // Step 1: Collect measured characters with source tracking
+        List<MeasuredCharWithSource> allChars = collectMeasuredChars(ctx, false, false);
+
+        if (allChars.isEmpty()) {
+            this.width = ctx.getAvailableWidth();
+            this.height = topMargin + bottomMargin;
+            return;
+        }
+
+        // Step 2: Extract just the MeasuredChars for word wrapping
+        List<MeasuredChar> chars = new ArrayList<>(allChars.size());
+        for (MeasuredCharWithSource mcs : allChars) {
+            chars.add(mcs.mc);
+        }
+
+        // Step 3: Word wrap (reduce width for content margin + border margins)
+        int effectiveWidth = ctx.getAvailableWidth() - MARGIN_LEFT * 2 - leftMargin - rightMargin;
+        List<List<MeasuredChar>> wrappedLines = ctx.getWrapper().wrap(chars, effectiveWidth);
+
+        // Step 4: Build Line objects with positioned Chars
+        int y = topMargin;
+        int charIndex = 0;
+
+        for (List<MeasuredChar> wrappedLine : wrappedLines) {
+            if (wrappedLine.isEmpty()) {
+                // Empty line - use default height
+                y += 16 + 8;
+                continue;
+            }
+
+            // Compute line metrics
+            int maxAscent = 0;
+            int maxDescent = 0;
+            int maxExternalLeading = 0;
+            for (MeasuredChar mc : wrappedLine) {
+                if (mc.ascent > maxAscent) maxAscent = mc.ascent;
+                if (mc.descent > maxDescent) maxDescent = mc.descent;
+                if (mc.externalLeading > maxExternalLeading) maxExternalLeading = mc.externalLeading;
+            }
+            int lineHeight = maxAscent + maxDescent;
+            int spacingAfter = Math.max(maxExternalLeading, lineHeight / 2);
+
+            // Build Char list for this line
+            List<Char> lineChars = new ArrayList<>(wrappedLine.size());
+            int x = MARGIN_LEFT + leftMargin;
+            for (MeasuredChar mc : wrappedLine) {
+                MeasuredCharWithSource mcs = allChars.get(charIndex);
+                Char c = Char.fromMeasured(mc, x, mcs.source);
+                lineChars.add(c);
+
+                // Also add to source TextBlock for backwards compatibility
+                PositionedChar pc = new PositionedChar(
+                        mc.codepoint, x, y + maxAscent, mc.width,
+                        mc.ascent, mc.descent, mc.font
+                );
+                mcs.source.addPositionedChar(pc);
+
+                x += mc.width;
+                charIndex++;
+            }
+
+            // Create Line and add to local list
+            Line line = new Line(y, lineHeight, maxAscent, spacingAfter, lineChars);
+            localLines.add(line);
+
+            y += lineHeight + spacingAfter;
+        }
+
+        this.width = ctx.getAvailableWidth();
+        this.height = y + bottomMargin;
+    }
+
+    /**
+     * Render: draw block border if enabled, then draw chars from canonical list.
+     *
+     * <p>Uses index range to get this block's portion of the document's canonical
+     * line list, then draws each character. This is the ONLY place text is drawn.
+     */
+    @Override
+    public void render(RenderContext ctx) {
+        if (ctx.isShowBlockBorders()) {
+            ctx.drawBlockBorder(this, getLabel(), getLabelFont());
+        }
+
+        // Set default text color
+        ctx.setTextColor(0, 0, 0);
+
+        // Draw chars from our portion of the canonical line list
+        List<Line> lines = ctx.getCanonicalLines();
+        for (int i = canonicalStartIndex; i < canonicalEndIndex && i < lines.size(); i++) {
+            Line line = lines.get(i);
+            int baseline = line.getBaseline();
+
+            for (Char c : line.chars) {
+                if (ctx.isShowCharBoxes()) {
+                    ctx.drawCharBoxAbsolute(c, baseline);
+                }
+                ctx.drawCharAbsolute(c, baseline);
+            }
+        }
+    }
+
+    /**
+     * Clear positioned chars from this block and all children.
+     */
+    private void clearAllPositionedChars() {
+        positionedChars.clear();
+        clearChildPositionedChars(children);
+    }
+
+    private void clearChildPositionedChars(List<Block> blocks) {
+        for (Block block : blocks) {
+            if (block instanceof TextBlock tb) {
+                tb.clearPositionedChars();
+                clearChildPositionedChars(tb.getChildren());
+            }
+        }
+    }
+
+    /**
+     * Collect measured characters from all children with source tracking.
+     */
+    private List<MeasuredCharWithSource> collectMeasuredChars(LayoutContext ctx,
+                                                               boolean inheritedBold,
+                                                               boolean inheritedItalic) {
+        List<MeasuredCharWithSource> result = new ArrayList<>();
+        collectFromChildren(children, ctx, inheritedBold, inheritedItalic, result);
+        return result;
+    }
+
+    private void collectFromChildren(List<Block> blocks, LayoutContext ctx,
+                                     boolean bold, boolean italic,
+                                     List<MeasuredCharWithSource> result) {
+        for (Block block : blocks) {
+            if (block instanceof TextBlock tb) {
+                boolean newBold = bold || tb.addsBold();
+                boolean newItalic = italic || tb.addsItalic();
+
+                // If this TextBlock has direct text, measure it
+                String text = tb.getText();
+                if (text != null && !text.isEmpty()) {
+                    List<MeasuredChar> measured = ctx.measureText(text, tb.getFont(), newBold, newItalic);
+                    for (MeasuredChar mc : measured) {
+                        result.add(new MeasuredCharWithSource(mc, tb));
+                    }
+                }
+
+                // Recurse into children
+                collectFromChildren(tb.getChildren(), ctx, newBold, newItalic, result);
+            }
+        }
+    }
+
+    /**
+     * Helper class to track which TextBlock a MeasuredChar came from.
+     */
+    private static class MeasuredCharWithSource {
+        final MeasuredChar mc;
+        final TextBlock source;
+
+        MeasuredCharWithSource(MeasuredChar mc, TextBlock source) {
+            this.mc = mc;
+            this.source = source;
+        }
+    }
+}

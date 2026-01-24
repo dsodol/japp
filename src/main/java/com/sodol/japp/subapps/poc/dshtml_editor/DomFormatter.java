@@ -1,5 +1,6 @@
 package com.sodol.japp.subapps.poc.dshtml_editor;
 
+import com.sodol.japp.subapps.poc.dshtml_editor.blocks.*;
 import org.jsoup.nodes.Attribute;
 import org.jsoup.nodes.Comment;
 import org.jsoup.nodes.DataNode;
@@ -11,13 +12,13 @@ import org.jsoup.nodes.TextNode;
 import java.util.List;
 
 /**
- * Formats DOM structures and data models as indented text for display.
+ * Formats DOM structures as indented text for display.
  *
  * <p>Produces human-readable representations of:
  * <ul>
  *   <li>Jsoup DOM trees</li>
- *   <li>DSHTML Document model (blocks, text runs)</li>
- *   <li>Layout result (lines, characters)</li>
+ *   <li>Block trees (with x, y, w, h positions)</li>
+ *   <li>Line structures (with char positions and owners)</li>
  * </ul>
  */
 public class DomFormatter {
@@ -89,105 +90,142 @@ public class DomFormatter {
         }
     }
 
-    // ========== Document Model Formatting ==========
+    // ========== Block Tree Formatting ==========
 
     /**
-     * Format our Document model as indented text.
+     * Format Block tree as indented text with tree connectors.
      */
-    public static String format(Document doc) {
+    public static String format(com.sodol.japp.subapps.poc.dshtml_editor.blocks.Block root) {
         StringBuilder sb = new StringBuilder();
-
-        sb.append("Document\n");
-
-        // Styles
-        if (!doc.styles.isEmpty()) {
-            sb.append(INDENT).append("styles:\n");
-            for (var entry : doc.styles.entrySet()) {
-                sb.append(INDENT).append(INDENT)
-                  .append(entry.getKey()).append(" → ")
-                  .append(entry.getValue())
-                  .append("\n");
-            }
-        }
-
-        // Blocks
-        sb.append(INDENT).append("blocks: [").append(doc.blocks.size()).append("]\n");
-        for (int i = 0; i < doc.blocks.size(); i++) {
-            Block block = doc.blocks.get(i);
-            formatBlock(block, sb, i);
-        }
-
+        formatBlockTree(root, sb, "", true);
         return sb.toString();
     }
 
-    private static void formatBlock(Block block, StringBuilder sb, int index) {
-        String indent2 = INDENT.repeat(2);
-        String indent3 = INDENT.repeat(3);
+    private static void formatBlockTree(com.sodol.japp.subapps.poc.dshtml_editor.blocks.Block block,
+                                         StringBuilder sb, String prefix, boolean isLast) {
+        // Tree connector
+        String connector = isLast ? "└── " : "├── ";
+        String childPrefix = prefix + (isLast ? "    " : "│   ");
 
-        sb.append(indent2).append("[").append(index).append("] ")
-          .append(block.type).append("\n");
+        sb.append(prefix).append(connector);
 
-        for (int i = 0; i < block.runs.size(); i++) {
-            TextRun run = block.runs.get(i);
-            sb.append(indent3).append("run[").append(i).append("]: ");
+        // Block name
+        sb.append(block.getDisplayName());
 
-            // Text (escaped)
-            sb.append("\"").append(escapeText(run.text)).append("\"");
+        // Additional info based on block type
+        if (block instanceof HeadingBlock hb) {
+            sb.append(" (level=").append(hb.getLevel()).append(")");
+        }
 
-            // Flags
-            if (run.bold) sb.append(" bold");
-            if (run.italic) sb.append(" italic");
-            if (run.cssClass != null) sb.append(" class=").append(run.cssClass);
+        if (block instanceof com.sodol.japp.subapps.poc.dshtml_editor.blocks.TextBlock tb) {
+            String text = tb.getText();
+            if (text != null && !text.isEmpty()) {
+                sb.append(" \"").append(escapeText(truncate(text, 30))).append("\"");
+            }
+            if (tb.getFont() != null) {
+                sb.append(" [").append(tb.getFont()).append("]");
+            }
+        }
 
-            // Font
-            if (run.resolvedFont != null) {
-                sb.append(" font=").append(run.resolvedFont);
+        // Position info (if laid out)
+        if (block.getWidth() > 0 || block.getHeight() > 0) {
+            sb.append(" x=").append(block.getX())
+              .append(" y=").append(block.getY())
+              .append(" {").append(block.getWidth()).append("x").append(block.getHeight()).append("}");
+        }
+
+        sb.append("\n");
+
+        // Children
+        List<com.sodol.japp.subapps.poc.dshtml_editor.blocks.Block> children = getBlockChildren(block);
+        for (int i = 0; i < children.size(); i++) {
+            boolean childIsLast = (i == children.size() - 1);
+            formatBlockTree(children.get(i), sb, childPrefix, childIsLast);
+        }
+    }
+
+    private static List<com.sodol.japp.subapps.poc.dshtml_editor.blocks.Block> getBlockChildren(
+            com.sodol.japp.subapps.poc.dshtml_editor.blocks.Block block) {
+        if (block instanceof StructuralBlock sb) {
+            return sb.getChildren();
+        }
+        if (block instanceof com.sodol.japp.subapps.poc.dshtml_editor.blocks.TextBlock tb) {
+            return tb.getChildren();
+        }
+        return List.of();
+    }
+
+    private static String truncate(String text, int maxLen) {
+        if (text.length() <= maxLen) return text;
+        return text.substring(0, maxLen - 3) + "...";
+    }
+
+    // ========== Line Structure Formatting ==========
+
+    /**
+     * Format List<Line> as indented text showing all char positions.
+     *
+     * <p>For debugging: shows each line with y, height, ascent,
+     * and each char with x, baseline, width, ascent, descent, and owner.
+     */
+    public static String formatLines(List<Line> lines) {
+        if (lines == null || lines.isEmpty()) {
+            return "(no lines)";
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("Lines: ").append(lines.size()).append("\n\n");
+
+        for (int i = 0; i < lines.size(); i++) {
+            Line line = lines.get(i);
+            sb.append("Line[").append(i).append("] ")
+              .append("y=").append(line.y)
+              .append(" h=").append(line.height)
+              .append(" ascent=").append(line.maxAscent)
+              .append(" baseline=").append(line.getBaseline())
+              .append(" spacing=").append(line.spacingAfter)
+              .append(" chars=").append(line.chars.size())
+              .append("\n");
+
+            // Show chars (limit to first 50 to avoid huge output)
+            int charLimit = Math.min(line.chars.size(), 50);
+            for (int j = 0; j < charLimit; j++) {
+                Char c = line.chars.get(j);
+                sb.append("  [").append(j).append("] '");
+
+                // Show char, escaping special chars
+                if (c.codepoint == ' ') {
+                    sb.append("␣");
+                } else if (c.codepoint == '\n') {
+                    sb.append("↵");
+                } else if (c.codepoint < 32) {
+                    sb.append("·");
+                } else {
+                    sb.append(c.codepoint);
+                }
+
+                sb.append("' x=").append(c.x)
+                  .append(" w=").append(c.width)
+                  .append(" asc=").append(c.ascent)
+                  .append(" desc=").append(c.descent);
+
+                if (c.bold) sb.append(" B");
+                if (c.italic) sb.append(" I");
+
+                if (c.owner != null) {
+                    sb.append(" ← ").append(c.owner.getDisplayName());
+                }
+                sb.append("\n");
+            }
+
+            if (line.chars.size() > charLimit) {
+                sb.append("  ... (").append(line.chars.size() - charLimit).append(" more chars)\n");
             }
 
             sb.append("\n");
         }
-    }
-
-    // ========== Lines Formatting ==========
-
-    /**
-     * Format layout Lines as indented text.
-     */
-    public static String format(List<Line> lines) {
-        StringBuilder sb = new StringBuilder();
-
-        sb.append("Lines: [").append(lines.size()).append("]\n");
-
-        for (int i = 0; i < lines.size(); i++) {
-            Line line = lines.get(i);
-            formatLine(line, sb, i);
-        }
 
         return sb.toString();
-    }
-
-    private static void formatLine(Line line, StringBuilder sb, int index) {
-        String indent1 = INDENT;
-        String indent2 = INDENT.repeat(2);
-
-        sb.append(indent1).append("[").append(index).append("] ")
-          .append("y=").append(line.y)
-          .append(" h=").append(line.height)
-          .append(" baseline=").append(line.getBaseline())
-          .append(" spacing=").append(line.spacingAfter)
-          .append("\n");
-
-        // Text content
-        sb.append(indent2).append("text: \"").append(escapeText(line.getText())).append("\"\n");
-
-        // Character details (summarized to avoid huge output)
-        sb.append(indent2).append("chars: [").append(line.chars.size()).append("] ");
-        if (!line.chars.isEmpty()) {
-            Char first = line.chars.get(0);
-            Char last = line.chars.get(line.chars.size() - 1);
-            sb.append("x: ").append(first.x).append("..").append(last.x + last.width);
-        }
-        sb.append("\n");
     }
 
     // ========== Utilities ==========

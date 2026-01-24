@@ -7,6 +7,9 @@ import com.sodol.japp.core.Subapp;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.swt.DS_SashForm;
+import com.sodol.japp.subapps.poc.dshtml_editor.blocks.BlockParser;
+import com.sodol.japp.subapps.poc.dshtml_editor.blocks.DocumentBlock;
+import com.sodol.japp.subapps.poc.dshtml_editor.blocks.LayoutContext;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.CTabFolder;
 import org.eclipse.swt.custom.CTabItem;
@@ -25,7 +28,6 @@ import java.lang.invoke.MethodHandles;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 
 /**
  * POC frame demonstrating DSHTML rendering pipeline.
@@ -40,7 +42,7 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
 
     // UI components
     private DS_SashForm mainSash;
-    private DshtmlCanvas canvas;
+    private DshtmlEditorBase canvas;
     private CTabFolder tabFolder;
 
     // Pipeline tabs (may be null if not applicable)
@@ -49,7 +51,7 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
     private CTabItem domTab;
     private CTabItem normalizedTab;
     private CTabItem documentTab;
-    private CTabItem linesTab;
+    private CTabItem linesTab;     // Final rendered lines structure
 
     // Tab content widgets
     private StyledText inputText;
@@ -65,11 +67,19 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
     // Pipeline components
     private TextMeasurer measurer;
     private WordWrapper wrapper;
-    private LayoutEngine layout;
     private DshtmlParser parser;
     private MarkdownConverter mdConverter;
 
+    // Block pipeline (new architecture)
+    private BlockParser blockParser;
+
+    // Block border settings (editor owns these, configures DocumentBlock)
+    private com.sodol.japp.ui.DS_Canvas.FontRef labelFontRef;
+    private int labelFontHeight;
+
+    // UI
     private Label statusLabel;
+    private Button showBlocksCheckbox;
 
     // Current pipeline result
     private PipelineResult currentResult;
@@ -145,7 +155,7 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
 
         // Toolbar
         Composite toolbar = new Composite(this, SWT.NONE);
-        toolbar.setLayout(new GridLayout(6, false));
+        toolbar.setLayout(new GridLayout(8, false));
         toolbar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
 
         Button loadHtmlBtn = new Button(toolbar, SWT.PUSH);
@@ -164,6 +174,19 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
         reloadBtn.setText("Refresh");
         reloadBtn.addListener(SWT.Selection, e -> refresh());
 
+        showBlocksCheckbox = new Button(toolbar, SWT.CHECK);
+        showBlocksCheckbox.setText("Show Blocks");
+        showBlocksCheckbox.addListener(SWT.Selection, e -> {
+            // Document owns the border setting; refresh re-layouts and updates it
+            refresh();
+        });
+
+        Button showCharsCheckbox = new Button(toolbar, SWT.CHECK);
+        showCharsCheckbox.setText("Show Chars");
+        showCharsCheckbox.addListener(SWT.Selection, e -> {
+            canvas.setShowCharBoxes(showCharsCheckbox.getSelection());
+        });
+
         statusLabel = new Label(toolbar, SWT.NONE);
         statusLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
         statusLabel.setText("Ready");
@@ -172,10 +195,17 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
         mainSash = new DS_SashForm(this, SWT.HORIZONTAL);
         mainSash.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        // Left pane: Canvas
+        // Left pane: Editor (business component that owns document and draws lines)
         FontData defaultFont = getApp().getAppFontDataCfg().toFontData();
-        canvas = new DshtmlCanvas(mainSash, SWT.BORDER, defaultFont);
+        canvas = new DshtmlEditorBase(mainSash, SWT.BORDER, defaultFont);
         canvas.setBackgroundColor(255, 255, 255);
+
+        // Re-layout on canvas resize
+        canvas.addListener(SWT.Resize, e -> {
+            if (currentResult != null && currentResult.blockRoot != null) {
+                refresh();
+            }
+        });
 
         // Right pane: Tab folder
         tabFolder = new CTabFolder(mainSash, SWT.BORDER | SWT.BOTTOM);
@@ -190,9 +220,14 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
         // Initialize pipeline components
         parser = new DshtmlParser();
         wrapper = new WordWrapper();
-        layout = new LayoutEngine();
         measurer = new TextMeasurer(canvas);
         mdConverter = new MarkdownConverter();
+        blockParser = new BlockParser();
+
+        // Register label font for block borders and calculate height
+        labelFontRef = canvas.registerFont(new FontData("Segoe UI", 10, SWT.NORMAL));
+        var labelMetrics = canvas.getTextMetrics(labelFontRef);
+        labelFontHeight = labelMetrics.ascent() + labelMetrics.descent() + 4;
 
         // Load sample on start
         getDisplay().asyncExec(this::loadSample);
@@ -233,15 +268,15 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
         normalizedText = createTextView(normalizedComp);
         normalizedTab.setControl(normalizedComp);
 
-        // Document tab
+        // Document tab (shows Block tree)
         documentTab = new CTabItem(tabFolder, SWT.NONE);
-        documentTab.setText("Document");
+        documentTab.setText("Blocks");
         Composite documentComp = new Composite(tabFolder, SWT.NONE);
         documentComp.setLayout(new FillLayout());
         documentText = createTextView(documentComp);
         documentTab.setControl(documentComp);
 
-        // Lines tab
+        // Lines tab (shows final rendered line structure)
         linesTab = new CTabItem(tabFolder, SWT.NONE);
         linesTab.setText("Lines");
         Composite linesComp = new Composite(tabFolder, SWT.NONE);
@@ -344,19 +379,27 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
             org.jsoup.nodes.Document normalizedDom = parser.normalize(rawDom);
             builder.normalizedDom(normalizedDom);
 
-            // Stage 4: Extract Document
-            Document document = parser.extractDocument(normalizedDom);
-            builder.document(document);
+            // Stage 4: Parse to Block tree
+            DocumentBlock blockRoot = blockParser.parse(normalizedDom);
+            builder.blockRoot(blockRoot);
 
-            // Stage 5: Layout
+            // Stage 5: Configure block border settings
+            blockRoot.setShowBorders(showBlocksCheckbox.getSelection());
+            blockRoot.setBorderIndent(30);
+            blockRoot.setLabelFontHeight(labelFontHeight);
+            blockRoot.setLabelFont(labelFontRef);
+
+            // Stage 6: Layout
             int viewportWidth = canvas.getCanvasWidth();
-            List<Line> lines;
             if (viewportWidth > 0) {
-                lines = layout.layoutDocument(document, measurer, wrapper, viewportWidth);
-            } else {
-                lines = List.of();
+                FontProps defaultFont = blockRoot.getStyles().getOrDefault("body",
+                        new FontProps("Segoe UI", 14));
+                LayoutContext ctx = new LayoutContext(measurer, wrapper, viewportWidth, defaultFont);
+                blockRoot.layout(ctx);
             }
-            builder.lines(lines);
+
+            // Stage 7: Collect lines (explicit data structure per pipeline spec)
+            builder.lines(blockRoot.getAllLines());
 
             currentResult = builder.build();
 
@@ -365,13 +408,29 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
             updateCanvas();
 
             long elapsed = System.currentTimeMillis() - start;
+            int blockCount = countBlocks(blockRoot);
             statusLabel.setText(String.format("Loaded %s: %d blocks in %dms",
-                    sourceName, document.blocks.size(), elapsed));
+                    sourceName, blockCount, elapsed));
 
         } catch (Exception e) {
             log.error("Pipeline failed", e);
             statusLabel.setText("Error: " + e.getMessage());
         }
+    }
+
+    private int countBlocks(com.sodol.japp.subapps.poc.dshtml_editor.blocks.Block block) {
+        int count = 1;
+        if (block instanceof com.sodol.japp.subapps.poc.dshtml_editor.blocks.StructuralBlock sb) {
+            for (var child : sb.getChildren()) {
+                count += countBlocks(child);
+            }
+        }
+        if (block instanceof com.sodol.japp.subapps.poc.dshtml_editor.blocks.TextBlock tb) {
+            for (var child : tb.getChildren()) {
+                count += countBlocks(child);
+            }
+        }
+        return count;
     }
 
     /**
@@ -388,18 +447,27 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
                 return;
             }
 
-            // Re-layout
-            List<Line> lines = layout.layoutDocument(currentResult.document, measurer, wrapper, viewportWidth);
+            // Re-layout block tree
+            DocumentBlock blockRoot = currentResult.blockRoot;
+            if (blockRoot != null) {
+                // Update border settings (may have changed)
+                blockRoot.setShowBorders(showBlocksCheckbox.getSelection());
 
-            // Update result with new lines
+                FontProps defaultFont = blockRoot.getStyles().getOrDefault("body",
+                        new FontProps("Segoe UI", 14));
+                LayoutContext ctx = new LayoutContext(measurer, wrapper, viewportWidth, defaultFont);
+                blockRoot.layout(ctx);
+            }
+
+            // Update result (including re-collected lines)
             currentResult = PipelineResult.builder()
                     .inputString(currentResult.inputString)
                     .isMarkdown(currentResult.isMarkdown)
                     .htmlString(currentResult.htmlString)
                     .rawDom(currentResult.rawDom)
                     .normalizedDom(currentResult.normalizedDom)
-                    .document(currentResult.document)
-                    .lines(lines)
+                    .blockRoot(blockRoot)
+                    .lines(blockRoot.getAllLines())
                     .sourceName(currentResult.sourceName)
                     .build();
 
@@ -446,26 +514,29 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
             normalizedText.setText("");
         }
 
-        if (currentResult.document != null) {
-            documentText.setText(DomFormatter.format(currentResult.document));
+        // Show block tree
+        if (currentResult.blockRoot != null) {
+            documentText.setText(DomFormatter.format(currentResult.blockRoot));
         } else {
             documentText.setText("");
         }
 
+        // Show lines structure
         if (currentResult.lines != null) {
-            linesText.setText(DomFormatter.format(currentResult.lines));
+            linesText.setText(DomFormatter.formatLines(currentResult.lines));
         } else {
-            linesText.setText("");
+            linesText.setText("(no lines)");
         }
     }
 
     private void updateCanvas() {
-        if (currentResult == null || currentResult.lines == null) {
+        if (currentResult == null || currentResult.blockRoot == null) {
+            canvas.setDocument(null);
             return;
         }
 
-        int docHeight = layout.getDocumentHeight(currentResult.lines);
-        canvas.setLines(currentResult.lines, docHeight);
+        // Editor owns the document and draws visible lines
+        canvas.setDocument(currentResult.blockRoot);
     }
 
     @Override

@@ -26,39 +26,30 @@ public class TextMeasurer {
     }
 
     /**
-     * Measure a block and return a flat list of MeasuredChar.
+     * Measure text with specified font and style.
+     *
+     * @param text   text to measure
+     * @param font   font properties
+     * @param bold   bold flag
+     * @param italic italic flag
+     * @return list of measured characters
      */
-    public List<MeasuredChar> measureBlock(Block block) {
-        List<MeasuredChar> result = new ArrayList<>();
-
-        for (TextRun run : block.runs) {
-            List<MeasuredChar> runChars = measureRun(run);
-            result.addAll(runChars);
-        }
-
-        return result;
-    }
-
-    /**
-     * Measure a single text run.
-     */
-    private List<MeasuredChar> measureRun(TextRun run) {
-        if (run.text.isEmpty()) {
+    public List<MeasuredChar> measureText(String text, FontProps font, boolean bold, boolean italic) {
+        if (text == null || text.isEmpty()) {
             return Collections.emptyList();
         }
 
-        // Get or create font for this run
-        DS_Canvas.FontRef fontRef = getOrCreateFont(run.resolvedFont, run.bold, run.italic);
+        // Get or create font
+        DS_Canvas.FontRef fontRef = getOrCreateFont(font, bold, italic);
 
         // Get font metrics (ascent/descent/externalLeading)
         GDI32.TextMetrics metrics = getOrMeasureMetrics(fontRef);
 
         // Get character advance widths with kerning
-        int[] widths = canvas.getCharacterPositions(run.text, fontRef);
+        int[] widths = canvas.getCharacterPositions(text, fontRef);
 
         // Convert to MeasuredChar list
-        List<MeasuredChar> result = new ArrayList<>(run.text.length());
-        String text = run.text;
+        List<MeasuredChar> result = new ArrayList<>(text.length());
 
         for (int i = 0; i < text.length(); i++) {
             int width = (i < widths.length) ? widths[i] : 10;
@@ -70,8 +61,8 @@ public class TextMeasurer {
                     metrics.descent(),
                     metrics.externalLeading(),
                     fontRef,
-                    run.bold,
-                    run.italic
+                    bold,
+                    italic
             ));
         }
 

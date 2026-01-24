@@ -1,5 +1,7 @@
 package com.sodol.japp.subapps.poc.dshtml_editor;
 
+import com.sodol.japp.subapps.poc.dshtml_editor.blocks.DocumentBlock;
+
 import java.util.List;
 
 /**
@@ -11,8 +13,7 @@ import java.util.List;
  *   <li>{@link #htmlString} — after Markdown conversion (null if input was HTML)</li>
  *   <li>{@link #rawDom} — Jsoup parsed DOM</li>
  *   <li>{@link #normalizedDom} — after DshtmlNormalizer transformations</li>
- *   <li>{@link #document} — extracted Block/TextRun model</li>
- *   <li>{@link #lines} — layout result</li>
+ *   <li>{@link #blockRoot} — Block tree root</li>
  * </ol>
  */
 public class PipelineResult {
@@ -32,10 +33,10 @@ public class PipelineResult {
     /** Jsoup Document after normalization (strong→b, em→i, wrapped text, merged spans) */
     public final org.jsoup.nodes.Document normalizedDom;
 
-    /** Our Document model (blocks and text runs) */
-    public final Document document;
+    /** Block tree root */
+    public final DocumentBlock blockRoot;
 
-    /** Layout result (positioned lines and characters) */
+    /** Final rendered lines (explicit data structure per pipeline spec) */
     public final List<Line> lines;
 
     /** Source name for display (filename or "sample") */
@@ -47,7 +48,7 @@ public class PipelineResult {
         this.htmlString = builder.htmlString;
         this.rawDom = builder.rawDom;
         this.normalizedDom = builder.normalizedDom;
-        this.document = builder.document;
+        this.blockRoot = builder.blockRoot;
         this.lines = builder.lines;
         this.sourceName = builder.sourceName;
     }
@@ -62,7 +63,7 @@ public class PipelineResult {
         private String htmlString;
         private org.jsoup.nodes.Document rawDom;
         private org.jsoup.nodes.Document normalizedDom;
-        private Document document;
+        private DocumentBlock blockRoot;
         private List<Line> lines;
         private String sourceName;
 
@@ -91,8 +92,8 @@ public class PipelineResult {
             return this;
         }
 
-        public Builder document(Document document) {
-            this.document = document;
+        public Builder blockRoot(DocumentBlock blockRoot) {
+            this.blockRoot = blockRoot;
             return this;
         }
 
