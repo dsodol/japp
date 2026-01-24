@@ -29,7 +29,8 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
     protected Color attrNameColor;
     protected Color attrValueColor;
     protected Color textColor;
-    protected Color selectionColor;
+    protected Color selectionBgColor;
+    protected Color selectionFgColor;
 
     public DOMSourceView(Composite parent, int style) {
         super(parent, style);
@@ -46,7 +47,8 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
         attrNameColor = getDisplay().getSystemColor(SWT.COLOR_DARK_RED);
         attrValueColor = getDisplay().getSystemColor(SWT.COLOR_DARK_GREEN);
         textColor = getDisplay().getSystemColor(SWT.COLOR_BLACK);
-        selectionColor = getDisplay().getSystemColor(SWT.COLOR_LIST_SELECTION);
+        selectionBgColor = new Color(getDisplay(), 0, 0, 255);
+        selectionFgColor = new Color(getDisplay(), 255, 255, 255);
     }
 
     public void setTree(DOMBatchTree tree) {
@@ -385,8 +387,8 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
 
         for (int i = 0; i < line.length(); i++) {
             boolean selected = isInSelection(elemId, i);
-            Color fg = selected ? getDisplay().getSystemColor(SWT.COLOR_LIST_SELECTION_TEXT) : textColor;
-            Color bg = selected ? selectionColor : null;
+            Color fg = selected ? selectionFgColor : textColor;
+            Color bg = selected ? selectionBgColor : null;
             drawChar(col++, row, line.charAt(i), fg, bg);
         }
     }

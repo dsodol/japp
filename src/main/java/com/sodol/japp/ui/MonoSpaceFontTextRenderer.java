@@ -377,9 +377,9 @@ public class MonoSpaceFontTextRenderer extends Canvas {
             GDI32.Rectangle(currentHdc, x, y, x + charWidth + 1, y + lineHeight + 1);
         }
 
-        // Draw character
+        // Draw character (always transparent - background already drawn above if needed)
         currentGC.setForeground(fg);
-        long hdc = currentGC.prepareAndGetHandle(bg == null);
+        long hdc = currentGC.prepareAndGetHandle(true);
         currentHdc = MemorySegment.ofAddress(hdc);
 
         charBuffer.set(ValueLayout.JAVA_CHAR, 0, c);
