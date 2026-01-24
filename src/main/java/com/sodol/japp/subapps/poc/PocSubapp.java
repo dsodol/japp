@@ -6,6 +6,7 @@ import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.subapps.poc.literator.DOMSourceViewTestFrame;
 import com.sodol.japp.subapps.poc.literator.LiteratorPoc_01_Frame;
+import com.sodol.japp.subapps.poc.literator.custom_caret.CustomCaretPoc_Frame;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -21,6 +22,7 @@ public class PocSubapp extends Subapp {
     protected LiteratorPoc_01_Frame literatorPoc_01_frame;
     private DOMSourceViewTestFrame domSourceViewTestFrame;
     private DS_Canvas_Poc_Frame dsCanvasPocFrame;
+    private CustomCaretPoc_Frame customCaretPocFrame;
 
     public PocSubapp(App app) {
         super(app);
@@ -32,6 +34,7 @@ public class PocSubapp extends Subapp {
         literatorPoc_01_frame = new LiteratorPoc_01_Frame(this);
         domSourceViewTestFrame = new DOMSourceViewTestFrame(this);
         dsCanvasPocFrame = new DS_Canvas_Poc_Frame(this);
+        customCaretPocFrame = new CustomCaretPoc_Frame(this);
 
         // Frame starts in staging (hidden). Show via context menu "Show Hidden".
         log.info("PocSubapp initialized");
