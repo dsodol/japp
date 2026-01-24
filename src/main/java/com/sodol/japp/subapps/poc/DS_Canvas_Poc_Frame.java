@@ -1,10 +1,12 @@
 package com.sodol.japp.subapps.poc;
 
+import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.ui.DS_Canvas;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
@@ -50,25 +52,49 @@ public class DS_Canvas_Poc_Frame extends SingletonFrame {
 
         // Toolbar
         Composite toolbar = new Composite(this, SWT.NONE);
-        toolbar.setLayout(new GridLayout(3, false));
+        toolbar.setLayout(new GridLayout(6, false));
         toolbar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
 
         Button randomRectsBtn = new Button(toolbar, SWT.PUSH);
-        randomRectsBtn.setText("Random Rects");
+        randomRectsBtn.setText("Rects");
         randomRectsBtn.addListener(SWT.Selection, e -> {
+            canvas.testMode = TestCanvas.Mode.RECTS;
             canvas.generateRandomRects(10);
+            canvas.redraw();
+        });
+
+        Button linesBtn = new Button(toolbar, SWT.PUSH);
+        linesBtn.setText("Lines");
+        linesBtn.addListener(SWT.Selection, e -> {
+            canvas.testMode = TestCanvas.Mode.LINES;
+            canvas.generateRandomLines(15);
+            canvas.redraw();
+        });
+
+        Button textBtn = new Button(toolbar, SWT.PUSH);
+        textBtn.setText("Text");
+        textBtn.addListener(SWT.Selection, e -> {
+            canvas.testMode = TestCanvas.Mode.TEXT;
+            canvas.redraw();
+        });
+
+        Button fontsBtn = new Button(toolbar, SWT.PUSH);
+        fontsBtn.setText("Fonts");
+        fontsBtn.addListener(SWT.Selection, e -> {
+            canvas.testMode = TestCanvas.Mode.FONTS;
             canvas.redraw();
         });
 
         Button clearBtn = new Button(toolbar, SWT.PUSH);
         clearBtn.setText("Clear");
         clearBtn.addListener(SWT.Selection, e -> {
-            canvas.clearRects();
+            canvas.testMode = TestCanvas.Mode.NONE;
+            canvas.clear();
             canvas.redraw();
         });
 
         Button changeBgBtn = new Button(toolbar, SWT.PUSH);
-        changeBgBtn.setText("Random Background");
+        changeBgBtn.setText("Bg");
         changeBgBtn.addListener(SWT.Selection, e -> {
             canvas.setBackgroundColor(
                 random.nextInt(256),
@@ -77,32 +103,42 @@ public class DS_Canvas_Poc_Frame extends SingletonFrame {
             );
         });
 
-        // Canvas
-        canvas = new TestCanvas(this, SWT.BORDER);
+        // Canvas with app default font
+        FontData defaultFont = getApp().getAppFontDataCfg().toFontData();
+        canvas = new TestCanvas(this, SWT.BORDER, defaultFont);
         canvas.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-        canvas.setBackgroundColor(240, 240, 240);  // light gray
+        canvas.setBackgroundColor(240, 240, 240);
+
+        // Register additional fonts for testing
+        canvas.boldFont = canvas.registerFont(new FontData("Segoe UI", 14, SWT.BOLD));
+        canvas.italicFont = canvas.registerFont(new FontData("Segoe UI", 12, SWT.ITALIC));
+        canvas.monoFont = canvas.registerFont(new FontData("Consolas", 12, SWT.NORMAL));
 
         log.info("DS_Canvas_Poc_Frame created");
     }
 
     /**
-     * Test canvas that draws random rectangles.
+     * Test canvas demonstrating all DS_Canvas features.
      */
     private class TestCanvas extends DS_Canvas {
-        private final List<int[]> rects = new ArrayList<>();
+        enum Mode { NONE, RECTS, LINES, TEXT, FONTS }
 
-        public TestCanvas(Composite parent, int style) {
-            super(parent, style);
+        Mode testMode = Mode.NONE;
+        private final List<int[]> rects = new ArrayList<>();
+        private final List<int[]> lines = new ArrayList<>();
+
+        DS_Canvas.FontRef boldFont;
+        DS_Canvas.FontRef italicFont;
+        DS_Canvas.FontRef monoFont;
+
+        public TestCanvas(Composite parent, int style, FontData defaultFont) {
+            super(parent, style, defaultFont);
         }
 
         public void generateRandomRects(int count) {
             rects.clear();
-            int w = getCanvasWidth();
-            int h = getCanvasHeight();
-            if (w <= 0 || h <= 0) {
-                w = 400;
-                h = 300;
-            }
+            int w = Math.max(getCanvasWidth(), 400);
+            int h = Math.max(getCanvasHeight(), 300);
 
             for (int i = 0; i < count; i++) {
                 int x = random.nextInt(w - 50);
@@ -112,21 +148,99 @@ public class DS_Canvas_Poc_Frame extends SingletonFrame {
                 int r = random.nextInt(256);
                 int g = random.nextInt(256);
                 int b = random.nextInt(256);
-                rects.add(new int[]{x, y, rw, rh, r, g, b});
+                rects.add(new int[]{x, y, rw, rh, GDI32.RGB(r, g, b)});
             }
         }
 
-        public void clearRects() {
+        public void generateRandomLines(int count) {
+            lines.clear();
+            int w = Math.max(getCanvasWidth(), 400);
+            int h = Math.max(getCanvasHeight(), 300);
+
+            for (int i = 0; i < count; i++) {
+                int x1 = random.nextInt(w);
+                int y1 = random.nextInt(h);
+                int x2 = random.nextInt(w);
+                int y2 = random.nextInt(h);
+                int r = random.nextInt(256);
+                int g = random.nextInt(256);
+                int b = random.nextInt(256);
+                lines.add(new int[]{x1, y1, x2, y2, GDI32.RGB(r, g, b)});
+            }
+        }
+
+        public void clear() {
             rects.clear();
+            lines.clear();
         }
 
         @Override
         protected void paint() {
-            super.paint();  // fills background
+            super.paint();
 
-            for (int[] rect : rects) {
-                fillRect(rect[0], rect[1], rect[2], rect[3], rect[4], rect[5], rect[6]);
+            switch (testMode) {
+                case RECTS -> paintRects();
+                case LINES -> paintLines();
+                case TEXT -> paintText();
+                case FONTS -> paintFonts();
+                case NONE -> {}
             }
+        }
+
+        private void paintRects() {
+            for (int[] rect : rects) {
+                fillRect(rect[0], rect[1], rect[2], rect[3], rect[4]);
+            }
+        }
+
+        private void paintLines() {
+            for (int[] line : lines) {
+                drawLine(line[0], line[1], line[2], line[3], line[4]);
+            }
+        }
+
+        private void paintText() {
+            int y = 20;
+            int lineHeight = getTextHeight() + 5;
+
+            setTextColor(0, 0, 0);
+            drawText(20, y, "Default font text");
+            y += lineHeight;
+
+            drawText(20, y, "Explicit color: RED", GDI32.RGB(255, 0, 0));
+            y += lineHeight;
+
+            setTextColor(0, 128, 0);
+            drawText(20, y, "State color: GREEN");
+            y += lineHeight;
+
+            setTextColor(0, 0, 255);
+            drawText(20, y, "State color: BLUE");
+        }
+
+        private void paintFonts() {
+            int y = 20;
+
+            setFont(getDefaultFont());
+            setTextColor(0, 0, 0);
+            drawText(20, y, "Default font (app font)");
+            y += getTextHeight() + 10;
+
+            setFont(boldFont);
+            drawText(20, y, "Bold font (14pt)");
+            y += getTextHeight() + 10;
+
+            setFont(italicFont);
+            drawText(20, y, "Italic font");
+            y += getTextHeight() + 10;
+
+            setFont(monoFont);
+            drawText(20, y, "Monospace: Consolas 12pt");
+            y += getTextHeight() + 10;
+
+            // Back to default
+            setFont(getDefaultFont());
+            drawText(20, y, "Back to default font");
         }
     }
 }
