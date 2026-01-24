@@ -148,6 +148,8 @@ public class LiteratorEditor extends Composite {
     private void onWebViewReady() {
         log.info("WebView ready");
         webViewReady = true;
+
+        webView.setAcceleratorKeyFilter(this::filterAcceleratorKey);
         setupInputInterceptHost();
         setupCaretSyncHost();
 
@@ -155,6 +157,35 @@ public class LiteratorEditor extends Composite {
             pendingRefresh = false;
             refresh();
         }
+    }
+
+    private boolean filterAcceleratorKey(int virtualKey, boolean ctrl, boolean shift, boolean alt) {
+        // Block F5 (browser refresh)
+        if (!ctrl && !shift && !alt && virtualKey == 0x74) {
+            return false;
+        }
+
+        // Allow standard editing keys with Ctrl
+        if (ctrl && !alt) {
+            // Undo/redo/cut/copy/paste
+            if (virtualKey == 'Z' || virtualKey == 'Y' ||
+                virtualKey == 'X' || virtualKey == 'C' || virtualKey == 'V') {
+                return true;
+            }
+            // Arrow keys for word navigation (Ctrl+Left/Right/Up/Down)
+            if (virtualKey == 0x25 || virtualKey == 0x26 ||
+                virtualKey == 0x27 || virtualKey == 0x28) {
+                return true;
+            }
+            return false;  // Block other Ctrl combos
+        }
+
+        if (alt) {
+            return false;  // Block Alt combos
+        }
+
+        // Allow everything else: arrow keys, letters, numbers, etc.
+        return true;
     }
 
     private void setupInputInterceptHost() {
