@@ -1,8 +1,12 @@
 package com.sodol.japp.subapps.poc.literator;
 
+import com.sodol.japp.literator.BodyElement;
+import com.sodol.japp.literator.EditorDiv;
+import com.sodol.japp.literator.HeadElement;
+import com.sodol.japp.literator.HtmlElement;
+import com.sodol.japp.literator.Title;
 import com.sodol.japp.subapps.poc.literator.dom_batch_tree.BaseElement;
 import com.sodol.japp.subapps.poc.literator.dom_batch_tree.DOMBatchTree;
-import com.sodol.japp.webview2.DS_HostObject;
 import com.sodol.japp.webview2.DS_WebView2;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
@@ -35,11 +39,11 @@ public class LiteratorEditor extends Composite {
     private final Composite toolbar;
 
     // HTML structure — owned by this editor, not the tree
-    private final BaseElement head;
-    private final BaseElement body;
-    private final BaseElement editor;
+    private final HeadElement head;
+    private final BodyElement body;
+    private final EditorDiv editor;
 
-    private DS_HostObject inputHost;
+    private LiteratorHostObject host;
 
     public LiteratorEditor(Composite parent, int style) {
         super(parent, style);
@@ -66,26 +70,20 @@ public class LiteratorEditor extends Composite {
         // Tree with flush callback
         tree = new DOMBatchTree(this::flushDomUpdates, true);
 
-        // Create HTML structure (client's responsibility, not the tree's)
-        BaseElement html = new BaseElement("html");
-        html.setId("___internal_id_html");
-
-        head = new BaseElement("head");
-        head.setId("___internal_id_head");
+        // Create HTML structure
+        HtmlElement html = new HtmlElement();
+        head = new HeadElement();
         html.addChild(head);
-
-        body = new BaseElement("body");
-        body.setId("___internal_id_body");
+        body = new BodyElement();
         html.addChild(body);
-
         tree.setRoot(html);
 
         // Create editor div inside body
-        editor = new BaseElement("div");
-        editor.setId("___internal_id_editor");
-        editor.setAttribute("contenteditable", "true");
-        editor.setAttribute("spellcheck", "false");
+        editor = new EditorDiv();
         body.addChild(editor);
+
+        // Default content: empty title
+        editor.addChild(new Title(""));
 
         log.debug("LiteratorEditor created");
     }
@@ -96,7 +94,7 @@ public class LiteratorEditor extends Composite {
         return tree;
     }
 
-    public BaseElement getEditorRoot() {
+    public EditorDiv getEditorRoot() {
         return editor;
     }
 
@@ -150,8 +148,7 @@ public class LiteratorEditor extends Composite {
         webViewReady = true;
 
         webView.setAcceleratorKeyFilter(this::filterAcceleratorKey);
-        setupInputInterceptHost();
-        setupCaretSyncHost();
+        setupHost();
 
         if (pendingRefresh) {
             pendingRefresh = false;
@@ -176,58 +173,12 @@ public class LiteratorEditor extends Composite {
         return false;
     }
 
-    private void setupInputInterceptHost() {
-        inputHost = new DS_HostObject("caretTracker");
-        inputHost.addMethod("handleInput", args -> {
-            String inputType = args.length > 0 && args[0] != null ? args[0].toString() : "";
-            String data = args.length > 1 && args[1] != null ? args[1].toString() : "";
-            String anchorElementId = args.length > 2 && args[2] != null ? args[2].toString() : "";
-            int anchorOffset = args.length > 3 && args[3] instanceof Number ? ((Number) args[3]).intValue() : 0;
-            String focusElementId = args.length > 4 && args[4] != null ? args[4].toString() : "";
-            int focusOffset = args.length > 5 && args[5] instanceof Number ? ((Number) args[5]).intValue() : 0;
-
-            BaseElement anchorElement = tree.getElementById(anchorElementId);
-            if (anchorElement == null) {
-                log.debug("handleInput: unknown anchor element {}", anchorElementId);
-                return false;
-            }
-
-            // Determine if collapsed (caret) or range selection
-            boolean isCollapsed = anchorElementId.equals(focusElementId) && anchorOffset == focusOffset;
-
-            boolean handled;
-            if (isCollapsed) {
-                // Caret — use existing single-offset logic
-                handled = anchorElement.handleInput(inputType, data, anchorOffset);
-            } else {
-                // Range selection — use new selection-aware method
-                handled = anchorElement.handleInputWithSelection(
-                    inputType, data, anchorOffset, focusElementId, focusOffset);
-            }
-
-            if (!handled) {
-                log.debug("handleInput: blocked {} on {}", inputType, anchorElement.getClass().getSimpleName());
-            }
-
-            return handled;
-        });
-        webView.addHostObjectToScript("caretTracker", inputHost);
-        log.info("Input intercept host registered");
-    }
-
-    private void setupCaretSyncHost() {
-        inputHost.addMethod("onSelectionChange", args -> {
-            String anchorElementId = args.length > 0 && args[0] != null ? args[0].toString() : null;
-            int anchorOffset = args.length > 1 && args[1] instanceof Number ? ((Number) args[1]).intValue() : 0;
-            String focusElementId = args.length > 2 && args[2] != null ? args[2].toString() : null;
-            int focusOffset = args.length > 3 && args[3] instanceof Number ? ((Number) args[3]).intValue() : 0;
-
-            if (selectionChangeListener != null) {
-                getDisplay().asyncExec(() -> selectionChangeListener.onSelectionChange(
-                    anchorElementId, anchorOffset, focusElementId, focusOffset));
-            }
-            return null;
-        });
+    private void setupHost() {
+        host = new LiteratorHostObject();
+        host.setOnHandleInput(this::onHandleInput);
+        host.setOnSelectionChange(this::onSelectionChange);
+        webView.addHostObjectToScript("caretTracker", host);
+        log.info("Host object registered");
     }
 
     private void flushDomUpdates(String js) {
@@ -255,41 +206,29 @@ public class LiteratorEditor extends Composite {
 
             document.addEventListener('beforeinput', (e) => {
                 const sel = window.getSelection();
-                if (!sel.rangeCount) return;
-
-                let anchorNode = sel.anchorNode;
-                let anchorEl = anchorNode.nodeType === 3 ? anchorNode.parentElement : anchorNode;
-                if (!anchorEl || !anchorEl.id) return;
-
-                let focusNode = sel.focusNode;
-                let focusEl = focusNode.nodeType === 3 ? focusNode.parentElement : focusNode;
-                if (!focusEl || !focusEl.id) return;
-
                 const start = performance.now();
                 const allow = chrome.webview.hostObjects.sync.caretTracker.handleInput(
                     e.inputType,
                     e.data || '',
-                    anchorEl.id,
+                    sel.anchorNode?.nodeType,
+                    sel.anchorNode?.parentElement?.id,
+                    sel.anchorNode?.id,
                     sel.anchorOffset,
-                    focusEl.id,
+                    sel.focusNode?.nodeType,
+                    sel.focusNode?.parentElement?.id,
+                    sel.focusNode?.id,
                     sel.focusOffset
                 );
                 const elapsed = performance.now() - start;
-
                 inputStats.count++;
                 inputStats.totalMs += elapsed;
                 inputStats.minMs = Math.min(inputStats.minMs, elapsed);
                 inputStats.maxMs = Math.max(inputStats.maxMs, elapsed);
-
-                if (!allow) {
-                    e.preventDefault();
-                }
+                if (!allow) e.preventDefault();
             });
 
             function getInputStats() {
-                if (inputStats.count === 0) {
-                    return JSON.stringify({ count: 0, avgMs: 0, minMs: 0, maxMs: 0 });
-                }
+                if (inputStats.count === 0) return JSON.stringify({ count: 0, avgMs: 0, minMs: 0, maxMs: 0 });
                 return JSON.stringify({
                     count: inputStats.count,
                     avgMs: (inputStats.totalMs / inputStats.count).toFixed(3),
@@ -306,21 +245,37 @@ public class LiteratorEditor extends Composite {
     private String injectCaretSyncJS(String html) {
         String script = """
             <script>
+            const jlog = chrome.webview.hostObjects.sync.caretTracker.log;
+
+            window.onerror = function(message, source, lineno, colno, error) {
+                jlog("ERROR", "JS ERROR: " + message + " at " + source + ":" + lineno + ":" + colno);
+                return false;
+            };
+            window.onunhandledrejection = function(event) {
+                jlog("ERROR", "JS UNHANDLED REJECTION: " + event.reason);
+            };
+
+            function setCaret(elementId, offset) {
+                const el = document.getElementById(elementId);
+                const range = document.createRange();
+                range.setStart(el, 0);
+                range.collapse(true);
+                const sel = window.getSelection();
+                sel.removeAllRanges();
+                sel.addRange(range);
+            }
+
             document.addEventListener('selectionchange', () => {
                 const sel = window.getSelection();
-                if (!sel.rangeCount) return;
-
-                let anchorNode = sel.anchorNode;
-                let anchorEl = anchorNode.nodeType === 3 ? anchorNode.parentElement : anchorNode;
-                if (!anchorEl || !anchorEl.id) return;
-
-                let focusNode = sel.focusNode;
-                let focusEl = focusNode.nodeType === 3 ? focusNode.parentElement : focusNode;
-                if (!focusEl || !focusEl.id) return;
-
                 chrome.webview.hostObjects.sync.caretTracker.onSelectionChange(
-                    anchorEl.id, sel.anchorOffset,
-                    focusEl.id, sel.focusOffset
+                    sel.anchorNode?.nodeType,
+                    sel.anchorNode?.parentElement?.id,
+                    sel.anchorNode?.id,
+                    sel.anchorOffset,
+                    sel.focusNode?.nodeType,
+                    sel.focusNode?.parentElement?.id,
+                    sel.focusNode?.id,
+                    sel.focusOffset
                 );
             });
             </script>
@@ -335,6 +290,183 @@ public class LiteratorEditor extends Composite {
     public void getInputStats(java.util.function.Consumer<String> callback) {
         if (webView != null && webViewReady) {
             webView.executeScript("getInputStats()", callback);
+        }
+    }
+
+    // ========================================================================
+    // JS → Java Handlers (receive typed args from LiteratorHostObject)
+    // ========================================================================
+
+    /**
+     * Handles input events from the browser.
+     * Called synchronously — must return before the browser event completes.
+     *
+     * <p><b>JS source:</b></p>
+     * <pre>{@code
+     * document.addEventListener('beforeinput', (e) => {
+     *     const sel = window.getSelection();
+     *     const allow = chrome.webview.hostObjects.sync.caretTracker.handleInput(
+     *         e.inputType,                      // "insertText", "deleteContentBackward", etc.
+     *         e.data || '',                     // inserted text, or empty
+     *         sel.anchorNode?.nodeType,         // 1=Element, 3=Text, undefined if null
+     *         sel.anchorNode?.parentElement?.id,// parent element's id
+     *         sel.anchorNode?.id,               // self id (undefined for text nodes)
+     *         sel.anchorOffset,                 // offset in anchor node
+     *         sel.focusNode?.nodeType,
+     *         sel.focusNode?.parentElement?.id,
+     *         sel.focusNode?.id,
+     *         sel.focusOffset
+     *     );
+     *     if (!allow) e.preventDefault();
+     * });
+     * }</pre>
+     *
+     * <p><b>Semantics:</b></p>
+     * <ul>
+     *   <li>anchorNode/focusNode: where selection starts/ends (can be same for caret)</li>
+     *   <li>nodeType 3 (Text): offset is character position in text content</li>
+     *   <li>nodeType 1 (Element): offset is child index</li>
+     *   <li>For text nodes, use parentElement.id to find the Java element</li>
+     * </ul>
+     *
+     * @return true to allow browser default, false to preventDefault()
+     */
+    private boolean onHandleInput(LiteratorHostObject.HandleInputArgs args) {
+        log.trace("onHandleInput: {}", args);
+
+        BaseElement anchorElement = resolveElement(args.anchor());
+        if (anchorElement == null) {
+            log.debug("onHandleInput: cannot resolve anchor element {}", args.anchor());
+            return false;
+        }
+
+        BaseElement focusElement = resolveElement(args.focus());
+        String focusElementId = focusElement != null ? focusElement.getId() : null;
+
+        boolean handled;
+        if (args.isCollapsed()) {
+            handled = anchorElement.handleInput(args.inputType(), args.data(), args.anchor().offset());
+        } else {
+            handled = anchorElement.handleInputWithSelection(
+                    args.inputType(), args.data(), args.anchor().offset(), focusElementId, args.focus().offset());
+        }
+
+        if (!handled) {
+            log.debug("onHandleInput: blocked {} on {}", args.inputType(), anchorElement.getClass().getSimpleName());
+            // Element may have modified DOM model — flush pending changes to browser
+            getDisplay().asyncExec(new FlushPendingChangesRunnable());
+        }
+
+        return handled;
+    }
+
+    /**
+     * Handles selection change events from the browser.
+     * May redirect caret to proper target element.
+     *
+     * <p><b>JS source:</b></p>
+     * <pre>{@code
+     * document.addEventListener('selectionchange', () => {
+     *     const sel = window.getSelection();
+     *     chrome.webview.hostObjects.sync.caretTracker.onSelectionChange(
+     *         sel.anchorNode?.nodeType,         // 1=Element, 3=Text, undefined if null
+     *         sel.anchorNode?.parentElement?.id,// parent element's id
+     *         sel.anchorNode?.id,               // self id (undefined for text nodes)
+     *         sel.anchorOffset,                 // offset in anchor node
+     *         sel.focusNode?.nodeType,
+     *         sel.focusNode?.parentElement?.id,
+     *         sel.focusNode?.id,
+     *         sel.focusOffset
+     *     );
+     * });
+     * }</pre>
+     *
+     * <p><b>Semantics:</b></p>
+     * <ul>
+     *   <li>Called on every selection change (click, arrow keys, drag)</li>
+     *   <li>May redirect caret via setCaret() if element is not a valid caret target</li>
+     *   <li>Notifies selectionChangeListener after resolving to Java elements</li>
+     * </ul>
+     */
+    private void onSelectionChange(LiteratorHostObject.SelectionChangeArgs args) {
+        log.trace("onSelectionChange: {}", args);
+
+        BaseElement element = resolveElement(args.anchor());
+        if (element == null) {
+            log.trace("onSelectionChange: cannot resolve element {}", args.anchor());
+            return;
+        }
+
+        log.trace("onSelectionChange: element={} ({})", element, element.getClass().getSimpleName());
+
+        BaseElement target = element.getCaretTarget();
+        log.trace("onSelectionChange: getCaretTarget() returned {} ({})",
+                target, target != null ? target.getClass().getSimpleName() : "null");
+
+        if (target != null && target != element) {
+            String js = String.format("setCaret('%s', %d)", target.getId(), 0);
+            log.trace("onSelectionChange: redirecting caret, executing: {}", js);
+            getDisplay().asyncExec(new SetCaretRunnable(js));
+            return;
+        }
+
+        log.trace("onSelectionChange: already on target, notifying listener");
+
+        if (selectionChangeListener != null) {
+            String anchorElementId = element.getId();
+            BaseElement focusElement = resolveElement(args.focus());
+            String focusElementId = focusElement != null ? focusElement.getId() : anchorElementId;
+            getDisplay().asyncExec(new NotifySelectionRunnable(
+                    anchorElementId, args.anchor().offset(), focusElementId, args.focus().offset()));
+        }
+    }
+
+    /**
+     * Resolves a SelectionPoint to a BaseElement in the tree.
+     */
+    private BaseElement resolveElement(LiteratorHostObject.SelectionPoint point) {
+        return tree.getElementById(point.elementId());
+    }
+
+    // Runnable classes to avoid lambdas in asyncExec
+
+    private class SetCaretRunnable implements Runnable {
+        private final String js;
+
+        SetCaretRunnable(String js) {
+            this.js = js;
+        }
+
+        @Override
+        public void run() {
+            webView.executeScript(js, null);
+        }
+    }
+
+    private class NotifySelectionRunnable implements Runnable {
+        private final String anchorElementId;
+        private final int anchorOffset;
+        private final String focusElementId;
+        private final int focusOffset;
+
+        NotifySelectionRunnable(String anchorElementId, int anchorOffset,
+                                String focusElementId, int focusOffset) {
+            this.anchorElementId = anchorElementId;
+            this.anchorOffset = anchorOffset;
+            this.focusElementId = focusElementId;
+            this.focusOffset = focusOffset;
+        }
+
+        @Override
+        public void run() {
+            selectionChangeListener.onSelectionChange(anchorElementId, anchorOffset, focusElementId, focusOffset);
+        }
+    }
+
+    private class FlushPendingChangesRunnable implements Runnable {
+        @Override
+        public void run() {
+            tree.flushUpdates();
         }
     }
 }

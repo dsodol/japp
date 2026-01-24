@@ -9,8 +9,6 @@ import com.sodol.japp.core.Subapp;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.swt.DS_SashForm;
-import com.sodol.japp.literator.ChapterCollection;
-import com.sodol.japp.literator.Title;
 import com.sodol.japp.subapps.poc.literator.dom_batch_tree.DOMBatchTree;
 import com.sodol.japp.subapps.poc.literator.dom_batch_tree.DOMSourceView;
 import com.sodol.japp.subapps.poc.literator.dom_batch_tree.JsoupConverter;
@@ -163,8 +161,7 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
         // Apply weights now that children exist
         mainSash.setWeights(new int[]{editorWeight, sourceViewWeight, actualDomWeight});
 
-        // Load test content and refresh
-        loadTestContent();
+        // Refresh to show default content (empty title)
         editor.refresh();
 
         // Initial DOM refresh after page loads
@@ -191,23 +188,6 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
     private boolean isVisible(FrameState state) {
         return state == FrameState.ROUTED_FOREGROUND
             || state == FrameState.ACTIVE_FOCUS;
-    }
-
-    private void loadTestContent() {
-        Title title = new Title("My Document");
-        editor.getEditorRoot().addChild(title);
-
-        ChapterCollection chapters = new ChapterCollection();
-        editor.getEditorRoot().addChild(chapters);
-
-        chapters.addChapter("Chapter 1: Introduction",
-            "This is the first paragraph of chapter one.",
-            "This is the second paragraph with more content.");
-
-        chapters.addChapter("Chapter 2: Details",
-            "This is the first paragraph of chapter two.");
-
-        log.info("Document initialized: title + 2 chapters");
     }
 
     // === Stats ===

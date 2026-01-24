@@ -22,9 +22,30 @@ public class TextSpan extends BaseElement {
         setTextContent(text);
     }
 
+    // === Caret targeting ===
+
+    @Override
+    public boolean isCaretTarget() {
+        return true;
+    }
+
+    @Override
+    public BaseElement getCaretTarget() {
+        return this;
+    }
+
+    // === Input handling ===
+
     @Override
     public boolean handleInput(String inputType, String data, int offset) {
         if ("insertText".equals(inputType)) {
+            String currentText = getTextContent();
+            if (currentText.isEmpty()) {
+                // Empty element — browser would misplace text
+                // Use setTextContent which records to change log
+                setTextContent(data);
+                return false;  // Reject browser action, editor will flush our change
+            }
             syncInsertText(offset, data);
             return true;
         }

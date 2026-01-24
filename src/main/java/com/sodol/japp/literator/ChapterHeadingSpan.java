@@ -16,12 +16,9 @@ public class ChapterHeadingSpan extends TextSpan {
 
     @Override
     public boolean handleInput(String inputType, String data, int offset) {
-        if ("insertText".equals(inputType)) {
-            if (data.contains("\n")) {
-                return false;  // Block newlines in heading
-            }
-            syncInsertText(offset, data);
-            return true;
+        // Block newlines in heading
+        if ("insertText".equals(inputType) && data.contains("\n")) {
+            return false;
         }
         // TODO: Handle Enter key - create first paragraph in chapter
         return super.handleInput(inputType, data, offset);

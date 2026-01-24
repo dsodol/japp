@@ -86,9 +86,9 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
         this.selectionStart = Math.min(start, end);
         this.selectionEnd = Math.max(start, end);
 
-        if (log.isTraceEnabled()) {
-            log.trace("setSelection: elementId={}, start={}, end={}", elementId, selectionStart, selectionEnd);
-        }
+        // if (log.isTraceEnabled()) {
+        //     log.trace("setSelection: elementId={}, start={}, end={}", elementId, selectionStart, selectionEnd);
+        // }
 
         if (tree == null || elementId == null) {
             log.trace("setSelection: tree or elementId is null, disabling caret");
@@ -121,11 +121,11 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
             // Collapsed selection - show caret
             setCaretEnabled(true);
             setCaretPosition(baseCol + selectionStart, row);
-            log.trace("setSelection: collapsed, caret at row={}, col={}", row, baseCol + selectionStart);
+            // log.trace("setSelection: collapsed, caret at row={}, col={}", row, baseCol + selectionStart);
         } else {
             // Range selection - hide caret, will draw selection in paint
             setCaretEnabled(false);
-            log.trace("setSelection: range selection, caret disabled, row={}", row);
+            // log.trace("setSelection: range selection, caret disabled, row={}", row);
         }
 
         ensureVisible(row, baseCol + selectionStart);
@@ -160,10 +160,8 @@ public class DOMSourceView extends MonoSpaceFontTextRenderer {
 
         // Content lines - check if this is our element
         if (element.getId() != null && element.getId().equals(ctx.targetId)) {
-            if (!element.getContentLines().isEmpty()) {
-                ctx.foundRow = currentRow;  // first content line
-                return;
-            }
+            ctx.foundRow = currentRow;  // content row (even if empty)
+            return;
         }
         currentRow += element.getContentLines().size();
 

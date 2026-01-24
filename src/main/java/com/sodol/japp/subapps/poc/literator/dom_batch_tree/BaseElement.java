@@ -293,6 +293,45 @@ public class BaseElement {
         }
     }
 
+    // === Caret targeting ===
+
+    /**
+     * Returns true if this element can accept the caret directly.
+     * Override in TextSpan to return true.
+     */
+    public boolean isCaretTarget() {
+        return false;
+    }
+
+    /**
+     * Returns the element that should receive the caret.
+     * Default: find first descendant that is a caret target, else delegate to parent.
+     * TextSpan overrides to return itself.
+     */
+    public BaseElement getCaretTarget() {
+        BaseElement found = findFirstCaretTargetDescendant();
+        if (found != null) {
+            return found;
+        }
+        if (parent != null) {
+            return parent.getCaretTarget();
+        }
+        return null;
+    }
+
+    private BaseElement findFirstCaretTargetDescendant() {
+        for (BaseElement child : children) {
+            if (child.isCaretTarget()) {
+                return child;
+            }
+            BaseElement found = child.findFirstCaretTargetDescendant();
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
     // === Child mutation ===
 
     public void addChild(BaseElement child) {

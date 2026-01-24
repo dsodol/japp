@@ -16,12 +16,9 @@ public class TitleSpan extends TextSpan {
 
     @Override
     public boolean handleInput(String inputType, String data, int offset) {
-        if ("insertText".equals(inputType)) {
-            if (data.contains("\n")) {
-                return false;  // Block newlines in title
-            }
-            syncInsertText(offset, data);
-            return true;
+        // Block newlines in title
+        if ("insertText".equals(inputType) && data.contains("\n")) {
+            return false;
         }
         // TODO: Handle Enter key - move to first chapter/paragraph
         return super.handleInput(inputType, data, offset);
