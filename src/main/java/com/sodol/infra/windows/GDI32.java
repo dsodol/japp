@@ -85,8 +85,43 @@ public final class GDI32 {
 
     // GCP_RESULTSW field offsets
     private static final long OFF_GCP_lStructSize = 0;
-    private static final long OFF_GCP_lpCaretPos = 32;
+    private static final long OFF_GCP_lpDx = 24;
     private static final long OFF_GCP_nGlyphs = 56;
+
+    // TEXTMETRICW struct layout (60 bytes)
+    // Used for font metrics: height, ascent, descent, etc.
+    public static final StructLayout TEXTMETRICW = MemoryLayout.structLayout(
+            ValueLayout.JAVA_INT.withName("tmHeight"),           // 0
+            ValueLayout.JAVA_INT.withName("tmAscent"),           // 4
+            ValueLayout.JAVA_INT.withName("tmDescent"),          // 8
+            ValueLayout.JAVA_INT.withName("tmInternalLeading"),  // 12
+            ValueLayout.JAVA_INT.withName("tmExternalLeading"),  // 16
+            ValueLayout.JAVA_INT.withName("tmAveCharWidth"),     // 20
+            ValueLayout.JAVA_INT.withName("tmMaxCharWidth"),     // 24
+            ValueLayout.JAVA_INT.withName("tmWeight"),           // 28
+            ValueLayout.JAVA_INT.withName("tmOverhang"),         // 32
+            ValueLayout.JAVA_INT.withName("tmDigitizedAspectX"), // 36
+            ValueLayout.JAVA_INT.withName("tmDigitizedAspectY"), // 40
+            ValueLayout.JAVA_CHAR.withName("tmFirstChar"),       // 44
+            ValueLayout.JAVA_CHAR.withName("tmLastChar"),        // 46
+            ValueLayout.JAVA_CHAR.withName("tmDefaultChar"),     // 48
+            ValueLayout.JAVA_CHAR.withName("tmBreakChar"),       // 50
+            ValueLayout.JAVA_BYTE.withName("tmItalic"),          // 52
+            ValueLayout.JAVA_BYTE.withName("tmUnderlined"),      // 53
+            ValueLayout.JAVA_BYTE.withName("tmStruckOut"),       // 54
+            ValueLayout.JAVA_BYTE.withName("tmPitchAndFamily"),  // 55
+            ValueLayout.JAVA_BYTE.withName("tmCharSet"),         // 56
+            MemoryLayout.paddingLayout(3)                         // 57-59: padding to 60 bytes
+    );
+
+    // TEXTMETRICW field offsets
+    private static final long OFF_TM_tmHeight = 0;
+    private static final long OFF_TM_tmAscent = 4;
+    private static final long OFF_TM_tmDescent = 8;
+    private static final long OFF_TM_tmInternalLeading = 12;
+    private static final long OFF_TM_tmExternalLeading = 16;
+    private static final long OFF_TM_tmAveCharWidth = 20;
+    private static final long OFF_TM_tmMaxCharWidth = 24;
 
     // Method handles
     private static final MethodHandle createCompatibleDC;
@@ -105,6 +140,7 @@ public final class GDI32 {
     private static final MethodHandle setTextColor;
     private static final MethodHandle rectangle;
     private static final MethodHandle getCharacterPlacementW;
+    private static final MethodHandle getTextMetricsW;
 
     static {
         GDI32_LIB = SymbolLookup.libraryLookup("gdi32", Arena.global());
@@ -287,6 +323,16 @@ public final class GDI32 {
                         ValueLayout.JAVA_INT,   // nMexExtent
                         ValueLayout.ADDRESS,    // lpResults (GCP_RESULTSW*)
                         ValueLayout.JAVA_INT    // dwFlags
+                )
+        );
+
+        // BOOL GetTextMetricsW(HDC hdc, LPTEXTMETRICW lptm)
+        getTextMetricsW = LINKER.downcallHandle(
+                GDI32_LIB.find("GetTextMetricsW").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // BOOL return
+                        ValueLayout.ADDRESS,    // hdc
+                        ValueLayout.ADDRESS     // lptm (TEXTMETRICW*)
                 )
         );
     }
@@ -599,13 +645,13 @@ public final class GDI32 {
     }
 
     /**
-     * Get character positions with kerning applied using GetCharacterPlacementW.
-     * Returns the X position of each character relative to the start of the string.
+     * Get character advance widths with kerning applied using GetCharacterPlacementW.
+     * Returns the advance width of each character (distance to next character origin).
      *
      * @param hdc   Device context handle (with font selected)
      * @param text  The text to measure
      * @param arena Arena for allocating temporary buffers
-     * @return Array of X positions for each character, or null on failure
+     * @return Array of advance widths for each character, or null on failure
      */
     public static int[] GetCharacterPlacementW(MemorySegment hdc, String text, Arena arena) {
         if (text == null || text.isEmpty()) {
@@ -620,13 +666,13 @@ public final class GDI32 {
             strBuf.setAtIndex(ValueLayout.JAVA_CHAR, i, text.charAt(i));
         }
 
-        // Allocate lpCaretPos array (int per character)
-        MemorySegment caretPosArray = arena.allocate(ValueLayout.JAVA_INT, len);
+        // Allocate lpDx array (advance width per character)
+        MemorySegment dxArray = arena.allocate(ValueLayout.JAVA_INT, len);
 
         // Allocate and initialize GCP_RESULTSW structure
         MemorySegment results = arena.allocate(GCP_RESULTSW);
         results.set(ValueLayout.JAVA_INT, OFF_GCP_lStructSize, (int) GCP_RESULTSW.byteSize());
-        results.set(ValueLayout.ADDRESS, OFF_GCP_lpCaretPos, caretPosArray);
+        results.set(ValueLayout.ADDRESS, OFF_GCP_lpDx, dxArray);
         results.set(ValueLayout.JAVA_INT, OFF_GCP_nGlyphs, len);  // must set buffer size
 
         try {
@@ -643,15 +689,44 @@ public final class GDI32 {
                 return null;
             }
 
-            // Extract caret positions from the array
-            int[] positions = new int[len];
+            // Extract advance widths from the array
+            int[] widths = new int[len];
             for (int i = 0; i < len; i++) {
-                positions[i] = caretPosArray.getAtIndex(ValueLayout.JAVA_INT, i);
+                widths[i] = dxArray.getAtIndex(ValueLayout.JAVA_INT, i);
             }
-            return positions;
+            return widths;
 
         } catch (Throwable t) {
             throw new RuntimeException("GetCharacterPlacementW failed", t);
+        }
+    }
+
+    /**
+     * Get font metrics for the currently selected font using GetTextMetricsW.
+     * Returns ascent, descent, and other font metrics needed for text layout.
+     *
+     * @param hdc   Device context handle (with font selected)
+     * @param arena Arena for allocating TEXTMETRICW struct
+     * @return TextMetrics containing font measurements, or null on failure
+     */
+    public static TextMetrics GetTextMetricsW(MemorySegment hdc, Arena arena) {
+        MemorySegment tm = arena.allocate(TEXTMETRICW);
+        try {
+            int result = (int) getTextMetricsW.invokeExact(hdc, tm);
+            if (result == 0) {
+                return null;
+            }
+            return new TextMetrics(
+                    tm.get(ValueLayout.JAVA_INT, OFF_TM_tmHeight),
+                    tm.get(ValueLayout.JAVA_INT, OFF_TM_tmAscent),
+                    tm.get(ValueLayout.JAVA_INT, OFF_TM_tmDescent),
+                    tm.get(ValueLayout.JAVA_INT, OFF_TM_tmInternalLeading),
+                    tm.get(ValueLayout.JAVA_INT, OFF_TM_tmExternalLeading),
+                    tm.get(ValueLayout.JAVA_INT, OFF_TM_tmAveCharWidth),
+                    tm.get(ValueLayout.JAVA_INT, OFF_TM_tmMaxCharWidth)
+            );
+        } catch (Throwable t) {
+            throw new RuntimeException("GetTextMetricsW failed", t);
         }
     }
 
@@ -664,4 +739,18 @@ public final class GDI32 {
      * Result from GetTextExtentPoint32W containing width and height.
      */
     public record TextExtent(int cx, int cy) {}
+
+    /**
+     * Font metrics from GetTextMetricsW.
+     * Used for text layout: ascent for baseline positioning, descent for line height.
+     */
+    public record TextMetrics(
+            int height,           // tmHeight: total height of font
+            int ascent,           // tmAscent: units above baseline
+            int descent,          // tmDescent: units below baseline
+            int internalLeading,  // tmInternalLeading: space inside height for accents
+            int externalLeading,  // tmExternalLeading: recommended line spacing
+            int aveCharWidth,     // tmAveCharWidth: average character width
+            int maxCharWidth      // tmMaxCharWidth: widest character width
+    ) {}
 }

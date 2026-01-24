@@ -446,13 +446,33 @@ public class DS_Canvas extends Canvas {
     }
 
     /**
-     * Get X position of each character with kerning applied.
+     * Get full font metrics (ascent, descent, leading) using specified font.
+     * Can be called outside paint() cycle.
+     */
+    public GDI32.TextMetrics getTextMetrics(FontRef font) {
+        GC gc = new GC(this);
+        gc.setFont(fonts.get(font.id));
+
+        long hdc = gc.prepareAndGetHandle(true);
+        MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
+
+        GDI32.TextMetrics metrics;
+        try (Arena tempArena = Arena.ofConfined()) {
+            metrics = GDI32.GetTextMetricsW(hdcSeg, tempArena);
+        }
+
+        gc.dispose();
+        return metrics != null ? metrics : new GDI32.TextMetrics(16, 13, 3, 0, 0, 8, 16);
+    }
+
+    /**
+     * Get advance width of each character with kerning applied.
      * Uses GetCharacterPlacementW with GCP_USEKERNING flag.
      * Can be called outside paint() cycle.
      *
      * @param text The text to measure
      * @param font The font to use for measurement
-     * @return Array where result[i] = X offset of character i from start
+     * @return Array where result[i] = advance width of character i
      */
     public int[] getCharacterPositions(String text, FontRef font) {
         if (text == null || text.isEmpty()) {
