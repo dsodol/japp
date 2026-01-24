@@ -150,7 +150,15 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
         actualDomView = new DOMSourceView(mainSash, SWT.BORDER);
 
         // Wire selection sync to sourceView
-        editor.setOnSelectionChange((elementId, start, end) -> sourceView.setSelection(elementId, start, end));
+        editor.setOnSelectionChange((anchorElementId, anchorOffset, focusElementId, focusOffset) -> {
+            // For same-element selections, use anchor element with offsets
+            // Cross-element selections: just show anchor position for now
+            if (anchorElementId.equals(focusElementId)) {
+                sourceView.setSelection(anchorElementId, anchorOffset, focusOffset);
+            } else {
+                sourceView.setSelection(anchorElementId, anchorOffset, anchorOffset);
+            }
+        });
 
         // Apply weights now that children exist
         mainSash.setWeights(new int[]{editorWeight, sourceViewWeight, actualDomWeight});

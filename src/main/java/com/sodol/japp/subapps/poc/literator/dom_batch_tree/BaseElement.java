@@ -231,10 +231,22 @@ public class BaseElement {
     // === Input handling ===
 
     /**
-     * Called when browser proposes input. Subclasses override to allow/block.
+     * Called when browser proposes input with collapsed selection (caret).
+     * Subclasses override to allow/block.
      * @return true to allow, false to block
      */
     public boolean handleInput(String inputType, String data, int offset) {
+        return false;  // block by default
+    }
+
+    /**
+     * Called when browser proposes input with range selection.
+     * For same-element selections, anchorOffset and focusOffset define the range.
+     * For cross-element selections, focusElementId differs from this element's ID.
+     * @return true to allow, false to block
+     */
+    public boolean handleInputWithSelection(String inputType, String data,
+            int anchorOffset, String focusElementId, int focusOffset) {
         return false;  // block by default
     }
 

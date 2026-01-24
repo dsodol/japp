@@ -45,4 +45,29 @@ public class TextSpan extends BaseElement {
         }
         return false;
     }
+
+    @Override
+    public boolean handleInputWithSelection(String inputType, String data,
+            int anchorOffset, String focusElementId, int focusOffset) {
+        // Only handle same-element selections
+        if (!getId().equals(focusElementId)) {
+            return false;  // Cross-element selection not supported yet
+        }
+
+        int start = Math.min(anchorOffset, focusOffset);
+        int end = Math.max(anchorOffset, focusOffset);
+        int length = end - start;
+
+        if ("deleteContentBackward".equals(inputType) || "deleteContentForward".equals(inputType)) {
+            syncDeleteText(start, length);
+            return true;
+        }
+        if ("insertText".equals(inputType)) {
+            // Delete selection, then insert
+            syncDeleteText(start, length);
+            syncInsertText(start, data);
+            return true;
+        }
+        return false;
+    }
 }
