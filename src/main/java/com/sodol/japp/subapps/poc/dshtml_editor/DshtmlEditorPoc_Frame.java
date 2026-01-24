@@ -42,7 +42,8 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
 
     // UI components
     private DS_SashForm mainSash;
-    private DshtmlEditorBase canvas;
+    private DshtmlEditorBaseWithToolbar editorWithToolbar;
+    private DshtmlEditorBase canvas;  // Alias for editorWithToolbar.getEditor()
     private CTabFolder tabFolder;
 
     // Pipeline tabs (may be null if not applicable)
@@ -153,7 +154,7 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
         // Create monospace font
         monoFont = new Font(getDisplay(), new FontData("Consolas", 10, SWT.NORMAL));
 
-        // Toolbar
+        // Frame-level toolbar (full width)
         Composite toolbar = new Composite(this, SWT.NONE);
         toolbar.setLayout(new GridLayout(8, false));
         toolbar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
@@ -176,10 +177,7 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
 
         showBlocksCheckbox = new Button(toolbar, SWT.CHECK);
         showBlocksCheckbox.setText("Show Blocks");
-        showBlocksCheckbox.addListener(SWT.Selection, e -> {
-            // Document owns the border setting; refresh re-layouts and updates it
-            refresh();
-        });
+        showBlocksCheckbox.addListener(SWT.Selection, e -> refresh());
 
         Button showCharsCheckbox = new Button(toolbar, SWT.CHECK);
         showCharsCheckbox.setText("Show Chars");
@@ -191,14 +189,14 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
         statusLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
         statusLabel.setText("Ready");
 
-        // Main sash: canvas | pipeline tabs
+        // Main sash: editor with gutter | pipeline tabs
         mainSash = new DS_SashForm(this, SWT.HORIZONTAL);
         mainSash.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        // Left pane: Editor (business component that owns document and draws lines)
+        // Left pane: Editor with its own toolbar (empty here) and gutter
         FontData defaultFont = getApp().getAppFontDataCfg().toFontData();
-        canvas = new DshtmlEditorBase(mainSash, SWT.BORDER, defaultFont);
-        canvas.setBackgroundColor(255, 255, 255);
+        editorWithToolbar = new DshtmlEditorBaseWithToolbar(mainSash, SWT.NONE, defaultFont);
+        canvas = editorWithToolbar.getEditor();
 
         // Re-layout on canvas resize
         canvas.addListener(SWT.Resize, e -> {
@@ -537,6 +535,9 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
 
         // Editor owns the document and draws visible lines
         canvas.setDocument(currentResult.blockRoot);
+
+        // Update gutter width based on line count
+        editorWithToolbar.updateGutterWidth();
     }
 
     @Override
