@@ -7,6 +7,7 @@ import com.sodol.japp.literator.HtmlElement;
 import com.sodol.japp.literator.Title;
 import com.sodol.japp.subapps.poc.literator.dom_batch_tree.BaseElement;
 import com.sodol.japp.subapps.poc.literator.dom_batch_tree.DOMBatchTree;
+import com.sodol.japp.subapps.poc.literator.dom_batch_tree.InputResult;
 import com.sodol.japp.webview2.DS_WebView2;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
@@ -133,8 +134,7 @@ public class LiteratorEditor extends Composite {
         }
         String html = tree.getSnapshot();
         html = injectEditorStyles(html);
-        html = injectInputInterceptJS(html);
-        html = injectCaretSyncJS(html);
+        html = injectHelperFunctions(html);
         webView.navigateToString(html);
     }
 
@@ -203,15 +203,120 @@ public class LiteratorEditor extends Composite {
         return i > 0 ? html.substring(0, i) + style + html.substring(i) : html;
     }
 
-    private String injectInputInterceptJS(String html) {
+    private String injectHelperFunctions(String html) {
         String script = """
             <script>
+            // === Logging ===
+            function jlog(level, msg) {
+                chrome.webview.hostObjects.sync.caretTracker.log(level, msg);
+            }
+
+            // === Error handling ===
+            window.onerror = function(message, source, lineno, colno, error) {
+                jlog("ERROR", "JS ERROR: " + message + " at " + source + ":" + lineno + ":" + colno);
+                return false;
+            };
+            window.onunhandledrejection = function(event) {
+                jlog("ERROR", "JS UNHANDLED REJECTION: " + event.reason);
+            };
+
+            // === DOM helper functions (called by generated JS) ===
+            function __setCaret(elementId, offset) {
+                jlog("TRACE", "__setCaret: " + elementId + " @ " + offset);
+                var el = document.getElementById(elementId);
+                var range = document.createRange();
+                if (el.firstChild && el.firstChild.nodeType === 3) {
+                    range.setStart(el.firstChild, offset);
+                } else {
+                    range.setStart(el, offset);
+                }
+                range.collapse(true);
+                var sel = window.getSelection();
+                sel.removeAllRanges();
+                sel.addRange(range);
+            }
+
+            function __setText(elementId, text) {
+                jlog("TRACE", "__setText: " + elementId + " len=" + text.length);
+                document.getElementById(elementId).textContent = text;
+            }
+
+            function __insertText(elementId, offset, text) {
+                jlog("TRACE", "__insertText: " + elementId + " @ " + offset + " '" + text + "'");
+                var el = document.getElementById(elementId);
+                var textNode = el.firstChild;
+                if (!textNode) {
+                    textNode = document.createTextNode('');
+                    el.appendChild(textNode);
+                }
+                textNode.insertData(offset, text);
+            }
+
+            function __deleteText(elementId, offset, count) {
+                jlog("TRACE", "__deleteText: " + elementId + " @ " + offset + " len=" + count);
+                document.getElementById(elementId).firstChild.deleteData(offset, count);
+            }
+
+            function __setAttr(elementId, name, value) {
+                jlog("TRACE", "__setAttr: " + elementId + " " + name + "=" + value);
+                document.getElementById(elementId).setAttribute(name, value);
+            }
+
+            function __removeAttr(elementId, name) {
+                jlog("TRACE", "__removeAttr: " + elementId + " " + name);
+                document.getElementById(elementId).removeAttribute(name);
+            }
+
+            function __remove(elementId) {
+                jlog("TRACE", "__remove: " + elementId);
+                document.getElementById(elementId).remove();
+            }
+
+            // === Legacy setCaret (for onSelectionChange redirect) ===
+            function setCaret(elementId, offset) {
+                __setCaret(elementId, offset);
+            }
+
+            // === Input stats ===
             const inputStats = { count: 0, totalMs: 0, minMs: Infinity, maxMs: 0 };
 
+            function getInputStats() {
+                if (inputStats.count === 0) return JSON.stringify({ count: 0, avgMs: 0, minMs: 0, maxMs: 0 });
+                return JSON.stringify({
+                    count: inputStats.count,
+                    avgMs: (inputStats.totalMs / inputStats.count).toFixed(3),
+                    minMs: inputStats.minMs.toFixed(3),
+                    maxMs: inputStats.maxMs.toFixed(3)
+                });
+            }
+
+            // === Operation executor ===
+            function executeOps(ops) {
+                for (const op of ops) {
+                    switch (op.op) {
+                        case 'insertText':
+                            __insertText(op.id, op.offset, op.text);
+                            break;
+                        case 'deleteText':
+                            __deleteText(op.id, op.offset, op.count);
+                            break;
+                        case 'setText':
+                            __setText(op.id, op.text);
+                            break;
+                        case 'setCaret':
+                            __setCaret(op.id, op.offset);
+                            break;
+                        default:
+                            jlog("WARN", "Unknown op: " + op.op);
+                    }
+                }
+            }
+
+            // === Event handlers ===
             document.addEventListener('beforeinput', (e) => {
                 const sel = window.getSelection();
                 const start = performance.now();
-                const allow = chrome.webview.hostObjects.sync.caretTracker.handleInput(
+                const result = chrome.webview.hostObjects.sync.caretTracker.handleInput(
                     e.inputType,
                     e.data || '',
                     sel.anchorNode?.nodeType,
@@ -228,52 +333,24 @@ public class LiteratorEditor extends Composite {
                 inputStats.totalMs += elapsed;
                 inputStats.minMs = Math.min(inputStats.minMs, elapsed);
                 inputStats.maxMs = Math.max(inputStats.maxMs, elapsed);
-                if (!allow) e.preventDefault();
-            });
 
-            function getInputStats() {
-                if (inputStats.count === 0) return JSON.stringify({ count: 0, avgMs: 0, minMs: 0, maxMs: 0 });
-                return JSON.stringify({
-                    count: inputStats.count,
-                    avgMs: (inputStats.totalMs / inputStats.count).toFixed(3),
-                    minMs: inputStats.minMs.toFixed(3),
-                    maxMs: inputStats.maxMs.toFixed(3)
-                });
-            }
-            </script>
-            """;
-        int i = html.lastIndexOf("</body>");
-        return i > 0 ? html.substring(0, i) + script + html.substring(i) : html + script;
-    }
-
-    private String injectCaretSyncJS(String html) {
-        String script = """
-            <script>
-            const jlog = chrome.webview.hostObjects.sync.caretTracker.log;
-
-            window.onerror = function(message, source, lineno, colno, error) {
-                jlog("ERROR", "JS ERROR: " + message + " at " + source + ":" + lineno + ":" + colno);
-                return false;
-            };
-            window.onunhandledrejection = function(event) {
-                jlog("ERROR", "JS UNHANDLED REJECTION: " + event.reason);
-            };
-
-            function setCaret(elementId, offset) {
-                const el = document.getElementById(elementId);
-                if (!el) return;
-                const range = document.createRange();
-                // If element has a text node child, set caret in the text node
-                if (el.firstChild && el.firstChild.nodeType === 3) {
-                    range.setStart(el.firstChild, offset);
-                } else {
-                    range.setStart(el, offset);
+                if (result === true) {
+                    // Allow browser default (old mode)
+                    return;
                 }
-                range.collapse(true);
-                const sel = window.getSelection();
-                sel.removeAllRanges();
-                sel.addRange(range);
-            }
+
+                e.preventDefault();
+
+                if (typeof result === 'string' && result.startsWith('[')) {
+                    // Execute ops synchronously
+                    try {
+                        const ops = JSON.parse(result);
+                        executeOps(ops);
+                    } catch (err) {
+                        jlog("ERROR", "Failed to parse/execute ops: " + err);
+                    }
+                }
+            });
 
             document.addEventListener('selectionchange', () => {
                 const sel = window.getSelection();
@@ -309,27 +386,7 @@ public class LiteratorEditor extends Composite {
 
     /**
      * Handles input events from the browser.
-     * Called synchronously — must return before the browser event completes.
-     *
-     * <p><b>JS source:</b></p>
-     * <pre>{@code
-     * document.addEventListener('beforeinput', (e) => {
-     *     const sel = window.getSelection();
-     *     const allow = chrome.webview.hostObjects.sync.caretTracker.handleInput(
-     *         e.inputType,                      // "insertText", "deleteContentBackward", etc.
-     *         e.data || '',                     // inserted text, or empty
-     *         sel.anchorNode?.nodeType,         // 1=Element, 3=Text, undefined if null
-     *         sel.anchorNode?.parentElement?.id,// parent element's id
-     *         sel.anchorNode?.id,               // self id (undefined for text nodes)
-     *         sel.anchorOffset,                 // offset in anchor node
-     *         sel.focusNode?.nodeType,
-     *         sel.focusNode?.parentElement?.id,
-     *         sel.focusNode?.id,
-     *         sel.focusOffset
-     *     );
-     *     if (!allow) e.preventDefault();
-     * });
-     * }</pre>
+     * Called synchronously — returns ops for sync execution in JS.
      *
      * <p><b>Semantics:</b></p>
      * <ul>
@@ -339,35 +396,33 @@ public class LiteratorEditor extends Composite {
      *   <li>For text nodes, use parentElement.id to find the Java element</li>
      * </ul>
      *
-     * @return true to allow browser default, false to preventDefault()
+     * @return InputResult with ops to execute synchronously
      */
-    private boolean onHandleInput(LiteratorHostObject.HandleInputArgs args) {
+    private InputResult onHandleInput(LiteratorHostObject.HandleInputArgs args) {
         log.trace("onHandleInput: {}", args);
 
         BaseElement anchorElement = resolveElement(args.anchor());
         if (anchorElement == null) {
             log.debug("onHandleInput: cannot resolve anchor element {}", args.anchor());
-            return false;
+            return InputResult.block();
         }
 
         BaseElement focusElement = resolveElement(args.focus());
         String focusElementId = focusElement != null ? focusElement.getId() : null;
 
-        boolean handled;
+        InputResult result;
         if (args.isCollapsed()) {
-            handled = anchorElement.handleInput(args.inputType(), args.data(), args.anchor().offset());
+            result = anchorElement.handleInput(args.inputType(), args.data(), args.anchor().offset());
         } else {
-            handled = anchorElement.handleInputWithSelection(
+            result = anchorElement.handleInputWithSelection(
                     args.inputType(), args.data(), args.anchor().offset(), focusElementId, args.focus().offset());
         }
 
-        if (!handled) {
-            log.debug("onHandleInput: blocked {} on {}", args.inputType(), anchorElement.getClass().getSimpleName());
-            // Element may have modified DOM model — flush pending changes to browser
-            getDisplay().asyncExec(new FlushPendingChangesRunnable());
+        if (!result.allowBrowser() && !result.ops().isEmpty()) {
+            log.trace("onHandleInput: returning {} ops for {}", result.ops().size(), args.inputType());
         }
 
-        return handled;
+        return result;
     }
 
     /**
@@ -473,10 +528,4 @@ public class LiteratorEditor extends Composite {
         }
     }
 
-    private class FlushPendingChangesRunnable implements Runnable {
-        @Override
-        public void run() {
-            tree.flushUpdates();
-        }
-    }
 }

@@ -37,6 +37,9 @@ public class DOMBatchTree {
     private String pendingCaretElementId;
     private int pendingCaretOffset = -1;
 
+    // Java-controlled mode: Java handles all DOM updates, browser never modifies DOM
+    private boolean javaControlledMode = false;
+
     public DOMBatchTree(Consumer<String> jsCallback) {
         this(jsCallback, true);
     }
@@ -178,6 +181,26 @@ public class DOMBatchTree {
         recordSetCaret(element.getId(), offset);
     }
 
+    public void recordInsertText(BaseElement element, int offset, String text) {
+        changeLog.add(DOMChange.insertText(element, offset, text));
+        notifyContentChanged(element);
+    }
+
+    public void recordDeleteText(BaseElement element, int offset, int count) {
+        changeLog.add(DOMChange.deleteText(element, offset, count));
+        notifyContentChanged(element);
+    }
+
+    // === Java-controlled mode ===
+
+    public void setJavaControlledMode(boolean enabled) {
+        this.javaControlledMode = enabled;
+    }
+
+    public boolean isJavaControlledMode() {
+        return javaControlledMode;
+    }
+
     // === JavaScript generation ===
 
     public String generateUpdateJS() {
@@ -204,24 +227,38 @@ public class DOMBatchTree {
                     varCounter = generateCreateJS(js, change, createdVars, varCounter);
                     break;
                 case REMOVE:
-                    generateRemoveJS(js, change, createdVars);
+                    js.append("__remove('").append(elementId).append("');\n");
                     collectRemovedIds(change.getElement(), removedIds);
                     break;
                 case SET_ATTRIBUTE:
-                    generateSetAttributeJS(js, change, createdVars);
+                    js.append("__setAttr('").append(elementId).append("','")
+                      .append(escapeJS(change.getAttributeName())).append("','")
+                      .append(escapeJS(change.getAttributeValue())).append("');\n");
                     break;
                 case REMOVE_ATTRIBUTE:
-                    generateRemoveAttributeJS(js, change, createdVars);
+                    js.append("__removeAttr('").append(elementId).append("','")
+                      .append(escapeJS(change.getAttributeName())).append("');\n");
                     break;
                 case SET_TEXT:
-                    generateSetTextJS(js, change, createdVars);
+                    js.append("__setText('").append(elementId).append("','")
+                      .append(escapeJS(change.getElement().getTextContent())).append("');\n");
+                    break;
+                case INSERT_TEXT:
+                    js.append("__insertText('").append(elementId).append("',")
+                      .append(change.getTextOffset()).append(",'")
+                      .append(escapeJS(change.getInsertedText())).append("');\n");
+                    break;
+                case DELETE_TEXT:
+                    js.append("__deleteText('").append(elementId).append("',")
+                      .append(change.getTextOffset()).append(",")
+                      .append(change.getDeleteCount()).append(");\n");
                     break;
             }
         }
 
         // Caret movement (after DOM updates)
         if (pendingCaretElementId != null && pendingCaretOffset >= 0) {
-            js.append("setCaret('").append(pendingCaretElementId)
+            js.append("__setCaret('").append(pendingCaretElementId)
               .append("',").append(pendingCaretOffset).append(");\n");
             pendingCaretElementId = null;
             pendingCaretOffset = -1;

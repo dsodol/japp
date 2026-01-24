@@ -232,22 +232,22 @@ public class BaseElement {
 
     /**
      * Called when browser proposes input with collapsed selection (caret).
-     * Subclasses override to allow/block.
-     * @return true to allow, false to block
+     * Subclasses override to handle input and return operations.
+     * @return InputResult with operations, or block/allow
      */
-    public boolean handleInput(String inputType, String data, int offset) {
-        return false;  // block by default
+    public InputResult handleInput(String inputType, String data, int offset) {
+        return InputResult.block();
     }
 
     /**
      * Called when browser proposes input with range selection.
      * For same-element selections, anchorOffset and focusOffset define the range.
      * For cross-element selections, focusElementId differs from this element's ID.
-     * @return true to allow, false to block
+     * @return InputResult with operations, or block/allow
      */
-    public boolean handleInputWithSelection(String inputType, String data,
+    public InputResult handleInputWithSelection(String inputType, String data,
             int anchorOffset, String focusElementId, int focusOffset) {
-        return false;  // block by default
+        return InputResult.block();
     }
 
     /**

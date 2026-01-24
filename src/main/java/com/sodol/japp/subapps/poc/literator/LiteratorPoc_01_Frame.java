@@ -115,6 +115,10 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
         autoRefreshCheckbox.setText("Auto-refresh DOM (1s)");
         setupAutoRefresh();
 
+        Button insertTestTextButton = new Button(toolbarArea, SWT.PUSH);
+        insertTestTextButton.setText("Insert Test Text");
+        insertTestTextButton.addListener(SWT.Selection, e -> insertTestText());
+
         // Separator line
         Composite separator = new Composite(this, SWT.NONE);
         separator.setBackground(getDisplay().getSystemColor(SWT.COLOR_BLACK));
@@ -139,6 +143,7 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
     private void createHeavyContent() {
         // Editor (contains WebView)
         editor = new LiteratorEditor(mainSash, SWT.NONE);
+        editor.getTree().setJavaControlledMode(true);
 
         // DOMSourceView (debug - shows Java model)
         sourceView = new DOMSourceView(mainSash, SWT.BORDER);
@@ -264,4 +269,37 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
     }
 
     private static final ObjectMapper JSON = new ObjectMapper();
+
+    // === Test text insertion ===
+
+    private static final String TEST_TEXT = "I haven't written programs for money for quite a while now. The last twenty years or so of my working life, I've mostly been — instead of writing — cleaning up other people's Augean stables. Trying to explain elementary things to \"computer scientists\" who have no idea how anything works in reality. And generally drifting with the current, having long understood that explaining errors to other people is, in 99% of cases, impossible. They don't care about correctness. They don't care about efficiency. They don't care about the interests of the people who will actually use the product. The \"customer\" in the business sense is not the user — and the customer has entirely different interests, usually to embezzle the budget.";
+
+    private void insertTestText() {
+        if (editor == null || editor.getWebView() == null) {
+            log.warn("insertTestText: editor or webView not ready");
+            return;
+        }
+
+        // Execute JS that calls handleInput with the test text at current selection
+        String escapedText = TEST_TEXT.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n");
+        String js = """
+            (function() {
+                const sel = window.getSelection();
+                chrome.webview.hostObjects.sync.caretTracker.handleInput(
+                    'insertText',
+                    '%s',
+                    sel.anchorNode?.nodeType,
+                    sel.anchorNode?.parentElement?.id,
+                    sel.anchorNode?.id,
+                    sel.anchorOffset,
+                    sel.focusNode?.nodeType,
+                    sel.focusNode?.parentElement?.id,
+                    sel.focusNode?.id,
+                    sel.focusOffset
+                );
+            })();
+            """.formatted(escapedText);
+
+        editor.getWebView().executeScript(js, null);
+    }
 }

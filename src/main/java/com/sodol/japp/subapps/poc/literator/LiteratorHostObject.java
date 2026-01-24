@@ -1,10 +1,13 @@
 package com.sodol.japp.subapps.poc.literator;
 
+import com.sodol.japp.subapps.poc.literator.dom_batch_tree.DOMOp;
+import com.sodol.japp.subapps.poc.literator.dom_batch_tree.InputResult;
 import com.sodol.japp.webview2.DS_HostObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.util.List;
 
 /**
  * Host object for Literator editor, exposed to JavaScript as "caretTracker".
@@ -87,40 +90,76 @@ public class LiteratorHostObject extends DS_HostObject {
      *   args[8]: String focusSelfId - focus element's id (null if text node)
      *   args[9]: int focusOffset - offset in focus node
      *
-     * Returns: boolean - true to allow browser default, false to preventDefault()
-     *
-     * JS source:
-     * <pre>{@code
-     * document.addEventListener('beforeinput', (e) => {
-     *     const sel = window.getSelection();
-     *     if (!sel.rangeCount) return;
-     *
-     *     const anchorNode = sel.anchorNode;
-     *     if (!anchorNode) return;
-     *     const anchorNodeType = anchorNode.nodeType;
-     *     const anchorParentId = anchorNode.parentElement ? anchorNode.parentElement.id : null;
-     *     const anchorSelfId = anchorNode.id || null;
-     *
-     *     const focusNode = sel.focusNode;
-     *     if (!focusNode) return;
-     *     const focusNodeType = focusNode.nodeType;
-     *     const focusParentId = focusNode.parentElement ? focusNode.parentElement.id : null;
-     *     const focusSelfId = focusNode.id || null;
-     *
-     *     const allow = chrome.webview.hostObjects.sync.caretTracker.handleInput(
-     *         e.inputType, e.data || '',
-     *         anchorNodeType, anchorParentId, anchorSelfId, sel.anchorOffset,
-     *         focusNodeType, focusParentId, focusSelfId, sel.focusOffset
-     *     );
-     *     if (!allow) e.preventDefault();
-     * });
-     * }</pre>
+     * Returns:
+     *   - true: allow browser default
+     *   - false: block, no ops
+     *   - JSON string: block + execute these ops synchronously
      */
     private Object bridgeHandleInput(Object[] args) {
         if (onHandleInput == null) {
             return false;
         }
-        return onHandleInput.handle(HandleInputArgs.parse(args));
+
+        InputResult result = onHandleInput.handle(HandleInputArgs.parse(args));
+
+        if (result.allowBrowser()) {
+            return true;
+        }
+
+        List<DOMOp> ops = result.ops();
+        if (ops.isEmpty()) {
+            return false;
+        }
+
+        return serializeOps(ops);
+    }
+
+    // === Serialization ===
+
+    private String serializeOps(List<DOMOp> ops) {
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < ops.size(); i++) {
+            if (i > 0) sb.append(",");
+            sb.append(serializeOp(ops.get(i)));
+        }
+        sb.append("]");
+        return sb.toString();
+    }
+
+    private String serializeOp(DOMOp op) {
+        return switch (op) {
+            case DOMOp.InsertText t ->
+                "{\"op\":\"insertText\",\"id\":\"%s\",\"offset\":%d,\"text\":\"%s\"}"
+                    .formatted(t.elementId(), t.offset(), escapeJson(t.text()));
+            case DOMOp.DeleteText t ->
+                "{\"op\":\"deleteText\",\"id\":\"%s\",\"offset\":%d,\"count\":%d}"
+                    .formatted(t.elementId(), t.offset(), t.count());
+            case DOMOp.SetText t ->
+                "{\"op\":\"setText\",\"id\":\"%s\",\"text\":\"%s\"}"
+                    .formatted(t.elementId(), escapeJson(t.text()));
+            case DOMOp.SetCaret t ->
+                "{\"op\":\"setCaret\",\"id\":\"%s\",\"offset\":%d}"
+                    .formatted(t.elementId(), t.offset());
+        };
+    }
+
+    private String escapeJson(String s) {
+        if (s == null || s.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '\\' -> sb.append("\\\\");
+                case '"' -> sb.append("\\\"");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     /**
@@ -148,7 +187,7 @@ public class LiteratorHostObject extends DS_HostObject {
 
     @FunctionalInterface
     public interface HandleInputHandler {
-        boolean handle(HandleInputArgs args);
+        InputResult handle(HandleInputArgs args);
     }
 
     @FunctionalInterface
