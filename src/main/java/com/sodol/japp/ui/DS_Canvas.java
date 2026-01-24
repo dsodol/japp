@@ -215,6 +215,13 @@ public class DS_Canvas extends Canvas {
         this.textColor = GDI32.RGB(r, g, b);
     }
 
+    /**
+     * Set text color using COLORREF value.
+     */
+    public void setTextColor(int colorRef) {
+        this.textColor = colorRef;
+    }
+
     // =========================================================================
     // Paint
     // =========================================================================
@@ -324,7 +331,12 @@ public class DS_Canvas extends Canvas {
     }
 
     private void drawCharImpl(int x, int y, char c, int colorRef) {
-        if (currentHdc == null) return;
+        if (currentHdc == null || currentGC == null) return;
+
+        // Sync font to GC and get fresh HDC
+        currentGC.setFont(fonts.get(currentFontRef.id));
+        long hdc = currentGC.prepareAndGetHandle(true);
+        currentHdc = MemorySegment.ofAddress(hdc);
 
         GDI32.SetTextColor(currentHdc, colorRef);
         charBuffer.set(ValueLayout.JAVA_CHAR, 0, c);
@@ -405,8 +417,16 @@ public class DS_Canvas extends Canvas {
      * Can be called outside paint() cycle.
      */
     public int getTextHeight() {
+        return getTextHeight(currentFontRef);
+    }
+
+    /**
+     * Get the height of text in pixels using specified font.
+     * Can be called outside paint() cycle.
+     */
+    public int getTextHeight(FontRef font) {
         GC gc = new GC(this);
-        gc.setFont(fonts.get(currentFontRef.id));
+        gc.setFont(fonts.get(font.id));
 
         long hdc = gc.prepareAndGetHandle(true);
         MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
@@ -423,6 +443,35 @@ public class DS_Canvas extends Canvas {
 
         gc.dispose();
         return height;
+    }
+
+    /**
+     * Get X position of each character with kerning applied.
+     * Uses GetCharacterPlacementW with GCP_USEKERNING flag.
+     * Can be called outside paint() cycle.
+     *
+     * @param text The text to measure
+     * @param font The font to use for measurement
+     * @return Array where result[i] = X offset of character i from start
+     */
+    public int[] getCharacterPositions(String text, FontRef font) {
+        if (text == null || text.isEmpty()) {
+            return new int[0];
+        }
+
+        GC gc = new GC(this);
+        gc.setFont(fonts.get(font.id));
+
+        long hdc = gc.prepareAndGetHandle(true);
+        MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
+
+        int[] positions;
+        try (Arena tempArena = Arena.ofConfined()) {
+            positions = GDI32.GetCharacterPlacementW(hdcSeg, text, tempArena);
+        }
+
+        gc.dispose();
+        return positions != null ? positions : new int[0];
     }
 
     // =========================================================================

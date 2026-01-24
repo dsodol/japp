@@ -32,6 +32,9 @@ public final class GDI32 {
     // Compression types
     public static final int BI_RGB = 0;
 
+    // GetCharacterPlacement flags
+    public static final int GCP_USEKERNING = 0x0008;
+
     // BITMAPINFOHEADER layout (40 bytes)
     public static final StructLayout BITMAPINFOHEADER = MemoryLayout.structLayout(
             ValueLayout.JAVA_INT.withName("biSize"),           // 0: size of structure (40)
@@ -66,6 +69,25 @@ public final class GDI32 {
             ValueLayout.JAVA_INT.withName("cy")
     );
 
+    // GCP_RESULTSW struct layout (64 bytes on 64-bit Windows)
+    public static final StructLayout GCP_RESULTSW = MemoryLayout.structLayout(
+            ValueLayout.JAVA_INT.withName("lStructSize"),   // 0
+            MemoryLayout.paddingLayout(4),                   // 4: padding for pointer alignment
+            ValueLayout.ADDRESS.withName("lpOutString"),     // 8
+            ValueLayout.ADDRESS.withName("lpOrder"),         // 16
+            ValueLayout.ADDRESS.withName("lpDx"),            // 24
+            ValueLayout.ADDRESS.withName("lpCaretPos"),      // 32
+            ValueLayout.ADDRESS.withName("lpClass"),         // 40
+            ValueLayout.ADDRESS.withName("lpGlyphs"),        // 48
+            ValueLayout.JAVA_INT.withName("nGlyphs"),        // 56
+            ValueLayout.JAVA_INT.withName("nMaxFit")         // 60
+    );
+
+    // GCP_RESULTSW field offsets
+    private static final long OFF_GCP_lStructSize = 0;
+    private static final long OFF_GCP_lpCaretPos = 32;
+    private static final long OFF_GCP_nGlyphs = 56;
+
     // Method handles
     private static final MethodHandle createCompatibleDC;
     private static final MethodHandle createDIBSection;
@@ -82,6 +104,7 @@ public final class GDI32 {
     private static final MethodHandle setDCBrushColor;
     private static final MethodHandle setTextColor;
     private static final MethodHandle rectangle;
+    private static final MethodHandle getCharacterPlacementW;
 
     static {
         GDI32_LIB = SymbolLookup.libraryLookup("gdi32", Arena.global());
@@ -249,6 +272,21 @@ public final class GDI32 {
                         ValueLayout.JAVA_INT,   // top
                         ValueLayout.JAVA_INT,   // right
                         ValueLayout.JAVA_INT    // bottom
+                )
+        );
+
+        // DWORD GetCharacterPlacementW(HDC hdc, LPCWSTR lpString, int nCount,
+        //                              int nMexExtent, LPGCP_RESULTSW lpResults, DWORD dwFlags)
+        getCharacterPlacementW = LINKER.downcallHandle(
+                GDI32_LIB.find("GetCharacterPlacementW").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // DWORD return (width in low word, height in high word)
+                        ValueLayout.ADDRESS,    // hdc
+                        ValueLayout.ADDRESS,    // lpString (wchar_t*)
+                        ValueLayout.JAVA_INT,   // nCount
+                        ValueLayout.JAVA_INT,   // nMexExtent
+                        ValueLayout.ADDRESS,    // lpResults (GCP_RESULTSW*)
+                        ValueLayout.JAVA_INT    // dwFlags
                 )
         );
     }
@@ -558,6 +596,63 @@ public final class GDI32 {
      */
     public static int RGB(int r, int g, int b) {
         return (b << 16) | (g << 8) | r;
+    }
+
+    /**
+     * Get character positions with kerning applied using GetCharacterPlacementW.
+     * Returns the X position of each character relative to the start of the string.
+     *
+     * @param hdc   Device context handle (with font selected)
+     * @param text  The text to measure
+     * @param arena Arena for allocating temporary buffers
+     * @return Array of X positions for each character, or null on failure
+     */
+    public static int[] GetCharacterPlacementW(MemorySegment hdc, String text, Arena arena) {
+        if (text == null || text.isEmpty()) {
+            return new int[0];
+        }
+
+        int len = text.length();
+
+        // Allocate string buffer
+        MemorySegment strBuf = arena.allocate(ValueLayout.JAVA_CHAR, len);
+        for (int i = 0; i < len; i++) {
+            strBuf.setAtIndex(ValueLayout.JAVA_CHAR, i, text.charAt(i));
+        }
+
+        // Allocate lpCaretPos array (int per character)
+        MemorySegment caretPosArray = arena.allocate(ValueLayout.JAVA_INT, len);
+
+        // Allocate and initialize GCP_RESULTSW structure
+        MemorySegment results = arena.allocate(GCP_RESULTSW);
+        results.set(ValueLayout.JAVA_INT, OFF_GCP_lStructSize, (int) GCP_RESULTSW.byteSize());
+        results.set(ValueLayout.ADDRESS, OFF_GCP_lpCaretPos, caretPosArray);
+        results.set(ValueLayout.JAVA_INT, OFF_GCP_nGlyphs, len);  // must set buffer size
+
+        try {
+            int ret = (int) getCharacterPlacementW.invokeExact(
+                    hdc,
+                    strBuf,
+                    len,
+                    0,              // nMexExtent (not used without GCP_MAXEXTENT)
+                    results,
+                    GCP_USEKERNING
+            );
+
+            if (ret == 0) {
+                return null;
+            }
+
+            // Extract caret positions from the array
+            int[] positions = new int[len];
+            for (int i = 0; i < len; i++) {
+                positions[i] = caretPosArray.getAtIndex(ValueLayout.JAVA_INT, i);
+            }
+            return positions;
+
+        } catch (Throwable t) {
+            throw new RuntimeException("GetCharacterPlacementW failed", t);
+        }
     }
 
     /**
