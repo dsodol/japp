@@ -231,4 +231,205 @@ public class DocumentBlock extends StructuralBlockBase {
     public void setLabelFont(DS_Canvas.FontRef labelFont) {
         this.labelFont = labelFont;
     }
+
+    // ========================================================================
+    // CARET
+    // ========================================================================
+
+    /** Caret position: line index into canonicalLines */
+    private int caretLine = 0;
+
+    /** Caret position: character offset within line (boundary position) */
+    private int caretOffset = 0;
+
+    /**
+     * Simple record for caret screen position.
+     */
+    public record CaretPosition(int x, int y, int height) {}
+
+    public int getCaretLine() {
+        return caretLine;
+    }
+
+    public int getCaretOffset() {
+        return caretOffset;
+    }
+
+    /**
+     * Set caret position with bounds checking.
+     */
+    public void setCaretPosition(int line, int offset) {
+        List<Line> lines = canonicalLines;
+        if (lines.isEmpty()) {
+            this.caretLine = 0;
+            this.caretOffset = 0;
+            return;
+        }
+        this.caretLine = Math.max(0, Math.min(line, lines.size() - 1));
+        Line currentLine = lines.get(this.caretLine);
+        this.caretOffset = Math.max(0, Math.min(offset, currentLine.chars.size()));
+    }
+
+    /**
+     * Get caret screen coordinates (x, y, height) for rendering.
+     * Returns null if no lines exist.
+     */
+    public CaretPosition getCaretScreenPosition() {
+        List<Line> lines = canonicalLines;
+        if (lines.isEmpty()) return null;
+
+        // Clamp caret line to valid range
+        int lineIdx = Math.max(0, Math.min(caretLine, lines.size() - 1));
+        Line line = lines.get(lineIdx);
+
+        int x;
+        if (line.chars.isEmpty()) {
+            // Empty line - use a default X (e.g., left margin area)
+            x = 50;  // Approximate content start
+        } else if (caretOffset <= 0) {
+            // Before first char
+            x = line.chars.get(0).x;
+        } else if (caretOffset >= line.chars.size()) {
+            // After last char
+            Char lastChar = line.chars.get(line.chars.size() - 1);
+            x = lastChar.x + lastChar.width;
+        } else {
+            // Between chars - position at left edge of char at offset
+            x = line.chars.get(caretOffset).x;
+        }
+
+        int y = line.y;  // Top of line (absolute)
+        int height = line.height;
+
+        return new CaretPosition(x, y, height);
+    }
+
+    // === Caret Navigation ===
+
+    public void moveCaretLeft() {
+        if (caretOffset > 0) {
+            caretOffset--;
+        } else if (caretLine > 0) {
+            // Wrap to end of previous line
+            caretLine--;
+            Line prevLine = canonicalLines.get(caretLine);
+            caretOffset = prevLine.chars.size();
+        }
+    }
+
+    public void moveCaretRight() {
+        List<Line> lines = canonicalLines;
+        if (lines.isEmpty()) return;
+
+        Line currentLine = lines.get(caretLine);
+        if (caretOffset < currentLine.chars.size()) {
+            caretOffset++;
+        } else if (caretLine < lines.size() - 1) {
+            // Wrap to start of next line
+            caretLine++;
+            caretOffset = 0;
+        }
+    }
+
+    public void moveCaretUp() {
+        if (caretLine > 0) {
+            int targetX = getCaretX();
+            caretLine--;
+            caretOffset = findOffsetForX(caretLine, targetX);
+        }
+    }
+
+    public void moveCaretDown() {
+        List<Line> lines = canonicalLines;
+        if (caretLine < lines.size() - 1) {
+            int targetX = getCaretX();
+            caretLine++;
+            caretOffset = findOffsetForX(caretLine, targetX);
+        }
+    }
+
+    public void moveCaretToLineStart() {
+        caretOffset = 0;
+    }
+
+    public void moveCaretToLineEnd() {
+        List<Line> lines = canonicalLines;
+        if (!lines.isEmpty() && caretLine < lines.size()) {
+            caretOffset = lines.get(caretLine).chars.size();
+        }
+    }
+
+    public void moveCaretToDocumentStart() {
+        caretLine = 0;
+        caretOffset = 0;
+    }
+
+    public void moveCaretToDocumentEnd() {
+        List<Line> lines = canonicalLines;
+        if (!lines.isEmpty()) {
+            caretLine = lines.size() - 1;
+            caretOffset = lines.get(caretLine).chars.size();
+        }
+    }
+
+    /**
+     * Get current caret X position (for vertical movement).
+     */
+    private int getCaretX() {
+        CaretPosition pos = getCaretScreenPosition();
+        return pos != null ? pos.x() : 0;
+    }
+
+    /**
+     * Find best character offset for a target X coordinate on a given line.
+     * Used for up/down navigation to maintain horizontal position.
+     */
+    private int findOffsetForX(int lineIndex, int targetX) {
+        Line line = canonicalLines.get(lineIndex);
+        if (line.chars.isEmpty()) return 0;
+
+        // Find closest boundary position
+        int bestOffset = 0;
+        int bestDistance = Math.abs(line.chars.get(0).x - targetX);
+
+        for (int i = 0; i < line.chars.size(); i++) {
+            Char c = line.chars.get(i);
+            // Check right edge of this char (= left edge of position i+1)
+            int rightEdge = c.x + c.width;
+            int distance = Math.abs(rightEdge - targetX);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestOffset = i + 1;
+            }
+        }
+        return bestOffset;
+    }
+
+    // === Hit Testing ===
+
+    /**
+     * Set caret position from document coordinates (scroll offset already applied).
+     *
+     * @param docX X coordinate in document space
+     * @param docY Y coordinate in document space
+     */
+    public void setCaretFromDocumentPosition(int docX, int docY) {
+        List<Line> lines = canonicalLines;
+        if (lines.isEmpty()) return;
+
+        // Find line containing Y coordinate
+        int targetLine = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            Line line = lines.get(i);
+            int lineBottom = line.y + line.height + line.spacingAfter;
+            if (docY < lineBottom) {
+                targetLine = i;
+                break;
+            }
+            targetLine = i;  // Default to last line if click is below
+        }
+
+        caretLine = targetLine;
+        caretOffset = findOffsetForX(targetLine, docX);
+    }
 }

@@ -1,5 +1,7 @@
 package com.sodol.japp.subapps.poc.dshtml_editor;
 
+import com.sodol.infra.windows.GDI32;
+import com.sodol.infra.windows.User32;
 import com.sodol.japp.subapps.poc.dshtml_editor.blocks.DocumentBlock;
 import com.sodol.japp.subapps.poc.dshtml_editor.blocks.RenderContext;
 import com.sodol.japp.ui.DS_Canvas;
@@ -45,6 +47,15 @@ public class DshtmlEditorBase extends DS_Canvas {
     /** Debug: draw boxes around each character */
     private boolean showCharBoxes = false;
 
+    /** Caret visibility for blinking */
+    private boolean caretVisible = true;
+
+    /** Caret blink interval in milliseconds */
+    private static final int CARET_BLINK_MS = 500;
+
+    /** Caret thickness in pixels */
+    private int caretThickness = 3;
+
     /** Scroll amount per line */
     private static final int SCROLL_INCREMENT = 40;
 
@@ -69,8 +80,39 @@ public class DshtmlEditorBase extends DS_Canvas {
             });
         }
 
-        // Keyboard scrolling
+        // Keyboard handling (caret navigation)
         addListener(SWT.KeyDown, this::handleKeyDown);
+
+        // Mouse click handling (caret positioning)
+        addListener(SWT.MouseDown, this::handleMouseDown);
+
+        // Setup caret blink timer
+        setupCaretBlink();
+    }
+
+    /**
+     * Setup caret blink timer.
+     */
+    private void setupCaretBlink() {
+        Runnable blinkRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (!isDisposed()) {
+                    caretVisible = !caretVisible;
+                    redraw();
+                    getDisplay().timerExec(CARET_BLINK_MS, this);
+                }
+            }
+        };
+        getDisplay().timerExec(CARET_BLINK_MS, blinkRunnable);
+    }
+
+    /**
+     * Reset caret blink - show caret immediately (called on any caret movement).
+     */
+    private void resetCaretBlink() {
+        caretVisible = true;
+        redraw();
     }
 
     /**
@@ -177,16 +219,107 @@ public class DshtmlEditorBase extends DS_Canvas {
     }
 
     private void handleKeyDown(Event e) {
-        int docHeight = document != null ? document.getHeight() : 0;
+        if (document == null) return;
+
+        boolean ctrl = (e.stateMask & SWT.CTRL) != 0;
+
         switch (e.keyCode) {
+            // Page scrolling (no caret movement)
             case SWT.PAGE_UP -> setScrollY(scrollY - getCanvasHeight());
             case SWT.PAGE_DOWN -> setScrollY(scrollY + getCanvasHeight());
-            case SWT.HOME -> setScrollY(0);
-            case SWT.END -> setScrollY(docHeight);
-            case SWT.ARROW_UP -> setScrollY(scrollY - SCROLL_INCREMENT);
-            case SWT.ARROW_DOWN -> setScrollY(scrollY + SCROLL_INCREMENT);
-            case SWT.ARROW_LEFT -> setScrollX(scrollX - SCROLL_INCREMENT);
-            case SWT.ARROW_RIGHT -> setScrollX(scrollX + SCROLL_INCREMENT);
+
+            // Caret navigation
+            case SWT.ARROW_LEFT -> {
+                document.moveCaretLeft();
+                resetCaretBlink();
+                ensureCaretVisible();
+            }
+            case SWT.ARROW_RIGHT -> {
+                document.moveCaretRight();
+                resetCaretBlink();
+                ensureCaretVisible();
+            }
+            case SWT.ARROW_UP -> {
+                document.moveCaretUp();
+                resetCaretBlink();
+                ensureCaretVisible();
+            }
+            case SWT.ARROW_DOWN -> {
+                document.moveCaretDown();
+                resetCaretBlink();
+                ensureCaretVisible();
+            }
+            case SWT.HOME -> {
+                if (ctrl) {
+                    document.moveCaretToDocumentStart();
+                } else {
+                    document.moveCaretToLineStart();
+                }
+                resetCaretBlink();
+                ensureCaretVisible();
+            }
+            case SWT.END -> {
+                if (ctrl) {
+                    document.moveCaretToDocumentEnd();
+                } else {
+                    document.moveCaretToLineEnd();
+                }
+                resetCaretBlink();
+                ensureCaretVisible();
+            }
+        }
+    }
+
+    /**
+     * Handle mouse click - position caret at click location.
+     */
+    private void handleMouseDown(Event e) {
+        if (document == null) return;
+
+        // Get physical cursor position (avoids SWT DPI scaling issues)
+        int[] screenPos = User32.GetPhysicalCursorPos();
+        if (screenPos == null) return;
+
+        // Convert screen coords to client (window) coords
+        int[] clientPos = User32.ScreenToClient(handle, screenPos[0], screenPos[1]);
+        if (clientPos == null) return;
+
+        // Convert client coords to document coords (add scroll offset)
+        int docX = clientPos[0] + scrollX;
+        int docY = clientPos[1] + scrollY;
+
+        document.setCaretFromDocumentPosition(docX, docY);
+        resetCaretBlink();
+        setFocus();  // Ensure keyboard focus
+    }
+
+    /**
+     * Scroll to ensure caret is visible.
+     */
+    private void ensureCaretVisible() {
+        if (document == null) return;
+
+        DocumentBlock.CaretPosition pos = document.getCaretScreenPosition();
+        if (pos == null) return;
+
+        int caretY = pos.y();
+        int caretHeight = pos.height();
+        int viewHeight = getCanvasHeight();
+
+        // Vertical scrolling
+        if (caretY < scrollY) {
+            setScrollY(caretY);
+        } else if (caretY + caretHeight > scrollY + viewHeight) {
+            setScrollY(caretY + caretHeight - viewHeight);
+        }
+
+        // Horizontal scrolling
+        int caretX = pos.x();
+        int viewWidth = getCanvasWidth();
+        if (caretX < scrollX) {
+            setScrollX(caretX - 20);  // Small margin
+        } else if (caretX > scrollX + viewWidth - 20) {
+            setScrollX(caretX - viewWidth + 40);
         }
     }
 
@@ -210,5 +343,43 @@ public class DshtmlEditorBase extends DS_Canvas {
                 scrollY
         );
         document.render(ctx);
+
+        // Draw caret on top of everything
+        drawCaret();
+    }
+
+    /**
+     * Draw the caret (blinking cursor).
+     */
+    private void drawCaret() {
+        if (document == null) return;
+
+        DocumentBlock.CaretPosition pos = document.getCaretScreenPosition();
+        if (pos == null) return;
+
+        if (caretVisible) {
+            int x = pos.x() - scrollX;
+            int y = pos.y() - scrollY;
+            int height = pos.height();
+
+            // Draw caret as filled rectangle with configurable thickness
+            int caretColor = GDI32.RGB(0, 0, 0);
+            fillRect(x, y, caretThickness, height, caretColor);
+        }
+    }
+
+    /**
+     * Set caret thickness in pixels.
+     */
+    public void setCaretThickness(int thickness) {
+        this.caretThickness = thickness;
+        redraw();
+    }
+
+    /**
+     * Get current caret thickness.
+     */
+    public int getCaretThickness() {
+        return caretThickness;
     }
 }

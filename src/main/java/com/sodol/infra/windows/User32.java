@@ -82,6 +82,7 @@ public final class User32 {
     private static final MethodHandle setWindowLongW;
     private static final MethodHandle setWindowPos;
     private static final MethodHandle getClientRect;
+    private static final MethodHandle screenToClient;
 
     // EnumWindows callback descriptor: BOOL CALLBACK EnumWindowsProc(HWND, LPARAM)
     private static final FunctionDescriptor ENUM_WINDOWS_CALLBACK = FunctionDescriptor.of(
@@ -266,6 +267,17 @@ public final class User32 {
                         ValueLayout.JAVA_INT,   // BOOL return
                         ValueLayout.ADDRESS,    // hWnd
                         ValueLayout.ADDRESS     // lpRect
+                )
+        );
+
+        // BOOL ScreenToClient(HWND hWnd, LPPOINT lpPoint)
+        // POINT is struct { LONG x, LONG y } - two 32-bit ints
+        screenToClient = LINKER.downcallHandle(
+                USER32.find("ScreenToClient").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // BOOL return
+                        ValueLayout.ADDRESS,    // hWnd
+                        ValueLayout.ADDRESS     // lpPoint
                 )
         );
 
@@ -719,6 +731,33 @@ public final class User32 {
             return null;
         } catch (Throwable t) {
             throw new RuntimeException("GetClientRect failed", t);
+        }
+    }
+
+    /**
+     * Convert screen coordinates to client coordinates.
+     *
+     * @param hwnd Window handle
+     * @param screenX Screen X coordinate
+     * @param screenY Screen Y coordinate
+     * @return int[2] with {clientX, clientY} or null on failure
+     */
+    public static int[] ScreenToClient(long hwnd, int screenX, int screenY) {
+        try (Arena arena = Arena.ofConfined()) {
+            // POINT struct: two 32-bit LONGs (x, y)
+            MemorySegment point = arena.allocate(8);  // 2 * 4 bytes
+            point.set(ValueLayout.JAVA_INT, 0, screenX);
+            point.set(ValueLayout.JAVA_INT, 4, screenY);
+            MemorySegment hwndSeg = MemorySegment.ofAddress(hwnd);
+            int result = (int) screenToClient.invokeExact(hwndSeg, point);
+            if (result != 0) {
+                int clientX = point.get(ValueLayout.JAVA_INT, 0);
+                int clientY = point.get(ValueLayout.JAVA_INT, 4);
+                return new int[] { clientX, clientY };
+            }
+            return null;
+        } catch (Throwable t) {
+            throw new RuntimeException("ScreenToClient failed", t);
         }
     }
 
