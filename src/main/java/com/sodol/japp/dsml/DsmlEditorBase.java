@@ -202,7 +202,6 @@ public class DsmlEditorBase extends DS_Canvas {
         try {
 
             RenderContext rc = document.calcDimensions(null);
-            rc.currentLeftIndent = 0;
             rc.y = 0;
             document.render(rc);
 

@@ -32,12 +32,16 @@ public class StructuralBlock extends TextBlock {
         if (showBorder) {
             drawBlockBorder(rc);
             rc.y += getDocument().getBorderLineThickness() + getDocument().getBorderTitleHeight();
-            rc.currentLeftIndent += getDocument().getBorderLineThickness()+ getDocument().getLeftBorderMargin();
+            rc.pushLeft(getDocument().getBorderLineThickness()+ getDocument().getLeftBorderMargin());
+            rc.pushRight(getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin());
         }
 
         for (TextBlock child:children) {
             child.render(rc);
         }
+
+        rc.leftIndent.pop();
+        rc.rightIndent.pop();
 
         if (showBorder) {
             rc.y += getDocument().getBorderLineThickness() + getDocument().getBottomBorderMargin();
@@ -48,7 +52,7 @@ public class StructuralBlock extends TextBlock {
         //int x = offsetX - scrollX;
         //int y = offsetY - scrollY;
 
-        int x = rc.currentLeftIndent;
+        int x = rc.leftIndent.peek();
 
         int y = rc.y;
 
@@ -85,7 +89,7 @@ public class StructuralBlock extends TextBlock {
 
         calcMinDimensions();
 
-        int w = rc.width - rc.currentLeftIndent -rc.currentRightIndent -1;
+        int w = rc.width - rc.leftIndent.peek() -rc.rightIndent.peek() -1;
 
         if (w<minWidth) {
             w = minWidth;
@@ -96,8 +100,8 @@ public class StructuralBlock extends TextBlock {
         this.height = 0;
 
         if (showBorder) {
-            rc.currentLeftIndent += getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin();
-            rc.currentRightIndent += getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin();
+            rc.pushLeft(getDocument().getBorderLineThickness()+ getDocument().getLeftBorderMargin());
+            rc.pushRight(getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin());
         }
 
         for (TextBlock child:children) {
@@ -108,6 +112,9 @@ public class StructuralBlock extends TextBlock {
         if (showBorder) {
             this.height += getBorderH();
         }
+
+        rc.leftIndent.pop();
+        rc.rightIndent.pop();
 
         return rc;
     }

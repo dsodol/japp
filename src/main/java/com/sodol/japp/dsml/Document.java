@@ -134,7 +134,6 @@ public class Document extends StructuralBlock {
         rc.width = getDsCanvas().getPhysicalWidth();
         rc.height = getDsCanvas().getPhysicalWidth();
         rc.y = 0;
-        rc.currentLeftIndent = 0;
 
         super.calcDimensions(rc);
 

@@ -104,17 +104,27 @@ public class CharGrid {
             }
         }
 
-        protected void recalcWidth() {
-            if (next == null || next.fontRef != this.fontRef) {
-                this.width = fontRef.getCanvas().getCharWidth(ch);
-                return;
-            }
+        protected void calcWidthFromPair(char secondChar) {
             StringBuilder sb = new StringBuilder();
             sb.append(this.ch);
-            sb.append(next.ch);
+            sb.append(secondChar);
             String s = sb.toString();
             int[] widths = fontRef.getCanvas().getCharacterPositions(s, fontRef);
             this.width = widths[0];
+
+        }
+
+        protected void recalcWidth() {
+            if (next == null) {
+                calcWidthFromPair(',');
+                return;
+            }
+
+            if (next.fontRef != this.fontRef) {
+                calcWidthFromPair(',');
+            }
+
+            calcWidthFromPair(next.ch);
         }
 
         public char getCh() {

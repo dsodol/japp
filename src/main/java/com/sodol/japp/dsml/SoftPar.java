@@ -56,14 +56,17 @@ public class SoftPar extends StructuralBlock {
 
     @Override
     public RenderContext calcDimensions(RenderContext rc) {
+
+        super.calcDimensions(rc);
+
         int w = 0;
         CharGrid.CharGridBox box = firstLine.firstBox;
         while (box!=null) {
             w += box.getWidth();
-            this.height = box.getHeight();
             box = box.getNext();
         }
-        this.width = w;
+        //this.width = w;
+        this.height += firstLine.height;
         return rc;
     }
 
@@ -73,12 +76,13 @@ public class SoftPar extends StructuralBlock {
         if (showBorder) {
             drawBlockBorder(rc);
             rc.y += getDocument().getBorderLineThickness() + getDocument().getBorderTitleHeight();
-            rc.currentLeftIndent += getDocument().getBorderLineThickness()+ getDocument().getLeftBorderMargin();
+            rc.pushLeft(getDocument().getBorderLineThickness()+ getDocument().getLeftBorderMargin());
+            rc.pushRight(getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin());
         }
 
         CharGrid.CharGridBox box = firstLine.firstBox;
         while (box != null) {
-            box.render(getDsCanvas(), rc.currentLeftIndent + box.getX(), rc.y);
+            box.render(getDsCanvas(), rc.leftIndent.peek() + box.getX(), rc.y);
             box = box.getNext();
         }
         rc.y += firstLine.height;
@@ -87,6 +91,8 @@ public class SoftPar extends StructuralBlock {
             rc.y += getDocument().getBorderLineThickness() + getDocument().getBottomBorderMargin();
         }
 
+        rc.leftIndent.pop();
+        rc.rightIndent.pop();
     }
 
     public void parseNode(Node node, FontData fontData) {
