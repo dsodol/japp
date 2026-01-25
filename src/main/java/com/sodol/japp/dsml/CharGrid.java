@@ -3,10 +3,8 @@ package com.sodol.japp.dsml;
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.DS_Canvas;
 
-import java.util.ArrayList;
-import java.util.LinkedList;
 
-public class CharGrid extends ArrayList<CharGrid.CharGridLine> {
+public class CharGrid {
 
     /*
         The char box always exists in a grid.
@@ -40,7 +38,7 @@ public class CharGrid extends ArrayList<CharGrid.CharGridLine> {
             this.column = column;
             this.x = x;
             this.fontRef = fontRef;
-            this.width = fontRef.getMetrics().aveCharWidth();
+            this.width = fontRef.getCanvas().getCharWidth(ch);
         }
 
         public int getHeight() {
@@ -51,12 +49,39 @@ public class CharGrid extends ArrayList<CharGrid.CharGridLine> {
             return next;
         }
 
-        public void setNext(CharGridBox next) {
-            if (this.next == next) {
-                return;
+        public CharGridBox getPrevious() {
+            return previous;
+        }
+
+        // It is assumed that the successor is not linked
+        public void addSuccessor(CharGridBox successor) {
+            if (this.next != null) {
+                this.next.previous = successor;
+                successor.next = this.next;
+                successor.recalcWidth();
             }
-            this.next = next;
-            if (next.fontRef!=this.fontRef) {
+            successor.previous = this;
+            this.next = successor;
+            recalcWidth();
+            recalcPosition();
+        }
+
+        public void recalcPosition() {
+            if (previous==null) {
+                x = 0;
+                column = 1;
+            }
+            else {
+                x = previous.x + previous.getWidth();
+                column = previous.column + 1;
+            }
+            if (next!=null) {
+                next.recalcPosition();
+            }
+        }
+
+        protected void recalcWidth() {
+            if (next == null || next.fontRef != this.fontRef) {
                 this.width = fontRef.getCanvas().getCharWidth(ch);
                 return;
             }
@@ -66,18 +91,6 @@ public class CharGrid extends ArrayList<CharGrid.CharGridLine> {
             String s = sb.toString();
             int[] widths = fontRef.getCanvas().getCharacterPositions(s, fontRef);
             this.width = widths[0];
-        }
-
-        public CharGridBox getPrevious() {
-            return previous;
-        }
-
-        public void setPrevious(CharGridBox previous) {
-            if (this.previous==previous) {
-                return;
-            }
-            this.previous = previous;
-            previous.setNext(this);
         }
 
         public char getCh() {
@@ -119,6 +132,9 @@ public class CharGrid extends ArrayList<CharGrid.CharGridLine> {
 
     public class CharGridLine {
 
+        protected CharGridLine previous;
+        protected CharGridLine next;
+
         protected CharGridBox firstBox;
         protected CharGridBox lastBox;
 
@@ -135,24 +151,62 @@ public class CharGrid extends ArrayList<CharGrid.CharGridLine> {
             }
         }
 
-        public void append(char ch, DS_Canvas.FontRef fontRef) {
-            CharGridBox box = new CharGridBox(ch, fontRef);
-            box.width = fontRef.getCanvas().getCharWidth(ch);
-            if (firstBox==null) {
+        public void append(CharGridBox box) {
+            if (firstBox == null) {
                 firstBox = box;
                 lastBox = box;
-            }
-            else {
-                box.setPrevious(lastBox);
+                box.recalcPosition();
+            } else {
+                lastBox.addSuccessor(box);
                 lastBox = box;
             }
             calcHeight();
         }
 
+        public void append(char ch, DS_Canvas.FontRef fontRef) {
+            append(new CharGridBox(ch, fontRef));
+        }
+
+        public CharGridLine getNext() {
+            return next;
+        }
+
+        public CharGridLine getPrevious() {
+            return previous;
+        }
+
+        public void addSuccessor(CharGridLine newLine) {
+            if (this.next != null) {
+                this.next.previous = newLine;
+                newLine.next = this.next;
+            }
+            this.next = newLine;
+            newLine.previous = this;
+        }
+
+        public CharGridLine addSuccessor() {
+            CharGridLine newLine = new CharGridLine();
+            addSuccessor(newLine);
+            return newLine;
+        }
     }
 
+
+    protected CharGridLine firstLine;
+    protected CharGridLine lastLine;
+
+
     public CharGridLine add() {
-        return new CharGridLine();
+        CharGridLine line = new CharGridLine();
+        if (firstLine == null) {
+            firstLine = line;
+            lastLine = line;
+            return line;
+        }
+        lastLine.addSuccessor(line);
+        lastLine = line;
+        return line;
     }
+
 
 }

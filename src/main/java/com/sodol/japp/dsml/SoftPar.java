@@ -5,10 +5,18 @@ import java.util.List;
 
 public class SoftPar extends TextBlock {
 
-    protected final List<CharGrid.CharGridLine> lines = new ArrayList<>();
+    CharGrid.CharGridLine firstLine;
 
     public SoftPar(TextBlock parent) {
         super(parent);
+        CharGrid.CharGridLine previousLine = getParent().getPreviousCharGridLine(this);
+        if (previousLine == null) {
+            firstLine = getCharGrid().add();
+        }
+        else {
+            firstLine = previousLine.addSuccessor();
+        }
+        new EOL(this);
     }
 
     @Override
@@ -16,4 +24,12 @@ public class SoftPar extends TextBlock {
         return "div";
     }
 
+    void onChildTextRunAddedCharBox(TextRun textRun, int pos, CharGrid.CharGridBox box) {
+        firstLine.append(box);
+    }
+
+    @Override
+    protected CharGrid.CharGridLine getLastCharGridLine() {
+        return firstLine;
+    }
 }

@@ -6,7 +6,7 @@ import java.util.List;
 public class TextRun extends TextBlock {
     private final List<CharGrid.CharGridBox> boxes = new ArrayList<>();
 
-    public TextRun(TextBlock parent) {
+    public TextRun(SoftPar parent) {
         super(parent);
     }
 
@@ -37,7 +37,7 @@ public class TextRun extends TextBlock {
     }
 
     @Override
-    public TextRun getFirstSpan() {
+    public TextRun getFirstTextRun() {
         return this;
     }
 
@@ -50,5 +50,11 @@ public class TextRun extends TextBlock {
     public void append(char ch) {
         CharGrid.CharGridBox box = new CharGrid.CharGridBox(ch, this.getFontRef());
         boxes.add(box);
+        getParent().onChildTextRunAddedCharBox(this, boxes.size()-1, box);
+    }
+
+    @Override
+    public SoftPar getParent() {
+        return (SoftPar)parent;
     }
 }

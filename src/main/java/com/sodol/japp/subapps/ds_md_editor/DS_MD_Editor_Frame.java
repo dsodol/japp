@@ -44,7 +44,7 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         document.init();
         dsmlEditorBaseWithToolbar.setDocument(document);
 
-        document.getFirstSpan().append("Haha");
+        document.getFirstTextRun().append("Haha");
 
         log.info("\n"+document.toHtml());
 

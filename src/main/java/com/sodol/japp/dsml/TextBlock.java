@@ -129,9 +129,9 @@ public class TextBlock {
                 .replace("\"", "&quot;");
     }
 
-    public TextRun getFirstSpan() {
+    public TextRun getFirstTextRun() {
         for (TextBlock child:children) {
-            TextRun textRun = child.getFirstSpan();
+            TextRun textRun = child.getFirstTextRun();
             if (textRun !=null) {
                 return textRun;
             }
@@ -160,5 +160,30 @@ public class TextBlock {
 
     public CharGrid getCharGrid() {
         return getRoot().getCharGrid();
+    }
+
+    public CharGrid.CharGridLine getPreviousCharGridLine(TextBlock targetChild) {
+        if (targetChild == children.get(0)) {
+            return parent.getPreviousCharGridLine(this);
+        }
+        for (int i=1; i<children.size()-1; i++) {
+            TextBlock child = children.get(i);
+            if (child==targetChild) {
+                return children.get(i-1).getLastCharGridLine();
+            }
+        }
+        throw new RuntimeException();
+    }
+
+    protected CharGrid.CharGridLine getLastCharGridLine() {
+        return null;
+    }
+
+    public String getId() {
+        return id;
+    }
+
+    public TextBlock getParent() {
+        return parent;
     }
 }

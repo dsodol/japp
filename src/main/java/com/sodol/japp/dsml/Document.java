@@ -25,7 +25,7 @@ public class Document extends TextBlock {
     public Document(DS_Canvas dsCanvas) {
         super(null, "__document");
         this.dsCanvas = dsCanvas;
-        dsCanvas.registerFont(new FontData("Segoe UI", 12, 0));
+        this.fontRef = dsCanvas.registerFont(new FontData("Segoe UI", 12, 0));
     }
 
     public void init() {
@@ -77,5 +77,13 @@ public class Document extends TextBlock {
     @Override
     public CharGrid getCharGrid() {
         return charGrid;
+    }
+
+    @Override
+    public CharGrid.CharGridLine getPreviousCharGridLine(TextBlock targetChild) {
+        if (targetChild==children.get(0)) {
+            return null;
+        }
+        return super.getPreviousCharGridLine(targetChild);
     }
 }

@@ -37,10 +37,16 @@ public class DS_MD_Editor_Subapp extends Subapp {
     }
 
     public DS_MD_Editor_Frame createNewFrame() {
-        DS_MD_Editor_Frame frame = new DS_MD_Editor_Frame(this);
-        //frames.put()
-        this.getApp().route(frame, frame.getDefaultPanel());
-        return frame;
+        DS_MD_Editor_Frame frame = null;
+        try {
+            frame = new DS_MD_Editor_Frame(this);
+            this.getApp().route(frame, frame.getDefaultPanel());
+            //frames.put()
+            return frame;
+        } catch (Exception e) {
+            log.error("Cannot create frame", e);
+        }
+        return null;
     }
 
     @Override

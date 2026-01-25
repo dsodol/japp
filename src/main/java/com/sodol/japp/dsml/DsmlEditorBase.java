@@ -65,6 +65,8 @@ public class DsmlEditorBase extends DS_Canvas {
     /** Scroll amount per line */
     private static final int SCROLL_INCREMENT = 40;
 
+    protected boolean invalid = false;
+
     public DsmlEditorBase(Composite parent, int style, FontData defaultFont) {
         super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);
 
@@ -190,29 +192,42 @@ public class DsmlEditorBase extends DS_Canvas {
     protected void paint() {
         super.paint();  // Fill background
 
+        if (invalid) {
+            return;
+        }
+
         if (document == null) {
             return;
         }
 
-        int x = 0;
-        int y = 0;
+        try {
+            int x = 0;
+            int y = 0;
 
-        for (int i=0; i<document.charGrid.size()-1; i++) {
-            CharGrid.CharGridLine line = document.charGrid.get(i);
+            int i=0;
 
-            int j=0;
-            CharGrid.CharGridBox box = line.firstBox;
-            while (box!=null) {
-                setFont(box.fontRef);
-                drawChar(x, y, box.ch);
-                x += box.getWidth();
-                box = box.getNext();
+            CharGrid.CharGridLine line = document.charGrid.firstLine;
+
+            while (line!=null) {
+                int j=0;
+                CharGrid.CharGridBox box = line.firstBox;
+                while (box!=null) {
+                    setFont(box.fontRef);
+                    setTextColor(GDI32.RGB(0, 0, 0));
+                    drawChar(x, y, box.ch);
+                    x += box.getWidth();
+                    box = box.getNext();
+                }
+
+                y+=line.firstBox.getHeight();
+
+                line = line.next;
             }
 
-            y+=line.firstBox.getHeight();
+        } catch (Exception e) {
+            log.error("Cannot paint", e);
+            invalid = true;
         }
-
-        document.charGrid.getFirst();
 
     }
 
