@@ -67,19 +67,20 @@ public class ClaudeSubapp extends Subapp implements DS_SingleRowCfg {
      * Create the Claude toolbar button.
      */
     private void createToolbarButton() {
-        Composite section = app.getToolbar().getSectionLeft();
-        toolbarButton = new Button(section, SWT.PUSH | SWT.FLAT);
-
-        // Load spark icon
         Image sparkIcon = app.getIconCache().get(IconCache.SPARK);
         if (sparkIcon != null) {
-            toolbarButton.setImage(sparkIcon);
+            toolbarButton = app.getToolbar().getSubappsSection().addButton(
+                    sparkIcon,
+                    "New Claude",
+                    this::createNew
+            );
         } else {
-            toolbarButton.setText("C");
+            toolbarButton = app.getToolbar().getSubappsSection().addButton(
+                    "C",
+                    "New Claude",
+                    this::createNew
+            );
         }
-        toolbarButton.setToolTipText("New Claude");
-        toolbarButton.addListener(SWT.Selection, e -> createNew());
-        app.getToolbar().layout(true);
         log.debug("Added Claude button to toolbar");
     }
 

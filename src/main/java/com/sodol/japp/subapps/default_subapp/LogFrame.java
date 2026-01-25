@@ -165,8 +165,8 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         log.debug("LogFrame created and listening for log events");
 
         // Create status bar section
-        Composite statusSection = getApp().getStatusBar().addLeftSection();
-        statusLabel = new Label(statusSection, SWT.NONE);
+        var statusSection = getApp().getStatusBar().addLeftSection();
+        statusLabel = new Label(statusSection.getComposite(), SWT.NONE);
         statusLabel.setText("");
         updateStatusBar();
     }

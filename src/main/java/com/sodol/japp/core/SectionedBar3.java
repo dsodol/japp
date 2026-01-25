@@ -3,6 +3,7 @@ package com.sodol.japp.core;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.FontData;
+import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.layout.RowLayout;
@@ -16,12 +17,12 @@ import java.util.Set;
 public class SectionedBar3 extends Composite {
 
     protected Font font;
-    protected Composite sectionLeft;
-    protected Composite sectionCenter;
-    protected Composite sectionRight;
+    protected ToolbarSection sectionLeft;
+    protected ToolbarSection sectionCenter;
+    protected ToolbarSection sectionRight;
 
-    protected List<Composite> leftSections = new ArrayList<>();
-    protected List<Composite> rightSections = new ArrayList<>();
+    protected List<ToolbarSection> leftSections = new ArrayList<>();
+    protected List<ToolbarSection> rightSections = new ArrayList<>();
     protected Set<Label> separators = new HashSet<>();
 
     public SectionedBar3(Composite parent, FontData fontData) {
@@ -38,41 +39,44 @@ public class SectionedBar3 extends Composite {
         setLayout(layout);
 
         // Left section
-        sectionLeft = new Composite(this, SWT.NONE);
-        sectionLeft.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
+        Composite leftComp = new Composite(this, SWT.NONE);
+        leftComp.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
         RowLayout rlLeft = new RowLayout(SWT.HORIZONTAL);
         rlLeft.center = true;
         rlLeft.marginTop = 0;
         rlLeft.marginBottom = 0;
         rlLeft.marginLeft = 0;
         rlLeft.marginRight = 0;
-        sectionLeft.setLayout(rlLeft);
+        leftComp.setLayout(rlLeft);
+        sectionLeft = new ToolbarSection(leftComp);
 
         createSeparator();
 
         // Center section - left aligned, grabs space
-        sectionCenter = new Composite(this, SWT.NONE);
-        sectionCenter.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        Composite centerComp = new Composite(this, SWT.NONE);
+        centerComp.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
         RowLayout rlCenter = new RowLayout(SWT.HORIZONTAL);
         rlCenter.center = true;
         rlCenter.marginTop = 0;
         rlCenter.marginBottom = 0;
         rlCenter.marginLeft = 0;
         rlCenter.marginRight = 0;
-        sectionCenter.setLayout(rlCenter);
+        centerComp.setLayout(rlCenter);
+        sectionCenter = new ToolbarSection(centerComp);
 
         createSeparator();
 
         // Right section
-        sectionRight = new Composite(this, SWT.NONE);
-        sectionRight.setLayoutData(new GridData(SWT.RIGHT, SWT.CENTER, false, false));
+        Composite rightComp = new Composite(this, SWT.NONE);
+        rightComp.setLayoutData(new GridData(SWT.RIGHT, SWT.CENTER, false, false));
         RowLayout rlRight = new RowLayout(SWT.HORIZONTAL);
         rlRight.center = true;
         rlRight.marginTop = 0;
         rlRight.marginBottom = 0;
         rlRight.marginLeft = 0;
         rlRight.marginRight = 0;
-        sectionRight.setLayout(rlRight);
+        rightComp.setLayout(rlRight);
+        sectionRight = new ToolbarSection(rightComp);
 
         requestLayout();
     }
@@ -99,17 +103,18 @@ public class SectionedBar3 extends Composite {
      * Adds a new section to the right of existing left sections.
      * The section is owned by the caller.
      */
-    public Composite addLeftSection() {
+    public ToolbarSection addLeftSection() {
         // Create the new section
-        Composite section = createSectionComposite(SWT.LEFT);
+        Composite comp = createSectionComposite(SWT.LEFT);
+        ToolbarSection section = new ToolbarSection(comp);
         leftSections.add(section);
 
         // Create separator after section
         Label sep = createSeparator();
 
         // Position: section then separator before sectionCenter
-        section.moveAbove(sectionCenter);
-        sep.moveAbove(sectionCenter);
+        comp.moveAbove(sectionCenter.getComposite());
+        sep.moveAbove(sectionCenter.getComposite());
 
         updateColumnCount();
         requestLayout();
@@ -120,17 +125,18 @@ public class SectionedBar3 extends Composite {
      * Adds a new section to the left of existing right sections.
      * The section is owned by the caller.
      */
-    public Composite addRightSection() {
+    public ToolbarSection addRightSection() {
         // Create the new section
-        Composite section = createSectionComposite(SWT.RIGHT);
+        Composite comp = createSectionComposite(SWT.RIGHT);
+        ToolbarSection section = new ToolbarSection(comp);
         rightSections.add(0, section); // Insert at beginning of list
 
         // Create separator after section
         Label sep = createSeparator();
 
         // Position: section then separator before sectionRight
-        section.moveAbove(sectionRight);
-        sep.moveAbove(sectionRight);
+        comp.moveAbove(sectionRight.getComposite());
+        sep.moveAbove(sectionRight.getComposite());
 
         updateColumnCount();
         requestLayout();
@@ -164,14 +170,14 @@ public class SectionedBar3 extends Composite {
         applyFontRecursive(this, font);
         updateSeparatorHeights();
         if (old != null && !old.isDisposed()) old.dispose();
-        sectionLeft.layout(true, true);
-        sectionCenter.layout(true, true);
-        sectionRight.layout(true, true);
-        for (Composite section : leftSections) {
-            section.layout(true, true);
+        sectionLeft.getComposite().layout(true, true);
+        sectionCenter.getComposite().layout(true, true);
+        sectionRight.getComposite().layout(true, true);
+        for (ToolbarSection section : leftSections) {
+            section.getComposite().layout(true, true);
         }
-        for (Composite section : rightSections) {
-            section.layout(true, true);
+        for (ToolbarSection section : rightSections) {
+            section.getComposite().layout(true, true);
         }
         layout(true, true);
         getParent().layout(true, true);
@@ -198,15 +204,15 @@ public class SectionedBar3 extends Composite {
         }
     }
 
-    public Composite getSectionLeft() {
+    public ToolbarSection getSectionLeft() {
         return sectionLeft;
     }
 
-    public Composite getSectionCenter() {
+    public ToolbarSection getSectionCenter() {
         return sectionCenter;
     }
 
-    public Composite getSectionRight() {
+    public ToolbarSection getSectionRight() {
         return sectionRight;
     }
 
@@ -214,52 +220,115 @@ public class SectionedBar3 extends Composite {
      * Demo method showing how to use sections and dynamic section insertion.
      */
     public void populateDemo() {
-        // Left section content
-        Label leftLabel = new Label(getSectionLeft(), SWT.NONE);
-        leftLabel.setText("Left");
-        Button leftBtn = new Button(getSectionLeft(), SWT.PUSH);
-        leftBtn.setText("Btn");
-        Combo leftCombo = new Combo(getSectionLeft(), SWT.DROP_DOWN | SWT.READ_ONLY);
+        // Left section content - using convenience methods
+        getSectionLeft().addLabel("Left");
+        getSectionLeft().addButton("Btn", "Left button", () -> {});
+        // Combo needs direct access
+        Combo leftCombo = new Combo(getSectionLeft().getComposite(), SWT.DROP_DOWN | SWT.READ_ONLY);
         leftCombo.add("Option 1");
         leftCombo.select(0);
 
         // Center section content
-        Label centerLabel = new Label(getSectionCenter(), SWT.NONE);
-        centerLabel.setText("Center");
-        Button centerBtn = new Button(getSectionCenter(), SWT.PUSH);
-        centerBtn.setText("Btn");
-        Combo centerCombo = new Combo(getSectionCenter(), SWT.DROP_DOWN | SWT.READ_ONLY);
+        getSectionCenter().addLabel("Center");
+        getSectionCenter().addButton("Btn", "Center button", () -> {});
+        Combo centerCombo = new Combo(getSectionCenter().getComposite(), SWT.DROP_DOWN | SWT.READ_ONLY);
         centerCombo.add("Option 1");
         centerCombo.select(0);
 
         // Right section content
-        Label rightLabel = new Label(getSectionRight(), SWT.NONE);
-        rightLabel.setText("Right");
-        Button rightBtn = new Button(getSectionRight(), SWT.PUSH);
-        rightBtn.setText("Btn");
-        Combo rightCombo = new Combo(getSectionRight(), SWT.DROP_DOWN | SWT.READ_ONLY);
+        getSectionRight().addLabel("Right");
+        getSectionRight().addButton("Btn", "Right button", () -> {});
+        Combo rightCombo = new Combo(getSectionRight().getComposite(), SWT.DROP_DOWN | SWT.READ_ONLY);
         rightCombo.add("Option 1");
         rightCombo.select(0);
 
         // Add a left section (appears after the original left section)
-        Composite extraLeft = addLeftSection();
-        Label extraLeftLabel = new Label(extraLeft, SWT.NONE);
-        extraLeftLabel.setText("L2");
-        Button extraLeftBtn = new Button(extraLeft, SWT.PUSH);
-        extraLeftBtn.setText("L2Btn");
+        ToolbarSection extraLeft = addLeftSection();
+        extraLeft.addLabel("L2");
+        extraLeft.addButton("L2Btn", "L2 button", () -> {});
 
         // Add another left section (appears after L2)
-        Composite extraLeft2 = addLeftSection();
-        Label extraLeft2Label = new Label(extraLeft2, SWT.NONE);
-        extraLeft2Label.setText("L3");
+        ToolbarSection extraLeft2 = addLeftSection();
+        extraLeft2.addLabel("L3");
 
         // Add a right section (appears before the original right section)
-        Composite extraRight = addRightSection();
-        Label extraRightLabel = new Label(extraRight, SWT.NONE);
-        extraRightLabel.setText("R2");
-        Button extraRightBtn = new Button(extraRight, SWT.PUSH);
-        extraRightBtn.setText("R2Btn");
+        ToolbarSection extraRight = addRightSection();
+        extraRight.addLabel("R2");
+        extraRight.addButton("R2Btn", "R2 button", () -> {});
 
         requestLayout();
+    }
+
+    // =========================================================================
+    // ToolbarSection Inner Class
+    // =========================================================================
+
+    /**
+     * Wrapper for toolbar section composites with convenience methods for adding widgets.
+     */
+    public class ToolbarSection {
+        private final Composite composite;
+
+        private ToolbarSection(Composite composite) {
+            this.composite = composite;
+        }
+
+        /**
+         * Add icon-only button.
+         */
+        public Button addButton(Image icon, String tooltip, Runnable handler) {
+            if (icon == null) {
+                throw new IllegalArgumentException("icon required");
+            }
+            return createButton(icon, null, tooltip, handler);
+        }
+
+        /**
+         * Add text-only button.
+         */
+        public Button addButton(String text, String tooltip, Runnable handler) {
+            if (text == null || text.isEmpty()) {
+                throw new IllegalArgumentException("text required");
+            }
+            return createButton(null, text, tooltip, handler);
+        }
+
+        /**
+         * Add button with both icon and text.
+         */
+        public Button addButton(Image icon, String text, String tooltip, Runnable handler) {
+            if (icon == null && (text == null || text.isEmpty())) {
+                throw new IllegalArgumentException("icon or text required");
+            }
+            return createButton(icon, text, tooltip, handler);
+        }
+
+        private Button createButton(Image icon, String text, String tooltip, Runnable handler) {
+            Button btn = new Button(composite, SWT.PUSH | SWT.FLAT);
+            if (icon != null) btn.setImage(icon);
+            if (text != null) btn.setText(text);
+            btn.setToolTipText(tooltip);
+            btn.addListener(SWT.Selection, e -> handler.run());
+            requestLayout();
+            return btn;
+        }
+
+        /**
+         * Add label.
+         */
+        public Label addLabel(String text) {
+            Label lbl = new Label(composite, SWT.NONE);
+            lbl.setText(text);
+            lbl.setFont(font);
+            requestLayout();
+            return lbl;
+        }
+
+        /**
+         * Get underlying composite for custom widget creation.
+         */
+        public Composite getComposite() {
+            return composite;
+        }
     }
 }

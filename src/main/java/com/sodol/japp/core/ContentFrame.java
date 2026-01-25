@@ -187,7 +187,10 @@ public abstract class ContentFrame extends Composite {
      * Called when user clicks X on unpinned tab (after canClose() returns true).
      * SingletonFrame hides; subapp instances notify subapp and dispose.
      */
-    public abstract void handleCloseRequest();
+    public void handleCloseRequest() {
+        getOwnerSubapp().onFrameClosed(this);
+        this.getApp().removeFrame(this);
+    }
 
     /**
      * Called before app exit to handle unsaved changes.

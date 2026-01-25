@@ -49,15 +49,12 @@ public class TextEditorSubapp extends Subapp {
     // =========================================================================
 
     private void createToolbarButton() {
-/*
-        Composite section = this.getApp().getToolbar().getSection(0);
-        toolbarButton = new Button(section, SWT.PUSH | SWT.FLAT);
-        toolbarButton.setText("T");  // TODO: Add proper icon
-        toolbarButton.setToolTipText("New Text File (Ctrl+Shift+T)");
-        toolbarButton.addListener(SWT.Selection, e -> createNew());
-        this.getApp().getToolbar().layout(true);
+        toolbarButton = getApp().getToolbar().getSubappsSection().addButton(
+                "T",
+                "New Text File",
+                this::createNew
+        );
         log.debug("Added TextEditor button to toolbar");
-*/
     }
 
     private void createMenuItem() {

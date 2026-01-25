@@ -72,7 +72,7 @@ public class DshtmlEditorBaseWithToolbar extends Composite {
         toolbar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
 
         // Add Bold button to editor toolbar
-        Button boldBtn = new Button(toolbar.getSectionLeft(), SWT.PUSH);
+        Button boldBtn = new Button(toolbar.getSectionLeft().getComposite(), SWT.PUSH);
         boldBtn.setText("B");
         boldBtn.addListener(SWT.Selection, e -> {
             if (editor.getDocument() != null && editor.getDocument().toggleBoldOnSelection()) {

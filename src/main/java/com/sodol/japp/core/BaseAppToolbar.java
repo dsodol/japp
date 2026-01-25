@@ -7,7 +7,8 @@ import org.eclipse.swt.widgets.Composite;
 
 public class BaseAppToolbar extends SectionedBar3 {
 
-    private final Composite saveSection;
+    private final ToolbarSection saveSection;
+    private final ToolbarSection subappsSection;
     private final Button saveButton;
     private Runnable saveHandler;
 
@@ -17,8 +18,8 @@ public class BaseAppToolbar extends SectionedBar3 {
         // Create save section (after sectionLeft, before center)
         saveSection = addLeftSection();
 
-        // Create Save button
-        saveButton = new Button(saveSection, SWT.PUSH | SWT.FLAT);
+        // Create Save button - manual creation for setEnabled() control
+        saveButton = new Button(saveSection.getComposite(), SWT.PUSH | SWT.FLAT);
         saveButton.setImage(iconCache.get(IconCache.SAVE));
         saveButton.setToolTipText("Save (Ctrl+S)");
         saveButton.setEnabled(false);
@@ -28,11 +29,23 @@ public class BaseAppToolbar extends SectionedBar3 {
             }
         });
 
+        // Create subapps section (after save section)
+        // Subapps register their "new frame" buttons here
+        subappsSection = addLeftSection();
+
         requestLayout();
     }
 
     public void setSaveHandler(Runnable handler) {
         this.saveHandler = handler;
         saveButton.setEnabled(handler != null);
+    }
+
+    /**
+     * Section for subapp "new frame" buttons.
+     * Subapps call this in initSubapp() to register their buttons.
+     */
+    public ToolbarSection getSubappsSection() {
+        return subappsSection;
     }
 }

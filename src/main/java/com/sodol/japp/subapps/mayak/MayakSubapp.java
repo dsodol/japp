@@ -10,6 +10,7 @@ import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.ui.options.CfgUI;
 import com.sodol.japp.ui.options.McpServerCfgUI;
+import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,6 +53,7 @@ public class MayakSubapp extends Subapp implements DS_SingleRowCfg {
     // State
     private McpServerProxy server;
     private MayakMonitorFrame monitorFrame;
+    private Button toolbarButton;
 
     public MayakSubapp(App app) {
         super(app);
@@ -71,12 +73,33 @@ public class MayakSubapp extends Subapp implements DS_SingleRowCfg {
         // Create monitor frame (hidden in staging)
         createMonitorFrame();
 
+        // Create toolbar button
+        createToolbarButton();
+
         // Auto-start proxy if configured
         if (autoStart) {
             startServer();
         }
 
         log.debug("MayakSubapp initialized");
+    }
+
+    private void createToolbarButton() {
+        toolbarButton = app.getToolbar().getSubappsSection().addButton(
+                "M",
+                "Mayak Monitor",
+                this::showMonitor
+        );
+        log.debug("Added Mayak button to toolbar");
+    }
+
+    /**
+     * Show and activate the monitor frame.
+     */
+    public void showMonitor() {
+        if (monitorFrame != null) {
+            app.showAndActivateFrame(monitorFrame);
+        }
     }
 
     @Override
@@ -86,6 +109,12 @@ public class MayakSubapp extends Subapp implements DS_SingleRowCfg {
         if (monitorFrame != null && !monitorFrame.isDisposed()) {
             this.getApp().removeFrame(monitorFrame);
             monitorFrame = null;
+        }
+
+        if (toolbarButton != null && !toolbarButton.isDisposed()) {
+            toolbarButton.dispose();
+            toolbarButton = null;
+            app.getToolbar().requestLayout();
         }
 
         log.debug("MayakSubapp stopped");

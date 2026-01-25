@@ -287,7 +287,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         //toolbar.populateDemo();
 
 
-        layoutCombo = new Combo(toolbar.getSectionRight(), SWT.DROP_DOWN | SWT.READ_ONLY);
+        layoutCombo = new Combo(toolbar.getSectionRight().getComposite(), SWT.DROP_DOWN | SWT.READ_ONLY);
         layoutCombo.setItems(Arrays.stream(LayoutName.values()).map(LayoutName::displayName).toArray(String[]::new));
         updateLayoutCombo();
 

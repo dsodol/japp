@@ -103,7 +103,7 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg, Edita
         SectionedBar3 toolbar = new SectionedBar3(this, getApp().getAppFontDataCfg().toFontData());
 
         // Left section: Preview style
-        Composite left = toolbar.getSectionLeft();
+        Composite left = toolbar.getSectionLeft().getComposite();
         Label previewLabel = new Label(left, SWT.NONE);
         previewLabel.setText("Preview:");
 
@@ -116,7 +116,7 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg, Edita
         });
 
         // Center section: Spell check
-        Composite center = toolbar.getSectionCenter();
+        Composite center = toolbar.getSectionCenter().getComposite();
         spellCheckButton = new Button(center, SWT.CHECK);
         spellCheckButton.setText("Spell Check");
         spellCheckButton.setSelection(false);
@@ -126,7 +126,7 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg, Edita
         });
 
         // Right section: Font size
-        Composite right = toolbar.getSectionRight();
+        Composite right = toolbar.getSectionRight().getComposite();
         Label fontLabel = new Label(right, SWT.NONE);
         fontLabel.setText("Font:");
 

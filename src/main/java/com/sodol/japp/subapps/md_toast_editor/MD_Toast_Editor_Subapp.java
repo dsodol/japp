@@ -49,17 +49,20 @@ public class MD_Toast_Editor_Subapp extends Subapp {
     }
 
     private void createToolbarButton() {
-        Composite section = app.getToolbar().getSectionLeft();
-        toolbarButton = new Button(section, SWT.PUSH | SWT.FLAT);
         Image icon = app.getIconCache().get(IconCache.MD_EDITOR);
         if (icon != null) {
-            toolbarButton.setImage(icon);
+            toolbarButton = app.getToolbar().getSubappsSection().addButton(
+                    icon,
+                    "New Markdown Editor",
+                    this::createNew
+            );
         } else {
-            toolbarButton.setText("MD");
+            toolbarButton = app.getToolbar().getSubappsSection().addButton(
+                    "MD",
+                    "New Markdown Editor",
+                    this::createNew
+            );
         }
-        toolbarButton.setToolTipText("New Markdown Editor");
-        toolbarButton.addListener(SWT.Selection, e -> createNew());
-        app.getToolbar().requestLayout();
         log.debug("Added Markdown Editor button to toolbar");
     }
 
