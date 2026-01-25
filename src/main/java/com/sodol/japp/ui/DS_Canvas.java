@@ -488,7 +488,13 @@ public class DS_Canvas extends Canvas {
         }
 
         gc.dispose();
-        return metrics != null ? metrics : new GDI32.TextMetrics(16, 13, 3, 0, 0, 8, 16);
+        return metrics != null ? metrics : new GDI32.TextMetrics(
+                16, 13, 3, 0, 0, 8, 16,  // height, ascent, descent, internalLeading, externalLeading, aveCharWidth, maxCharWidth
+                400, 0, 96, 96,          // weight, overhang, digitizedAspectX, digitizedAspectY
+                ' ', '~', '?', ' ',      // firstChar, lastChar, defaultChar, breakChar
+                false, false, false,     // italic, underlined, struckOut
+                0, 0                     // pitchAndFamily (0 = monospace), charSet
+        );
     }
 
     /**

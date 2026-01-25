@@ -122,6 +122,19 @@ public final class GDI32 {
     private static final long OFF_TM_tmExternalLeading = 16;
     private static final long OFF_TM_tmAveCharWidth = 20;
     private static final long OFF_TM_tmMaxCharWidth = 24;
+    private static final long OFF_TM_tmWeight = 28;
+    private static final long OFF_TM_tmOverhang = 32;
+    private static final long OFF_TM_tmDigitizedAspectX = 36;
+    private static final long OFF_TM_tmDigitizedAspectY = 40;
+    private static final long OFF_TM_tmFirstChar = 44;       // WCHAR
+    private static final long OFF_TM_tmLastChar = 46;        // WCHAR
+    private static final long OFF_TM_tmDefaultChar = 48;     // WCHAR
+    private static final long OFF_TM_tmBreakChar = 50;       // WCHAR
+    private static final long OFF_TM_tmItalic = 52;          // BYTE
+    private static final long OFF_TM_tmUnderlined = 53;      // BYTE
+    private static final long OFF_TM_tmStruckOut = 54;       // BYTE
+    private static final long OFF_TM_tmPitchAndFamily = 55;  // BYTE
+    private static final long OFF_TM_tmCharSet = 56;         // BYTE
 
     // Method handles
     private static final MethodHandle createCompatibleDC;
@@ -723,7 +736,20 @@ public final class GDI32 {
                     tm.get(ValueLayout.JAVA_INT, OFF_TM_tmInternalLeading),
                     tm.get(ValueLayout.JAVA_INT, OFF_TM_tmExternalLeading),
                     tm.get(ValueLayout.JAVA_INT, OFF_TM_tmAveCharWidth),
-                    tm.get(ValueLayout.JAVA_INT, OFF_TM_tmMaxCharWidth)
+                    tm.get(ValueLayout.JAVA_INT, OFF_TM_tmMaxCharWidth),
+                    tm.get(ValueLayout.JAVA_INT, OFF_TM_tmWeight),
+                    tm.get(ValueLayout.JAVA_INT, OFF_TM_tmOverhang),
+                    tm.get(ValueLayout.JAVA_INT, OFF_TM_tmDigitizedAspectX),
+                    tm.get(ValueLayout.JAVA_INT, OFF_TM_tmDigitizedAspectY),
+                    tm.get(ValueLayout.JAVA_CHAR, OFF_TM_tmFirstChar),
+                    tm.get(ValueLayout.JAVA_CHAR, OFF_TM_tmLastChar),
+                    tm.get(ValueLayout.JAVA_CHAR, OFF_TM_tmDefaultChar),
+                    tm.get(ValueLayout.JAVA_CHAR, OFF_TM_tmBreakChar),
+                    tm.get(ValueLayout.JAVA_BYTE, OFF_TM_tmItalic) != 0,
+                    tm.get(ValueLayout.JAVA_BYTE, OFF_TM_tmUnderlined) != 0,
+                    tm.get(ValueLayout.JAVA_BYTE, OFF_TM_tmStruckOut) != 0,
+                    Byte.toUnsignedInt(tm.get(ValueLayout.JAVA_BYTE, OFF_TM_tmPitchAndFamily)),
+                    Byte.toUnsignedInt(tm.get(ValueLayout.JAVA_BYTE, OFF_TM_tmCharSet))
             );
         } catch (Throwable t) {
             throw new RuntimeException("GetTextMetricsW failed", t);
@@ -742,7 +768,7 @@ public final class GDI32 {
 
     /**
      * Font metrics from GetTextMetricsW.
-     * Used for text layout: ascent for baseline positioning, descent for line height.
+     * Contains all fields from the Windows TEXTMETRICW structure.
      */
     public record TextMetrics(
             int height,           // tmHeight: total height of font
@@ -751,6 +777,32 @@ public final class GDI32 {
             int internalLeading,  // tmInternalLeading: space inside height for accents
             int externalLeading,  // tmExternalLeading: recommended line spacing
             int aveCharWidth,     // tmAveCharWidth: average character width
-            int maxCharWidth      // tmMaxCharWidth: widest character width
-    ) {}
+            int maxCharWidth,     // tmMaxCharWidth: widest character width
+            int weight,           // tmWeight: font weight (400=normal, 700=bold)
+            int overhang,         // tmOverhang: extra width for synthesized styles
+            int digitizedAspectX, // tmDigitizedAspectX: horizontal aspect of design device
+            int digitizedAspectY, // tmDigitizedAspectY: vertical aspect of design device
+            char firstChar,       // tmFirstChar: first character defined in font
+            char lastChar,        // tmLastChar: last character defined in font
+            char defaultChar,     // tmDefaultChar: character substituted for undefined chars
+            char breakChar,       // tmBreakChar: character used for word breaks
+            boolean italic,       // tmItalic: true if italic
+            boolean underlined,   // tmUnderlined: true if underlined
+            boolean struckOut,    // tmStruckOut: true if strikeout
+            int pitchAndFamily,   // tmPitchAndFamily: pitch and font family flags
+            int charSet           // tmCharSet: character set identifier
+    ) {
+        private static final int TMPF_FIXED_PITCH = 0x01;
+        private static final int FW_BOLD = 700;
+
+        /** Returns true if this is a monospace font. */
+        public boolean isMonospace() {
+            return (pitchAndFamily & TMPF_FIXED_PITCH) == 0;
+        }
+
+        /** Returns true if this is a bold font (weight >= 700). */
+        public boolean isBold() {
+            return weight >= FW_BOLD;
+        }
+    }
 }
