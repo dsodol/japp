@@ -15,9 +15,7 @@ import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandles;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -60,14 +58,27 @@ public class DS_Canvas extends Canvas {
      * Handle to a registered font. Obtain via {@link #registerFont(FontData)}.
      */
     public class FontRef {
-        private final int id;
+        private final Font font;
+        private final GDI32.TextMetrics metrics;
 
-        private FontRef(int id) {
-            this.id = id;
+        private FontRef(FontData fd) {
+            this.font = new Font(getDisplay(), fd);
+            this.metrics = getTextMetrics(font);
+        }
+
+        public Font getFont() {
+            return font;
+        }
+
+        public GDI32.TextMetrics getMetrics() {
+            return metrics;
+        }
+
+        public DS_Canvas getCanvas() {
+            return DS_Canvas.this;
         }
     }
 
-    private final List<Font> fonts = new ArrayList<>();
     private final Map<FontData, FontRef> fontIndex = new HashMap<>();
     private FontRef defaultFontRef;
     private FontRef currentFontRef;
@@ -126,7 +137,7 @@ public class DS_Canvas extends Canvas {
 
         addListener(SWT.Paint, e -> {
             currentGC = e.gc;
-            currentGC.setFont(fonts.get(currentFontRef.id));
+            currentGC.setFont(currentFontRef.getFont());
             long hdc = currentGC.prepareAndGetHandle(true);
             currentHdc = MemorySegment.ofAddress(hdc);
             updatePhysicalDimensions();
@@ -152,17 +163,7 @@ public class DS_Canvas extends Canvas {
      * @return Handle to use with {@link #setFont(FontRef)}
      */
     public FontRef registerFont(FontData fd) {
-        FontRef existing = fontIndex.get(fd);
-        if (existing != null) {
-            return existing;
-        }
-
-        Font font = new Font(getDisplay(), fd);
-        FontRef ref = new FontRef(fonts.size());
-        fonts.add(font);
-        fontIndex.put(fd, ref);
-        log.trace("Registered font {}: {}", ref.id, fd);
-        return ref;
+        return fontIndex.computeIfAbsent(fd, FontRef::new);
     }
 
     /**
@@ -171,7 +172,7 @@ public class DS_Canvas extends Canvas {
     public void setFont(FontRef font) {
         this.currentFontRef = font;
         if (currentGC != null) {
-            currentGC.setFont(fonts.get(font.id));
+            currentGC.setFont(font.getFont());
         }
     }
 
@@ -334,7 +335,7 @@ public class DS_Canvas extends Canvas {
         if (currentHdc == null || currentGC == null) return;
 
         // Sync font to GC and get fresh HDC
-        currentGC.setFont(fonts.get(currentFontRef.id));
+        currentGC.setFont(currentFontRef.getFont());
         long hdc = currentGC.prepareAndGetHandle(true);
         currentHdc = MemorySegment.ofAddress(hdc);
 
@@ -361,7 +362,7 @@ public class DS_Canvas extends Canvas {
         if (currentHdc == null || currentGC == null || s == null || s.isEmpty()) return;
 
         // Sync font to GC and get fresh HDC
-        currentGC.setFont(fonts.get(currentFontRef.id));
+        currentGC.setFont(currentFontRef.getFont());
         long hdc = currentGC.prepareAndGetHandle(true);
         currentHdc = MemorySegment.ofAddress(hdc);
 
@@ -391,20 +392,45 @@ public class DS_Canvas extends Canvas {
         if (s == null || s.isEmpty()) return 0;
 
         GC gc = new GC(this);
-        gc.setFont(fonts.get(currentFontRef.id));
+        gc.setFont(currentFontRef.getFont());
 
         long hdc = gc.prepareAndGetHandle(true);
         MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
 
         int width = 0;
         try (Arena tempArena = Arena.ofConfined()) {
-            MemorySegment buf = tempArena.allocate(ValueLayout.JAVA_CHAR);
-            for (int i = 0; i < s.length(); i++) {
-                buf.set(ValueLayout.JAVA_CHAR, 0, s.charAt(i));
-                GDI32.TextExtent ext = GDI32.GetTextExtentPoint32W(hdcSeg, buf, 1, tempArena);
-                if (ext != null) {
-                    width += ext.cx();
-                }
+            char[] chars = s.toCharArray();
+            MemorySegment strBuf = tempArena.allocate(ValueLayout.JAVA_CHAR, chars.length);
+            for (int i = 0; i < chars.length; i++) {
+                strBuf.setAtIndex(ValueLayout.JAVA_CHAR, i, chars[i]);
+            }
+            GDI32.TextExtent ext = GDI32.GetTextExtentPoint32W(hdcSeg, strBuf, chars.length, tempArena);
+            if (ext != null) {
+                width = ext.cx();
+            }
+        }
+
+        gc.dispose();
+        return width;
+    }
+
+    /**
+     * Get the width of a single character in pixels using current font.
+     * Can be called outside paint() cycle.
+     */
+    public int getCharWidth(char c) {
+        GC gc = new GC(this);
+        gc.setFont(currentFontRef.getFont());
+
+        long hdc = gc.prepareAndGetHandle(true);
+        MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
+
+        int width = 0;
+        try (Arena tempArena = Arena.ofConfined()) {
+            charBuffer.set(ValueLayout.JAVA_CHAR, 0, c);
+            GDI32.TextExtent ext = GDI32.GetTextExtentPoint32W(hdcSeg, charBuffer, 1, tempArena);
+            if (ext != null) {
+                width = ext.cx();
             }
         }
 
@@ -426,7 +452,7 @@ public class DS_Canvas extends Canvas {
      */
     public int getTextHeight(FontRef font) {
         GC gc = new GC(this);
-        gc.setFont(fonts.get(font.id));
+        gc.setFont(font.getFont());
 
         long hdc = gc.prepareAndGetHandle(true);
         MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
@@ -449,9 +475,9 @@ public class DS_Canvas extends Canvas {
      * Get full font metrics (ascent, descent, leading) using specified font.
      * Can be called outside paint() cycle.
      */
-    public GDI32.TextMetrics getTextMetrics(FontRef font) {
+    public GDI32.TextMetrics getTextMetrics(Font font) {
         GC gc = new GC(this);
-        gc.setFont(fonts.get(font.id));
+        gc.setFont(font);
 
         long hdc = gc.prepareAndGetHandle(true);
         MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
@@ -463,6 +489,13 @@ public class DS_Canvas extends Canvas {
 
         gc.dispose();
         return metrics != null ? metrics : new GDI32.TextMetrics(16, 13, 3, 0, 0, 8, 16);
+    }
+
+    /**
+     * Get full font metrics using specified FontRef.
+     */
+    public GDI32.TextMetrics getTextMetrics(FontRef fontRef) {
+        return getTextMetrics(fontRef.getFont());
     }
 
     /**
@@ -480,7 +513,7 @@ public class DS_Canvas extends Canvas {
         }
 
         GC gc = new GC(this);
-        gc.setFont(fonts.get(font.id));
+        gc.setFont(font.getFont());
 
         long hdc = gc.prepareAndGetHandle(true);
         MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
@@ -526,12 +559,12 @@ public class DS_Canvas extends Canvas {
 
     @Override
     public void dispose() {
-        for (Font font : fonts) {
+        for (FontRef ref : fontIndex.values()) {
+            Font font = ref.getFont();
             if (font != null && !font.isDisposed()) {
                 font.dispose();
             }
         }
-        fonts.clear();
         fontIndex.clear();
         super.dispose();
     }
