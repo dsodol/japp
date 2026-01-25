@@ -53,6 +53,7 @@ public class ListDirTool extends McpTool implements FileReadTool {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final int DEFAULT_LIMIT = 50;
 
     private List<String> affectedPaths;
 
@@ -76,6 +77,10 @@ public class ListDirTool extends McpTool implements FileReadTool {
         ObjectNode patternProp = props.putObject("pattern");
         patternProp.put("type", "string");
         patternProp.put("description", "Glob pattern to filter results (e.g., *.java, *.txt)");
+
+        ObjectNode limitProp = props.putObject("limit");
+        limitProp.put("type", "integer");
+        limitProp.put("description", "Maximum entries to return for recursive listing (default: 50)");
 
         ObjectNode inputSchema = JSON.createObjectNode();
         inputSchema.put("type", "object");
@@ -114,6 +119,10 @@ public class ListDirTool extends McpTool implements FileReadTool {
     @JsonProperty(required = false)
     @JsonPropertyDescription("Glob pattern to filter results (e.g., *.java, *.txt)")
     private String pattern;
+
+    @JsonProperty(required = false)
+    @JsonPropertyDescription("Maximum entries to return for recursive listing (default: 50)")
+    private Integer limit;
 
     @Override
     public ToolResult run() {
@@ -185,7 +194,17 @@ public class ListDirTool extends McpTool implements FileReadTool {
 
         ArrayNode result;
         if (isRecursive) {
-            result = buildTreeRecursive(rootPath, matcher);
+            int maxLimit = (limit != null) ? limit : DEFAULT_LIMIT;
+            int[] counter = {0};
+            result = buildTreeRecursive(rootPath, matcher, counter, maxLimit);
+
+            if (counter[0] >= maxLimit) {
+                ObjectNode wrapper = JSON.createObjectNode();
+                wrapper.put("warning", "Results truncated at " + maxLimit + " entries. Use pattern filter or specify subdirectory.");
+                wrapper.put("limit", maxLimit);
+                wrapper.set("entries", result);
+                return JSON.writerWithDefaultPrettyPrinter().writeValueAsString(wrapper);
+            }
         } else {
             result = buildTreeFlat(rootPath, matcher);
         }
@@ -251,7 +270,7 @@ public class ListDirTool extends McpTool implements FileReadTool {
         return node;
     }
 
-    private ArrayNode buildTreeRecursive(Path currentDir, PathMatcher matcher) throws IOException {
+    private ArrayNode buildTreeRecursive(Path currentDir, PathMatcher matcher, int[] counter, int maxLimit) throws IOException {
         ArrayNode result = JSON.createArrayNode();
 
         try (Stream<Path> entries = Files.list(currentDir)) {
@@ -265,6 +284,10 @@ public class ListDirTool extends McpTool implements FileReadTool {
             }).toList();
 
             for (Path entry : sortedEntries) {
+                if (counter[0] >= maxLimit) {
+                    break;
+                }
+
                 String name = entry.getFileName().toString();
 
                 // Skip hidden files/directories if showHidden is false
@@ -282,8 +305,9 @@ public class ListDirTool extends McpTool implements FileReadTool {
                     }
 
                     if (hasMatches) {
+                        counter[0]++;
                         ObjectNode node = createEntryNode(entry, name, true);
-                        ArrayNode children = buildTreeRecursive(entry, matcher);
+                        ArrayNode children = buildTreeRecursive(entry, matcher, counter, maxLimit);
                         node.set("children", children);
                         result.add(node);
                     }
@@ -294,6 +318,7 @@ public class ListDirTool extends McpTool implements FileReadTool {
                             continue;
                         }
                     }
+                    counter[0]++;
                     ObjectNode node = createEntryNode(entry, name, false);
                     result.add(node);
                 }
