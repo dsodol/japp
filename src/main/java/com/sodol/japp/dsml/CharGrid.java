@@ -67,16 +67,20 @@ public class CharGrid {
         }
 
         public void recalcPosition() {
-            if (previous==null) {
+            CharGridBox box;
+
+            if (previous == null) {
                 x = 0;
                 column = 1;
+                box = next;
+            } else {
+                box = this;
             }
-            else {
-                x = previous.x + previous.getWidth();
-                column = previous.column + 1;
-            }
-            if (next!=null) {
-                next.recalcPosition();
+
+            while (box != null) {
+                box.x = box.previous.x + box.previous.getWidth();
+                box.column = box.previous.column + 1;
+                box = box.next;
             }
         }
 
