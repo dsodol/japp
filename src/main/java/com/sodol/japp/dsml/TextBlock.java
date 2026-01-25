@@ -179,7 +179,7 @@ public class TextBlock {
         if (targetChild == children.get(0)) {
             return parent.getPreviousCharGridLine(this);
         }
-        for (int i=1; i<children.size()-1; i++) {
+        for (int i=1; i<children.size(); i++) {
             TextBlock child = children.get(i);
             if (child==targetChild) {
                 return children.get(i-1).getLastCharGridLine();
