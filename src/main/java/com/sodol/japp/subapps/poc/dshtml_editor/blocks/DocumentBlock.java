@@ -6,7 +6,10 @@ import com.sodol.japp.subapps.poc.dshtml_editor.Line;
 import com.sodol.japp.subapps.poc.dshtml_editor.blocks.undo.TextChangeCommand;
 import com.sodol.japp.subapps.poc.dshtml_editor.blocks.undo.UndoManager;
 import com.sodol.japp.ui.DS_Canvas;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -23,6 +26,15 @@ import java.util.Map;
  * the rendered document. SoftParagraphBlocks hold references (indices) into this list.
  */
 public class DocumentBlock extends StructuralBlockBase {
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    /**
+     * Construct the document root block.
+     * DocumentBlock is the only block with null parent.
+     */
+    public DocumentBlock() {
+        super(null);
+    }
 
     /** CSS styles: selector → FontProps */
     private final Map<String, FontProps> styles = new HashMap<>();
@@ -48,9 +60,35 @@ public class DocumentBlock extends StructuralBlockBase {
     /** Undo/redo manager */
     private final UndoManager undoManager = new UndoManager();
 
+    /** Auto-increment counter for block IDs */
+    private int nextIdCounter = 1;
+
     @Override
     public String getLabel() {
         return "DOC";
+    }
+
+    // === ID Generation ===
+
+    /**
+     * Get the next auto-generated ID.
+     * DocumentBlock owns the counter; child blocks delegate here via parent chain.
+     *
+     * @return next ID as plain number string
+     */
+    @Override
+    public String getNextId() {
+        return String.valueOf(nextIdCounter++);
+    }
+
+    /**
+     * Set the starting value for auto-generated IDs.
+     * Called by BlockParser after scanning DOM for existing numeric IDs.
+     *
+     * @param startValue first ID to generate (should be maxFound + 1)
+     */
+    public void setNextIdStart(int startValue) {
+        this.nextIdCounter = startValue;
     }
 
     /**
@@ -1175,5 +1213,128 @@ public class DocumentBlock extends StructuralBlockBase {
 
         // Create new context with computed width but same measurer/wrapper
         return lastLayoutContext.withWidth(width);
+    }
+
+    // ========================================================================
+    // BOLD EDITING
+    // ========================================================================
+
+    /**
+     * Info about a selection within a single TextBlock.
+     * Contains the TextBlock and the character offsets within its text.
+     */
+    public record TextBlockSelectionInfo(TextBlock textBlock, int startOffset, int endOffset) {}
+
+    /**
+     * Toggle bold on the current selection.
+     * Basic scenario: selection must be entirely within a single TextBlock
+     * that is a direct child of a SoftParagraphBlock.
+     *
+     * @return true if bold was applied, false if prerequisites not met
+     */
+    public boolean toggleBoldOnSelection() {
+        SelectionRange sel = getSelectionRange();
+        if (sel == null || sel.isEmpty()) {
+            return false;
+        }
+
+        // Find source TextBlock and validate prerequisite
+        TextBlockSelectionInfo info = findTextBlockForSelection(sel);
+        if (info == null) {
+            log.warn("Bold: selection spans multiple TextBlocks - not supported yet");
+            return false;
+        }
+
+        // Find parent SoftParagraphBlock
+        SoftParagraphBlock spb = findContainingSPB(info.textBlock);
+        if (spb == null) {
+            log.warn("Bold: could not find parent SoftParagraphBlock");
+            return false;
+        }
+
+        // Verify source is direct child of SPB
+        if (!spb.getChildren().contains(info.textBlock)) {
+            log.warn("Bold: source TextBlock is not a direct child of SoftParagraphBlock - not supported yet");
+            return false;
+        }
+
+        // Delegate to SPB — it handles everything including caret/selection
+        spb.applyBold(info.textBlock, info.startOffset, info.endOffset);
+        return true;
+    }
+
+    /**
+     * Find the single TextBlock containing the entire selection,
+     * and calculate character offsets within that block's text.
+     *
+     * @return info with TextBlock and offsets, or null if selection spans multiple blocks
+     */
+    private TextBlockSelectionInfo findTextBlockForSelection(SelectionRange sel) {
+        TextBlock owner = null;
+        int firstCharIndexInOwner = -1;
+        int lastCharIndexInOwner = -1;
+        int charCountInOwner = 0;
+
+        for (int lineIdx = sel.startLine(); lineIdx <= sel.endLine(); lineIdx++) {
+            if (lineIdx >= canonicalLines.size()) break;
+            Line line = canonicalLines.get(lineIdx);
+
+            int startOff = (lineIdx == sel.startLine()) ? sel.startOffset() : 0;
+            int endOff = (lineIdx == sel.endLine()) ? sel.endOffset() : line.chars.size();
+
+            for (int i = startOff; i < endOff && i < line.chars.size(); i++) {
+                Char c = line.chars.get(i);
+
+                if (owner == null) {
+                    owner = c.owner;
+                    firstCharIndexInOwner = findCharIndexInOwner(c, owner);
+                    charCountInOwner = 1;
+                } else if (c.owner != owner) {
+                    // Selection spans multiple TextBlocks
+                    return null;
+                } else {
+                    charCountInOwner++;
+                }
+                lastCharIndexInOwner = findCharIndexInOwner(c, owner);
+            }
+        }
+
+        if (owner == null || firstCharIndexInOwner < 0) {
+            return null;
+        }
+
+        return new TextBlockSelectionInfo(owner, firstCharIndexInOwner, lastCharIndexInOwner + 1);
+    }
+
+    /**
+     * Find the index of a Char within its owner TextBlock's text.
+     */
+    private int findCharIndexInOwner(Char targetChar, TextBlock owner) {
+        int index = 0;
+        for (Line line : canonicalLines) {
+            for (Char c : line.chars) {
+                if (c == targetChar) {
+                    return index;
+                }
+                if (c.owner == owner) {
+                    index++;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Find the SoftParagraphBlock containing a given TextBlock.
+     */
+    private SoftParagraphBlock findContainingSPB(TextBlock textBlock) {
+        Block current = textBlock.getParent();
+        while (current != null) {
+            if (current instanceof SoftParagraphBlock spb) {
+                return spb;
+            }
+            current = current.getParent();
+        }
+        return null;
     }
 }

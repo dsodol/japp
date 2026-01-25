@@ -9,10 +9,17 @@ import com.sodol.japp.subapps.poc.dshtml_editor.FontProps;
  */
 public class SpanBlock extends TextBlock {
 
-    public SpanBlock() {
+    public SpanBlock(Block parent) {
+        super(parent);
     }
 
-    public SpanBlock(String text, FontProps font) {
+    public SpanBlock(Block parent, FontProps font) {
+        super(parent);
+        this.font = font;
+    }
+
+    public SpanBlock(Block parent, String text, FontProps font) {
+        super(parent);
         this.text = text;
         this.font = font;
     }

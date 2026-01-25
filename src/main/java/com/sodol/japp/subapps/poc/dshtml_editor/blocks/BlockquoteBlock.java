@@ -7,6 +7,10 @@ package com.sodol.japp.subapps.poc.dshtml_editor.blocks;
  */
 public class BlockquoteBlock extends StructuralBlockBase {
 
+    public BlockquoteBlock(Block parent) {
+        super(parent);
+    }
+
     private static final int INDENT = 20;
     private static final int BORDER_WIDTH = 3;
     private static final int BORDER_COLOR = 0xB4B4B4;  // Light gray

@@ -10,7 +10,8 @@ public class HeadingBlock extends StructuralBlockBase {
 
     private final int level;
 
-    public HeadingBlock(int level) {
+    public HeadingBlock(Block parent, int level) {
+        super(parent);
         if (level < 1 || level > 6) {
             throw new IllegalArgumentException("Heading level must be 1-6, got: " + level);
         }

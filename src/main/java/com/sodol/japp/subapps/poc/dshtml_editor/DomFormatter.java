@@ -109,8 +109,12 @@ public class DomFormatter {
 
         sb.append(prefix).append(connector);
 
-        // Block name
+        // Block name with ID
         sb.append(block.getDisplayName());
+        String id = block.getId();
+        if (id != null && !id.isEmpty()) {
+            sb.append(" #").append(id);
+        }
 
         // Additional info based on block type
         if (block instanceof HeadingBlock hb) {

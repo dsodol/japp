@@ -22,6 +22,15 @@ import java.util.List;
  */
 public abstract class TextBlock extends Block {
 
+    /**
+     * Construct a text block with its parent.
+     *
+     * @param parent the parent block
+     */
+    protected TextBlock(Block parent) {
+        super(parent);
+    }
+
     /** Direct text content (null for container blocks like BoldBlock) */
     protected String text;
 
@@ -87,10 +96,10 @@ public abstract class TextBlock extends Block {
 
     /**
      * Add a child TextBlock.
+     * Parent is already set in child's constructor.
      */
     public void addChild(Block child) {
         children.add(child);
-        child.setParent(this);
     }
 
     /**

@@ -267,6 +267,18 @@ public class DshtmlEditorBase extends DS_Canvas {
                 }
             }
 
+            // Bold
+            case 'b', 'B' -> {
+                if (ctrl) {
+                    // Ctrl+B = Toggle Bold
+                    if (document.toggleBoldOnSelection()) {
+                        resetCaretBlink();
+                        ensureCaretVisible();
+                        redraw();
+                    }
+                }
+            }
+
             // Caret navigation (with optional selection)
             case SWT.ARROW_LEFT -> {
                 if (shift) {

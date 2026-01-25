@@ -5,6 +5,7 @@ package com.sodol.japp.subapps.poc.dshtml_editor.blocks;
  *
  * <p>Each block:
  * <ul>
+ *   <li>Has a unique ID (preserved from source or auto-generated)</li>
  *   <li>Has a parent reference and position relative to parent</li>
  *   <li>Computes its own layout via {@link #layout(LayoutContext)}</li>
  *   <li>Renders itself via {@link #render(RenderContext)}</li>
@@ -12,8 +13,21 @@ package com.sodol.japp.subapps.poc.dshtml_editor.blocks;
  */
 public abstract class Block {
 
+    /** Unique block ID (from source element or auto-generated) */
+    protected String id;
+
     /** Parent block in the tree (null for root DocumentBlock) */
     protected Block parent;
+
+    /**
+     * Construct a block with its parent.
+     * Parent is required (except for DocumentBlock which passes null).
+     *
+     * @param parent the parent block, or null for root
+     */
+    protected Block(Block parent) {
+        this.parent = parent;
+    }
 
     /** Position relative to parent */
     protected int x;
@@ -60,6 +74,24 @@ public abstract class Block {
     public abstract String getDisplayName();
 
     // === Accessors ===
+
+    public String getId() {
+        return id;
+    }
+
+    public void setId(String id) {
+        this.id = id;
+    }
+
+    /**
+     * Get the next auto-generated ID from the document root.
+     * Blocks ask their parent, which delegates up to DocumentBlock.
+     *
+     * @return next ID as string (plain number)
+     */
+    public String getNextId() {
+        return parent.getNextId();
+    }
 
     public Block getParent() {
         return parent;

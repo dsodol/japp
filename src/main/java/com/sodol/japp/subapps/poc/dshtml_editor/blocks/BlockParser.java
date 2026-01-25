@@ -40,6 +40,14 @@ public class BlockParser {
     /**
      * Parse normalized Jsoup document into Block tree.
      *
+     * <p>ID assignment:
+     * <ol>
+     *   <li>Scan all elements for existing numeric IDs, find max</li>
+     *   <li>Assign IDs to elements without them (auto-increment from max+1)</li>
+     *   <li>Blocks inherit IDs from their source elements</li>
+     *   <li>Synthesized blocks (SoftParagraph) get IDs from DocumentBlock counter</li>
+     * </ol>
+     *
      * @param jsoupDoc normalized Jsoup document
      * @return DocumentBlock as root of the tree
      */
@@ -50,44 +58,100 @@ public class BlockParser {
         DocumentBlock root = new DocumentBlock();
         root.setStyles(styles);
 
+        // Step 1: Scan DOM for max numeric ID
+        int maxId = findMaxNumericId(jsoupDoc);
+        root.setNextIdStart(maxId + 1);
+
+        // DocumentBlock gets first ID
+        root.setId(root.getNextId());
+
+        // Step 2: Assign IDs to DOM elements without them
+        assignIdsToElements(jsoupDoc, root);
+
         Element body = jsoupDoc.body();
         if (body != null) {
             FontProps bodyFont = styles.getOrDefault("body", new FontProps(DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE));
             parseStructuralChildren(body, root, bodyFont);
         }
 
-        log.debug("Parsed block tree with {} top-level children", root.getChildren().size());
+        log.debug("Parsed block tree with {} top-level children, next ID: {}",
+                root.getChildren().size(), root.getNextId());
         return root;
     }
 
     /**
+     * Find the maximum numeric ID in the document.
+     *
+     * @return max numeric ID found, or 0 if none
+     */
+    private int findMaxNumericId(org.jsoup.nodes.Document doc) {
+        int maxId = 0;
+        for (Element el : doc.getAllElements()) {
+            String id = el.attr("id");
+            if (!id.isEmpty()) {
+                try {
+                    int num = Integer.parseInt(id);
+                    if (num > maxId) {
+                        maxId = num;
+                    }
+                } catch (NumberFormatException ignored) {
+                    // Non-numeric ID, skip
+                }
+            }
+        }
+        return maxId;
+    }
+
+    /**
+     * Assign IDs to all elements that don't have one.
+     * Uses DocumentBlock's counter for auto-generation.
+     */
+    private void assignIdsToElements(org.jsoup.nodes.Document doc, DocumentBlock root) {
+        for (Element el : doc.getAllElements()) {
+            if (el.attr("id").isEmpty()) {
+                el.attr("id", root.getNextId());
+            }
+        }
+    }
+
+    /**
      * Parse structural children (div, p, h1-h6, blockquote).
+     * Each block gets its ID from the source element.
+     * Parent is passed to constructor so getNextId() works immediately.
      */
     private void parseStructuralChildren(Element parent, StructuralBlock target, FontProps inheritedFont) {
         for (Element child : parent.children()) {
             String tag = child.tagName().toLowerCase();
+            String id = child.attr("id");
+
+            // Cast target to Block (all StructuralBlocks extend Block)
+            Block parentBlock = (Block) target;
 
             switch (tag) {
                 case "div" -> {
-                    DivBlock div = new DivBlock();
+                    DivBlock div = new DivBlock(parentBlock);
+                    div.setId(id);
                     target.addChild(div);
                     parseStructuralChildren(child, div, inheritedFont);
                 }
                 case "p" -> {
-                    ParagraphBlock para = new ParagraphBlock();
+                    ParagraphBlock para = new ParagraphBlock(parentBlock);
+                    para.setId(id);
                     target.addChild(para);
                     FontProps paraFont = resolveFont(child, inheritedFont);
                     parseInlineContent(child, para, paraFont);
                 }
                 case "h1", "h2", "h3", "h4", "h5", "h6" -> {
                     int level = tag.charAt(1) - '0';
-                    HeadingBlock heading = new HeadingBlock(level);
+                    HeadingBlock heading = new HeadingBlock(parentBlock, level);
+                    heading.setId(id);
                     target.addChild(heading);
                     FontProps headingFont = resolveFont(child, inheritedFont);
                     parseInlineContent(child, heading, headingFont);
                 }
                 case "blockquote" -> {
-                    BlockquoteBlock quote = new BlockquoteBlock();
+                    BlockquoteBlock quote = new BlockquoteBlock(parentBlock);
+                    quote.setId(id);
                     target.addChild(quote);
                     parseStructuralChildren(child, quote, inheritedFont);
                 }
@@ -102,10 +166,17 @@ public class BlockParser {
     /**
      * Parse inline content into SoftParagraphBlocks.
      * {@code <br>} creates new SoftParagraphBlock boundaries.
+     *
+     * <p>SoftParagraphBlocks are synthesized (not from DOM elements).
+     * They get IDs via getNextId() which works because parent is set in constructor.
      */
     private void parseInlineContent(Element parent, StructuralBlock target, FontProps inheritedFont) {
-        // Start with a pending soft paragraph (not yet added to target)
-        SoftParagraphBlock currentSoft = new SoftParagraphBlock();
+        // Cast target to Block (all StructuralBlocks extend Block)
+        Block parentBlock = (Block) target;
+
+        // Start with a pending soft paragraph (parent set in constructor)
+        SoftParagraphBlock currentSoft = new SoftParagraphBlock(parentBlock);
+        currentSoft.setId(currentSoft.getNextId());
 
         for (Node child : parent.childNodes()) {
             if (child instanceof Element el) {
@@ -117,20 +188,19 @@ public class BlockParser {
                     if (!currentSoft.getChildren().isEmpty()) {
                         target.addChild(currentSoft);
                     }
-                    // Start new soft paragraph
-                    currentSoft = new SoftParagraphBlock();
+                    // Start new soft paragraph (parent set in constructor)
+                    currentSoft = new SoftParagraphBlock(parentBlock);
+                    currentSoft.setId(currentSoft.getNextId());
                 } else {
-                    // Parse inline element
-                    TextBlock textBlock = parseInlineElement(el, inheritedFont);
-                    if (textBlock != null) {
-                        currentSoft.addChild(textBlock);
-                    }
+                    // Parse inline element (pass currentSoft as parent)
+                    parseInlineElement(el, currentSoft, inheritedFont);
                 }
             } else if (child instanceof TextNode textNode) {
-                // Naked text - wrap in SpanBlock
+                // Naked text - wrap in SpanBlock (parent set in constructor)
                 String text = textNode.getWholeText();
                 if (!text.isEmpty()) {
-                    SpanBlock span = new SpanBlock(text, inheritedFont);
+                    SpanBlock span = new SpanBlock(currentSoft, text, inheritedFont);
+                    span.setId(span.getNextId());
                     currentSoft.addChild(span);
                 }
             }
@@ -143,63 +213,69 @@ public class BlockParser {
     }
 
     /**
-     * Parse an inline element (span, b, i, a) into TextBlock.
+     * Parse an inline element (span, b, i, a) and add to parent.
+     * Each block gets its ID from the source element.
+     * Parent is passed to constructor so getNextId() works immediately.
      */
-    private TextBlock parseInlineElement(Element el, FontProps inheritedFont) {
+    private void parseInlineElement(Element el, TextBlock parent, FontProps inheritedFont) {
         String tag = el.tagName().toLowerCase();
+        String id = el.attr("id");
 
-        return switch (tag) {
+        switch (tag) {
             case "span" -> {
                 FontProps spanFont = resolveFont(el, inheritedFont);
-                SpanBlock span = new SpanBlock();
-                span.setFont(spanFont);
+                SpanBlock span = new SpanBlock(parent, spanFont);
+                span.setId(id);
+                parent.addChild(span);
 
                 // Parse children (text nodes become child SpanBlocks)
                 parseInlineChildren(el, span, spanFont);
-                yield span;
             }
             case "b" -> {
-                BoldBlock bold = new BoldBlock();
+                BoldBlock bold = new BoldBlock(parent);
+                bold.setId(id);
                 bold.setFont(inheritedFont);
+                parent.addChild(bold);
                 parseInlineChildren(el, bold, inheritedFont);
-                yield bold;
             }
             case "i" -> {
-                ItalicBlock italic = new ItalicBlock();
+                ItalicBlock italic = new ItalicBlock(parent);
+                italic.setId(id);
                 italic.setFont(inheritedFont);
+                parent.addChild(italic);
                 parseInlineChildren(el, italic, inheritedFont);
-                yield italic;
             }
             case "a" -> {
-                LinkBlock link = new LinkBlock(el.attr("href"));
+                LinkBlock link = new LinkBlock(parent, el.attr("href"));
+                link.setId(id);
                 link.setFont(inheritedFont);
+                parent.addChild(link);
                 parseInlineChildren(el, link, inheritedFont);
-                yield link;
             }
             default -> {
                 // Unknown inline - wrap as span
-                SpanBlock span = new SpanBlock();
-                span.setFont(inheritedFont);
+                SpanBlock span = new SpanBlock(parent, inheritedFont);
+                span.setId(id);
+                parent.addChild(span);
                 parseInlineChildren(el, span, inheritedFont);
-                yield span;
             }
-        };
+        }
     }
 
     /**
      * Parse children of an inline element.
+     * Text nodes become synthesized SpanBlocks with IDs from getNextId().
      */
     private void parseInlineChildren(Element parent, TextBlock target, FontProps inheritedFont) {
         for (Node child : parent.childNodes()) {
             if (child instanceof Element el) {
-                TextBlock textBlock = parseInlineElement(el, inheritedFont);
-                if (textBlock != null) {
-                    target.addChild(textBlock);
-                }
+                // Parse inline element and add to target
+                parseInlineElement(el, target, inheritedFont);
             } else if (child instanceof TextNode textNode) {
                 String text = textNode.getWholeText();
                 if (!text.isEmpty()) {
-                    SpanBlock span = new SpanBlock(text, inheritedFont);
+                    SpanBlock span = new SpanBlock(target, text, inheritedFont);
+                    span.setId(span.getNextId());
                     target.addChild(span);
                 }
             }

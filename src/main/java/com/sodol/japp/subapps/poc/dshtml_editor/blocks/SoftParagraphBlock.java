@@ -1,10 +1,14 @@
 package com.sodol.japp.subapps.poc.dshtml_editor.blocks;
 
 import com.sodol.japp.subapps.poc.dshtml_editor.Char;
+import com.sodol.japp.subapps.poc.dshtml_editor.FontProps;
 import com.sodol.japp.subapps.poc.dshtml_editor.Line;
 import com.sodol.japp.subapps.poc.dshtml_editor.MeasuredChar;
 import com.sodol.japp.ui.DS_Canvas;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -25,6 +29,11 @@ import java.util.List;
  * </ul>
  */
 public class SoftParagraphBlock extends TextBlock implements StructuralBlock {
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    public SoftParagraphBlock(Block parent) {
+        super(parent);
+    }
 
     /** Margin from left edge */
     private static final int MARGIN_LEFT = 20;
@@ -85,15 +94,13 @@ public class SoftParagraphBlock extends TextBlock implements StructuralBlock {
     @Override
     public void addChildAt(int index, Block child) {
         children.add(index, child);
-        child.setParent(this);
+        // Parent already set in child's constructor
     }
 
     @Override
     public void removeChildAt(int index) {
-        Block removed = children.remove(index);
-        if (removed != null) {
-            removed.setParent(null);
-        }
+        children.remove(index);
+        // Note: removed block keeps its parent reference (for potential re-parenting)
     }
 
     @Override
@@ -323,5 +330,147 @@ public class SoftParagraphBlock extends TextBlock implements StructuralBlock {
             this.mc = mc;
             this.source = source;
         }
+    }
+
+    // ========================================================================
+    // BOLD EDITING
+    // ========================================================================
+
+    /**
+     * Apply bold formatting to a range within a source TextBlock.
+     * The source must be a direct child of this SoftParagraphBlock.
+     *
+     * <p>Splits the source into up to 3 parts:
+     * <ul>
+     *   <li>Before text (if startOffset > 0)</li>
+     *   <li>Bold-wrapped selected text</li>
+     *   <li>After text (if endOffset < text length)</li>
+     * </ul>
+     *
+     * <p>Handles re-layout and caret/selection update.
+     *
+     * @param source the TextBlock to split
+     * @param startOffset start character offset within source's text
+     * @param endOffset end character offset (exclusive) within source's text
+     */
+    public void applyBold(TextBlock source, int startOffset, int endOffset) {
+        String text = source.getText();
+        if (text == null || text.isEmpty()) {
+            log.warn("applyBold: source has no text");
+            return;
+        }
+
+        FontProps font = source.getFont();
+
+        // Find index of source in children
+        int sourceIndex = children.indexOf(source);
+        if (sourceIndex < 0) {
+            log.warn("applyBold: source not a direct child");
+            return;
+        }
+
+        // Validate offsets
+        if (startOffset < 0 || endOffset > text.length() || startOffset >= endOffset) {
+            log.warn("applyBold: invalid offsets [{}, {}) for text length {}",
+                    startOffset, endOffset, text.length());
+            return;
+        }
+
+        // Remove source from children list (it keeps its parent reference)
+        children.remove(sourceIndex);
+
+        // Create replacement blocks (parent set in constructor)
+        int insertIndex = sourceIndex;
+        BoldBlock boldBlock = null;
+
+        // Before (if non-empty)
+        if (startOffset > 0) {
+            SpanBlock before = new SpanBlock(this, font);
+            before.setText(text.substring(0, startOffset));
+            before.setId(before.getNextId());
+            children.add(insertIndex++, before);
+        }
+
+        // Bold wrapper with inner span
+        boldBlock = new BoldBlock(this);
+        boldBlock.setFont(font);
+        boldBlock.setId(boldBlock.getNextId());
+        SpanBlock inner = new SpanBlock(boldBlock, font);
+        inner.setText(text.substring(startOffset, endOffset));
+        inner.setId(inner.getNextId());
+        boldBlock.addChild(inner);
+        children.add(insertIndex++, boldBlock);
+
+        // After (if non-empty)
+        if (endOffset < text.length()) {
+            SpanBlock after = new SpanBlock(this, font);
+            after.setText(text.substring(endOffset));
+            after.setId(after.getNextId());
+            children.add(insertIndex, after);
+        }
+
+        // Re-layout entire document
+        DocumentBlock doc = findDocumentBlock();
+        if (doc != null) {
+            doc.fullRelayout();
+
+            // Update caret to end of bolded text, clear selection
+            positionCaretAfterBlock(boldBlock, doc);
+            doc.clearSelection();
+        }
+    }
+
+    /**
+     * Find the DocumentBlock by walking up the parent chain.
+     */
+    private DocumentBlock findDocumentBlock() {
+        Block current = this.getParent();
+        while (current != null) {
+            if (current instanceof DocumentBlock db) {
+                return db;
+            }
+            current = current.getParent();
+        }
+        return null;
+    }
+
+    /**
+     * Position caret after all characters in a TextBlock (and its children).
+     */
+    private void positionCaretAfterBlock(TextBlock block, DocumentBlock doc) {
+        List<Line> lines = doc.getCanonicalLines();
+        int lastLineIdx = -1;
+        int lastOffset = -1;
+
+        // Find the last char owned by this block or its children
+        for (int lineIdx = 0; lineIdx < lines.size(); lineIdx++) {
+            Line line = lines.get(lineIdx);
+            for (int offset = 0; offset < line.chars.size(); offset++) {
+                Char c = line.chars.get(offset);
+                if (isOwnedByBlock(c.owner, block)) {
+                    lastLineIdx = lineIdx;
+                    lastOffset = offset + 1;  // Position after this char
+                }
+            }
+        }
+
+        if (lastLineIdx >= 0) {
+            doc.setCaretPosition(lastLineIdx, lastOffset);
+        }
+    }
+
+    /**
+     * Check if a TextBlock is owned by another (is the block itself or a child).
+     */
+    private boolean isOwnedByBlock(TextBlock candidate, TextBlock owner) {
+        if (candidate == owner) return true;
+
+        // Check if candidate is a child of owner
+        for (Block child : owner.getChildren()) {
+            if (child instanceof TextBlock tb) {
+                if (isOwnedByBlock(candidate, tb)) return true;
+            }
+        }
+        return false;
     }
 }

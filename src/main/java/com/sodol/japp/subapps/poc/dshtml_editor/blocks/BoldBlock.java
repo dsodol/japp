@@ -8,6 +8,10 @@ package com.sodol.japp.subapps.poc.dshtml_editor.blocks;
  */
 public class BoldBlock extends TextBlock {
 
+    public BoldBlock(Block parent) {
+        super(parent);
+    }
+
     @Override
     public boolean addsBold() {
         return true;

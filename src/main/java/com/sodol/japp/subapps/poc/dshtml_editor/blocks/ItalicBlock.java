@@ -8,6 +8,10 @@ package com.sodol.japp.subapps.poc.dshtml_editor.blocks;
  */
 public class ItalicBlock extends TextBlock {
 
+    public ItalicBlock(Block parent) {
+        super(parent);
+    }
+
     @Override
     public boolean addsItalic() {
         return true;

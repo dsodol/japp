@@ -8,6 +8,10 @@ package com.sodol.japp.subapps.poc.dshtml_editor.blocks;
  */
 public class ParagraphBlock extends StructuralBlockBase {
 
+    public ParagraphBlock(Block parent) {
+        super(parent);
+    }
+
     @Override
     public String getLabel() {
         return "P";

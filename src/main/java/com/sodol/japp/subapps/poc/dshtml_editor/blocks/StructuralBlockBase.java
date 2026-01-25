@@ -23,6 +23,15 @@ public abstract class StructuralBlockBase extends Block implements StructuralBlo
 
     protected final List<Block> children = new ArrayList<>();
 
+    /**
+     * Construct a structural block with its parent.
+     *
+     * @param parent the parent block, or null for DocumentBlock
+     */
+    protected StructuralBlockBase(Block parent) {
+        super(parent);
+    }
+
     @Override
     public List<Block> getChildren() {
         return Collections.unmodifiableList(children);
@@ -31,21 +40,19 @@ public abstract class StructuralBlockBase extends Block implements StructuralBlo
     @Override
     public void addChild(Block child) {
         children.add(child);
-        child.setParent(this);
+        // Parent already set in child's constructor
     }
 
     @Override
     public void addChildAt(int index, Block child) {
         children.add(index, child);
-        child.setParent(this);
+        // Parent already set in child's constructor
     }
 
     @Override
     public void removeChildAt(int index) {
-        Block removed = children.remove(index);
-        if (removed != null) {
-            removed.setParent(null);
-        }
+        children.remove(index);
+        // Note: removed block keeps its parent reference (for potential re-parenting)
     }
 
     @Override

@@ -9,10 +9,12 @@ public class LinkBlock extends TextBlock {
 
     private String href;
 
-    public LinkBlock() {
+    public LinkBlock(Block parent) {
+        super(parent);
     }
 
-    public LinkBlock(String href) {
+    public LinkBlock(Block parent, String href) {
+        super(parent);
         this.href = href;
     }
 

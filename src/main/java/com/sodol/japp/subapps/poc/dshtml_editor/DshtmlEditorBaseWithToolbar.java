@@ -8,6 +8,7 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.ScrollBar;
 import org.slf4j.Logger;
@@ -69,6 +70,16 @@ public class DshtmlEditorBaseWithToolbar extends Composite {
         // 1. Toolbar (SectionedBar3)
         toolbar = new SectionedBar3(this, defaultFont);
         toolbar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+
+        // Add Bold button to editor toolbar
+        Button boldBtn = new Button(toolbar.getSectionLeft(), SWT.PUSH);
+        boldBtn.setText("B");
+        boldBtn.addListener(SWT.Selection, e -> {
+            if (editor.getDocument() != null && editor.getDocument().toggleBoldOnSelection()) {
+                editor.redraw();
+            }
+        });
+        toolbar.requestLayout();
 
         // 2. Content area (gutter + editor side by side)
         Composite contentArea = new Composite(this, SWT.NONE);
