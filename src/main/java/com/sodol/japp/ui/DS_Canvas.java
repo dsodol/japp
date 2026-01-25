@@ -575,4 +575,11 @@ public class DS_Canvas extends Canvas {
         super.dispose();
     }
 
+    public int getPhysicalHeight() {
+        return physicalHeight;
+    }
+
+    public int getPhysicalWidth() {
+        return physicalWidth;
+    }
 }

@@ -215,11 +215,16 @@ public class TextBlock {
     }
 
 
-    void render() {
+    void render(RenderContext rc) {
 
     }
 
     public int getWidth() {
         return width;
     }
+
+    public void calcDimensions(RenderContext rc) {
+
+    }
+
 }

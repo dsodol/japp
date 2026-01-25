@@ -90,10 +90,6 @@ public class Document extends StructuralBlock {
         return super.getPreviousCharGridLine(targetChild);
     }
 
-    public void onCanvasDimensionsUpdated() {
-
-    }
-
     public int getBorderLineThickness() {
         return 1;
     }
@@ -113,4 +109,18 @@ public class Document extends StructuralBlock {
     public int getBorderTitleHeight() {
         return this.borderTitleFontRef.getMetrics().height() + 4;
     }
+
+    @Override
+    public void calcDimensions(RenderContext rc) {
+
+        rc = new RenderContext();
+        rc.width = getDsCanvas().getPhysicalWidth();
+        rc.height = getDsCanvas().getPhysicalWidth();
+        rc.y = 0;
+        rc.currentLeftIndent = 0;
+
+        super.calcDimensions(rc);
+
+    }
+
 }

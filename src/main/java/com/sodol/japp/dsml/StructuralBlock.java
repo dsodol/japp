@@ -26,39 +26,21 @@ public class StructuralBlock extends TextBlock {
         return child;
     }
 
-    protected void calcMinWidth() {
-        if (showBorder) {
-            minWidth = minChildWidth + getDocument().getBorderLineThickness()*2  + getDocument().getLeftBorderMargin() + getDocument().getRightBorderMargin();
-        }
-        else {
-            minWidth = minChildWidth;
-        }
-
-    }
 
     @Override
-    protected void calcMinDimensions() {
-        super.calcMinDimensions();
-
+    void render(RenderContext rc) {
         if (showBorder) {
-            minHeight += getDocument().getBorderLineThickness()*2 + getDocument().getBorderTitleHeight() + getDocument().getBottomBorderMargin();
+            drawBlockBorder(rc);
         }
-
-        calcMinWidth();
     }
 
-    @Override
-    void render() {
-
-    }
-
-    public void drawBlockBorder() {
+    public void drawBlockBorder(RenderContext rc) {
         //int x = offsetX - scrollX;
         //int y = offsetY - scrollY;
 
-        int x = 0;
+        int x = rc.currentLeftIndent;
 
-        int y = 0;
+        int y = rc.y;
 
         int w = this.getWidth();
         int h = this.getHeight();
@@ -86,6 +68,62 @@ public class StructuralBlock extends TextBlock {
                 canvas.setTextColor(GDI32.RGB(100, 100, 100));  // Dark gray text
                 canvas.drawText(x + 4, y + 2, label);
         }
+    }
+
+    @Override
+    public void calcDimensions(RenderContext rc) {
+
+        int w = rc.width - rc.currentLeftIndent;
+
+        if (w<minWidth) {
+            w = minWidth;
+        }
+
+        this.width = w;
+
+        this.height = 0;
+
+        if (showBorder) {
+            rc.currentLeftIndent += getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin();
+        }
+
+        for (TextBlock child:children) {
+            child.calcDimensions(rc);
+            height += child.getHeight();
+        }
+
+        if (showBorder) {
+            this.height += getBorderH();
+        }
+
+    }
+
+    protected int getBorderW() {
+        return getDocument().getBorderLineThickness()*2  + getDocument().getLeftBorderMargin() + getDocument().getRightBorderMargin();
+    }
+
+    protected int getBorderH() {
+        return getDocument().getBorderLineThickness()*2 + getDocument().getBorderTitleHeight() + getDocument().getBottomBorderMargin();
+    }
+
+    protected void calcMinWidth() {
+        if (showBorder) {
+            minWidth = minChildWidth + getBorderW();
+        }
+        else {
+            minWidth = minChildWidth;
+        }
+    }
+
+    @Override
+    protected void calcMinDimensions() {
+        super.calcMinDimensions();
+
+        if (showBorder) {
+            minHeight += getBorderH();
+        }
+
+        calcMinWidth();
     }
 
 }
