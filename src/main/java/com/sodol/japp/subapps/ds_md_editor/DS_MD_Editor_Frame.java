@@ -4,12 +4,18 @@ import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.dsml.Document;
 import com.sodol.japp.dsml.DsmlEditorBaseWithToolbar;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.invoke.MethodHandles;
 
 public class DS_MD_Editor_Frame extends ContentFrame {
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected DsmlEditorBaseWithToolbar dsmlEditorBaseWithToolbar;
 
@@ -33,6 +39,14 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
         dsmlEditorBaseWithToolbar = new DsmlEditorBaseWithToolbar(this, SWT.NONE, getApp().getAppFontDataCfg().toFontData());
         dsmlEditorBaseWithToolbar.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+
+        Document document = new Document(dsmlEditorBaseWithToolbar.getEditor());
+        document.init();
+        dsmlEditorBaseWithToolbar.setDocument(document);
+
+        document.getFirstSpan().append("Haha");
+
+        log.info("\n"+document.toHtml());
 
         this.layout(true);
 

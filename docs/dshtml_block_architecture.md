@@ -32,7 +32,7 @@ Raw Jsoup DOM
        ↓
 DshtmlNormalizer.normalize()
   - strong → b, em → i
-  - wrap naked text in span
+  - wrap naked text in textRun
   - merge adjacent spans
        ↓
 Normalized Jsoup DOM
@@ -85,7 +85,7 @@ public class TextRun {
 
 2. **No tree**: HTML is a tree. Our model flattens it. This prevents proper block visualization and future editing.
 
-3. **TextRun is limiting**: Inline elements (span, b, i) are collapsed into TextRun with boolean flags. No extensibility, no tree structure for inline content.
+3. **TextRun is limiting**: Inline elements (textRun, b, i) are collapsed into TextRun with boolean flags. No extensibility, no tree structure for inline content.
 
 4. **Blocks can't render themselves**: Layout and rendering are external. Blocks are passive data. Adding new block types requires modifying LayoutEngine and DshtmlCanvas.
 
@@ -411,7 +411,7 @@ public class BlockParser {
                 case "h1" -> new HeadingBlock(1);
                 case "h2" -> new HeadingBlock(2);
                 // ... etc
-                case "span" -> new SpanBlock(el.text(), resolveFont(el));
+                case "textRun" -> new SpanBlock(el.text(), resolveFont(el));
                 case "b" -> new BoldBlock();
                 case "i" -> new ItalicBlock();
                 case "br" -> new LineBreakBlock();
@@ -489,7 +489,7 @@ DocumentBlock
 | `blocks/ParagraphBlock.java` | Paragraph |
 | `blocks/HeadingBlock.java` | H1-H6 |
 | `blocks/BlockquoteBlock.java` | Blockquote |
-| `blocks/SpanBlock.java` | Text span |
+| `blocks/SpanBlock.java` | Text textRun |
 | `blocks/BoldBlock.java` | Bold |
 | `blocks/ItalicBlock.java` | Italic |
 | `blocks/LinkBlock.java` | Hyperlink |
@@ -536,8 +536,8 @@ DocumentBlock
 ### Input HTML
 ```html
 <div>
-  <h1><span>Title</span></h1>
-  <p><span>Hello </span><b><span>world</span></b></p>
+  <h1><textRun>Title</textRun></h1>
+  <p><textRun>Hello </textRun><b><textRun>world</textRun></b></p>
 </div>
 ```
 

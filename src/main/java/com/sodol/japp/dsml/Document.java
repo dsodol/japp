@@ -1,4 +1,81 @@
 package com.sodol.japp.dsml;
 
-public class Document {
+import com.sodol.japp.ui.DS_Canvas;
+import org.eclipse.swt.graphics.FontData;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/*
+
+    DSML (DS Markup Language) document designed to be used in DS ML editor.
+    Since it's pirpose is to serve as model for the editor, the data and
+    presentation are closely coupled by design.
+
+ */
+
+
+public class Document extends TextBlock {
+
+    protected final DsmlIdGenerator dsmlIdGenerator = new DsmlIdGenerator();
+    protected final DS_Canvas dsCanvas;
+    protected final CharGrid charGrid = new CharGrid();
+
+    public Document(DS_Canvas dsCanvas) {
+        super(null, "__document");
+        this.dsCanvas = dsCanvas;
+        dsCanvas.registerFont(new FontData("Segoe UI", 12, 0));
+    }
+
+    public void init() {
+        new TextRun(new SoftPar(new HardPar(this)));
+    }
+
+    @Override
+    public String generateId() {
+        return dsmlIdGenerator.generate();
+    }
+
+    @Override
+    public TextBlock getRoot() {
+        return this;
+    }
+
+    public String toHtml() {
+        return toHtml(1);  // default indent = 1 space
+    }
+
+    public String toHtml(int indentSize) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        sb.append("<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" ");
+        sb.append("\"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n");
+        sb.append("<html xmlns=\"http://www.w3.org/1999/xhtml\">\n");
+        sb.append("<head><title>Document</title></head>\n");
+        sb.append("<body>\n");
+        for (TextBlock child : getChildren()) {
+            child.toHtml(sb, 1, indentSize);
+        }
+        sb.append("</body>\n</html>");
+        return sb.toString();
+    }
+
+    public void saveToFile(Path path) throws IOException {
+        Files.writeString(path, toHtml());
+    }
+
+    public void saveToFile(Path path, int indentSize) throws IOException {
+        Files.writeString(path, toHtml(indentSize));
+    }
+
+    @Override
+    public DS_Canvas getDsCanvas() {
+        return dsCanvas;
+    }
+
+    @Override
+    public CharGrid getCharGrid() {
+        return charGrid;
+    }
 }

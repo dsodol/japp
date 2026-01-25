@@ -538,7 +538,7 @@ A simple rich-text editor with:
         <button id="btn-bold" title="Bold (Ctrl+B)"><b>B</b></button>
         <button id="btn-italic" title="Italic (Ctrl+I)"><i>I</i></button>
         <button id="btn-underline" title="Underline (Ctrl+U)"><u>U</u></button>
-        <span style="width: 1px; background: #ccc; margin: 0 8px;"></span>
+        <textRun style="width: 1px; background: #ccc; margin: 0 8px;"></textRun>
         <button id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
         <button id="btn-redo" title="Redo (Ctrl+Y)">Redo</button>
     </div>

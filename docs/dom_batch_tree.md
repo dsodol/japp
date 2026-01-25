@@ -58,7 +58,7 @@ html
 A simple interface representing a DOM element:
 
 - `getId()` - unique identifier, always present
-- `getTagName()` - tag name (div, span, h1, etc.)
+- `getTagName()` - tag name (div, textRun, h1, etc.)
 - `getAttributes()` - map of attribute name to value
 - `getTextContent()` - text content
 - `getChildren()` - list of child elements

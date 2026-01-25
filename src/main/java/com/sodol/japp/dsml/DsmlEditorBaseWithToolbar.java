@@ -41,7 +41,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
 
     protected SectionedBar3 toolbar;
     protected LineNumberGutter gutter;
-    //protected DshtmlEditorBase editor;
+    protected DsmlEditorBase editor;
 
     /** Padding on each side of line numbers */
     private static final int GUTTER_PADDING = 8;
@@ -98,9 +98,9 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         gutter.setLayoutData(gutterGd);
 
         // 2b. Editor
-//        editor = new DshtmlEditorBase(contentArea, SWT.BORDER, defaultFont);
-//        editor.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-//        editor.setBackgroundColor(255, 255, 255);
+        editor = new DsmlEditorBase(contentArea, SWT.BORDER, defaultFont);
+        editor.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        editor.setBackgroundColor(255, 255, 255);
 
         // Wire scroll sync: when editor scrolls, redraw gutter
 /*
@@ -266,5 +266,13 @@ public class DsmlEditorBaseWithToolbar extends Composite {
             }
 */
         }
+    }
+
+    public void setDocument(Document document) {
+        this.editor.setDocument(document);
+    }
+
+    public DsmlEditorBase getEditor() {
+        return editor;
     }
 }

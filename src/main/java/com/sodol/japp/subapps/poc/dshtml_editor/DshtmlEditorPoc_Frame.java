@@ -97,10 +97,10 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
           </style>
         </head>
         <body>
-          <h1><span>DSHTML Renderer POC</span></h1>
-          <p><span>This is a proof-of-concept. </span><b><span>Bold</span></b><span> and </span><i><span>italic</span></i><span> supported.</span></p>
-          <h2><span>Features</span></h2>
-          <p><span>The pipeline transforms DSHTML through several stages.</span></p>
+          <h1><textRun>DSHTML Renderer POC</textRun></h1>
+          <p><textRun>This is a proof-of-concept. </textRun><b><textRun>Bold</textRun></b><textRun> and </textRun><i><textRun>italic</textRun></i><textRun> supported.</textRun></p>
+          <h2><textRun>Features</textRun></h2>
+          <p><textRun>The pipeline transforms DSHTML through several stages.</textRun></p>
         </body>
         </html>
         """;

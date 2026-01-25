@@ -1,0 +1,164 @@
+package com.sodol.japp.dsml;
+
+import com.sodol.japp.ui.DS_Canvas;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+public class TextBlock {
+
+    protected final List<TextBlock> children = new ArrayList<>();
+
+    protected final String id;
+
+    protected final TextBlock parent;
+
+    protected DS_Canvas.FontRef fontRef;
+
+    public TextBlock(TextBlock parent) {
+        this(parent, parent.generateId());
+    }
+
+    public TextBlock(TextBlock parent, String id) {
+        this.parent = parent;
+        this.id = id;
+        if (parent!=null) {
+            parent.add(this);
+        }
+    }
+
+    public List<TextBlock> getChildren() {
+        return children;
+    }
+
+    protected TextBlock add(TextBlock child) {
+        children.add(child);
+        return child;
+    }
+
+    public TextBlock getRoot() {
+        return parent.getRoot();
+    }
+
+    public String generateId() {
+        return getRoot().generateId();
+    }
+
+    public int getHeight() {
+        return 0;
+    }
+
+    public Map<String, String> getAttributes() {
+        Map<String, String> result = new TreeMap<>();
+        result.put("id", id);
+        result.put("data-class", this.getClass().getSimpleName());
+        return result;
+    }
+
+    /**
+     * Returns the HTML tag name for this block.
+     * Subclasses override to return their specific tag.
+     */
+    protected String getHtmlTag() {
+        return "div";
+    }
+
+    /**
+     * Renders this block and its children to HTML.
+     * @param sb StringBuilder to append to
+     * @param depth current nesting depth (for indentation)
+     * @param indentSize number of spaces per indent level
+     */
+    protected void toHtml(StringBuilder sb, int depth, int indentSize) {
+        generateHtmlOpenTag(sb, depth, indentSize);
+        generateHtmlBody(sb, depth, indentSize);
+        generateHtmlCloseTag(sb, depth, indentSize);
+    }
+
+    /**
+     * Generates opening tag with attributes.
+     */
+    protected void generateHtmlOpenTag(StringBuilder sb, int depth, int indentSize) {
+        String tag = getHtmlTag();
+        String indent = " ".repeat(depth * indentSize);
+
+        sb.append(indent).append("<").append(tag);
+        for (var entry : getAttributes().entrySet()) {
+            sb.append(" ").append(entry.getKey()).append("=\"")
+              .append(escapeHtml(entry.getValue())).append("\"");
+        }
+        sb.append(">\n");
+    }
+
+    /**
+     * Generates body content. Default: renders children.
+     * Subclasses override for custom content (e.g., Span outputs text).
+     */
+    protected void generateHtmlBody(StringBuilder sb, int depth, int indentSize) {
+        for (TextBlock child : children) {
+            child.toHtml(sb, depth + 1, indentSize);
+        }
+    }
+
+    /**
+     * Generates closing tag.
+     */
+    protected void generateHtmlCloseTag(StringBuilder sb, int depth, int indentSize) {
+        String tag = getHtmlTag();
+        String indent = " ".repeat(depth * indentSize);
+        sb.append(indent).append("</").append(tag).append(">\n");
+    }
+
+    /**
+     * Convenience overload with default indent = 1 space.
+     */
+    protected void toHtml(StringBuilder sb, int depth) {
+        toHtml(sb, depth, 1);
+    }
+
+    /**
+     * Escapes special HTML characters.
+     */
+    protected static String escapeHtml(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;");
+    }
+
+    public TextRun getFirstSpan() {
+        for (TextBlock child:children) {
+            TextRun textRun = child.getFirstSpan();
+            if (textRun !=null) {
+                return textRun;
+            }
+        }
+        return null;
+    }
+
+    public DS_Canvas getDsCanvas() {
+        return getRoot().getDsCanvas();
+    }
+
+    public DS_Canvas.FontRef getFontRef() {
+        if (fontRef!=null) {
+            return fontRef;
+        }
+        return parent.getFontRef();
+    }
+
+    public void setFontRef(DS_Canvas.FontRef fontRef) {
+        this.fontRef = fontRef;
+    }
+
+    public void renderCharGrid() {
+
+    }
+
+    public CharGrid getCharGrid() {
+        return getRoot().getCharGrid();
+    }
+}

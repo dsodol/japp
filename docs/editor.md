@@ -34,16 +34,16 @@ html
     div[data-class]           structural (recursive)
       h1 | h2 | p             block
         (b | i | b>i | i>b)?  style wrapper (optional)
-          span[class?]        inline (class optional)
+          textRun[class?]        inline (class optional)
             text              leaf only
 ```
 
 ### 2.2 Rules
 
-1. Text is always inside `<span>`
-2. `<span>` contains only text, no child elements
+1. Text is always inside `<textRun>`
+2. `<textRun>` contains only text, no child elements
 3. `<b>` and `<i>` wrap spans, not the other way around
-4. `class` on span is optional — only for style overrides
+4. `class` on textRun is optional — only for style overrides
 5. `data-class` on div specifies semantic structure (not rendering)
 
 ### 2.3 CSS Inheritance
@@ -53,10 +53,10 @@ Font properties cascade:
 ```
 body          base font (family, size)
   h1, h2...   override size
-    span      inherits from parent block (unless class specified)
+    textRun      inherits from parent block (unless class specified)
 ```
 
-No default style on span. It inherits from parent.
+No default style on textRun. It inherits from parent.
 
 ### 2.4 Minimal CSS
 
@@ -84,14 +84,14 @@ h2 { font-size: 20px; }
 <body>
   <div data-class="chapter">
     <div data-class="title">
-      <h1><span>Chapter One</span></h1>
+      <h1><textRun>Chapter One</textRun></h1>
     </div>
     <div data-class="contents">
-      <p><span>Normal body text.</span></p>
-      <p><b><span>Bold text.</span></b></p>
-      <p><i><span>Italic text.</span></i></p>
-      <p><b><i><span>Bold italic.</span></i></b></p>
-      <h2><span>Section 1.1</span></h2>
+      <p><textRun>Normal body text.</textRun></p>
+      <p><b><textRun>Bold text.</textRun></b></p>
+      <p><i><textRun>Italic text.</textRun></i></p>
+      <p><b><i><textRun>Bold italic.</textRun></i></b></p>
+      <h2><textRun>Section 1.1</textRun></h2>
     </div>
   </div>
 </body>
@@ -145,8 +145,8 @@ Accepts any valid XHTML, produces canonical DSHTML.
 Applied in order:
 
 1. **Tag conversion:** `<strong>` → `<b>`, `<em>` → `<i>`
-2. **Wrap naked text:** Text not in `<span>` gets wrapped in `<span>`
-3. **Reorder wrappers:** Move `<b>`/`<i>` outside spans (e.g., `<span><b>text</b></span>` → `<b><span>text</span></b>`)
+2. **Wrap naked text:** Text not in `<textRun>` gets wrapped in `<textRun>`
+3. **Reorder wrappers:** Move `<b>`/`<i>` outside spans (e.g., `<textRun><b>text</b></textRun>` → `<b><textRun>text</textRun></b>`)
 4. **Merge spans:** Adjacent spans with same styling (font, bold, italic) merge into one
 
 ### 4.2 Example
@@ -163,29 +163,29 @@ After step 1 (tag conversion):
 
 After step 2 (wrap naked text):
 ```html
-<p><span>naked </span><b><span>important</span></b><span> text</span></p>
+<p><textRun>naked </textRun><b><textRun>important</textRun></b><textRun> text</textRun></p>
 ```
 
 After step 4 (merge spans) — no merge here, styles differ.
 
 Final DSHTML:
 ```html
-<p><span>naked </span><b><span>important</span></b><span> text</span></p>
+<p><textRun>naked </textRun><b><textRun>important</textRun></b><textRun> text</textRun></p>
 ```
 
 ### 4.3 Merge Example
 
 Input:
 ```html
-<p><span>A</span><span>V</span></p>
+<p><textRun>A</textRun><textRun>V</textRun></p>
 ```
 
 After merge (same styling):
 ```html
-<p><span>AV</span></p>
+<p><textRun>AV</textRun></p>
 ```
 
-This ensures kerning works correctly — adjacent same-style text is always in one span.
+This ensures kerning works correctly — adjacent same-style text is always in one textRun.
 
 ---
 
@@ -254,7 +254,7 @@ for each element in body:
     if h1|h2|p: start new Block, recurse, close Block
     if b: set bold flag, recurse, clear flag
     if i: set italic flag, recurse, clear flag
-    if span: 
+    if textRun: 
         resolve font from class or parent block
         emit TextRun(text, bold, italic, class, resolvedFont)
 ```
