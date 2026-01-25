@@ -3,6 +3,15 @@ package com.sodol.japp.dsml;
 import java.util.ArrayList;
 import java.util.List;
 
+/*
+
+    "Soft paragraph".
+
+    Which is a single "semantic" text line, without line breaks set by the author.
+    Can be split into several lines when word wrapping is on.
+
+ */
+
 public class SoftPar extends TextBlock {
 
     CharGrid.CharGridLine firstLine;
