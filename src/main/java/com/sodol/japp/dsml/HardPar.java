@@ -1,7 +1,7 @@
 package com.sodol.japp.dsml;
 
-public class HardPar extends TextBlock {
-    public HardPar(TextBlock parent) {
+public class HardPar extends StructuralBlock {
+    public HardPar(StructuralBlock parent) {
         super(parent);
     }
 

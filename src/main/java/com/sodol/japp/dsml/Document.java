@@ -16,16 +16,19 @@ import java.nio.file.Path;
  */
 
 
-public class Document extends TextBlock {
+public class Document extends StructuralBlock {
 
     protected final DsmlIdGenerator dsmlIdGenerator = new DsmlIdGenerator();
     protected final DS_Canvas dsCanvas;
     protected final CharGrid charGrid = new CharGrid();
 
+    protected DS_Canvas.FontRef borderTitleFontRef;
+
     public Document(DS_Canvas dsCanvas) {
-        super(null, "__document");
+        super(null);
         this.dsCanvas = dsCanvas;
         this.fontRef = dsCanvas.registerFont(new FontData("Segoe UI", 12, 0));
+        this.borderTitleFontRef = dsCanvas.registerFont(new FontData("Segoe UI", 10, 0));
     }
 
     public void init() {
@@ -38,7 +41,7 @@ public class Document extends TextBlock {
     }
 
     @Override
-    public TextBlock getRoot() {
+    public Document getDocument() {
         return this;
     }
 
@@ -85,5 +88,29 @@ public class Document extends TextBlock {
             return null;
         }
         return super.getPreviousCharGridLine(targetChild);
+    }
+
+    public void onCanvasDimensionsUpdated() {
+
+    }
+
+    public int getBorderLineThickness() {
+        return 1;
+    }
+
+    public int getLeftBorderMargin() {
+        return 10;
+    }
+
+    public int getRightBorderMargin() {
+        return 2;
+    }
+
+    public int getBottomBorderMargin() {
+        return 2;
+    }
+
+    public int getBorderTitleHeight() {
+        return this.borderTitleFontRef.getMetrics().height() + 4;
     }
 }

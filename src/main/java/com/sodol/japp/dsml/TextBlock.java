@@ -17,12 +17,23 @@ public class TextBlock {
 
     protected DS_Canvas.FontRef fontRef;
 
+    protected int minWidth;
+    protected int minHeight;
+
+    protected int minChildWidth;
+
+    protected int width;
+    protected int height;
+
     public TextBlock(TextBlock parent) {
         this(parent, parent.generateId());
     }
 
     public TextBlock(TextBlock parent, String id) {
         this.parent = parent;
+        if (id==null) {
+            id = "__document";
+        }
         this.id = id;
         if (parent!=null) {
             parent.add(this);
@@ -38,16 +49,16 @@ public class TextBlock {
         return child;
     }
 
-    public TextBlock getRoot() {
-        return parent.getRoot();
+    public Document getDocument() {
+        return parent.getDocument();
     }
 
     public String generateId() {
-        return getRoot().generateId();
+        return getDocument().generateId();
     }
 
     public int getHeight() {
-        return 0;
+        return height;
     }
 
     public Map<String, String> getAttributes() {
@@ -140,7 +151,7 @@ public class TextBlock {
     }
 
     public DS_Canvas getDsCanvas() {
-        return getRoot().getDsCanvas();
+        return getDocument().getDsCanvas();
     }
 
     public DS_Canvas.FontRef getFontRef() {
@@ -159,7 +170,7 @@ public class TextBlock {
     }
 
     public CharGrid getCharGrid() {
-        return getRoot().getCharGrid();
+        return getDocument().getCharGrid();
     }
 
     public CharGrid.CharGridLine getPreviousCharGridLine(TextBlock targetChild) {
@@ -185,5 +196,30 @@ public class TextBlock {
 
     public TextBlock getParent() {
         return parent;
+    }
+
+    protected void calcMinDimensions() {
+        minWidth = 0;
+        minHeight = 0;
+        minChildWidth = 0;
+        for (TextBlock child:children) {
+            child.calcMinDimensions();
+            int w = child.minWidth;
+            if (w>minChildWidth) {
+                minChildWidth = w;
+            }
+            int h = child.minHeight;
+            minHeight += child.minHeight;
+        }
+        minWidth = minChildWidth;
+    }
+
+
+    void render() {
+
+    }
+
+    public int getWidth() {
+        return width;
     }
 }

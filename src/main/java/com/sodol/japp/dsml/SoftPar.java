@@ -12,11 +12,11 @@ import java.util.List;
 
  */
 
-public class SoftPar extends TextBlock {
+public class SoftPar extends StructuralBlock {
 
     CharGrid.CharGridLine firstLine;
 
-    public SoftPar(TextBlock parent) {
+    public SoftPar(StructuralBlock parent) {
         super(parent);
         CharGrid.CharGridLine previousLine = getParent().getPreviousCharGridLine(this);
         if (previousLine == null) {
