@@ -26,14 +26,16 @@ public class TextBlock {
     protected int height;
 
     public TextBlock(TextBlock parent) {
-        this(parent, parent.generateId());
+        this(parent, parent==null?"__document":parent.generateId());
     }
 
     public TextBlock(TextBlock parent, String id) {
         this.parent = parent;
+/*
         if (id==null) {
             id = "__document";
         }
+*/
         this.id = id;
         if (parent!=null) {
             parent.add(this);
@@ -223,8 +225,8 @@ public class TextBlock {
         return width;
     }
 
-    public void calcDimensions(RenderContext rc) {
-
+    public RenderContext calcDimensions(RenderContext rc) {
+        return null;
     }
 
 }

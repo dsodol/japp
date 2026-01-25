@@ -5,11 +5,11 @@ import com.sodol.japp.ui.DS_Canvas;
 
 public class StructuralBlock extends TextBlock {
 
-    protected boolean showBorder;
+    protected boolean showBorder = true;
 
     public StructuralBlock(StructuralBlock parent) {
         super(parent);
-        calcMinDimensions();
+        //calcMinDimensions();
     }
 
     @Override
@@ -31,6 +31,16 @@ public class StructuralBlock extends TextBlock {
     void render(RenderContext rc) {
         if (showBorder) {
             drawBlockBorder(rc);
+            rc.y += getDocument().getBorderLineThickness() + getDocument().getBorderTitleHeight();
+            rc.currentLeftIndent += getDocument().getBorderLineThickness()+ getDocument().getLeftBorderMargin();
+        }
+
+        for (TextBlock child:children) {
+            child.render(rc);
+        }
+
+        if (showBorder) {
+            rc.y += getDocument().getBorderLineThickness() + getDocument().getBottomBorderMargin();
         }
     }
 
@@ -71,7 +81,9 @@ public class StructuralBlock extends TextBlock {
     }
 
     @Override
-    public void calcDimensions(RenderContext rc) {
+    public RenderContext calcDimensions(RenderContext rc) {
+
+        calcMinDimensions();
 
         int w = rc.width - rc.currentLeftIndent;
 
@@ -96,6 +108,7 @@ public class StructuralBlock extends TextBlock {
             this.height += getBorderH();
         }
 
+        return rc;
     }
 
     protected int getBorderW() {

@@ -95,7 +95,7 @@ public class Document extends StructuralBlock {
     }
 
     public int getLeftBorderMargin() {
-        return 10;
+        return 30;
     }
 
     public int getRightBorderMargin() {
@@ -111,7 +111,7 @@ public class Document extends StructuralBlock {
     }
 
     @Override
-    public void calcDimensions(RenderContext rc) {
+    public RenderContext calcDimensions(RenderContext rc) {
 
         rc = new RenderContext();
         rc.width = getDsCanvas().getPhysicalWidth();
@@ -121,6 +121,7 @@ public class Document extends StructuralBlock {
 
         super.calcDimensions(rc);
 
+        return rc;
     }
 
 }

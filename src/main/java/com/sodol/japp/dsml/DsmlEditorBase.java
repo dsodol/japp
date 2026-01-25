@@ -2,7 +2,6 @@ package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
 import com.sodol.infra.windows.User32;
-import com.sodol.japp.subapps.poc.dshtml_editor.blocks.RenderContext;
 import com.sodol.japp.ui.DS_Canvas;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.FontData;
@@ -201,6 +200,13 @@ public class DsmlEditorBase extends DS_Canvas {
         }
 
         try {
+
+            RenderContext rc = document.calcDimensions(null);
+            rc.currentLeftIndent = 0;
+            rc.y = 0;
+            document.render(rc);
+
+            /*
             int x = 0;
             int y = 0;
 
@@ -223,6 +229,7 @@ public class DsmlEditorBase extends DS_Canvas {
 
                 line = line.next;
             }
+*/
 
         } catch (Exception e) {
             log.error("Cannot paint", e);
