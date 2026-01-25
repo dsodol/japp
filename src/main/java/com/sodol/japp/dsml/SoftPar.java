@@ -1,6 +1,11 @@
 package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.graphics.FontData;
+import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
+import org.jsoup.nodes.TextNode;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -72,5 +77,28 @@ public class SoftPar extends StructuralBlock {
             box = box.getNext();
         }
 
+    }
+
+    public void parseNode(Node node, FontData fontData) {
+        if (node instanceof TextNode tn) {
+            String text = tn.text();  // Already normalized by HtmlWhitespaceNormalizer
+            if (!text.isEmpty()) {
+                TextRun textRun = new TextRun(this);
+                textRun.setFontRef(getDsCanvas().registerFont(fontData));
+                textRun.append(text);
+            }
+        } else if (node instanceof Element el) {
+            FontData newFontData = switch (el.tagName()) {
+                case "em", "i" -> new FontData(fontData.getName(), fontData.getHeight(),
+                                               fontData.getStyle() | SWT.ITALIC);
+                case "strong", "b" -> new FontData(fontData.getName(), fontData.getHeight(),
+                                                   fontData.getStyle() | SWT.BOLD);
+                case "code" -> new FontData("Consolas", fontData.getHeight(), fontData.getStyle());
+                default -> fontData;
+            };
+            for (Node child : el.childNodes()) {
+                parseNode(child, newFontData);
+            }
+        }
     }
 }

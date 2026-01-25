@@ -1,5 +1,9 @@
 package com.sodol.japp.dsml;
 
+import org.eclipse.swt.graphics.FontData;
+import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
+
 public class HardPar extends StructuralBlock {
     public HardPar(StructuralBlock parent) {
         super(parent);
@@ -8,5 +12,18 @@ public class HardPar extends StructuralBlock {
     @Override
     protected String getHtmlTag() {
         return "p";
+    }
+
+    public void parse(Element el, FontData fontData) {
+        SoftPar currentSoftPar = new SoftPar(this);
+
+        for (Node node : el.childNodes()) {
+            if (node instanceof Element child && child.tagName().equals("br")) {
+                // br starts a new SoftPar
+                currentSoftPar = new SoftPar(this);
+            } else {
+                currentSoftPar.parseNode(node, fontData);
+            }
+        }
     }
 }

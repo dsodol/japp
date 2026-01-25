@@ -3,6 +3,9 @@ package com.sodol.japp.dsml;
 import com.sodol.japp.ui.DS_Canvas;
 import org.eclipse.swt.graphics.FontData;
 
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,6 +36,20 @@ public class Document extends StructuralBlock {
 
     public void init() {
         new TextRun(new SoftPar(new HardPar(this)));
+    }
+
+    public void parseHtml(String html) {
+        org.jsoup.nodes.Document doc = Jsoup.parse(html);
+        Element body = doc.body();
+        FontData baseFontData = fontRef.getFont().getFontData()[0];
+
+        for (Element child : body.children()) {
+            if (child.tagName().equals("p")) {
+                HtmlWhitespaceNormalizer.normalizeBlock(child);
+                HardPar hardPar = new HardPar(this);
+                hardPar.parse(child, baseFontData);
+            }
+        }
     }
 
     @Override

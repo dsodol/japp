@@ -41,12 +41,17 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         dsmlEditorBaseWithToolbar.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         Document document = new Document(dsmlEditorBaseWithToolbar.getEditor());
-        document.init();
+
+        String testHtml = """
+            <p>Paragraphs are separated by a blank line.</p>
+            <p>2nd paragraph. <em>Italic</em>, <strong>bold</strong>, and <code>monospace</code>.</p>
+            <p>First line.<br/>Second line.<br/>Third with <em>italic</em>.</p>
+            """;
+
+        document.parseHtml(testHtml);
         dsmlEditorBaseWithToolbar.setDocument(document);
 
-        document.getFirstTextRun().append("Haha");
-
-        log.info("\n"+document.toHtml());
+        log.info("\n" + document.toHtml());
 
         this.layout(true);
 
