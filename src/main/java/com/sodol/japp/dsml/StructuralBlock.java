@@ -5,6 +5,7 @@ import com.sodol.japp.ui.DS_Canvas;
 
 public class StructuralBlock extends TextBlock {
 
+    // the border is functional and not just for debugging.
     protected boolean showBorder = true;
 
     public StructuralBlock(StructuralBlock parent) {
@@ -75,12 +76,13 @@ public class StructuralBlock extends TextBlock {
         if (label != null && !label.isEmpty()) {
             int titleBarColor = GDI32.RGB(255, 255, 224);  // Light yellow
             // Fill full width of block, height = labelHeight (inside border)
-            canvas.fillRect(x + 1, y + 1, w - 1, labelHeight - 1, titleBarColor);
+            canvas.fillRect(x + 1, y + 1, w - 1, labelHeight - 10, titleBarColor);
 
             // Label text (left-aligned in title bar)
                 canvas.setFont(getDocument().borderTitleFontRef);
                 canvas.setTextColor(GDI32.RGB(100, 100, 100));  // Dark gray text
-                canvas.drawText(x + 4, y + 2, label);
+                canvas.drawText(x + 4, y + 2, label+"  #"+getId());
+
         }
     }
 
