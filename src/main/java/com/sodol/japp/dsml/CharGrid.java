@@ -27,7 +27,9 @@ public class CharGrid {
 
         public final DS_Canvas.FontRef fontRef;
 
-        //public final TextBlock owner;  // back-reference for debugging/traceability
+        // Line metrics - propagated from CharGridLine after all boxes added
+        protected int lineHeight;
+        protected int lineAscent;
 
         public CharGridBox(char ch, DS_Canvas.FontRef fontRef) {
             this(ch, 0, 0, fontRef);
@@ -42,7 +44,25 @@ public class CharGrid {
         }
 
         public int getHeight() {
+            return lineHeight;
+        }
+
+        public int getFontHeight() {
             return getFontMetrics().height();
+        }
+
+        public void setLineMetrics(int lineHeight, int lineAscent) {
+            this.lineHeight = lineHeight;
+            this.lineAscent = lineAscent;
+        }
+
+        public void render(DS_Canvas canvas, int x, int y) {
+            // Baseline alignment: offset based on ascent difference
+            int drawY = y + (lineAscent - getFontMetrics().ascent());
+
+            canvas.setFont(fontRef);
+            canvas.setTextColor(GDI32.RGB(0, 0, 0));
+            canvas.drawChar(x, drawY, ch);
         }
 
         public CharGridBox getNext() {
@@ -143,14 +163,25 @@ public class CharGrid {
         protected CharGridBox lastBox;
 
         protected int height;
+        protected int ascent;
 
         protected void calcHeight() {
+            // First pass: find max height and ascent
             height = 0;
+            ascent = 0;
             CharGridBox box = firstBox;
-            while (box!=null) {
-                if (box.getHeight()>height) {
-                    height = box.getHeight();
-                }
+            while (box != null) {
+                int boxHeight = box.getFontHeight();
+                int boxAscent = box.getFontMetrics().ascent();
+                if (boxHeight > height) height = boxHeight;
+                if (boxAscent > ascent) ascent = boxAscent;
+                box = box.getNext();
+            }
+
+            // Second pass: propagate to all boxes
+            box = firstBox;
+            while (box != null) {
+                box.setLineMetrics(height, ascent);
                 box = box.getNext();
             }
         }

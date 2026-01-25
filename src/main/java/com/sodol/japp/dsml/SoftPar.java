@@ -69,12 +69,22 @@ public class SoftPar extends StructuralBlock {
 
     @Override
     void render(RenderContext rc) {
+
+        if (showBorder) {
+            drawBlockBorder(rc);
+            rc.y += getDocument().getBorderLineThickness() + getDocument().getBorderTitleHeight();
+            rc.currentLeftIndent += getDocument().getBorderLineThickness()+ getDocument().getLeftBorderMargin();
+        }
+
         CharGrid.CharGridBox box = firstLine.firstBox;
-        while (box!=null) {
-            getDsCanvas().setTextColor(GDI32.RGB(0, 0, 0));
-            getDsCanvas().setFont(box.fontRef);
-            getDsCanvas().drawChar(rc.currentLeftIndent+box.getX(), rc.y, box.getCh());
+        while (box != null) {
+            box.render(getDsCanvas(), rc.currentLeftIndent + box.getX(), rc.y);
             box = box.getNext();
+        }
+        rc.y += firstLine.height;
+
+        if (showBorder) {
+            rc.y += getDocument().getBorderLineThickness() + getDocument().getBottomBorderMargin();
         }
 
     }

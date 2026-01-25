@@ -10,7 +10,8 @@
       "WebFetch(domain:raw.githubusercontent.com)",
       "WebFetch(domain:tomassetti.me)",
       "WebFetch(domain:www.eclipse.org)",
-      "WebFetch(domain:prosemirror.net)"
+      "WebFetch(domain:prosemirror.net)",
+      "WebFetch(domain:jsoup.org)"
     ]
   }
 }
