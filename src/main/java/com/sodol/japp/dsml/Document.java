@@ -99,7 +99,7 @@ public class Document extends StructuralBlock {
     }
 
     public int getRightBorderMargin() {
-        return 2;
+        return 30;
     }
 
     public int getBottomBorderMargin() {

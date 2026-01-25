@@ -5,5 +5,6 @@ public class RenderContext {
     int height;
 
     int currentLeftIndent;
+    int currentRightIndent;
     int y;
 }

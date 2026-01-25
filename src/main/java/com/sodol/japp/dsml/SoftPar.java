@@ -1,5 +1,7 @@
 package com.sodol.japp.dsml;
 
+import com.sodol.infra.windows.GDI32;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -40,5 +42,35 @@ public class SoftPar extends StructuralBlock {
     @Override
     protected CharGrid.CharGridLine getLastCharGridLine() {
         return firstLine;
+    }
+
+    @Override
+    protected void calcMinDimensions() {
+        super.calcMinDimensions();
+    }
+
+    @Override
+    public RenderContext calcDimensions(RenderContext rc) {
+        int w = 0;
+        CharGrid.CharGridBox box = firstLine.firstBox;
+        while (box!=null) {
+            w += box.getWidth();
+            this.height = box.getHeight();
+            box = box.getNext();
+        }
+        this.width = w;
+        return rc;
+    }
+
+    @Override
+    void render(RenderContext rc) {
+        CharGrid.CharGridBox box = firstLine.firstBox;
+        while (box!=null) {
+            getDsCanvas().setTextColor(GDI32.RGB(0, 0, 0));
+            getDsCanvas().setFont(box.fontRef);
+            getDsCanvas().drawChar(rc.currentLeftIndent+box.getX(), rc.y, box.getCh());
+            box = box.getNext();
+        }
+
     }
 }

@@ -85,7 +85,7 @@ public class StructuralBlock extends TextBlock {
 
         calcMinDimensions();
 
-        int w = rc.width - rc.currentLeftIndent;
+        int w = rc.width - rc.currentLeftIndent -rc.currentRightIndent -1;
 
         if (w<minWidth) {
             w = minWidth;
@@ -97,6 +97,7 @@ public class StructuralBlock extends TextBlock {
 
         if (showBorder) {
             rc.currentLeftIndent += getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin();
+            rc.currentRightIndent += getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin();
         }
 
         for (TextBlock child:children) {
