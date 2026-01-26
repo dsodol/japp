@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class TextRun extends TextBlock {
-    private final List<CharGrid.CharGridLine.CharGridBox> boxes = new ArrayList<>();
+    private final StringBuilder stringBuilder = new StringBuilder();
 
     public TextRun(SoftPar parent) {
         super(parent);
@@ -23,12 +23,7 @@ public class TextRun extends TextBlock {
 
     @Override
     protected void generateHtmlBody(StringBuilder sb, int depth, int indentSize) {
-        StringBuilder sb2 = new StringBuilder();
-        for (CharGrid.CharGridLine.CharGridBox box:boxes) {
-                sb2.append(box.ch);
-        }
-
-        sb.append(escapeHtml(sb2.toString()));
+        sb.append(escapeHtml(stringBuilder.toString()));
     }
 
     @Override
@@ -48,15 +43,19 @@ public class TextRun extends TextBlock {
     }
 
     public void append(char ch) {
-/*
-        CharGrid.CharGridLine.CharGridBox box = new CharGrid.CharGridLine.CharGridBox(ch, this.getFontRef());
-        boxes.add(box);
-        getParent().onChildTextRunAddedCharBox(this, boxes.size()-1, box);
-*/
+        stringBuilder.append(ch);
+        getParent().onChildTextRunAddedCharBox(this, stringBuilder.length()-1, ch);
     }
 
     @Override
     public SoftPar getParent() {
         return (SoftPar)parent;
+    }
+
+    public void createCharBoxes(CharGrid.Line line) {
+        for (int i=0; i<stringBuilder.length(); i++) {
+            char ch = stringBuilder.charAt(i);
+            CharGrid.Line.Box box = line.addBox(ch, this.getFontRef());
+        }
     }
 }

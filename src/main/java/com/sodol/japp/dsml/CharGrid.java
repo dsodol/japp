@@ -4,77 +4,42 @@ import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
 
-public class CharGrid {
+import java.util.ArrayList;
 
-    public class CharGridLine {
+public class CharGrid extends ArrayList<CharGrid.Line> {
 
-        public class CharGridBox {
+    public class Line extends ArrayList<Line.Box> {
 
-            CharGridBox previous;
-            CharGridBox next;
+        public class Box {
 
-            public final char ch;
+            protected int index; // index in the line
 
-            public int x;           // X position within line
+            protected final char ch;
+
+            protected int x;           // X position within line
 
             // note it is mutable: depends on the next char due to kerning
-            public int width;
+            protected int width;
 
-            public final IFontRef fontRef;
+            protected final IFontRef fontRef;
 
-            public CharGridBox(char ch, IFontRef fontRef) {
+            public Box(char ch, IFontRef fontRef) {
                 this.ch = ch;
                 this.fontRef = fontRef;
+                recalcWidth();
             }
 
-            public CharGridLine getLine() {
-                return CharGridLine.this;
+            public Line getLine() {
+                return Line.this;
             }
 
             public void render(IDrawingSurface canvas, int x, int y) {
                 // Baseline alignment: offset based on ascent difference
-                int drawY = y + (getLine().ascent - fontRef.getAscent());
+                int drawY = y + (getLine().getAscent() - fontRef.getAscent());
 
                 canvas.setFont(fontRef);
                 canvas.setTextColor(GDI32.RGB(0, 0, 0));
                 canvas.drawChar(x, drawY, ch);
-            }
-
-            public CharGridBox getNext() {
-                return next;
-            }
-
-            public CharGridBox getPrevious() {
-                return previous;
-            }
-
-            // It is assumed that the successor is not linked
-            public void addSuccessor(CharGridBox successor) {
-                if (this.next != null) {
-                    this.next.previous = successor;
-                    successor.next = this.next;
-                    successor.recalcWidth();
-                }
-                successor.previous = this;
-                this.next = successor;
-                recalcWidth();
-                recalcPosition();
-            }
-
-            public void recalcPosition() {
-                CharGridBox box;
-
-                if (previous == null) {
-                    x = 0;
-                    box = next;
-                } else {
-                    box = this;
-                }
-
-                while (box != null) {
-                    box.x = box.previous.x + box.previous.getWidth();
-                    box = box.next;
-                }
             }
 
             protected void calcWidthFromPair(char secondChar) {
@@ -84,20 +49,27 @@ public class CharGrid {
                 String s = sb.toString();
                 int[] widths = fontRef.getCharacterPositions(s);
                 this.width = widths[0];
+            }
 
+            public boolean isLast() {
+                return index == getLine().size()-1;
+            }
+
+            public Box getNext() {
+                return getLine().get(index+1);
             }
 
             protected void recalcWidth() {
-                if (next == null) {
+                if (isLast()) {
                     calcWidthFromPair(',');
                     return;
                 }
 
-                if (next.fontRef != this.fontRef) {
+                if (getNext().fontRef != this.fontRef) {
                     calcWidthFromPair(',');
                 }
 
-                calcWidthFromPair(next.ch);
+                calcWidthFromPair(getNext().ch);
             }
 
             public char getCh() {
@@ -121,157 +93,33 @@ public class CharGrid {
             }
         } // CharGridBox
 
-
-        protected CharGridLine previous;
-        protected CharGridLine next;
-
-        protected CharGridBox firstBox;
-        protected CharGridBox lastBox;
-
         protected int height;
         protected int ascent;
 
-        public CharGrid getCharGrid() {
-            return CharGrid.this;
+        public int getAscent() {
+            return ascent;
         }
 
-        protected void calcHeight() {
-            // First pass: find max height and ascent
-            height = 0;
-            ascent = 0;
-            CharGridBox box = firstBox;
-            while (box != null) {
-                int boxHeight = box.fontRef.getHeight();
-                int boxAscent = box.fontRef.getAscent();
-                if (boxHeight > height) height = boxHeight;
-                if (boxAscent > ascent) ascent = boxAscent;
-                box = box.getNext();
+        public int getHeight() {
+            return height;
+        }
+
+        public Box addBox(char ch, IFontRef fontRef) {
+            Box box = new Box(ch, fontRef);
+            this.add(box);
+            if (this.size()>1) {
+                Box prev = this.get(this.size()-2);
+                prev.recalcWidth();
             }
-
-            // Second pass: propagate to all boxes
-            box = firstBox;
-            while (box != null) {
-                //box.setLineMetrics(height, ascent);
-                box = box.getNext();
-            }
+            return box;
         }
 
-        public void append(CharGridBox box) {
-            if (firstBox == null) {
-                firstBox = box;
-                // Walk to find true lastBox (box may have successors)
-                CharGridBox last = box;
-                while (last.next != null) {
-                    last = last.next;
-                }
-                lastBox = last;
-                box.recalcPosition();
-            } else {
-                lastBox.addSuccessor(box);
-                lastBox = box;
-            }
-            calcHeight();
-        }
+    } // Line
 
-        public void detachFrom(CharGridBox box) {
-            if (box.previous != null) {
-                box.previous.next = null;
-                this.lastBox = box.previous;
-            } else {
-                this.firstBox = null;
-                this.lastBox = null;
-            }
-            box.previous = null;
-        }
-
-        public void append(char ch, IFontRef fontRef) {
-            append(new CharGridBox(ch, fontRef));
-        }
-
-        public CharGridLine getNext() {
-            return next;
-        }
-
-        public CharGridLine getPrevious() {
-            return previous;
-        }
-
-        public void addSuccessor(CharGridLine newLine) {
-            if (this.next != null) {
-                this.next.previous = newLine;
-                newLine.next = this.next;
-            }
-            this.next = newLine;
-            newLine.previous = this;
-        }
-
-        public CharGridLine addSuccessor() {
-            CharGridLine newLine = new CharGridLine();
-            addSuccessor(newLine);
-            return newLine;
-        }
-    }
-
-
-    protected CharGridLine firstLine;
-    protected CharGridLine lastLine;
-
-
-    public CharGridLine add() {
-        CharGridLine line = new CharGridLine();
-        if (firstLine == null) {
-            firstLine = line;
-            lastLine = line;
-            return line;
-        }
-        lastLine.addSuccessor(line);
-        lastLine = line;
+    public Line addLine() {
+        Line line = new Line();
+        this.add(line);
         return line;
-    }
-
-    public CharGridLine insertAfter(CharGridLine existingLine) {
-        CharGridLine newLine = new CharGridLine();
-
-        if (existingLine == null) {
-            // Insert as first line
-            if (firstLine != null) {
-                newLine.next = firstLine;
-                firstLine.previous = newLine;
-            } else {
-                lastLine = newLine;
-            }
-            firstLine = newLine;
-        } else {
-            // Insert after existingLine
-            newLine.previous = existingLine;
-            newLine.next = existingLine.next;
-
-            if (existingLine.next != null) {
-                existingLine.next.previous = newLine;
-            } else {
-                lastLine = newLine;
-            }
-            existingLine.next = newLine;
-        }
-
-        return newLine;
-    }
-
-    public void remove(CharGridLine line) {
-        if (line.previous != null) {
-            line.previous.next = line.next;
-        } else {
-            firstLine = line.next;
-        }
-
-        if (line.next != null) {
-            line.next.previous = line.previous;
-        } else {
-            lastLine = line.previous;
-        }
-
-        line.previous = null;
-        line.next = null;
     }
 
 }

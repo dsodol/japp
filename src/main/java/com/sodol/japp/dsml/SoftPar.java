@@ -1,12 +1,15 @@
 package com.sodol.japp.dsml;
 
-import com.sodol.infra.windows.GDI32;
+import com.sodol.japp.ui.IFontRef;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.FontData;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 import org.jsoup.nodes.TextNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -23,29 +26,13 @@ import java.util.List;
  */
 
 public class SoftPar extends StructuralBlock {
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    protected List<CharGrid.CharGridLine> lines = new ArrayList<>();
+    protected List<CharGrid.Line> lines = new ArrayList<>();
     protected boolean wordWrapEnabled = true;
-    protected final WordWrapper wordWrapper = new WordWrapper();
-
-    protected final EOL eol;
 
     public SoftPar(StructuralBlock parent) {
         super(parent);
-        CharGrid.CharGridLine previousLine = getParent().getPreviousCharGridLine(this);
-        CharGrid.CharGridLine firstLine;
-        if (previousLine == null) {
-            firstLine = getCharGrid().add();
-        }
-        else {
-            firstLine = getCharGrid().insertAfter(previousLine);
-        }
-        lines.add(firstLine);
-        eol = new EOL(this);
-    }
-
-    protected CharGrid.CharGridLine getFirstLine() {
-        return lines.get(0);
     }
 
     @Override
@@ -53,12 +40,12 @@ public class SoftPar extends StructuralBlock {
         return "div";
     }
 
-    void onChildTextRunAddedCharBox(TextRun textRun, int pos, CharGrid.CharGridLine.CharGridBox box) {
-        getFirstLine().append(box);
+    void onChildTextRunAddedCharBox(TextRun textRun, int pos, char ch) {
+        //getFirstLine().append(box);
     }
 
     @Override
-    protected CharGrid.CharGridLine getLastCharGridLine() {
+    protected CharGrid.Line getLastCharGridLine() {
         return lines.get(lines.size() - 1);
     }
 
@@ -86,16 +73,29 @@ public class SoftPar extends StructuralBlock {
 
         int availableWidth = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek();
 
+        CharGrid.Line firstLine = getCharGrid().addLine();
+        lines.add(firstLine);
+
+        for (TextBlock child:children) {
+            if (child instanceof TextRun textRun) {
+                textRun.createCharBoxes(firstLine);
+            }
+            else {
+                log.error("not tesxt run");
+                //throw new RuntimeException()
+            }
+        }
+
         if (wordWrapEnabled) {
-            wordWrapper.wrap(lines, availableWidth);
+            //wordWrapper.wrap(lines, availableWidth);
         }
         else if (lines.size()>1) {
-            removeWordWrap();
+            //removeWordWrap();
         }
 
         // Calculate total height from all lines
         int totalHeight = 0;
-        for (CharGrid.CharGridLine line : lines) {
+        for (CharGrid.Line line : lines) {
             totalHeight += line.height;
         }
         this.height += totalHeight;
@@ -104,15 +104,17 @@ public class SoftPar extends StructuralBlock {
     }
 
     protected void removeWordWrap() {
-        CharGrid.CharGridLine.CharGridBox eolBox = lines.get(0).lastBox;
+/*
+        CharGrid.Line.Box eolBox = lines.get(0).lastBox;
         for (int i=1; i<lines.size(); i++) {
-            CharGrid.CharGridLine line = lines.get(i);
-            CharGrid.CharGridLine.CharGridBox box = line.firstBox;
+            CharGrid.Line line = lines.get(i);
+            CharGrid.Line.Box box = line.firstBox;
             eolBox.addSuccessor(box);
             eolBox = line.lastBox;
             getCharGrid().remove(line);
             lines.remove(1);
         }
+*/
     }
 
     @Override
@@ -125,8 +127,8 @@ public class SoftPar extends StructuralBlock {
             rc.pushRight(getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin());
         }
 
-        for (CharGrid.CharGridLine line : lines) {
-            CharGrid.CharGridLine.CharGridBox box = line.firstBox;
+        for (CharGrid.Line line : lines) {
+            CharGrid.Line.Box box = line.get(0);
             while (box != null) {
                 box.render(getDsCanvas(), rc.leftIndent.peek() + box.getX(), rc.y);
                 box = box.getNext();
@@ -141,21 +143,19 @@ public class SoftPar extends StructuralBlock {
         }
     }
 
-    public void parseNode(Node node, FontData fontData) {
+    public void parseNode(Node node, IFontRef fontData) {
         if (node instanceof TextNode tn) {
             String text = tn.text();  // Already normalized by HtmlWhitespaceNormalizer
             if (!text.isEmpty()) {
                 TextRun textRun = new TextRun(this);
-                textRun.setFontRef(getDsCanvas().registerFont(fontData));
+                textRun.setFontRef(getDocument().getiFontRefProvider().getOrCreateFontRef(fontData));
                 textRun.append(text);
             }
         } else if (node instanceof Element el) {
-            FontData newFontData = switch (el.tagName()) {
-                case "em", "i" -> new FontData(fontData.getName(), fontData.getHeight(),
-                                               fontData.getStyle() | SWT.ITALIC);
-                case "strong", "b" -> new FontData(fontData.getName(), fontData.getHeight(),
-                                                   fontData.getStyle() | SWT.BOLD);
-                case "code" -> new FontData("Consolas", fontData.getHeight(), fontData.getStyle());
+            IFontRef newFontData = switch (el.tagName()) {
+                case "em", "i" -> new DsmlFontData(fontData).setItalic(true);
+                case "strong", "b" -> new DsmlFontData(fontData).setBold(true);
+                case "code" -> new DsmlFontData(fontData).setName("Consolas");
                 case "span" -> fontData;  // span → TextRun with inherited font
                 default -> fontData;      // unknown inline → extract text with inherited font
             };

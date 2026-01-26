@@ -62,7 +62,7 @@ public class StructuralBlock extends TextBlock {
         DS_Canvas canvas = this.getDocument().getDsCanvas();
 
         String label = this.getClass().getSimpleName();
-        int labelHeight = this.getFontRef().getMetrics().height();
+        int labelHeight = this.getFontRef().getHeight();
 
         // Light gray border (draw 4 lines)
         //int borderColor = GDI32.RGB(200, 200, 200);

@@ -1,6 +1,7 @@
 package com.sodol.japp.dsml;
 
 import com.sodol.japp.ui.DS_Canvas;
+import com.sodol.japp.ui.IFontRef;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -15,7 +16,7 @@ public class TextBlock {
 
     protected final TextBlock parent;
 
-    protected DS_Canvas.FontRef fontRef;
+    protected IFontRef fontRef;
 
     protected int minWidth;
     protected int minHeight;
@@ -156,14 +157,14 @@ public class TextBlock {
         return getDocument().getDsCanvas();
     }
 
-    public DS_Canvas.FontRef getFontRef() {
+    public IFontRef getFontRef() {
         if (fontRef!=null) {
             return fontRef;
         }
         return parent.getFontRef();
     }
 
-    public void setFontRef(DS_Canvas.FontRef fontRef) {
+    public void setFontRef(IFontRef fontRef) {
         this.fontRef = fontRef;
     }
 
@@ -175,7 +176,7 @@ public class TextBlock {
         return getDocument().getCharGrid();
     }
 
-    public CharGrid.CharGridLine getPreviousCharGridLine(TextBlock targetChild) {
+    public CharGrid.Line getPreviousCharGridLine(TextBlock targetChild) {
         if (targetChild == children.get(0)) {
             return parent.getPreviousCharGridLine(this);
         }
@@ -188,7 +189,7 @@ public class TextBlock {
         throw new RuntimeException();
     }
 
-    protected CharGrid.CharGridLine getLastCharGridLine() {
+    protected CharGrid.Line getLastCharGridLine() {
         return null;
     }
 

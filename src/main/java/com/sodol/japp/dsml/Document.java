@@ -1,7 +1,8 @@
 package com.sodol.japp.dsml;
 
-import com.sodol.japp.ui.DS_Canvas;
-import org.eclipse.swt.graphics.FontData;
+import com.sodol.japp.ui.IDrawingSurface;
+import com.sodol.japp.ui.IFontRef;
+import com.sodol.japp.ui.IFontRefProvider;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
@@ -27,16 +28,20 @@ public class Document extends StructuralBlock {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected final DsmlIdGenerator dsmlIdGenerator = new DsmlIdGenerator();
-    protected final DS_Canvas dsCanvas;
+    //protected final DS_Canvas dsCanvas;
     protected final CharGrid charGrid = new CharGrid();
 
-    protected DS_Canvas.FontRef borderTitleFontRef;
+    protected IFontRef borderTitleFontRef;
 
-    public Document(DS_Canvas dsCanvas) {
+    protected IFontRefProvider iFontRefProvider;
+
+    protected IDrawingSurface drawingSurface;
+
+    public Document(IFontRefProvider iFontRefProvider, IDrawingSurface drawingSurface) {
         super(null);
-        this.dsCanvas = dsCanvas;
-        this.fontRef = dsCanvas.registerFont(new FontData("Segoe UI", 12, 0));
-        this.borderTitleFontRef = dsCanvas.registerFont(new FontData("Segoe UI", 10, 0));
+        this.iFontRefProvider = iFontRefProvider;
+        this.fontRef = iFontRefProvider.getOrCreateFontRef("Segoe UI", 12);
+        this.borderTitleFontRef = iFontRefProvider.getOrCreateFontRef("Segoe UI", 10);
     }
 
     public void init() {
@@ -46,19 +51,18 @@ public class Document extends StructuralBlock {
     public void parseHtml(String html) {
         org.jsoup.nodes.Document doc = Jsoup.parse(html);
         Element body = doc.body();
-        FontData baseFontData = fontRef.getFont().getFontData()[0];
 
         for (Element child : body.children()) {
-            parseBlockElement(child, baseFontData);
+            parseBlockElement(child, fontRef);
         }
     }
 
-    protected void parseBlockElement(Element el, FontData fontData) {
+    protected void parseBlockElement(Element el, IFontRef fontData) {
         switch (el.tagName()) {
             case "p" -> {
                 HtmlWhitespaceNormalizer.normalizeBlock(el);
                 HardPar hardPar = new HardPar(this);
-                hardPar.parse(el, fontData);
+                hardPar.parse(el, fontRef);
             }
             default -> {
                 // Unknown block element - create HardPar with single SoftPar, flatten text
@@ -67,7 +71,7 @@ public class Document extends StructuralBlock {
                     HardPar hardPar = new HardPar(this);
                     SoftPar softPar = new SoftPar(hardPar);
                     TextRun textRun = new TextRun(softPar);
-                    textRun.setFontRef(dsCanvas.registerFont(fontData));
+                    textRun.setFontRef(iFontRefProvider.getOrCreateFontRef(fontData));
                     textRun.append(text);
                 }
             }
@@ -116,10 +120,12 @@ public class Document extends StructuralBlock {
         Files.writeString(path, toHtml(indentSize));
     }
 
+/*
     @Override
     public DS_Canvas getDsCanvas() {
         return dsCanvas;
     }
+*/
 
     @Override
     public CharGrid getCharGrid() {
@@ -127,7 +133,7 @@ public class Document extends StructuralBlock {
     }
 
     @Override
-    public CharGrid.CharGridLine getPreviousCharGridLine(TextBlock targetChild) {
+    public CharGrid.Line getPreviousCharGridLine(TextBlock targetChild) {
         if (targetChild==children.get(0)) {
             return null;
         }
@@ -151,7 +157,7 @@ public class Document extends StructuralBlock {
     }
 
     public int getBorderTitleHeight() {
-        return this.borderTitleFontRef.getMetrics().height() + 4;
+        return this.borderTitleFontRef.getHeight() + 4;
     }
 
     public void setShowBordersRecursive(boolean show) {
@@ -237,4 +243,15 @@ public class Document extends StructuralBlock {
         }
     }
 
+    public IFontRef getBorderTitleFontRef() {
+        return borderTitleFontRef;
+    }
+
+    public IDrawingSurface getDrawingSurface() {
+        return drawingSurface;
+    }
+
+    public IFontRefProvider getiFontRefProvider() {
+        return iFontRefProvider;
+    }
 }

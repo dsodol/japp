@@ -47,7 +47,7 @@ import java.util.Map;
  * }
  * </pre>
  */
-public class DS_Canvas extends Canvas implements IDrawingSurface {
+public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvider {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     // =========================================================================
@@ -91,6 +91,21 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
         @Override
         public int getHeight() {
             return metrics.height();
+        }
+
+        @Override
+        public String getName() {
+            return font.getFontData()[0].getName();
+        }
+
+        @Override
+        public boolean isBold() {
+            return metrics.isBold();
+        }
+
+        @Override
+        public boolean isItalic() {
+            return metrics.italic();
         }
     }
 
@@ -622,5 +637,15 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
     @Override
     public int getPhysicalWidth() {
         return physicalWidth;
+    }
+
+    @Override
+    public IFontRef getOrCreateFontRef(String fontName, int height) {
+        return registerFont(new FontData(fontName, height, 0));
+    }
+
+    @Override
+    public IFontRef getOrCreateFontRef(IFontRef src) {
+        return registerFont(new FontData(src.getName(), src.getHeight(), 0));
     }
 }
