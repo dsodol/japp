@@ -99,6 +99,14 @@ public class DsmlEditorBase extends DS_Canvas {
 
         // Setup caret blink timer
         setupCaretBlink();
+
+        // Resize listener - recalculate dimensions when viewport changes
+        addListener(SWT.Resize, e -> {
+            if (document != null) {
+                document.calcDimensions(null);
+                updateScrollbars();
+            }
+        });
     }
 
     /**
@@ -133,8 +141,29 @@ public class DsmlEditorBase extends DS_Canvas {
         this.document = document;
         this.scrollX = 0;
         this.scrollY = 0;
-        //updateScrollbars();
+        document.calcDimensions(null);
+        updateScrollbars();
         redraw();
+    }
+
+    /**
+     * Update scrollbar ranges based on document dimensions.
+     */
+    protected void updateScrollbars() {
+        if (document == null) {
+            return;
+        }
+
+        int docHeight = document.getHeight();
+        int viewportHeight = getCanvasHeight();
+
+        ScrollBar vBar = getVerticalBar();
+        if (vBar != null) {
+            vBar.setMaximum(docHeight);
+            vBar.setThumb(viewportHeight);
+            vBar.setPageIncrement(viewportHeight);
+            vBar.setIncrement(SCROLL_INCREMENT);
+        }
     }
 
     /**
@@ -200,10 +229,7 @@ public class DsmlEditorBase extends DS_Canvas {
         }
 
         try {
-
-            RenderContext rc = document.calcDimensions(null);
-            rc.y = 0;
-            document.render(rc);
+            document.renderWithScroll(scrollY, getCanvasHeight());
 
             /*
             int x = 0;

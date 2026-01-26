@@ -80,6 +80,20 @@ public class DsmlEditorBaseWithToolbar extends Composite {
             }
         });
 */
+
+        // Add checkbox to toggle block borders
+        Button borderCheckbox = new Button(toolbar.getSectionLeft().getComposite(), SWT.CHECK);
+        borderCheckbox.setText("Borders");
+        borderCheckbox.setSelection(true);  // Default: borders shown
+        borderCheckbox.addListener(SWT.Selection, e -> {
+            Document doc = editor.getDocument();
+            if (doc != null) {
+                doc.setShowBordersRecursive(borderCheckbox.getSelection());
+                doc.calcDimensions(null);
+                editor.redraw();
+            }
+        });
+
         toolbar.requestLayout();
 
         // 2. Content area (gutter + editor side by side)

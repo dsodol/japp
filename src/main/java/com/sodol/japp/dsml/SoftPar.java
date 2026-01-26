@@ -246,7 +246,8 @@ public class SoftPar extends StructuralBlock {
                 case "strong", "b" -> new FontData(fontData.getName(), fontData.getHeight(),
                                                    fontData.getStyle() | SWT.BOLD);
                 case "code" -> new FontData("Consolas", fontData.getHeight(), fontData.getStyle());
-                default -> fontData;
+                case "span" -> fontData;  // span → TextRun with inherited font
+                default -> fontData;      // unknown inline → extract text with inherited font
             };
             for (Node child : el.childNodes()) {
                 parseNode(child, newFontData);

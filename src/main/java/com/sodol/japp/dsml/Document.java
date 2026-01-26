@@ -5,10 +5,14 @@ import org.eclipse.swt.graphics.FontData;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 /*
 
@@ -20,6 +24,7 @@ import java.nio.file.Path;
 
 
 public class Document extends StructuralBlock {
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected final DsmlIdGenerator dsmlIdGenerator = new DsmlIdGenerator();
     protected final DS_Canvas dsCanvas;
@@ -44,10 +49,27 @@ public class Document extends StructuralBlock {
         FontData baseFontData = fontRef.getFont().getFontData()[0];
 
         for (Element child : body.children()) {
-            if (child.tagName().equals("p")) {
-                HtmlWhitespaceNormalizer.normalizeBlock(child);
+            parseBlockElement(child, baseFontData);
+        }
+    }
+
+    protected void parseBlockElement(Element el, FontData fontData) {
+        switch (el.tagName()) {
+            case "p" -> {
+                HtmlWhitespaceNormalizer.normalizeBlock(el);
                 HardPar hardPar = new HardPar(this);
-                hardPar.parse(child, baseFontData);
+                hardPar.parse(el, fontData);
+            }
+            default -> {
+                // Unknown block element - create HardPar with single SoftPar, flatten text
+                String text = el.text();
+                if (!text.isEmpty()) {
+                    HardPar hardPar = new HardPar(this);
+                    SoftPar softPar = new SoftPar(hardPar);
+                    TextRun textRun = new TextRun(softPar);
+                    textRun.setFontRef(dsCanvas.registerFont(fontData));
+                    textRun.append(text);
+                }
             }
         }
     }
@@ -79,6 +101,11 @@ public class Document extends StructuralBlock {
         }
         sb.append("</body>\n</html>");
         return sb.toString();
+    }
+
+    public void loadFromFile(Path path) throws IOException {
+        String html = Files.readString(path);
+        parseHtml(html);
     }
 
     public void saveToFile(Path path) throws IOException {
@@ -127,17 +154,87 @@ public class Document extends StructuralBlock {
         return this.borderTitleFontRef.getMetrics().height() + 4;
     }
 
+    public void setShowBordersRecursive(boolean show) {
+        setShowBordersRecursive(this, show);
+    }
+
+    private void setShowBordersRecursive(TextBlock block, boolean show) {
+        if (block instanceof StructuralBlock sb) {
+            sb.showBorder = show;
+        }
+        for (TextBlock child : block.getChildren()) {
+            setShowBordersRecursive(child, show);
+        }
+    }
+
     @Override
     public RenderContext calcDimensions(RenderContext rc) {
 
-        rc = new RenderContext();
+        try {
+            rc = new RenderContext();
+            rc.width = getDsCanvas().getPhysicalWidth();
+            rc.height = getDsCanvas().getPhysicalHeight();
+            rc.y = 0;
+
+            super.calcDimensions(rc);
+
+            return rc;
+        } catch (Exception e) {
+            log.error("Cannot calc dimensions", e);
+        }
+
+        return null;
+    }
+
+    public void renderWithScroll(int scrollY, int viewportHeight) {
+        // Account for Document's border at top
+        int docBorderHeight = 0;
+        if (showBorder) {
+            docBorderHeight = getBorderLineThickness() + getBorderTitleHeight();
+        }
+
+        // Find first visible block (accounting for document border)
+        int y = docBorderHeight;
+        int startIndex = 0;
+        List<TextBlock> childList = getChildren();
+
+        for (int i = 0; i < childList.size(); i++) {
+            int h = childList.get(i).getHeight();
+            if (y + h > scrollY) {
+                startIndex = i;
+                break;
+            }
+            y += h;
+        }
+
+        // Create render context
+        RenderContext rc = new RenderContext();
         rc.width = getDsCanvas().getPhysicalWidth();
-        rc.height = getDsCanvas().getPhysicalWidth();
-        rc.y = 0;
+        rc.height = viewportHeight;
 
-        super.calcDimensions(rc);
+        // Draw Document's border and apply margins
+        if (showBorder) {
+            rc.y = -scrollY;
+            drawBlockBorder(rc);
+            rc.pushLeft(getBorderLineThickness() + getLeftBorderMargin());
+            rc.pushRight(getBorderLineThickness() + getRightBorderMargin());
+        }
 
-        return rc;
+        // Set y for first visible child
+        rc.y = y - scrollY;
+
+        // Render from first visible block, stop when below viewport
+        for (int i = startIndex; i < childList.size(); i++) {
+            childList.get(i).render(rc);
+            if (rc.y > viewportHeight) {
+                break;
+            }
+        }
+
+        if (showBorder) {
+            rc.leftIndent.pop();
+            rc.rightIndent.pop();
+        }
     }
 
 }

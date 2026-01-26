@@ -12,7 +12,9 @@ import org.eclipse.swt.layout.GridLayout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.lang.invoke.MethodHandles;
+import java.nio.file.Path;
 
 public class DS_MD_Editor_Frame extends ContentFrame {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -42,13 +44,13 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
         Document document = new Document(dsmlEditorBaseWithToolbar.getEditor());
 
-        String testHtml = """
-            <p>Paragraphs are separated by a blank line.</p>
-            <p>2nd paragraph. <em>Italic</em>, <strong>bold</strong>, and <code>monospace</code>.</p>
-            <p>First line.<br/>Second line.<br/>Third with <em>italic</em>.</p>
-            """;
+        Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_sample.html");
+        try {
+            document.loadFromFile(sampleFile);
+        } catch (IOException e) {
+            log.error("Failed to load sample file: {}", sampleFile, e);
+        }
 
-        document.parseHtml(testHtml);
         dsmlEditorBaseWithToolbar.setDocument(document);
 
         log.info("\n" + document.toHtml());
