@@ -175,6 +175,10 @@ public class CharGrid {
         protected int height;
         protected int ascent;
 
+        public CharGrid getCharGrid() {
+            return CharGrid.this;
+        }
+
         protected void calcHeight() {
             // First pass: find max height and ascent
             height = 0;
@@ -269,5 +273,49 @@ public class CharGrid {
         return line;
     }
 
+    public CharGridLine insertAfter(CharGridLine existingLine) {
+        CharGridLine newLine = new CharGridLine();
+
+        if (existingLine == null) {
+            // Insert as first line
+            if (firstLine != null) {
+                newLine.next = firstLine;
+                firstLine.previous = newLine;
+            } else {
+                lastLine = newLine;
+            }
+            firstLine = newLine;
+        } else {
+            // Insert after existingLine
+            newLine.previous = existingLine;
+            newLine.next = existingLine.next;
+
+            if (existingLine.next != null) {
+                existingLine.next.previous = newLine;
+            } else {
+                lastLine = newLine;
+            }
+            existingLine.next = newLine;
+        }
+
+        return newLine;
+    }
+
+    public void remove(CharGridLine line) {
+        if (line.previous != null) {
+            line.previous.next = line.next;
+        } else {
+            firstLine = line.next;
+        }
+
+        if (line.next != null) {
+            line.next.previous = line.previous;
+        } else {
+            lastLine = line.previous;
+        }
+
+        line.previous = null;
+        line.next = null;
+    }
 
 }

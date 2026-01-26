@@ -65,7 +65,8 @@ public class StructuralBlock extends TextBlock {
         int labelHeight = this.getFontRef().getMetrics().height();
 
         // Light gray border (draw 4 lines)
-        int borderColor = GDI32.RGB(200, 200, 200);
+        //int borderColor = GDI32.RGB(200, 200, 200);
+        int borderColor = GDI32.RGB(0, 0, 255);
         canvas.drawLine(x, y, x + w, y, borderColor);           // top
         canvas.drawLine(x, y + h, x + w, y + h, borderColor);   // bottom
         canvas.drawLine(x, y, x, y + h, borderColor);           // left
@@ -92,7 +93,7 @@ public class StructuralBlock extends TextBlock {
 
         int w = rc.width - rc.leftIndent.peek() -rc.rightIndent.peek() -1;
 
-        if (w<minWidth) {
+        if (w < minWidth) {
             w = minWidth;
         }
 
@@ -135,6 +136,7 @@ public class StructuralBlock extends TextBlock {
             minWidth = minChildWidth;
         }
     }
+
 
     @Override
     protected void calcMinDimensions() {

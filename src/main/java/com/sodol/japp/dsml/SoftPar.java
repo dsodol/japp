@@ -17,12 +17,18 @@ import java.util.List;
     Which is a single "semantic" text line, without line breaks set by the author.
     Can be split into several lines when word wrapping is on.
 
+    Contains at least one physical line.
+    The semantic line always ends with EOL (special TextRun).
+
  */
 
 public class SoftPar extends StructuralBlock {
 
     protected List<CharGrid.CharGridLine> lines = new ArrayList<>();
     protected boolean wordWrapEnabled = true;
+    protected final WordWrapper wordWrapper = new WordWrapper();
+
+    protected final EOL eol;
 
     public SoftPar(StructuralBlock parent) {
         super(parent);
@@ -32,10 +38,10 @@ public class SoftPar extends StructuralBlock {
             firstLine = getCharGrid().add();
         }
         else {
-            firstLine = previousLine.addSuccessor();
+            firstLine = getCharGrid().insertAfter(previousLine);
         }
         lines.add(firstLine);
-        new EOL(this);
+        eol = new EOL(this);
     }
 
     protected CharGrid.CharGridLine getFirstLine() {
@@ -58,54 +64,33 @@ public class SoftPar extends StructuralBlock {
 
     @Override
     protected void calcMinDimensions() {
-        super.calcMinDimensions();
-
-        if (wordWrapEnabled) {
-            // minWidth = longest word
-            int maxWordWidth = 0;
-            int currentWordWidth = 0;
-
-            CharGrid.CharGridBox box = getFirstLine().firstBox;
-            while (box != null) {
-                if (box.ch == ' ') {
-                    if (currentWordWidth > maxWordWidth) {
-                        maxWordWidth = currentWordWidth;
-                    }
-                    currentWordWidth = 0;
-                } else {
-                    currentWordWidth += box.getWidth();
-                }
-                box = box.getNext();
-            }
-            // Don't forget last word
-            if (currentWordWidth > maxWordWidth) {
-                maxWordWidth = currentWordWidth;
-            }
-            this.minWidth = maxWordWidth;
-        } else {
-            // No wrap: entire content is unbreakable
-            int totalWidth = 0;
-            CharGrid.CharGridBox box = getFirstLine().firstBox;
-            while (box != null) {
-                totalWidth += box.getWidth();
-                box = box.getNext();
-            }
-            this.minWidth = totalWidth;
-        }
+        // Soft Par is a special case - it calculates its dimensions in a special way
+        //super.calcMinDimensions();
     }
 
     @Override
     public RenderContext calcDimensions(RenderContext rc) {
 
-        super.calcDimensions(rc);
+        // Soft Par is a special case - it calculates its dimensions in a special way
+        //super.calcDimensions(rc);
 
-        // Consolidate all boxes back to first line before re-wrapping
-        consolidateToFirstLine();
+        minWidth = 0;
+        minHeight = 0;
+
+        if (showBorder) {
+            minHeight += getBorderH();
+            minWidth += getBorderW();
+        }
+
+        //////////////////
 
         int availableWidth = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek();
 
         if (wordWrapEnabled) {
-            performWordWrap(availableWidth);
+            wordWrapper.wrap(lines, availableWidth);
+        }
+        else if (lines.size()>1) {
+            removeWordWrap();
         }
 
         // Calculate total height from all lines
@@ -118,89 +103,15 @@ public class SoftPar extends StructuralBlock {
         return rc;
     }
 
-    protected void consolidateToFirstLine() {
-        if (lines.size() <= 1) {
-            return;
-        }
-
-        CharGrid.CharGridLine firstLine = getFirstLine();
-
-        // Move boxes from subsequent lines to first line
-        for (int i = 1; i < lines.size(); i++) {
+    protected void removeWordWrap() {
+        CharGrid.CharGridBox eolBox = lines.get(0).lastBox;
+        for (int i=1; i<lines.size(); i++) {
             CharGrid.CharGridLine line = lines.get(i);
-            if (line.firstBox != null) {
-                // Reconnect: firstLine's last connects to line's first
-                if (firstLine.lastBox != null) {
-                    firstLine.lastBox.next = line.firstBox;
-                    line.firstBox.previous = firstLine.lastBox;
-                    firstLine.lastBox = line.lastBox;
-                } else {
-                    firstLine.firstBox = line.firstBox;
-                    firstLine.lastBox = line.lastBox;
-                }
-            }
-        }
-
-        // Remove extra lines (keep only first)
-        while (lines.size() > 1) {
-            lines.remove(lines.size() - 1);
-        }
-
-        // Recalculate positions and height
-        if (firstLine.firstBox != null) {
-            firstLine.firstBox.recalcPosition();
-        }
-        firstLine.calcHeight();
-    }
-
-    protected void performWordWrap(int availableWidth) {
-        CharGrid.CharGridLine currentLine = getFirstLine();
-        CharGrid.CharGridBox box = currentLine.firstBox;
-
-        if (box == null) {
-            return;
-        }
-
-        int lineWidth = 0;
-        CharGrid.CharGridBox wordStart = box;
-        int wordWidth = 0;
-
-        while (box != null) {
-            if (box.ch == ' ') {
-                // End of word - include the space in current word
-                wordWidth += box.getWidth();
-
-                // Check if word fits on current line
-                if (lineWidth + wordWidth > availableWidth && lineWidth > 0) {
-                    // Wrap: start new line at wordStart
-                    currentLine.detachFrom(wordStart);
-                    CharGrid.CharGridLine newLine = currentLine.addSuccessor();
-                    lines.add(newLine);
-                    newLine.append(wordStart);
-                    currentLine = newLine;
-                    lineWidth = wordWidth;
-                } else {
-                    lineWidth += wordWidth;
-                }
-
-                // Start next word
-                wordStart = box.next;
-                wordWidth = 0;
-            } else {
-                wordWidth += box.getWidth();
-            }
-
-            box = box.next;
-        }
-
-        // Handle last word (no trailing space)
-        if (wordWidth > 0 && wordStart != null) {
-            if (lineWidth + wordWidth > availableWidth && lineWidth > 0) {
-                currentLine.detachFrom(wordStart);
-                CharGrid.CharGridLine newLine = currentLine.addSuccessor();
-                lines.add(newLine);
-                newLine.append(wordStart);
-            }
+            CharGrid.CharGridBox box = line.firstBox;
+            eolBox.addSuccessor(box);
+            eolBox = line.lastBox;
+            getCharGrid().remove(line);
+            lines.remove(1);
         }
     }
 
@@ -252,5 +163,24 @@ public class SoftPar extends StructuralBlock {
                 parseNode(child, newFontData);
             }
         }
+    }
+
+    @Override
+    protected void calcMinWidth() {
+        //super.calcMinWidth();
+    }
+
+    @Override
+    protected TextBlock add(TextBlock child) {
+        //super.add(child);
+
+        if (child instanceof EOL) {
+            children.add(child);
+        }
+        else {
+            children.add(children.size() - 1, child);
+        }
+
+        return child;
     }
 }
