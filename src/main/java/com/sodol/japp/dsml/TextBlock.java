@@ -174,9 +174,11 @@ public class TextBlock {
 
     }
 
+/*
     public CharGrid getCharGrid() {
         return getDocument().getCharGrid();
     }
+*/
 
     public CharGrid.Line getPreviousCharGridLine(TextBlock targetChild) {
         if (targetChild == children.get(0)) {

@@ -29,7 +29,7 @@ public class Document extends StructuralBlock {
 
     protected final DsmlIdGenerator dsmlIdGenerator = new DsmlIdGenerator();
     //protected final DS_Canvas dsCanvas;
-    protected final CharGrid charGrid = new CharGrid();
+    //protected final CharGrid charGrid = new CharGrid();
 
     protected IFontRef borderTitleFontRef;
 
@@ -128,10 +128,12 @@ public class Document extends StructuralBlock {
     }
 */
 
+/*
     @Override
     public CharGrid getCharGrid() {
         return charGrid;
     }
+*/
 
     @Override
     public CharGrid.Line getPreviousCharGridLine(TextBlock targetChild) {
@@ -182,6 +184,8 @@ public class Document extends StructuralBlock {
             rc.width = getDocument().getDrawingSurface().getPhysicalWidth();
             rc.height = getDocument().getDrawingSurface().getPhysicalHeight();
             rc.y = 0;
+
+            rc.charGrid = new CharGrid();
 
             super.calcDimensions(rc);
 

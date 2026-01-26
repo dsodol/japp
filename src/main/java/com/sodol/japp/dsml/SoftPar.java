@@ -61,6 +61,8 @@ public class SoftPar extends StructuralBlock {
         // Soft Par is a special case - it calculates its dimensions in a special way
         //super.calcDimensions(rc);
 
+        lines.clear();
+
         minWidth = 0;
         minHeight = 0;
 
@@ -82,7 +84,7 @@ public class SoftPar extends StructuralBlock {
 
         int availableWidth = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek();
 
-        CharGrid.Line firstLine = getCharGrid().addLine();
+        CharGrid.Line firstLine = rc.charGrid.addLine();
         lines.add(firstLine);
 
         for (TextBlock child:children) {
