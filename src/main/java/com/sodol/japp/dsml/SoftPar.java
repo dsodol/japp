@@ -69,6 +69,15 @@ public class SoftPar extends StructuralBlock {
             minWidth += getBorderW();
         }
 
+        int w = rc.width - rc.leftIndent.peek() -rc.rightIndent.peek() -1;
+
+        if (w < minWidth) {
+            w = minWidth;
+        }
+
+        this.width = w;
+
+
         //////////////////
 
         int availableWidth = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek();
@@ -85,6 +94,12 @@ public class SoftPar extends StructuralBlock {
                 //throw new RuntimeException()
             }
         }
+
+        //if (firstLine.isEmpty()) {
+        //    firstLine.addBox(' ', fontRef);
+        //}
+
+
 
         if (wordWrapEnabled) {
             //wordWrapper.wrap(lines, availableWidth);
@@ -128,13 +143,15 @@ public class SoftPar extends StructuralBlock {
         }
 
         for (CharGrid.Line line : lines) {
-            CharGrid.Line.Box box = line.get(0);
-            while (box != null) {
+
+            for (int i=0; i<line.size(); i++) {
+                CharGrid.Line.Box box = line.get(i);
                 box.render(getDocument().getDrawingSurface(), rc.leftIndent.peek() + box.getX(), rc.y);
-                box = box.getNext();
             }
+
             rc.y += line.height;
         }
+
 
         if (showBorder) {
             rc.y += getDocument().getBorderLineThickness() + getDocument().getBottomBorderMargin();

@@ -4,9 +4,7 @@ import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.core.Subapp;
-import com.sodol.japp.dsml.Document;
-import com.sodol.japp.dsml.DsmlEditorBase;
-import com.sodol.japp.dsml.DsmlEditorBaseWithToolbar;
+import com.sodol.japp.dsml.*;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
@@ -45,12 +43,18 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
         Document document = new Document(dsmlEditorBaseWithToolbar.getEditor(), dsmlEditorBaseWithToolbar.getEditor());
 
+/*
         Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_sample.html");
         try {
             document.loadFromFile(sampleFile);
         } catch (IOException e) {
             log.error("Failed to load sample file: {}", sampleFile, e);
         }
+*/
+
+        //document.
+        TextRun textRun = new TextRun(new SoftPar(new HardPar(document)));
+        textRun.append("haha");
 
         dsmlEditorBaseWithToolbar.setDocument(document);
 

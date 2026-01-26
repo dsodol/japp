@@ -40,6 +40,7 @@ public class Document extends StructuralBlock {
     public Document(IFontRefProvider iFontRefProvider, IDrawingSurface drawingSurface) {
         super(null);
         this.iFontRefProvider = iFontRefProvider;
+        this.drawingSurface = drawingSurface;
         this.fontRef = iFontRefProvider.getOrCreateFontRef("Segoe UI", 12);
         this.borderTitleFontRef = iFontRefProvider.getOrCreateFontRef("Segoe UI", 10);
     }

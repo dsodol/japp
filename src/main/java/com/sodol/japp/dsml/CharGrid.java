@@ -23,10 +23,10 @@ public class CharGrid extends ArrayList<CharGrid.Line> {
 
             protected final IFontRef fontRef;
 
-            public Box(char ch, IFontRef fontRef) {
+            private Box(char ch, IFontRef fontRef) {
                 this.ch = ch;
                 this.fontRef = fontRef;
-                recalcWidth();
+                //recalcWidth();
             }
 
             public Line getLine() {
@@ -55,7 +55,7 @@ public class CharGrid extends ArrayList<CharGrid.Line> {
                 return index == getLine().size()-1;
             }
 
-            public Box getNext() {
+            private Box getNext() {
                 return getLine().get(index+1);
             }
 
@@ -107,6 +107,7 @@ public class CharGrid extends ArrayList<CharGrid.Line> {
         public Box addBox(char ch, IFontRef fontRef) {
             Box box = new Box(ch, fontRef);
             this.add(box);
+            box.recalcWidth();
             if (this.size()>1) {
                 Box prev = this.get(this.size()-2);
                 prev.recalcWidth();
