@@ -225,10 +225,9 @@ public class SoftPar extends StructuralBlock {
 
         if (showBorder) {
             rc.y += getDocument().getBorderLineThickness() + getDocument().getBottomBorderMargin();
+            rc.leftIndent.pop();
+            rc.rightIndent.pop();
         }
-
-        rc.leftIndent.pop();
-        rc.rightIndent.pop();
     }
 
     public void parseNode(Node node, FontData fontData) {

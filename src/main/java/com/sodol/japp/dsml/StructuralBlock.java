@@ -41,10 +41,9 @@ public class StructuralBlock extends TextBlock {
             child.render(rc);
         }
 
-        rc.leftIndent.pop();
-        rc.rightIndent.pop();
-
         if (showBorder) {
+            rc.leftIndent.pop();
+            rc.rightIndent.pop();
             rc.y += getDocument().getBorderLineThickness() + getDocument().getBottomBorderMargin();
         }
     }
@@ -113,10 +112,9 @@ public class StructuralBlock extends TextBlock {
 
         if (showBorder) {
             this.height += getBorderH();
+            rc.leftIndent.pop();
+            rc.rightIndent.pop();
         }
-
-        rc.leftIndent.pop();
-        rc.rightIndent.pop();
 
         return rc;
     }

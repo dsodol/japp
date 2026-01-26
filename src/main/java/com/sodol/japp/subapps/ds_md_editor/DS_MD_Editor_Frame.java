@@ -5,6 +5,7 @@ import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.dsml.Document;
+import com.sodol.japp.dsml.DsmlEditorBase;
 import com.sodol.japp.dsml.DsmlEditorBaseWithToolbar;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
@@ -36,8 +37,8 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         setLayout(mainLayout);
 
         SectionedBar3 toolBar = new SectionedBar3(this, this.getApp().getAppFontDataCfg().toFontData());
-        //toolBar.setLayout(new GridLayout(8, false));
-        //toolBar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+        toolBar.getSectionLeft().addButton("Check Perf", "Measure calcDimensions and render time", this::checkPerf);
+        toolBar.requestLayout();
 
         dsmlEditorBaseWithToolbar = new DsmlEditorBaseWithToolbar(this, SWT.NONE, getApp().getAppFontDataCfg().toFontData());
         dsmlEditorBaseWithToolbar.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
@@ -62,6 +63,39 @@ public class DS_MD_Editor_Frame extends ContentFrame {
     @Override
     public PanelName getDefaultPanel() {
         return PanelName.CENTER_LEFT;
+    }
+
+    private void checkPerf() {
+        Document doc = dsmlEditorBaseWithToolbar.getEditor().getDocument();
+        if (doc == null) {
+            log.warn("No document loaded");
+            return;
+        }
+
+        int iterations = 100;
+
+        // Measure calcDimensions
+        long start = System.nanoTime();
+        for (int i = 0; i < iterations; i++) {
+            doc.calcDimensions(null);
+        }
+        double calcTotalMs = (System.nanoTime() - start) / 1_000_000.0;
+        double calcAvgMs = calcTotalMs / iterations;
+
+        // Measure render (synchronous via update())
+        DsmlEditorBase editor = dsmlEditorBaseWithToolbar.getEditor();
+        start = System.nanoTime();
+        for (int i = 0; i < iterations; i++) {
+            editor.redraw();
+            editor.update();
+        }
+        double renderTotalMs = (System.nanoTime() - start) / 1_000_000.0;
+        double renderAvgMs = renderTotalMs / iterations;
+
+        log.info("Perf ({}x): calcDimensions total={} avg={}ms, render total={} avg={}ms",
+                iterations,
+                String.format("%.2fms", calcTotalMs), String.format("%.3f", calcAvgMs),
+                String.format("%.2fms", renderTotalMs), String.format("%.3f", renderAvgMs));
     }
 
 }
