@@ -2,6 +2,7 @@ package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.DS_Canvas;
+import com.sodol.japp.ui.IDrawingSurface;
 
 public class StructuralBlock extends TextBlock {
 
@@ -59,7 +60,7 @@ public class StructuralBlock extends TextBlock {
         int w = this.getWidth();
         int h = this.getHeight();
 
-        DS_Canvas canvas = this.getDocument().getDsCanvas();
+        IDrawingSurface canvas = this.getDocument().getDrawingSurface();
 
         String label = this.getClass().getSimpleName();
         int labelHeight = this.getFontRef().getHeight();

@@ -130,7 +130,7 @@ public class SoftPar extends StructuralBlock {
         for (CharGrid.Line line : lines) {
             CharGrid.Line.Box box = line.get(0);
             while (box != null) {
-                box.render(getDsCanvas(), rc.leftIndent.peek() + box.getX(), rc.y);
+                box.render(getDocument().getDrawingSurface(), rc.leftIndent.peek() + box.getX(), rc.y);
                 box = box.getNext();
             }
             rc.y += line.height;
@@ -172,15 +172,6 @@ public class SoftPar extends StructuralBlock {
 
     @Override
     protected TextBlock add(TextBlock child) {
-        //super.add(child);
-
-        if (child instanceof EOL) {
-            children.add(child);
-        }
-        else {
-            children.add(children.size() - 1, child);
-        }
-
-        return child;
+        return super.add(child);
     }
 }

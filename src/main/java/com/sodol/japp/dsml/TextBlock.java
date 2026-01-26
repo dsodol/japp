@@ -153,9 +153,11 @@ public class TextBlock {
         return null;
     }
 
+/*
     public DS_Canvas getDsCanvas() {
         return getDocument().getDsCanvas();
     }
+*/
 
     public IFontRef getFontRef() {
         if (fontRef!=null) {

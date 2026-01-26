@@ -178,8 +178,8 @@ public class Document extends StructuralBlock {
 
         try {
             rc = new RenderContext();
-            rc.width = getDsCanvas().getPhysicalWidth();
-            rc.height = getDsCanvas().getPhysicalHeight();
+            rc.width = getDocument().getDrawingSurface().getPhysicalWidth();
+            rc.height = getDocument().getDrawingSurface().getPhysicalHeight();
             rc.y = 0;
 
             super.calcDimensions(rc);
@@ -215,7 +215,7 @@ public class Document extends StructuralBlock {
 
         // Create render context
         RenderContext rc = new RenderContext();
-        rc.width = getDsCanvas().getPhysicalWidth();
+        rc.width = getDocument().getDrawingSurface().getPhysicalWidth();
         rc.height = viewportHeight;
 
         // Draw Document's border and apply margins
