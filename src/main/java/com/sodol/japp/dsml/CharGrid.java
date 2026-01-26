@@ -91,6 +91,14 @@ public class CharGrid extends ArrayList<CharGrid.Line> {
             public void setX(int x) {
                 this.x = x;
             }
+
+            public IFontRef getFontRef() {
+                return fontRef;
+            }
+
+            public int getIndex() {
+                return index;
+            }
         } // CharGridBox
 
         protected int height;
@@ -113,6 +121,21 @@ public class CharGrid extends ArrayList<CharGrid.Line> {
                 prev.recalcWidth();
             }
             return box;
+        }
+
+        public void complete() {
+            for (int i=0; i<size(); i++) {
+                Box box = get(i);
+                if (box.getFontRef().getAscent()>ascent) {
+                    ascent = box.getFontRef().getAscent();
+                }
+                if (box.getFontRef().getHeight()>getHeight()) {
+                    height = box.getFontRef().getHeight();
+                }
+                if (i>0) {
+                    box.x = get(i-1).x+get(i-1).width;
+                }
+            }
         }
 
     } // Line

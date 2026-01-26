@@ -111,6 +111,7 @@ public class SoftPar extends StructuralBlock {
         // Calculate total height from all lines
         int totalHeight = 0;
         for (CharGrid.Line line : lines) {
+            line.complete();
             totalHeight += line.height;
         }
         this.height += totalHeight;
