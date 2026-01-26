@@ -199,7 +199,7 @@ public class DS_Canvas_Poc_Frame extends SingletonFrame {
         }
 
         @Override
-        protected void paint() {
+        public void paint() {
             super.paint();
 
             switch (testMode) {
@@ -486,7 +486,7 @@ public class DS_Canvas_Poc_Frame extends SingletonFrame {
         }
 
         @Override
-        protected void paint() {
+        public void paint() {
             super.paint();
 
             // Draw each character with its style

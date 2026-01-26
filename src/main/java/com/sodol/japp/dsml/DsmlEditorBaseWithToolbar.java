@@ -216,7 +216,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         }
 
         @Override
-        protected void paint() {
+        public void paint() {
             super.paint();  // Fill background
 
 /*

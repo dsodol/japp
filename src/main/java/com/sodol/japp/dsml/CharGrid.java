@@ -1,170 +1,126 @@
 package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
-import com.sodol.japp.ui.DS_Canvas;
-
+import com.sodol.japp.ui.IDrawingSurface;
+import com.sodol.japp.ui.IFontRef;
 
 public class CharGrid {
 
-    /*
-        The char box always exists in a grid.
-        However, it can move from one line to another.
-     */
-
-    public static class CharGridBox {
-
-        CharGridBox previous;
-        CharGridBox next;
-
-        public final char ch;
-
-        // note it is mutable: the box can shift within the line
-        public int x;           // X position within line
-        public int column;
-
-        // note it is mutable: depends on the next char due to kerning
-        public int width;
-
-        public final DS_Canvas.FontRef fontRef;
-
-        // Line metrics - propagated from CharGridLine after all boxes added
-        protected int lineHeight;
-        protected int lineAscent;
-
-        public CharGridBox(char ch, DS_Canvas.FontRef fontRef) {
-            this(ch, 0, 0, fontRef);
-        }
-
-        public CharGridBox(char ch, int column, int x, DS_Canvas.FontRef fontRef) {
-            this.ch = ch;
-            this.column = column;
-            this.x = x;
-            this.fontRef = fontRef;
-            this.width = fontRef.getCanvas().getCharWidth(ch);
-        }
-
-        public int getHeight() {
-            return lineHeight;
-        }
-
-        public int getFontHeight() {
-            return getFontMetrics().height();
-        }
-
-        public void setLineMetrics(int lineHeight, int lineAscent) {
-            this.lineHeight = lineHeight;
-            this.lineAscent = lineAscent;
-        }
-
-        public void render(DS_Canvas canvas, int x, int y) {
-            // Baseline alignment: offset based on ascent difference
-            int drawY = y + (lineAscent - getFontMetrics().ascent());
-
-            canvas.setFont(fontRef);
-            canvas.setTextColor(GDI32.RGB(0, 0, 0));
-            canvas.drawChar(x, drawY, ch);
-        }
-
-        public CharGridBox getNext() {
-            return next;
-        }
-
-        public CharGridBox getPrevious() {
-            return previous;
-        }
-
-        // It is assumed that the successor is not linked
-        public void addSuccessor(CharGridBox successor) {
-            if (this.next != null) {
-                this.next.previous = successor;
-                successor.next = this.next;
-                successor.recalcWidth();
-            }
-            successor.previous = this;
-            this.next = successor;
-            recalcWidth();
-            recalcPosition();
-        }
-
-        public void recalcPosition() {
-            CharGridBox box;
-
-            if (previous == null) {
-                x = 0;
-                column = 1;
-                box = next;
-            } else {
-                box = this;
-            }
-
-            while (box != null) {
-                box.x = box.previous.x + box.previous.getWidth();
-                box.column = box.previous.column + 1;
-                box = box.next;
-            }
-        }
-
-        protected void calcWidthFromPair(char secondChar) {
-            StringBuilder sb = new StringBuilder();
-            sb.append(this.ch);
-            sb.append(secondChar);
-            String s = sb.toString();
-            int[] widths = fontRef.getCanvas().getCharacterPositions(s, fontRef);
-            this.width = widths[0];
-
-        }
-
-        protected void recalcWidth() {
-            if (next == null) {
-                calcWidthFromPair(',');
-                return;
-            }
-
-            if (next.fontRef != this.fontRef) {
-                calcWidthFromPair(',');
-            }
-
-            calcWidthFromPair(next.ch);
-        }
-
-        public char getCh() {
-            return ch;
-        }
-
-        public DS_Canvas.FontRef getFontRef() {
-            return fontRef;
-        }
-
-        public GDI32.TextMetrics getFontMetrics() {
-            return fontRef.getMetrics();
-        }
-
-        public int getColumn() {
-            return column;
-        }
-
-        public void setColumn(int column) {
-            this.column = column;
-        }
-
-        public int getWidth() {
-            return width;
-        }
-
-        public void setWidth(int width) {
-            this.width = width;
-        }
-
-        public int getX() {
-            return x;
-        }
-
-        public void setX(int x) {
-            this.x = x;
-        }
-    } // CharGridBox
-
     public class CharGridLine {
+
+        public class CharGridBox {
+
+            CharGridBox previous;
+            CharGridBox next;
+
+            public final char ch;
+
+            public int x;           // X position within line
+
+            // note it is mutable: depends on the next char due to kerning
+            public int width;
+
+            public final IFontRef fontRef;
+
+            public CharGridBox(char ch, IFontRef fontRef) {
+                this.ch = ch;
+                this.fontRef = fontRef;
+            }
+
+            public CharGridLine getLine() {
+                return CharGridLine.this;
+            }
+
+            public void render(IDrawingSurface canvas, int x, int y) {
+                // Baseline alignment: offset based on ascent difference
+                int drawY = y + (getLine().ascent - fontRef.getAscent());
+
+                canvas.setFont(fontRef);
+                canvas.setTextColor(GDI32.RGB(0, 0, 0));
+                canvas.drawChar(x, drawY, ch);
+            }
+
+            public CharGridBox getNext() {
+                return next;
+            }
+
+            public CharGridBox getPrevious() {
+                return previous;
+            }
+
+            // It is assumed that the successor is not linked
+            public void addSuccessor(CharGridBox successor) {
+                if (this.next != null) {
+                    this.next.previous = successor;
+                    successor.next = this.next;
+                    successor.recalcWidth();
+                }
+                successor.previous = this;
+                this.next = successor;
+                recalcWidth();
+                recalcPosition();
+            }
+
+            public void recalcPosition() {
+                CharGridBox box;
+
+                if (previous == null) {
+                    x = 0;
+                    box = next;
+                } else {
+                    box = this;
+                }
+
+                while (box != null) {
+                    box.x = box.previous.x + box.previous.getWidth();
+                    box = box.next;
+                }
+            }
+
+            protected void calcWidthFromPair(char secondChar) {
+                StringBuilder sb = new StringBuilder();
+                sb.append(this.ch);
+                sb.append(secondChar);
+                String s = sb.toString();
+                int[] widths = fontRef.getCharacterPositions(s);
+                this.width = widths[0];
+
+            }
+
+            protected void recalcWidth() {
+                if (next == null) {
+                    calcWidthFromPair(',');
+                    return;
+                }
+
+                if (next.fontRef != this.fontRef) {
+                    calcWidthFromPair(',');
+                }
+
+                calcWidthFromPair(next.ch);
+            }
+
+            public char getCh() {
+                return ch;
+            }
+
+            public int getWidth() {
+                return width;
+            }
+
+            public void setWidth(int width) {
+                this.width = width;
+            }
+
+            public int getX() {
+                return x;
+            }
+
+            public void setX(int x) {
+                this.x = x;
+            }
+        } // CharGridBox
+
 
         protected CharGridLine previous;
         protected CharGridLine next;
@@ -185,8 +141,8 @@ public class CharGrid {
             ascent = 0;
             CharGridBox box = firstBox;
             while (box != null) {
-                int boxHeight = box.getFontHeight();
-                int boxAscent = box.getFontMetrics().ascent();
+                int boxHeight = box.fontRef.getHeight();
+                int boxAscent = box.fontRef.getAscent();
                 if (boxHeight > height) height = boxHeight;
                 if (boxAscent > ascent) ascent = boxAscent;
                 box = box.getNext();
@@ -195,7 +151,7 @@ public class CharGrid {
             // Second pass: propagate to all boxes
             box = firstBox;
             while (box != null) {
-                box.setLineMetrics(height, ascent);
+                //box.setLineMetrics(height, ascent);
                 box = box.getNext();
             }
         }
@@ -228,7 +184,7 @@ public class CharGrid {
             box.previous = null;
         }
 
-        public void append(char ch, DS_Canvas.FontRef fontRef) {
+        public void append(char ch, IFontRef fontRef) {
             append(new CharGridBox(ch, fontRef));
         }
 

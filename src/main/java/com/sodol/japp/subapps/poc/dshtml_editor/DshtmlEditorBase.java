@@ -503,7 +503,7 @@ public class DshtmlEditorBase extends DS_Canvas {
     }
 
     @Override
-    protected void paint() {
+    public void paint() {
         super.paint();  // Fill background
 
         if (document == null) {

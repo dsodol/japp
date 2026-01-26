@@ -53,7 +53,7 @@ public class SoftPar extends StructuralBlock {
         return "div";
     }
 
-    void onChildTextRunAddedCharBox(TextRun textRun, int pos, CharGrid.CharGridBox box) {
+    void onChildTextRunAddedCharBox(TextRun textRun, int pos, CharGrid.CharGridLine.CharGridBox box) {
         getFirstLine().append(box);
     }
 
@@ -104,10 +104,10 @@ public class SoftPar extends StructuralBlock {
     }
 
     protected void removeWordWrap() {
-        CharGrid.CharGridBox eolBox = lines.get(0).lastBox;
+        CharGrid.CharGridLine.CharGridBox eolBox = lines.get(0).lastBox;
         for (int i=1; i<lines.size(); i++) {
             CharGrid.CharGridLine line = lines.get(i);
-            CharGrid.CharGridBox box = line.firstBox;
+            CharGrid.CharGridLine.CharGridBox box = line.firstBox;
             eolBox.addSuccessor(box);
             eolBox = line.lastBox;
             getCharGrid().remove(line);
@@ -126,7 +126,7 @@ public class SoftPar extends StructuralBlock {
         }
 
         for (CharGrid.CharGridLine line : lines) {
-            CharGrid.CharGridBox box = line.firstBox;
+            CharGrid.CharGridLine.CharGridBox box = line.firstBox;
             while (box != null) {
                 box.render(getDsCanvas(), rc.leftIndent.peek() + box.getX(), rc.y);
                 box = box.getNext();

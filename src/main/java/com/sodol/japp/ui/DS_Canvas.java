@@ -47,7 +47,7 @@ import java.util.Map;
  * }
  * </pre>
  */
-public class DS_Canvas extends Canvas {
+public class DS_Canvas extends Canvas implements IDrawingSurface {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     // =========================================================================
@@ -57,7 +57,7 @@ public class DS_Canvas extends Canvas {
     /**
      * Handle to a registered font. Obtain via {@link #registerFont(FontData)}.
      */
-    public class FontRef {
+    public class FontRef implements IFontRef {
         private final Font font;
         private final GDI32.TextMetrics metrics;
 
@@ -76,6 +76,21 @@ public class DS_Canvas extends Canvas {
 
         public DS_Canvas getCanvas() {
             return DS_Canvas.this;
+        }
+
+        @Override
+        public int getAscent() {
+            return metrics.ascent();
+        }
+
+        @Override
+        public int[] getCharacterPositions(String text) {
+            return getCanvas().getCharacterPositions(text, this);
+        }
+
+        @Override
+        public int getHeight() {
+            return metrics.height();
         }
     }
 
@@ -160,8 +175,8 @@ public class DS_Canvas extends Canvas {
      * returns the existing FontRef (getOrCreate semantics).
      *
      * @param fd Font data describing the font
-     * @return Handle to use with {@link #setFont(FontRef)}
      */
+    @Override
     public FontRef registerFont(FontData fd) {
         return fontIndex.computeIfAbsent(fd, FontRef::new);
     }
@@ -169,16 +184,18 @@ public class DS_Canvas extends Canvas {
     /**
      * Set the current font for text drawing.
      */
-    public void setFont(FontRef font) {
-        this.currentFontRef = font;
+    @Override
+    public void setFont(IFontRef fontRef) {
+        this.currentFontRef = (FontRef) fontRef;
         if (currentGC != null) {
-            currentGC.setFont(font.getFont());
+            currentGC.setFont(currentFontRef.getFont());
         }
     }
 
     /**
      * Get the default font reference.
      */
+    @Override
     public FontRef getDefaultFont() {
         return defaultFontRef;
     }
@@ -190,6 +207,7 @@ public class DS_Canvas extends Canvas {
     /**
      * Set background color. Drawn automatically by {@link #paint()}.
      */
+    @Override
     public void setBackgroundColor(int r, int g, int b) {
         this.backgroundColor = GDI32.RGB(r, g, b);
         redraw();
@@ -198,6 +216,7 @@ public class DS_Canvas extends Canvas {
     /**
      * Set fill color for subsequent {@link #fillRect(int, int, int, int)} calls.
      */
+    @Override
     public void setFillColor(int r, int g, int b) {
         this.fillColor = GDI32.RGB(r, g, b);
     }
@@ -205,6 +224,7 @@ public class DS_Canvas extends Canvas {
     /**
      * Set line color for subsequent {@link #drawLine(int, int, int, int)} calls.
      */
+    @Override
     public void setLineColor(int r, int g, int b) {
         this.lineColor = GDI32.RGB(r, g, b);
     }
@@ -212,6 +232,7 @@ public class DS_Canvas extends Canvas {
     /**
      * Set text color for subsequent {@link #drawText(int, int, String)} calls.
      */
+    @Override
     public void setTextColor(int r, int g, int b) {
         this.textColor = GDI32.RGB(r, g, b);
     }
@@ -219,6 +240,7 @@ public class DS_Canvas extends Canvas {
     /**
      * Set text color using COLORREF value.
      */
+    @Override
     public void setTextColor(int colorRef) {
         this.textColor = colorRef;
     }
@@ -231,11 +253,13 @@ public class DS_Canvas extends Canvas {
      * Override to draw content. Default fills canvas with background color.
      * Call super.paint() first, then draw your content.
      */
-    protected void paint() {
+    @Override
+    public void paint() {
         fillBackground();
     }
 
-    protected void fillBackground() {
+    @Override
+    public void fillBackground() {
         if (currentHdc == null) return;
 
         MemorySegment dcBrush = GDI32.GetStockObject(GDI32.DC_BRUSH);
@@ -252,22 +276,6 @@ public class DS_Canvas extends Canvas {
     // Fill Rectangle
     // =========================================================================
 
-    /**
-     * Fill a rectangle using current fill color.
-     */
-    public void fillRect(int x, int y, int width, int height) {
-        fillRectImpl(x, y, width, height, fillColor);
-    }
-
-    /**
-     * Fill a rectangle with explicit color.
-     *
-     * @param colorRef Color in COLORREF format (use {@link GDI32#RGB(int, int, int)})
-     */
-    public void fillRect(int x, int y, int width, int height, int colorRef) {
-        fillRectImpl(x, y, width, height, colorRef);
-    }
-
     private void fillRectImpl(int x, int y, int width, int height, int colorRef) {
         if (currentHdc == null) return;
 
@@ -282,6 +290,24 @@ public class DS_Canvas extends Canvas {
         GDI32.Rectangle(currentHdc, x, y, x + width + 1, y + height + 1);
     }
 
+    /**
+     * Fill a rectangle using current fill color.
+     */
+    @Override
+    public void fillRect(int x, int y, int width, int height) {
+        fillRectImpl(x, y, width, height, fillColor);
+    }
+
+    /**
+     * Fill a rectangle with explicit color.
+     *
+     * @param colorRef Color in COLORREF format (use {@link GDI32#RGB(int, int, int)})
+     */
+    @Override
+    public void fillRect(int x, int y, int width, int height, int colorRef) {
+        fillRectImpl(x, y, width, height, colorRef);
+    }
+
     // =========================================================================
     // Draw Line
     // =========================================================================
@@ -289,6 +315,7 @@ public class DS_Canvas extends Canvas {
     /**
      * Draw a line using current line color.
      */
+    @Override
     public void drawLine(int x1, int y1, int x2, int y2) {
         drawLineImpl(x1, y1, x2, y2, lineColor);
     }
@@ -298,6 +325,7 @@ public class DS_Canvas extends Canvas {
      *
      * @param colorRef Color in COLORREF format (use {@link GDI32#RGB(int, int, int)})
      */
+    @Override
     public void drawLine(int x1, int y1, int x2, int y2, int colorRef) {
         drawLineImpl(x1, y1, x2, y2, colorRef);
     }
@@ -312,7 +340,6 @@ public class DS_Canvas extends Canvas {
         GDI32.MoveToEx(currentHdc, x1, y1);
         GDI32.LineTo(currentHdc, x2, y2);
     }
-
     // =========================================================================
     // Draw Text
     // =========================================================================
@@ -320,6 +347,7 @@ public class DS_Canvas extends Canvas {
     /**
      * Draw a single character using current font and text color.
      */
+    @Override
     public void drawChar(int x, int y, char c) {
         drawCharImpl(x, y, c, textColor);
     }
@@ -327,6 +355,7 @@ public class DS_Canvas extends Canvas {
     /**
      * Draw a single character with explicit color.
      */
+    @Override
     public void drawChar(int x, int y, char c, int colorRef) {
         drawCharImpl(x, y, c, colorRef);
     }
@@ -347,6 +376,7 @@ public class DS_Canvas extends Canvas {
     /**
      * Draw a string using current font and text color.
      */
+    @Override
     public void drawText(int x, int y, String s) {
         drawTextImpl(x, y, s, textColor);
     }
@@ -354,6 +384,7 @@ public class DS_Canvas extends Canvas {
     /**
      * Draw a string with explicit color.
      */
+    @Override
     public void drawText(int x, int y, String s, int colorRef) {
         drawTextImpl(x, y, s, colorRef);
     }
@@ -379,7 +410,6 @@ public class DS_Canvas extends Canvas {
             GDI32.ExtTextOutW(currentHdc, x, y, strBuf, chars.length);
         }
     }
-
     // =========================================================================
     // Text Measurement
     // =========================================================================
@@ -388,6 +418,7 @@ public class DS_Canvas extends Canvas {
      * Get the width of a string in pixels using current font.
      * Can be called outside paint() cycle.
      */
+    @Override
     public int getTextWidth(String s) {
         if (s == null || s.isEmpty()) return 0;
 
@@ -418,6 +449,7 @@ public class DS_Canvas extends Canvas {
      * Get the width of a single character in pixels using current font.
      * Can be called outside paint() cycle.
      */
+    @Override
     public int getCharWidth(char c) {
         GC gc = new GC(this);
         gc.setFont(currentFontRef.getFont());
@@ -442,6 +474,7 @@ public class DS_Canvas extends Canvas {
      * Get the height of text in pixels using current font.
      * Can be called outside paint() cycle.
      */
+    @Override
     public int getTextHeight() {
         return getTextHeight(currentFontRef);
     }
@@ -450,6 +483,7 @@ public class DS_Canvas extends Canvas {
      * Get the height of text in pixels using specified font.
      * Can be called outside paint() cycle.
      */
+    @Override
     public int getTextHeight(FontRef font) {
         GC gc = new GC(this);
         gc.setFont(font.getFont());
@@ -475,6 +509,7 @@ public class DS_Canvas extends Canvas {
      * Get full font metrics (ascent, descent, leading) using specified font.
      * Can be called outside paint() cycle.
      */
+    @Override
     public GDI32.TextMetrics getTextMetrics(Font font) {
         GC gc = new GC(this);
         gc.setFont(font);
@@ -500,6 +535,7 @@ public class DS_Canvas extends Canvas {
     /**
      * Get full font metrics using specified FontRef.
      */
+    @Override
     public GDI32.TextMetrics getTextMetrics(FontRef fontRef) {
         return getTextMetrics(fontRef.getFont());
     }
@@ -513,6 +549,7 @@ public class DS_Canvas extends Canvas {
      * @param font The font to use for measurement
      * @return Array where result[i] = advance width of character i
      */
+    @Override
     public int[] getCharacterPositions(String text, FontRef font) {
         if (text == null || text.isEmpty()) {
             return new int[0];
@@ -540,6 +577,7 @@ public class DS_Canvas extends Canvas {
     /**
      * Get canvas width in pixels.
      */
+    @Override
     public int getCanvasWidth() {
         return physicalWidth;
     }
@@ -547,6 +585,7 @@ public class DS_Canvas extends Canvas {
     /**
      * Get canvas height in pixels.
      */
+    @Override
     public int getCanvasHeight() {
         return physicalHeight;
     }
@@ -575,10 +614,12 @@ public class DS_Canvas extends Canvas {
         super.dispose();
     }
 
+    @Override
     public int getPhysicalHeight() {
         return physicalHeight;
     }
 
+    @Override
     public int getPhysicalWidth() {
         return physicalWidth;
     }

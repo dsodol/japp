@@ -217,7 +217,7 @@ public class DsmlEditorBase extends DS_Canvas {
     }
 
     @Override
-    protected void paint() {
+    public void paint() {
         super.paint();  // Fill background
 
         if (invalid) {

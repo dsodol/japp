@@ -90,7 +90,7 @@ public class WordWrapper {
         int width;
         boolean canSplitBefore;  // true if line break allowed BEFORE this entry
         boolean lineStart;
-        CharGrid.CharGridBox box;
+        CharGrid.CharGridLine.CharGridBox box;
         int row;
     }
 
@@ -101,7 +101,7 @@ public class WordWrapper {
     protected void buildMetadata(List<CharGrid.CharGridLine> lines) {
 
         for (CharGrid.CharGridLine line : lines) {
-            CharGrid.CharGridBox box = line.firstBox;
+            CharGrid.CharGridLine.CharGridBox box = line.firstBox;
             while (box != null) {
                 WrapEntry entry = new WrapEntry();
                 entry.width = box.getWidth();
@@ -203,10 +203,10 @@ public class WordWrapper {
     }
 
     protected void removeAfter(int row) {
-        CharGrid.CharGridBox eolBox = lines.get(row).lastBox;
+        CharGrid.CharGridLine.CharGridBox eolBox = lines.get(row).lastBox;
         for (int i=row+1; i<lines.size(); i++) {
             CharGrid.CharGridLine line = lines.get(i);
-            CharGrid.CharGridBox box = line.firstBox;
+            CharGrid.CharGridLine.CharGridBox box = line.firstBox;
             eolBox.addSuccessor(box);
             eolBox = line.lastBox;
             line.getCharGrid().remove(line);
