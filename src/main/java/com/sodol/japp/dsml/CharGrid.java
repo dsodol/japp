@@ -199,13 +199,29 @@ public class CharGrid {
         public void append(CharGridBox box) {
             if (firstBox == null) {
                 firstBox = box;
-                lastBox = box;
+                // Walk to find true lastBox (box may have successors)
+                CharGridBox last = box;
+                while (last.next != null) {
+                    last = last.next;
+                }
+                lastBox = last;
                 box.recalcPosition();
             } else {
                 lastBox.addSuccessor(box);
                 lastBox = box;
             }
             calcHeight();
+        }
+
+        public void detachFrom(CharGridBox box) {
+            if (box.previous != null) {
+                box.previous.next = null;
+                this.lastBox = box.previous;
+            } else {
+                this.firstBox = null;
+                this.lastBox = null;
+            }
+            box.previous = null;
         }
 
         public void append(char ch, DS_Canvas.FontRef fontRef) {
