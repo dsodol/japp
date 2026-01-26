@@ -29,7 +29,6 @@ public class SoftPar extends StructuralBlock {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected List<CharGrid.Line> lines = new ArrayList<>();
-    protected boolean wordWrapEnabled = true;
 
     public SoftPar(StructuralBlock parent) {
         super(parent);
@@ -103,7 +102,7 @@ public class SoftPar extends StructuralBlock {
 
 
 
-        if (wordWrapEnabled) {
+        if (getWordWrapEnabled()) {
             //wordWrapper.wrap(lines, availableWidth);
         }
         else if (lines.size()>1) {

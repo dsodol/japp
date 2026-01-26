@@ -26,6 +26,8 @@ public class TextBlock {
     protected int width;
     protected int height;
 
+    protected Boolean wordWrapEnabled;
+
     public TextBlock(TextBlock parent) {
         this(parent, parent==null?"__document":parent.generateId());
     }
@@ -234,4 +236,14 @@ public class TextBlock {
         return null;
     }
 
+    public boolean getWordWrapEnabled() {
+        if (wordWrapEnabled==null) {
+            return parent.getWordWrapEnabled();
+        }
+        return wordWrapEnabled;
+    }
+
+    public void setWordWrapEnabled(Boolean wordWrapEnabled) {
+        this.wordWrapEnabled = wordWrapEnabled;
+    }
 }

@@ -61,7 +61,10 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
         private final Font font;
         private final GDI32.TextMetrics metrics;
 
+        protected FontData fontData;
+
         private FontRef(FontData fd) {
+            this.fontData = fd;
             this.font = new Font(getDisplay(), fd);
             this.metrics = getTextMetrics(font);
         }
@@ -95,7 +98,7 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
 
         @Override
         public String getName() {
-            return font.getFontData()[0].getName();
+            return fontData.getName();
         }
 
         @Override
@@ -646,6 +649,9 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
 
     @Override
     public IFontRef getOrCreateFontRef(IFontRef src) {
+        if (src instanceof FontRef fontRef) {
+            return registerFont(fontRef.fontData);
+        }
         return registerFont(new FontData(src.getName(), src.getHeight(), 0));
     }
 }
