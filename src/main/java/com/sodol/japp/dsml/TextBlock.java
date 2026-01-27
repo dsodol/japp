@@ -1,6 +1,5 @@
 package com.sodol.japp.dsml;
 
-import com.sodol.japp.ui.DS_Canvas;
 import com.sodol.japp.ui.IFontRef;
 import com.sodol.japp.ui.LogicalFontData;
 
@@ -17,7 +16,9 @@ public class TextBlock {
 
     protected final TextBlock parent;
 
-    protected LogicalFontData fontRef;
+    protected LogicalFontData logicalFontData;
+
+    protected IFontRef fontRef;
 
     protected int minWidth;
 
@@ -25,6 +26,8 @@ public class TextBlock {
     protected int height;
 
     protected Boolean wordWrapEnabled;
+
+    protected final Document document;
 
     public TextBlock(TextBlock parent) {
         this(parent, parent == null ? "__document" : parent.generateId());
@@ -40,6 +43,9 @@ public class TextBlock {
         this.id = id;
         if (parent != null) {
             parent.add(this);
+            document = parent.getDocument();
+        } else {
+            document = (Document) this;
         }
     }
 
@@ -53,7 +59,7 @@ public class TextBlock {
     }
 
     public Document getDocument() {
-        return parent.getDocument();
+        return document;
     }
 
     public String generateId() {
@@ -161,14 +167,15 @@ public class TextBlock {
 */
 
     public LogicalFontData getLogicalFontData() {
-        if (fontRef != null) {
-            return fontRef;
+        if (logicalFontData != null) {
+            return logicalFontData;
         }
         return parent.getLogicalFontData();
     }
 
-    public void setFontRef(LogicalFontData fontRef) {
-        this.fontRef = fontRef;
+    public void setLogicalFontData(LogicalFontData logicalFontData) {
+        this.logicalFontData = logicalFontData;
+        this.fontRef = document.getiFontRefProvider().getOrCreateFontRef(logicalFontData);
     }
 
     public void renderCharGrid() {
@@ -181,7 +188,7 @@ public class TextBlock {
     }
 */
 
-    public CharGrid.Line getPreviousCharGridLine(TextBlock targetChild) {
+    public CharGridLine getPreviousCharGridLine(TextBlock targetChild) {
         if (targetChild == children.get(0)) {
             return parent.getPreviousCharGridLine(this);
         }
@@ -194,7 +201,7 @@ public class TextBlock {
         throw new RuntimeException();
     }
 
-    protected CharGrid.Line getLastCharGridLine() {
+    protected CharGridLine getLastCharGridLine() {
         return null;
     }
 
@@ -249,5 +256,12 @@ public class TextBlock {
 
     public void setWordWrapEnabled(Boolean wordWrapEnabled) {
         this.wordWrapEnabled = wordWrapEnabled;
+    }
+
+    public IFontRef getFontRef() {
+        if (fontRef == null) {
+            return parent.getFontRef();
+        }
+        return fontRef;
     }
 }

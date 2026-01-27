@@ -44,7 +44,9 @@ public class Document extends StructuralBlock {
         super(null);
         this.iFontRefProvider = iFontRefProvider;
         this.drawingSurface = drawingSurface;
-        this.fontRef = new LogicalFontData("Segoe UI", 12);
+
+        this.setLogicalFontData(new LogicalFontData("Segoe UI", 12));
+
         this.borderTitleFontRef = iFontRefProvider.getOrCreateFontRef("Segoe UI", 10);
         this.wordWrapEnabled = false;
     }
@@ -58,7 +60,7 @@ public class Document extends StructuralBlock {
         Element body = doc.body();
 
         for (Element child : body.children()) {
-            parseBlockElement(child, fontRef);
+            parseBlockElement(child, logicalFontData);
         }
     }
 
@@ -76,7 +78,7 @@ public class Document extends StructuralBlock {
                     HardPar hardPar = new HardPar(this);
                     SoftPar softPar = new SoftPar(hardPar);
                     TextRun textRun = new TextRun(softPar);
-                    textRun.setFontRef(fontData);
+                    textRun.setLogicalFontData(fontData);
                     textRun.append(text);
                 }
             }
@@ -140,7 +142,7 @@ public class Document extends StructuralBlock {
 */
 
     @Override
-    public CharGrid.Line getPreviousCharGridLine(TextBlock targetChild) {
+    public CharGridLine getPreviousCharGridLine(TextBlock targetChild) {
         if (targetChild == children.get(0)) {
             return null;
         }
@@ -194,7 +196,7 @@ public class Document extends StructuralBlock {
         rc.height = h;
         rc.y = 0;
 
-        rc.charGrid = new CharGrid();
+        //rc.charGrid = new CharGrid();
 
         try {
             calcMinWidth(rc);
@@ -203,7 +205,7 @@ public class Document extends StructuralBlock {
             }
             doCalcDimensions(rc);
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            log.error("Cannot calc dimensions", e);
         }
 
         return rc;
@@ -215,55 +217,59 @@ public class Document extends StructuralBlock {
             return;
         }
 
-        rc.x = -drawingSurface.getScrollX();
+        try {
+            rc.x = -drawingSurface.getScrollX();
 
-        // Account for Document's border at top
-        int docBorderHeight = 0;
-        if (showBorder) {
-            docBorderHeight = getBorderLineThickness() + getBorderTitleHeight();
-        }
-
-        // Find first visible block (accounting for document border)
-        int y = docBorderHeight;
-        int startIndex = 0;
-        List<TextBlock> childList = getChildren();
-
-        for (int i = 0; i < childList.size(); i++) {
-            int h = childList.get(i).getHeight();
-            if (y + h > drawingSurface.getScrollY()) {
-                startIndex = i;
-                break;
+            // Account for Document's border at top
+            int docBorderHeight = 0;
+            if (showBorder) {
+                docBorderHeight = getBorderLineThickness() + getBorderTitleHeight();
             }
-            y += h;
-        }
 
-        // Create render context
-        //RenderContext rc = new RenderContext();
-        //rc.width = getDocument().getDrawingSurface().getPhysicalWidth();
-        //rc.height = drawingSurface.getPhysicalHeight();
+            // Find first visible block (accounting for document border)
+            int y = docBorderHeight;
+            int startIndex = 0;
+            List<TextBlock> childList = getChildren();
 
-        // Draw Document's border and apply margins
-        if (showBorder) {
-            rc.y = -drawingSurface.getScrollY();
-            drawBlockBorder(rc);
-            rc.pushLeft(getBorderLineThickness() + getLeftBorderMargin());
-            rc.pushRight(getBorderLineThickness() + getRightBorderMargin());
-        }
-
-        // Set y for first visible child
-        rc.y = y - drawingSurface.getScrollY();
-
-        // Render from first visible block, stop when below viewport
-        for (int i = startIndex; i < childList.size(); i++) {
-            childList.get(i).render(rc);
-            if (rc.y > drawingSurface.getPhysicalHeight()) {
-                break;
+            for (int i = 0; i < childList.size(); i++) {
+                int h = childList.get(i).getHeight();
+                if (y + h > drawingSurface.getScrollY()) {
+                    startIndex = i;
+                    break;
+                }
+                y += h;
             }
-        }
 
-        if (showBorder) {
-            rc.leftIndent.pop();
-            rc.rightIndent.pop();
+            // Create render context
+            //RenderContext rc = new RenderContext();
+            //rc.width = getDocument().getDrawingSurface().getPhysicalWidth();
+            //rc.height = drawingSurface.getPhysicalHeight();
+
+            // Draw Document's border and apply margins
+            if (showBorder) {
+                rc.y = -drawingSurface.getScrollY();
+                drawBlockBorder(rc);
+                rc.pushLeft(getBorderLineThickness() + getLeftBorderMargin());
+                rc.pushRight(getBorderLineThickness() + getRightBorderMargin());
+            }
+
+            // Set y for first visible child
+            rc.y = y - drawingSurface.getScrollY();
+
+            // Render from first visible block, stop when below viewport
+            for (int i = startIndex; i < childList.size(); i++) {
+                childList.get(i).render(rc);
+                if (rc.y > drawingSurface.getPhysicalHeight()) {
+                    break;
+                }
+            }
+
+            if (showBorder) {
+                rc.leftIndent.pop();
+                rc.rightIndent.pop();
+            }
+        } catch (Exception e) {
+            log.error("Cannot render", e);
         }
     }
 

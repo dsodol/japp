@@ -1,8 +1,5 @@
 package com.sodol.japp.dsml;
 
-import java.util.ArrayList;
-import java.util.List;
-
 public class TextRun extends TextBlock {
     private final StringBuilder stringBuilder = new StringBuilder();
 
@@ -52,10 +49,10 @@ public class TextRun extends TextBlock {
         return (SoftPar) parent;
     }
 
-    public void createCharBoxes(CharGrid.Line line) {
+    public void createCharBoxes(CharGridLine line) {
         for (int i = 0; i < stringBuilder.length(); i++) {
             char ch = stringBuilder.charAt(i);
-            CharGrid.Line.Box box = line.addBox(ch, this.getDocument().getiFontRefProvider().getOrCreateFontRef(this.getLogicalFontData()));
+            CharGridBox box = line.addBox(ch, this.getDocument().getiFontRefProvider().getOrCreateFontRef(this.getLogicalFontData()));
         }
     }
 
@@ -66,4 +63,6 @@ public class TextRun extends TextBlock {
     public StringBuilder getStringBuilder() {
         return stringBuilder;
     }
+
+
 }

@@ -9,7 +9,7 @@ public class RenderContext {
     Stack<Integer> leftIndent = new Stack<>();
     Stack<Integer> rightIndent = new Stack<>();
 
-    CharGrid charGrid;
+    //CharGrid charGrid;
 
     public RenderContext() {
         leftIndent.push(0);
