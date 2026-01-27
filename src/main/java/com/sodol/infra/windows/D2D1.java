@@ -277,6 +277,8 @@ public final class D2D1 {
     private static final int VTABLE_RT_DrawLine = 15;        // index 15 in vtable (after IUnknown + ID2D1Resource + RT methods 4-14)
     private static final int VTABLE_RT_DrawRectangle = 16;   // index 16
     private static final int VTABLE_RT_FillRectangle = 17;   // index 17
+    private static final int VTABLE_RT_DrawText = 27;        // index 27
+    private static final int VTABLE_RT_DrawTextLayout = 28;  // index 28
 
     // ID2D1HwndRenderTarget adds (after ID2D1RenderTarget's 53 methods ending at index 56):
     // 57: CheckWindowState, 58: Resize, 59: GetHwnd
@@ -485,6 +487,109 @@ public final class D2D1 {
             mh.invokeExact(pRenderTarget, p0, p1, pBrush, strokeWidth, strokeStyle);
         } catch (Throwable e) {
             throw new RuntimeException("DrawLine failed", e);
+        }
+    }
+
+    /**
+     * Draws text using DirectWrite text format.
+     *
+     * @param pRenderTarget render target
+     * @param text the text to draw
+     * @param pTextFormat IDWriteTextFormat pointer
+     * @param left layout rect left
+     * @param top layout rect top
+     * @param right layout rect right
+     * @param bottom layout rect bottom
+     * @param pBrush brush for text color
+     * @param arena arena for temporary allocations
+     */
+    public static void drawText(MemorySegment pRenderTarget, String text, MemorySegment pTextFormat,
+                                float left, float top, float right, float bottom,
+                                MemorySegment pBrush, Arena arena) {
+        try {
+            // Convert text to wide string (UTF-16LE)
+            MemorySegment textStr = arena.allocate((text.length() + 1) * 2L);
+            for (int i = 0; i < text.length(); i++) {
+                textStr.set(ValueLayout.JAVA_CHAR, i * 2L, text.charAt(i));
+            }
+
+            // Layout rect
+            MemorySegment rect = arena.allocate(D2D1_RECT_F);
+            rect.set(ValueLayout.JAVA_FLOAT, 0, left);
+            rect.set(ValueLayout.JAVA_FLOAT, 4, top);
+            rect.set(ValueLayout.JAVA_FLOAT, 8, right);
+            rect.set(ValueLayout.JAVA_FLOAT, 12, bottom);
+
+            MemorySegment methodPtr = getVtableMethod(pRenderTarget.reinterpret(1024), VTABLE_RT_DrawText);
+
+            // void DrawText(
+            //     const WCHAR *string,
+            //     UINT32 stringLength,
+            //     IDWriteTextFormat *textFormat,
+            //     const D2D1_RECT_F *layoutRect,
+            //     ID2D1Brush *defaultFillBrush,
+            //     D2D1_DRAW_TEXT_OPTIONS options,  // 0 = none
+            //     DWRITE_MEASURING_MODE measuringMode  // 0 = natural
+            // )
+            MethodHandle mh = LINKER.downcallHandle(
+                    methodPtr,
+                    FunctionDescriptor.ofVoid(
+                            ValueLayout.ADDRESS,    // this
+                            ValueLayout.ADDRESS,    // string
+                            ValueLayout.JAVA_INT,   // stringLength
+                            ValueLayout.ADDRESS,    // textFormat
+                            ValueLayout.ADDRESS,    // layoutRect
+                            ValueLayout.ADDRESS,    // brush
+                            ValueLayout.JAVA_INT,   // options
+                            ValueLayout.JAVA_INT    // measuringMode
+                    )
+            );
+            mh.invokeExact(pRenderTarget, textStr, text.length(), pTextFormat, rect, pBrush, 0, 0);
+        } catch (Throwable e) {
+            throw new RuntimeException("DrawText failed", e);
+        }
+    }
+
+    /**
+     * Draws a pre-created text layout.
+     * More efficient than drawText when drawing the same text repeatedly.
+     *
+     * @param pRenderTarget render target
+     * @param pTextLayout IDWriteTextLayout pointer
+     * @param x origin X
+     * @param y origin Y
+     * @param pBrush brush for text color
+     * @param arena arena for temporary allocations
+     */
+    public static void drawTextLayout(MemorySegment pRenderTarget, MemorySegment pTextLayout,
+                                       float x, float y, MemorySegment pBrush, Arena arena) {
+        try {
+            // Origin point (passed by value as D2D1_POINT_2F = 8 bytes)
+            MemorySegment origin = arena.allocate(D2D1_POINT_2F);
+            origin.set(ValueLayout.JAVA_FLOAT, 0, x);
+            origin.set(ValueLayout.JAVA_FLOAT, 4, y);
+
+            MemorySegment methodPtr = getVtableMethod(pRenderTarget.reinterpret(1024), VTABLE_RT_DrawTextLayout);
+
+            // void DrawTextLayout(
+            //     D2D1_POINT_2F origin,  // passed by value (8 bytes)
+            //     IDWriteTextLayout *textLayout,
+            //     ID2D1Brush *defaultFillBrush,
+            //     D2D1_DRAW_TEXT_OPTIONS options  // 0 = none
+            // )
+            MethodHandle mh = LINKER.downcallHandle(
+                    methodPtr,
+                    FunctionDescriptor.ofVoid(
+                            ValueLayout.ADDRESS,    // this
+                            ValueLayout.ADDRESS,    // origin (D2D1_POINT_2F by value)
+                            ValueLayout.ADDRESS,    // textLayout
+                            ValueLayout.ADDRESS,    // brush
+                            ValueLayout.JAVA_INT    // options
+                    )
+            );
+            mh.invokeExact(pRenderTarget, origin, pTextLayout, pBrush, 0);
+        } catch (Throwable e) {
+            throw new RuntimeException("DrawTextLayout failed", e);
         }
     }
 
