@@ -37,25 +37,33 @@ public class TextRun extends TextBlock {
     }
 
     public void append(String s) {
-        for (int i = 0; i<s.length(); i++) {
+        for (int i = 0; i < s.length(); i++) {
             append(s.charAt(i));
         }
     }
 
     public void append(char ch) {
         stringBuilder.append(ch);
-        getParent().onChildTextRunAddedCharBox(this, stringBuilder.length()-1, ch);
+        getParent().onChildTextRunAddedCharBox(this, stringBuilder.length() - 1, ch);
     }
 
     @Override
     public SoftPar getParent() {
-        return (SoftPar)parent;
+        return (SoftPar) parent;
     }
 
     public void createCharBoxes(CharGrid.Line line) {
-        for (int i=0; i<stringBuilder.length(); i++) {
+        for (int i = 0; i < stringBuilder.length(); i++) {
             char ch = stringBuilder.charAt(i);
             CharGrid.Line.Box box = line.addBox(ch, this.getDocument().getiFontRefProvider().getOrCreateFontRef(this.getLogicalFontData()));
         }
+    }
+
+    public int getLength() {
+        return stringBuilder.length();
+    }
+
+    public StringBuilder getStringBuilder() {
+        return stringBuilder;
     }
 }

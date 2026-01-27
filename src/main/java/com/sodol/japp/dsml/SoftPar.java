@@ -9,6 +9,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.text.BreakIterator;
+import java.text.spi.BreakIteratorProvider;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -66,7 +68,11 @@ public class SoftPar extends StructuralBlock {
             }
         }
 
-        minWidth = firstLine.getWidth();
+        if (getWordWrapEnabled()) {
+
+        } else {
+            minWidth = firstLine.getWidth();
+        }
 
         if (showBorder) {
             minWidth += getBorderW();
@@ -198,5 +204,71 @@ public class SoftPar extends StructuralBlock {
     @Override
     protected TextBlock add(TextBlock child) {
         return super.add(child);
+    }
+
+    public class SubTextRun {
+        TextRun textRun;
+        int textRunOffset;
+        int softParOffset;
+        int length;
+
+        CharGrid.Line line;
+
+        List<CharGrid.Line.Box> charBoxes = new ArrayList<>();
+
+        //SubTextRun previous;
+        SubTextRun next;
+
+        public SubTextRun(TextRun textRun, int softParOffset) {
+            this.textRun = textRun;
+            textRunOffset = 0;
+            length = textRun.getLength();
+            this.softParOffset = softParOffset;
+        }
+    }
+
+    public class WordWrapper {
+
+        SubTextRun firstSubTextRun;
+
+        String text;
+
+        int minWidth;
+
+        // if availableWidth is negative, we are just looking for minWidth
+        public void calc(int availableWidth) {
+
+            int i = 0;
+            SubTextRun lastSubTextRun = null;
+
+            StringBuilder sb = new StringBuilder();
+
+            for (TextBlock child : children) {
+                if (child instanceof TextRun textRun) {
+                    SubTextRun subTextRun = new SubTextRun(textRun, i);
+                    sb.append(textRun.getStringBuilder());
+                    if (firstSubTextRun == null) {
+                        firstSubTextRun = subTextRun;
+                    }
+                    i += textRun.getLength();
+                    if (lastSubTextRun != null) {
+                        lastSubTextRun.next = subTextRun;
+                    }
+                    lastSubTextRun = subTextRun;
+                }
+            }
+
+            this.text = sb.toString();
+
+            BreakIterator breakIterator = BreakIterator.getLineInstance();
+            breakIterator.setText(text);
+
+            int pos = breakIterator.first();
+            while (pos != BreakIterator.DONE) {
+                //breakPositions.add(pos);
+                pos = breakIterator.next();
+            }
+
+        }
     }
 }
