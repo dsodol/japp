@@ -43,8 +43,6 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
         Document document = new Document(dsmlEditorBaseWithToolbar.getEditor(), dsmlEditorBaseWithToolbar.getEditor());
 
-
-/*
         Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_sample.html");
         try {
             document.loadFromFile(sampleFile);
@@ -52,10 +50,11 @@ public class DS_MD_Editor_Frame extends ContentFrame {
             log.error("Failed to load sample file: {}", sampleFile, e);
         }
 
-*/
 
+/*
         TextRun textRun = new TextRun(new SoftPar(new HardPar(document)));
         textRun.append("haha");
+*/
 
         dsmlEditorBaseWithToolbar.setDocument(document);
 

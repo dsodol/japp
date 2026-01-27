@@ -64,6 +64,8 @@ public class SoftPar extends StructuralBlock {
     @Override
     protected void calcMinWidth(RenderContext rc) {
 
+        lines.clear();
+
         if (this.logicalFontData == null) {
             this.fontRef = parent.getFontRef();
         }
@@ -87,6 +89,7 @@ public class SoftPar extends StructuralBlock {
 
         } else {
 
+
             PhysicalTextLine line = new PhysicalTextLine();
 
             currentSubTextRun = firstSubTextRun;
@@ -98,6 +101,7 @@ public class SoftPar extends StructuralBlock {
             line.complete();
 
             lines.add(line);
+
 
             minWidth = lastSubTextRun.getXAfterLast();
         }
@@ -142,6 +146,15 @@ public class SoftPar extends StructuralBlock {
         if (width < minWidth) {
             width = minWidth;
         }
+
+        for (PhysicalTextLine line : lines) {
+            height += line.height;
+        }
+
+        if (showBorder) {
+            height += getBorderH();
+        }
+
 
 /*
         CharGridLine firstLine = rc.charGrid.addLine();
@@ -204,6 +217,7 @@ public class SoftPar extends StructuralBlock {
 
     @Override
     void render(RenderContext rc) {
+
 
         if (showBorder) {
             drawBlockBorder(rc);
@@ -493,6 +507,7 @@ public class SoftPar extends StructuralBlock {
 
             // offset y
 
+/*
             box = get(0).firstCharBox;
             prevCharBox = null;
 
@@ -504,6 +519,7 @@ public class SoftPar extends StructuralBlock {
 
             processBoxOnComplete(prevCharBox, box);
             box.calcWidthFromPair(',');
+*/
 
 
             isComplete = true;
