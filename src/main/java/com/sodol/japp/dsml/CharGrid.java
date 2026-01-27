@@ -52,11 +52,11 @@ public class CharGrid extends ArrayList<CharGrid.Line> {
             }
 
             public boolean isLast() {
-                return index == getLine().size()-1;
+                return index == getLine().size() - 1;
             }
 
             private Box getNext() {
-                return getLine().get(index+1);
+                return getLine().get(index + 1);
             }
 
             protected void recalcWidth() {
@@ -101,6 +101,8 @@ public class CharGrid extends ArrayList<CharGrid.Line> {
             }
         } // CharGridBox
 
+        boolean isComplete;
+
         protected int height;
         protected int ascent;
 
@@ -116,30 +118,36 @@ public class CharGrid extends ArrayList<CharGrid.Line> {
             Box box = new Box(ch, fontRef);
             this.add(box);
             box.recalcWidth();
-            if (this.size()>1) {
-                Box prev = this.get(this.size()-2);
+            if (this.size() > 1) {
+                Box prev = this.get(this.size() - 2);
                 prev.recalcWidth();
             }
             return box;
         }
 
         public void complete() {
-            for (int i=0; i<size(); i++) {
+            for (int i = 0; i < size(); i++) {
                 Box box = get(i);
-                if (box.getFontRef().getAscent()>ascent) {
+                if (box.getFontRef().getAscent() > ascent) {
                     ascent = box.getFontRef().getAscent();
                 }
-                if (box.getFontRef().getHeight()>getHeight()) {
+                if (box.getFontRef().getHeight() > getHeight()) {
                     height = box.getFontRef().getHeight();
                 }
-                if (i>0) {
-                    box.x = get(i-1).x+get(i-1).width;
+                if (i > 0) {
+                    box.x = get(i - 1).x + get(i - 1).width;
                 }
             }
+            isComplete = true;
         }
 
         public int getWidth() {
-            if (size()==0) {
+
+            if (!isComplete) {
+                complete();
+            }
+
+            if (size() == 0) {
                 return 0;
             }
 

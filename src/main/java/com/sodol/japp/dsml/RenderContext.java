@@ -20,10 +20,9 @@ public class RenderContext {
         int v0 = 0;
         if (leftIndent.empty()) {
             leftIndent.push(value);
-        }
-        else {
+        } else {
             v0 = leftIndent.peek();
-            leftIndent.push(v0+value);
+            leftIndent.push(v0 + value);
         }
     }
 
@@ -31,10 +30,9 @@ public class RenderContext {
         int v0 = 0;
         if (rightIndent.empty()) {
             rightIndent.push(value);
-        }
-        else {
+        } else {
             v0 = rightIndent.peek();
-            rightIndent.push(v0+value);
+            rightIndent.push(v0 + value);
         }
 
     }
@@ -43,4 +41,5 @@ public class RenderContext {
     //int currentLeftIndent;
     //int currentRightIndent;
     int y;
+    int x;
 }

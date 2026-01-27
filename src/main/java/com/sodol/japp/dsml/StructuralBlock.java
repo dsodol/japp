@@ -18,13 +18,6 @@ public class StructuralBlock extends TextBlock {
     protected TextBlock add(TextBlock child) {
         super.add(child);
 
-        minHeight += child.minHeight;
-
-        if (child.minWidth>minChildWidth) {
-            minChildWidth = child.minWidth;
-            calcMinWidth();
-        }
-
         return child;
     }
 
@@ -34,11 +27,11 @@ public class StructuralBlock extends TextBlock {
         if (showBorder) {
             drawBlockBorder(rc);
             rc.y += getDocument().getBorderLineThickness() + getDocument().getBorderTitleHeight();
-            rc.pushLeft(getDocument().getBorderLineThickness()+ getDocument().getLeftBorderMargin());
+            rc.pushLeft(getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin());
             rc.pushRight(getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin());
         }
 
-        for (TextBlock child:children) {
+        for (TextBlock child : children) {
             child.render(rc);
         }
 
@@ -53,7 +46,7 @@ public class StructuralBlock extends TextBlock {
         //int x = offsetX - scrollX;
         //int y = offsetY - scrollY;
 
-        int x = rc.leftIndent.peek();
+        int x = rc.x + rc.leftIndent.peek();
 
         int y = rc.y;
 
@@ -80,19 +73,18 @@ public class StructuralBlock extends TextBlock {
             canvas.fillRect(x + 1, y + 1, w - 1, labelHeight - 10, titleBarColor);
 
             // Label text (left-aligned in title bar)
-                canvas.setFont(getDocument().borderTitleFontRef);
-                canvas.setTextColor(GDI32.RGB(100, 100, 100));  // Dark gray text
-                canvas.drawText(x + 4, y + 2, label+"  #"+getId());
+            canvas.setFont(getDocument().borderTitleFontRef);
+            canvas.setTextColor(GDI32.RGB(100, 100, 100));  // Dark gray text
+            canvas.drawText(x + 4, y + 2, label + "  #" + getId());
 
         }
     }
 
+
     @Override
-    public RenderContext calcDimensions(RenderContext rc) {
+    public RenderContext doCalcDimensions(RenderContext rc) {
 
-        calcMinDimensions();
-
-        int w = rc.width - rc.leftIndent.peek() -rc.rightIndent.peek() -1;
+        int w = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
 
         if (w < minWidth) {
             w = minWidth;
@@ -103,24 +95,13 @@ public class StructuralBlock extends TextBlock {
         this.height = 0;
 
         if (showBorder) {
-            rc.pushLeft(getDocument().getBorderLineThickness()+ getDocument().getLeftBorderMargin());
+            rc.pushLeft(getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin());
             rc.pushRight(getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin());
         }
 
-        int contentMinWidth = 0;
-
-        for (TextBlock child:children) {
-            child.calcDimensions(rc);
-            if (child.minWidth>contentMinWidth) {
-                contentMinWidth = child.minWidth;
-            }
+        for (TextBlock child : children) {
+            child.doCalcDimensions(rc);
             height += child.getHeight();
-        }
-
-        minWidth = minWidth + contentMinWidth;
-
-        if (width<minWidth) {
-            width = minWidth;
         }
 
         if (showBorder) {
@@ -133,23 +114,34 @@ public class StructuralBlock extends TextBlock {
     }
 
     protected int getBorderW() {
-        return getDocument().getBorderLineThickness()*2  + getDocument().getLeftBorderMargin() + getDocument().getRightBorderMargin();
+        return getDocument().getBorderLineThickness() * 2 + getDocument().getLeftBorderMargin() + getDocument().getRightBorderMargin();
     }
 
     protected int getBorderH() {
-        return getDocument().getBorderLineThickness()*2 + getDocument().getBorderTitleHeight() + getDocument().getBottomBorderMargin();
+        return getDocument().getBorderLineThickness() * 2 + getDocument().getBorderTitleHeight() + getDocument().getBottomBorderMargin();
     }
 
-    protected void calcMinWidth() {
+    @Override
+    protected void calcMinWidth(RenderContext rc) {
+
+        minWidth = 0;
+
+        for (TextBlock child : children) {
+            child.calcMinWidth(rc);
+            if (child.minWidth > minWidth) {
+                minWidth = child.minWidth;
+            }
+        }
+
         if (showBorder) {
-            minWidth = minChildWidth + getBorderW();
+            minWidth += getBorderW();
         }
-        else {
-            minWidth = minChildWidth;
-        }
+
+
     }
 
 
+/*
     @Override
     protected void calcMinDimensions() {
         super.calcMinDimensions();
@@ -160,5 +152,6 @@ public class StructuralBlock extends TextBlock {
 
         calcMinWidth();
     }
+*/
 
 }

@@ -67,10 +67,10 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
 
     public static LogicalFontData logicalFontDataFromFontData(FontData fd) {
         LogicalFontData logicalFontData = new LogicalFontData(fd.getName(), fd.getHeight());
-        if ((fd.getStyle() & SWT.BOLD)==1) {
+        if ((fd.getStyle() & SWT.BOLD) == 1) {
             logicalFontData.setBold(true);
         }
-        if ((fd.getStyle() & SWT.ITALIC)==1) {
+        if ((fd.getStyle() & SWT.ITALIC) == 1) {
             logicalFontData.setBold(true);
         }
         return logicalFontData;
@@ -196,7 +196,7 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
             currentGC.setFont(currentFontRef.getFont());
             long hdc = currentGC.prepareAndGetHandle(true);
             currentHdc = MemorySegment.ofAddress(hdc);
-            updatePhysicalDimensions();
+            //updatePhysicalDimensions();
             paint();
             currentHdc = null;
             currentGC = null;
@@ -672,5 +672,15 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
     @Override
     public IFontRef getOrCreateFontRef(LogicalFontData logicalFontData) {
         return registerFont(logicalFontData);
+    }
+
+    @Override
+    public int getScrollX() {
+        return this.getHorizontalBar().getSelection();
+    }
+
+    @Override
+    public int getScrollY() {
+        return this.getVerticalBar().getSelection();
     }
 }

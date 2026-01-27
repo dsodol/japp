@@ -20,9 +20,6 @@ public class TextBlock {
     protected LogicalFontData fontRef;
 
     protected int minWidth;
-    protected int minHeight;
-
-    protected int minChildWidth;
 
     protected int width;
     protected int height;
@@ -30,7 +27,7 @@ public class TextBlock {
     protected Boolean wordWrapEnabled;
 
     public TextBlock(TextBlock parent) {
-        this(parent, parent==null?"__document":parent.generateId());
+        this(parent, parent == null ? "__document" : parent.generateId());
     }
 
     public TextBlock(TextBlock parent, String id) {
@@ -41,7 +38,7 @@ public class TextBlock {
         }
 */
         this.id = id;
-        if (parent!=null) {
+        if (parent != null) {
             parent.add(this);
         }
     }
@@ -84,8 +81,9 @@ public class TextBlock {
 
     /**
      * Renders this block and its children to HTML.
-     * @param sb StringBuilder to append to
-     * @param depth current nesting depth (for indentation)
+     *
+     * @param sb         StringBuilder to append to
+     * @param depth      current nesting depth (for indentation)
      * @param indentSize number of spaces per indent level
      */
     protected void toHtml(StringBuilder sb, int depth, int indentSize) {
@@ -104,7 +102,7 @@ public class TextBlock {
         sb.append(indent).append("<").append(tag);
         for (var entry : getAttributes().entrySet()) {
             sb.append(" ").append(entry.getKey()).append("=\"")
-              .append(escapeHtml(entry.getValue())).append("\"");
+                    .append(escapeHtml(entry.getValue())).append("\"");
         }
         sb.append(">\n");
     }
@@ -147,9 +145,9 @@ public class TextBlock {
     }
 
     public TextRun getFirstTextRun() {
-        for (TextBlock child:children) {
+        for (TextBlock child : children) {
             TextRun textRun = child.getFirstTextRun();
-            if (textRun !=null) {
+            if (textRun != null) {
                 return textRun;
             }
         }
@@ -163,7 +161,7 @@ public class TextBlock {
 */
 
     public LogicalFontData getLogicalFontData() {
-        if (fontRef!=null) {
+        if (fontRef != null) {
             return fontRef;
         }
         return parent.getLogicalFontData();
@@ -187,10 +185,10 @@ public class TextBlock {
         if (targetChild == children.get(0)) {
             return parent.getPreviousCharGridLine(this);
         }
-        for (int i=1; i<children.size(); i++) {
+        for (int i = 1; i < children.size(); i++) {
             TextBlock child = children.get(i);
-            if (child==targetChild) {
-                return children.get(i-1).getLastCharGridLine();
+            if (child == targetChild) {
+                return children.get(i - 1).getLastCharGridLine();
             }
         }
         throw new RuntimeException();
@@ -208,6 +206,7 @@ public class TextBlock {
         return parent;
     }
 
+/*
     protected void calcMinDimensions() {
         minWidth = 0;
         minHeight = 0;
@@ -223,6 +222,7 @@ public class TextBlock {
         }
         minWidth = minChildWidth;
     }
+*/
 
 
     void render(RenderContext rc) {
@@ -233,12 +233,15 @@ public class TextBlock {
         return width;
     }
 
-    public RenderContext calcDimensions(RenderContext rc) {
-        return null;
+    protected void calcMinWidth(RenderContext rc) {
+    }
+
+    public RenderContext doCalcDimensions(RenderContext rc) {
+        return rc;
     }
 
     public boolean getWordWrapEnabled() {
-        if (wordWrapEnabled==null) {
+        if (wordWrapEnabled == null) {
             return parent.getWordWrapEnabled();
         }
         return wordWrapEnabled;

@@ -65,4 +65,8 @@ public interface IDrawingSurface {
     int getPhysicalHeight();
 
     int getPhysicalWidth();
+
+    int getScrollX();
+
+    int getScrollY();
 }

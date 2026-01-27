@@ -81,7 +81,7 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         // Measure calcDimensions
         long start = System.nanoTime();
         for (int i = 0; i < iterations; i++) {
-            doc.calcDimensions(null);
+            doc.calcDimensions();
         }
         double calcTotalMs = (System.nanoTime() - start) / 1_000_000.0;
         double calcAvgMs = calcTotalMs / iterations;

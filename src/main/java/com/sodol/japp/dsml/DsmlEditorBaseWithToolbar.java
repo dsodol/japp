@@ -44,16 +44,24 @@ public class DsmlEditorBaseWithToolbar extends Composite {
     protected LineNumberGutter gutter;
     protected DsmlEditorBase editor;
 
-    /** Padding on each side of line numbers */
+    /**
+     * Padding on each side of line numbers
+     */
     private static final int GUTTER_PADDING = 8;
 
-    /** Minimum gutter width (for empty documents) */
+    /**
+     * Minimum gutter width (for empty documents)
+     */
     private static final int MIN_GUTTER_WIDTH = 30;
 
-    /** Current gutter width */
+    /**
+     * Current gutter width
+     */
     protected int gutterWidth = MIN_GUTTER_WIDTH;
 
-    /** Font for the editor and gutter */
+    /**
+     * Font for the editor and gutter
+     */
     protected final FontData defaultFont;
 
     public DsmlEditorBaseWithToolbar(Composite parent, int style, FontData defaultFont) {
@@ -90,7 +98,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
             Document doc = editor.getDocument();
             if (doc != null) {
                 doc.setShowBordersRecursive(borderCheckbox.getSelection());
-                doc.calcDimensions(null);
+                doc.calcDimensions();
                 editor.redraw();
             }
         });
@@ -205,10 +213,14 @@ public class DsmlEditorBaseWithToolbar extends Composite {
      */
     public class LineNumberGutter extends DS_Canvas {
 
-        /** Background color for gutter */
+        /**
+         * Background color for gutter
+         */
         private static final int GUTTER_BG = GDI32.RGB(245, 245, 245);
 
-        /** Text color for line numbers */
+        /**
+         * Text color for line numbers
+         */
         private static final int LINE_NUMBER_COLOR = GDI32.RGB(128, 128, 128);
 
         public LineNumberGutter(Composite parent, int style, FontData font) {

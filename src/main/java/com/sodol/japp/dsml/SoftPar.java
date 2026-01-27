@@ -47,49 +47,51 @@ public class SoftPar extends StructuralBlock {
         return lines.get(lines.size() - 1);
     }
 
-    @Override
-    protected void calcMinDimensions() {
-        // Soft Par is a special case - it calculates its dimensions in a special way
-        //super.calcMinDimensions();
-    }
 
     @Override
-    public RenderContext calcDimensions(RenderContext rc) {
-
-        // Soft Par is a special case - it calculates its dimensions in a special way
-        //super.calcDimensions(rc);
-
+    protected void calcMinWidth(RenderContext rc) {
         lines.clear();
 
         minWidth = 0;
-        minHeight = 0;
-
-        if (showBorder) {
-            minHeight += getBorderH();
-            minWidth += getBorderW();
-        }
-
-        int w = rc.width - rc.leftIndent.peek() -rc.rightIndent.peek() -1;
-
-        if (w < minWidth) {
-            w = minWidth;
-        }
-
-        this.width = w;
-
-
-        //////////////////
-
-        int availableWidth = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek();
 
         CharGrid.Line firstLine = rc.charGrid.addLine();
         lines.add(firstLine);
 
-        for (TextBlock child:children) {
+        for (TextBlock child : children) {
             if (child instanceof TextRun textRun) {
                 textRun.createCharBoxes(firstLine);
+            } else {
+                log.error("not text run");
+                //throw new RuntimeException()
             }
-            else {
+        }
+
+        minWidth = firstLine.getWidth();
+
+        if (showBorder) {
+            minWidth += getBorderW();
+        }
+    }
+
+
+    @Override
+    public RenderContext doCalcDimensions(RenderContext rc) {
+
+        lines.clear();
+
+        width = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
+
+        if (width < minWidth) {
+            width = minWidth;
+        }
+
+        CharGrid.Line firstLine = rc.charGrid.addLine();
+        lines.add(firstLine);
+
+        for (TextBlock child : children) {
+            if (child instanceof TextRun textRun) {
+                textRun.createCharBoxes(firstLine);
+            } else {
                 log.error("not tesxt run");
                 //throw new RuntimeException()
             }
@@ -100,30 +102,25 @@ public class SoftPar extends StructuralBlock {
         //}
 
 
-
         if (getWordWrapEnabled()) {
             //wordWrapper.wrap(lines, availableWidth);
-        }
-        else {
+        } else {
 
-            if (lines.size()>1) {
+            if (lines.size() > 1) {
                 //removeWordWrap();
             }
         }
 
         // Calculate total height from all lines
-        int totalHeight = 0;
+        height = 0;
         for (CharGrid.Line line : lines) {
+            // !!! boxes have width and x and stuff only after line.complete()
             line.complete();
-            totalHeight += line.height;
+            height += line.height;
         }
-        this.height += totalHeight;
 
-        if (!getWordWrapEnabled()) {
-            minWidth += lines.get(0).getWidth();
-            if (width<minWidth) {
-                width = minWidth;
-            }
+        if (showBorder) {
+            height += getBorderH();
         }
 
         return rc;
@@ -149,25 +146,30 @@ public class SoftPar extends StructuralBlock {
         if (showBorder) {
             drawBlockBorder(rc);
             rc.y += getDocument().getBorderLineThickness() + getDocument().getBorderTitleHeight();
-            rc.pushLeft(getDocument().getBorderLineThickness()+ getDocument().getLeftBorderMargin());
-            rc.pushRight(getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin());
+            //rc.pushLeft(getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin());
+            //rc.pushRight(getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin());
         }
+
+        int startX = rc.x + rc.leftIndent.peek();
+        if (showBorder) {
+            startX += getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin();
+        }
+
 
         for (CharGrid.Line line : lines) {
 
-            for (int i=0; i<line.size(); i++) {
+            for (int i = 0; i < line.size(); i++) {
                 CharGrid.Line.Box box = line.get(i);
-                box.render(getDocument().getDrawingSurface(), rc.leftIndent.peek() + box.getX(), rc.y);
+                box.render(getDocument().getDrawingSurface(), startX + box.getX(), rc.y);
             }
 
             rc.y += line.height;
         }
 
-
         if (showBorder) {
             rc.y += getDocument().getBorderLineThickness() + getDocument().getBottomBorderMargin();
-            rc.leftIndent.pop();
-            rc.rightIndent.pop();
+            //rc.leftIndent.pop();
+            //rc.rightIndent.pop();
         }
     }
 
@@ -191,11 +193,6 @@ public class SoftPar extends StructuralBlock {
                 parseNode(child, newFontData);
             }
         }
-    }
-
-    @Override
-    protected void calcMinWidth() {
-        //super.calcMinWidth();
     }
 
     @Override
