@@ -86,7 +86,7 @@ public class TextMeasurer {
         if (italic) style |= SWT.ITALIC;
 
         FontData fd = new FontData(props.family, props.size, style);
-        DS_Canvas.FontRef ref = canvas.registerFont(fd);
+        DS_Canvas.FontRef ref = canvas.registerFont(DS_Canvas.logicalFontDataFromFontData(fd));
         fontCache.put(key, ref);
 
         return ref;

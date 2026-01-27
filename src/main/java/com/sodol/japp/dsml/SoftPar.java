@@ -1,8 +1,7 @@
 package com.sodol.japp.dsml;
 
 import com.sodol.japp.ui.IFontRef;
-import org.eclipse.swt.SWT;
-import org.eclipse.swt.graphics.FontData;
+import com.sodol.japp.ui.LogicalFontData;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 import org.jsoup.nodes.TextNode;
@@ -162,19 +161,19 @@ public class SoftPar extends StructuralBlock {
         }
     }
 
-    public void parseNode(Node node, IFontRef fontData) {
+    public void parseNode(Node node, LogicalFontData fontData) {
         if (node instanceof TextNode tn) {
             String text = tn.text();  // Already normalized by HtmlWhitespaceNormalizer
             if (!text.isEmpty()) {
                 TextRun textRun = new TextRun(this);
-                textRun.setFontRef(getDocument().getiFontRefProvider().getOrCreateFontRef(fontData));
+                textRun.setFontRef(fontData);
                 textRun.append(text);
             }
         } else if (node instanceof Element el) {
-            IFontRef newFontData = switch (el.tagName()) {
-                case "em", "i" -> new DsmlFontData(fontData).setItalic(true);
-                case "strong", "b" -> new DsmlFontData(fontData).setBold(true);
-                case "code" -> new DsmlFontData(fontData).setName("Consolas");
+            LogicalFontData newFontData = switch (el.tagName()) {
+                case "em", "i" -> new LogicalFontData(fontData).setItalic(true);
+                case "strong", "b" -> new LogicalFontData(fontData).setBold(true);
+                case "code" -> new LogicalFontData(fontData).setName("Consolas");
                 case "span" -> fontData;  // span → TextRun with inherited font
                 default -> fontData;      // unknown inline → extract text with inherited font
             };

@@ -4,6 +4,7 @@ import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
 import com.sodol.japp.ui.IFontRefProvider;
 
+import com.sodol.japp.ui.LogicalFontData;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import org.slf4j.Logger;
@@ -41,7 +42,7 @@ public class Document extends StructuralBlock {
         super(null);
         this.iFontRefProvider = iFontRefProvider;
         this.drawingSurface = drawingSurface;
-        this.fontRef = iFontRefProvider.getOrCreateFontRef("Segoe UI", 12);
+        this.fontRef = new LogicalFontData("Segoe UI", 12);
         this.borderTitleFontRef = iFontRefProvider.getOrCreateFontRef("Segoe UI", 10);
         this.wordWrapEnabled = false;
     }
@@ -59,12 +60,12 @@ public class Document extends StructuralBlock {
         }
     }
 
-    protected void parseBlockElement(Element el, IFontRef fontData) {
+    protected void parseBlockElement(Element el, LogicalFontData fontData) {
         switch (el.tagName()) {
             case "p" -> {
                 HtmlWhitespaceNormalizer.normalizeBlock(el);
                 HardPar hardPar = new HardPar(this);
-                hardPar.parse(el, fontRef);
+                hardPar.parse(el, fontData);
             }
             default -> {
                 // Unknown block element - create HardPar with single SoftPar, flatten text
@@ -73,7 +74,7 @@ public class Document extends StructuralBlock {
                     HardPar hardPar = new HardPar(this);
                     SoftPar softPar = new SoftPar(hardPar);
                     TextRun textRun = new TextRun(softPar);
-                    textRun.setFontRef(iFontRefProvider.getOrCreateFontRef(fontData));
+                    textRun.setFontRef(fontData);
                     textRun.append(text);
                 }
             }

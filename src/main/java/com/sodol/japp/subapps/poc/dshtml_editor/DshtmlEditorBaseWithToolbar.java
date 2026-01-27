@@ -4,6 +4,7 @@ import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.subapps.poc.dshtml_editor.blocks.DocumentBlock;
 import com.sodol.japp.ui.DS_Canvas;
+import com.sodol.japp.ui.LogicalFontData;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.layout.GridData;
@@ -91,7 +92,7 @@ public class DshtmlEditorBaseWithToolbar extends Composite {
         contentArea.setLayout(contentLayout);
 
         // 2a. Gutter (line numbers)
-        gutter = new LineNumberGutter(contentArea, SWT.NONE, defaultFont);
+        gutter = new LineNumberGutter(contentArea, SWT.NONE, DS_Canvas.logicalFontDataFromFontData(defaultFont));
         GridData gutterGd = new GridData(SWT.LEFT, SWT.FILL, false, true);
         gutterGd.widthHint = gutterWidth;
         gutter.setLayoutData(gutterGd);
@@ -187,7 +188,7 @@ public class DshtmlEditorBaseWithToolbar extends Composite {
         /** Text color for line numbers */
         private static final int LINE_NUMBER_COLOR = GDI32.RGB(128, 128, 128);
 
-        public LineNumberGutter(Composite parent, int style, FontData font) {
+        public LineNumberGutter(Composite parent, int style, LogicalFontData font) {
             super(parent, style, font);
             setBackgroundColor(245, 245, 245);
         }

@@ -10,6 +10,7 @@ import com.sodol.japp.core.swt.DS_SashForm;
 import com.sodol.japp.subapps.poc.dshtml_editor.blocks.BlockParser;
 import com.sodol.japp.subapps.poc.dshtml_editor.blocks.DocumentBlock;
 import com.sodol.japp.subapps.poc.dshtml_editor.blocks.LayoutContext;
+import com.sodol.japp.ui.LogicalFontData;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.CTabFolder;
 import org.eclipse.swt.custom.CTabItem;
@@ -223,7 +224,7 @@ public class DshtmlEditorPoc_Frame extends SingletonFrame implements DS_Cfg {
         blockParser = new BlockParser();
 
         // Register label font for block borders and calculate height
-        labelFontRef = canvas.registerFont(new FontData("Segoe UI", 10, SWT.NORMAL));
+        labelFontRef = canvas.registerFont(new LogicalFontData("Segoe UI", 10));
         var labelMetrics = canvas.getTextMetrics(labelFontRef);
         labelFontHeight = labelMetrics.ascent() + labelMetrics.descent() + 4;
 

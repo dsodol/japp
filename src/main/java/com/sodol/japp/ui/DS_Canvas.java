@@ -54,18 +54,41 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
     // Font Registry
     // =========================================================================
 
+    public static FontData fontDataFromLogicalFontData(LogicalFontData logicalFontData) {
+        FontData fontData = new FontData(logicalFontData.getName(), logicalFontData.getSize(), 0);
+        if (logicalFontData.isBold) {
+            fontData.setStyle(fontData.getStyle() | SWT.BOLD);
+        }
+        if (logicalFontData.isItalic) {
+            fontData.setStyle(fontData.getStyle() | SWT.ITALIC);
+        }
+        return fontData;
+    }
+
+    public static LogicalFontData logicalFontDataFromFontData(FontData fd) {
+        LogicalFontData logicalFontData = new LogicalFontData(fd.getName(), fd.getHeight());
+        if ((fd.getStyle() & SWT.BOLD)==1) {
+            logicalFontData.setBold(true);
+        }
+        if ((fd.getStyle() & SWT.ITALIC)==1) {
+            logicalFontData.setBold(true);
+        }
+        return logicalFontData;
+    }
+
     /**
-     * Handle to a registered font. Obtain via {@link #registerFont(FontData)}.
+     * Handle to a registered font.
      */
     public class FontRef implements IFontRef {
         private final Font font;
         private final GDI32.TextMetrics metrics;
 
+        protected LogicalFontData logicalFontData;
         protected FontData fontData;
 
-        private FontRef(FontData fd) {
-            this.fontData = fd;
-            this.font = new Font(getDisplay(), fd);
+        private FontRef(LogicalFontData logicalFontData) {
+            this.fontData = fontDataFromLogicalFontData(logicalFontData);
+            this.font = new Font(getDisplay(), fontData);
             this.metrics = getTextMetrics(font);
         }
 
@@ -112,7 +135,7 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
         }
     }
 
-    private final Map<FontData, FontRef> fontIndex = new HashMap<>();
+    private final Map<LogicalFontData, FontRef> fontIndex = new HashMap<>();
     private FontRef defaultFontRef;
     private FontRef currentFontRef;
 
@@ -157,7 +180,7 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
      * @param style       SWT style flags
      * @param defaultFont Font to use by default (required)
      */
-    public DS_Canvas(Composite parent, int style, FontData defaultFont) {
+    public DS_Canvas(Composite parent, int style, LogicalFontData logicalFontDataDefault) {
         super(parent, style | SWT.DOUBLE_BUFFERED);
 
         // Allocate FFM resources once
@@ -165,7 +188,7 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
         charBuffer = arena.allocate(ValueLayout.JAVA_CHAR);
 
         // Register default font
-        defaultFontRef = registerFont(defaultFont);
+        defaultFontRef = registerFont(logicalFontDataDefault);
         currentFontRef = defaultFontRef;
 
         addListener(SWT.Paint, e -> {
@@ -181,7 +204,7 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
 
         addListener(SWT.Resize, e -> updatePhysicalDimensions());
 
-        log.trace("DS_Canvas created with font: {}", defaultFont);
+        log.trace("DS_Canvas created with font: {}", logicalFontDataDefault);
     }
 
     // =========================================================================
@@ -194,8 +217,7 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
      *
      * @param fd Font data describing the font
      */
-    @Override
-    public FontRef registerFont(FontData fd) {
+    public FontRef registerFont(LogicalFontData fd) {
         return fontIndex.computeIfAbsent(fd, FontRef::new);
     }
 
@@ -644,14 +666,11 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
 
     @Override
     public IFontRef getOrCreateFontRef(String fontName, int height) {
-        return registerFont(new FontData(fontName, height, 0));
+        return registerFont(new LogicalFontData(fontName, height));
     }
 
     @Override
-    public IFontRef getOrCreateFontRef(IFontRef src) {
-        if (src instanceof FontRef fontRef) {
-            return registerFont(fontRef.fontData);
-        }
-        return registerFont(new FontData(src.getName(), src.getHeight(), 0));
+    public IFontRef getOrCreateFontRef(LogicalFontData logicalFontData) {
+        return registerFont(logicalFontData);
     }
 }

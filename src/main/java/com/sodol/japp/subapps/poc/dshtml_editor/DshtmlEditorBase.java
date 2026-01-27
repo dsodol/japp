@@ -67,7 +67,7 @@ public class DshtmlEditorBase extends DS_Canvas {
     private static final int SCROLL_INCREMENT = 40;
 
     public DshtmlEditorBase(Composite parent, int style, FontData defaultFont) {
-        super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);
+        super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, DS_Canvas.logicalFontDataFromFontData(defaultFont));
 
         // Setup vertical scrollbar
         ScrollBar vBar = getVerticalBar();

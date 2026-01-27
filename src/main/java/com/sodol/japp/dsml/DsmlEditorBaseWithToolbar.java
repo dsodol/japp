@@ -3,6 +3,7 @@ package com.sodol.japp.dsml;
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.ui.DS_Canvas;
+import com.sodol.japp.ui.LogicalFontData;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.layout.GridData;
@@ -211,7 +212,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         private static final int LINE_NUMBER_COLOR = GDI32.RGB(128, 128, 128);
 
         public LineNumberGutter(Composite parent, int style, FontData font) {
-            super(parent, style, font);
+            super(parent, style, new LogicalFontData("Segoe UI", 14).setBold(true));
             setBackgroundColor(245, 245, 245);
         }
 

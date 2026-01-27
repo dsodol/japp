@@ -2,6 +2,7 @@ package com.sodol.japp.dsml;
 
 import com.sodol.japp.ui.DS_Canvas;
 import com.sodol.japp.ui.IFontRef;
+import com.sodol.japp.ui.LogicalFontData;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,7 +17,7 @@ public class TextBlock {
 
     protected final TextBlock parent;
 
-    protected IFontRef fontRef;
+    protected LogicalFontData fontRef;
 
     protected int minWidth;
     protected int minHeight;
@@ -161,14 +162,14 @@ public class TextBlock {
     }
 */
 
-    public IFontRef getFontRef() {
+    public LogicalFontData getLogicalFontData() {
         if (fontRef!=null) {
             return fontRef;
         }
-        return parent.getFontRef();
+        return parent.getLogicalFontData();
     }
 
-    public void setFontRef(IFontRef fontRef) {
+    public void setFontRef(LogicalFontData fontRef) {
         this.fontRef = fontRef;
     }
 

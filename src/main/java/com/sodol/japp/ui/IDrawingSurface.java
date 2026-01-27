@@ -9,8 +9,6 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 
 public interface IDrawingSurface {
-    DS_Canvas.FontRef registerFont(FontData fd);
-
     void setFont(IFontRef font);
 
     IFontRef getDefaultFont();

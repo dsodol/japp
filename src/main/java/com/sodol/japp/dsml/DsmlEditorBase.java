@@ -67,7 +67,7 @@ public class DsmlEditorBase extends DS_Canvas {
     protected boolean invalid = false;
 
     public DsmlEditorBase(Composite parent, int style, FontData defaultFont) {
-        super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);
+        super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, DS_Canvas.logicalFontDataFromFontData(defaultFont));
 
         // Setup vertical scrollbar
         ScrollBar vBar = getVerticalBar();

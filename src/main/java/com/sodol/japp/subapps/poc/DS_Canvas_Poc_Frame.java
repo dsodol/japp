@@ -5,6 +5,7 @@ import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.ui.DS_Canvas;
+import com.sodol.japp.ui.LogicalFontData;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.layout.FillLayout;
@@ -134,9 +135,9 @@ public class DS_Canvas_Poc_Frame extends SingletonFrame {
         testCanvas.setBackgroundColor(240, 240, 240);
 
         // Register additional fonts for testing
-        testCanvas.boldFont = testCanvas.registerFont(new FontData("Segoe UI", 14, SWT.BOLD));
-        testCanvas.italicFont = testCanvas.registerFont(new FontData("Segoe UI", 12, SWT.ITALIC));
-        testCanvas.monoFont = testCanvas.registerFont(new FontData("Consolas", 12, SWT.NORMAL));
+        testCanvas.boldFont = testCanvas.registerFont(new LogicalFontData("Segoe UI", 14).setBold(true));
+        testCanvas.italicFont = testCanvas.registerFont(new LogicalFontData("Segoe UI", 14).setItalic(true));
+        testCanvas.monoFont = testCanvas.registerFont(new LogicalFontData("Segoe UI", 14));
 
         return container;
     }
@@ -156,7 +157,7 @@ public class DS_Canvas_Poc_Frame extends SingletonFrame {
         DS_Canvas.FontRef monoFont;
 
         public TestCanvas(Composite parent, int style, FontData defaultFont) {
-            super(parent, style, defaultFont);
+            super(parent, style, DS_Canvas.logicalFontDataFromFontData(defaultFont));
         }
 
         public void generateRandomRects(int count) {
@@ -329,12 +330,12 @@ public class DS_Canvas_Poc_Frame extends SingletonFrame {
         private static final int MARGIN_Y = 40;
 
         public RichTextCanvas(Composite parent, int style, FontData defaultFont) {
-            super(parent, style, defaultFont);
+            super(parent, style, DS_Canvas.logicalFontDataFromFontData(defaultFont));
 
             // Register fonts
             normalFont = getDefaultFont();
-            boldFont = registerFont(new FontData("Segoe UI", 16, SWT.BOLD));
-            italicFont = registerFont(new FontData("Segoe UI", 12, SWT.ITALIC));
+            boldFont = registerFont(new LogicalFontData("Segoe UI", 16).setBold(true));
+            italicFont = registerFont(new LogicalFontData("Segoe UI", 12).setItalic(true));
 
             // Define style ranges
             ranges = new StyleRange[] {
