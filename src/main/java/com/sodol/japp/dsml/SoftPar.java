@@ -104,8 +104,11 @@ public class SoftPar extends StructuralBlock {
         if (getWordWrapEnabled()) {
             //wordWrapper.wrap(lines, availableWidth);
         }
-        else if (lines.size()>1) {
-            //removeWordWrap();
+        else {
+
+            if (lines.size()>1) {
+                //removeWordWrap();
+            }
         }
 
         // Calculate total height from all lines
@@ -115,6 +118,13 @@ public class SoftPar extends StructuralBlock {
             totalHeight += line.height;
         }
         this.height += totalHeight;
+
+        if (!getWordWrapEnabled()) {
+            minWidth += lines.get(0).getWidth();
+            if (width<minWidth) {
+                width = minWidth;
+            }
+        }
 
         return rc;
     }

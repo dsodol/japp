@@ -107,9 +107,20 @@ public class StructuralBlock extends TextBlock {
             rc.pushRight(getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin());
         }
 
+        int contentMinWidth = 0;
+
         for (TextBlock child:children) {
             child.calcDimensions(rc);
+            if (child.minWidth>contentMinWidth) {
+                contentMinWidth = child.minWidth;
+            }
             height += child.getHeight();
+        }
+
+        minWidth = minWidth + contentMinWidth;
+
+        if (width<minWidth) {
+            width = minWidth;
         }
 
         if (showBorder) {

@@ -138,6 +138,14 @@ public class CharGrid extends ArrayList<CharGrid.Line> {
             }
         }
 
+        public int getWidth() {
+            if (size()==0) {
+                return 0;
+            }
+
+            return getLast().x + getLast().getWidth();
+        }
+
     } // Line
 
     public Line addLine() {
