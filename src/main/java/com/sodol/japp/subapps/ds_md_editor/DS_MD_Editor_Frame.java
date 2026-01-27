@@ -43,6 +43,8 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
         Document document = new Document(dsmlEditorBaseWithToolbar.getEditor(), dsmlEditorBaseWithToolbar.getEditor());
 
+        document.setWordWrapEnabled(true);
+
         Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_sample.html");
         try {
             document.loadFromFile(sampleFile);

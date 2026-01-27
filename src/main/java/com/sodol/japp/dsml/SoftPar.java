@@ -86,23 +86,12 @@ public class SoftPar extends StructuralBlock {
 
 
         if (getWordWrapEnabled()) {
-
+            WordWrapper wrapper = new WordWrapper();
+            wrapper.calc(buildSingleLine(), -1);
+            minWidth = wrapper.minWidth;
         } else {
-
-
-            PhysicalTextLine line = new PhysicalTextLine();
-
-            currentSubTextRun = firstSubTextRun;
-            while (currentSubTextRun != null) {
-                line.add(currentSubTextRun);
-                currentSubTextRun = currentSubTextRun.next;
-            }
-
-            line.complete();
-
+            PhysicalTextLine line = buildSingleLine();
             lines.add(line);
-
-
             minWidth = lastSubTextRun.getXAfterLast();
         }
 
@@ -135,18 +124,37 @@ public class SoftPar extends StructuralBlock {
         }
     }
 
+    private PhysicalTextLine buildSingleLine() {
+        PhysicalTextLine line = new PhysicalTextLine();
+        SubTextRun subTextRun = firstSubTextRun;
+        while (subTextRun != null) {
+            line.add(subTextRun);
+            subTextRun = subTextRun.next;
+        }
+        line.complete();
+        return line;
+    }
 
     @Override
     public RenderContext doCalcDimensions(RenderContext rc) {
-
-        //lines.clear();
-
         width = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
 
         if (width < minWidth) {
             width = minWidth;
         }
 
+        if (getWordWrapEnabled()) {
+            lines.clear();
+            int availableWidth = width;
+            if (showBorder) {
+                availableWidth -= getBorderW();
+            }
+            WordWrapper wrapper = new WordWrapper();
+            lines = wrapper.calc(buildSingleLine(), availableWidth);
+        }
+        // else: lines already populated in calcMinWidth
+
+        height = 0;
         for (PhysicalTextLine line : lines) {
             height += line.height;
         }
@@ -325,7 +333,8 @@ public class SoftPar extends StructuralBlock {
             }
         }
 
-        public SubTextRun(SubTextRun subTextRunToBeSplit, int softParOffset) {
+        private SubTextRun() {
+            // For split() use only
         }
 
         public SubTextRun append(TextRun textRun) {
@@ -337,28 +346,46 @@ public class SoftPar extends StructuralBlock {
             return lastCharBox.x + lastCharBox.width;
         }
 
-/*
-        public void split(int lastProcessedPosition) {
-            // Calculate split point
-            int splitPoint = lastProcessedPosition + 1;  // first char of remainder
-            int charsBeforeSplit = splitPoint - softParOffset;
-            int charsAfterSplit = length - charsBeforeSplit;
+        public SubTextRun split(int splitSoftParPos) {
+            int localSplit = splitSoftParPos - softParOffset;
+
+            // Find the last CharBox of the truncated SubTextRun (position localSplit - 1)
+            CharBox newLastCharBox = this.firstCharBox;
+            for (int i = 1; i < localSplit; i++) {
+                newLastCharBox = newLastCharBox.next;
+            }
+            CharBox remainderFirstCharBox = newLastCharBox.next;
 
             // Create remainder SubTextRun
-            SubTextRun remainder = new SubTextRun(this, splitPoint);
-            remainder.textRunOffset = this.textRunOffset + charsBeforeSplit;
-            remainder.length = charsAfterSplit;
+            SubTextRun remainder = new SubTextRun();
+            remainder.textRun = this.textRun;
+            remainder.textRunOffset = this.textRunOffset + localSplit;
+            remainder.softParOffset = splitSoftParPos;
+            remainder.length = this.length - localSplit;
             remainder.lastPositionInSoftPar = this.lastPositionInSoftPar;
+            remainder.firstCharBox = remainderFirstCharBox;
+            remainder.lastCharBox = this.lastCharBox;
 
             // Truncate this SubTextRun
-            this.length = charsBeforeSplit;
-            this.lastPositionInSoftPar = lastProcessedPosition;
+            this.length = localSplit;
+            this.lastPositionInSoftPar = splitSoftParPos - 1;
+            this.lastCharBox = newLastCharBox;
 
-            // Insert remainder into chain
+            // Insert remainder into SubTextRun chain
+            remainder.previous = this;
             remainder.next = this.next;
+            if (this.next != null) {
+                this.next.previous = remainder;
+            }
             this.next = remainder;
+
+            // Update SoftPar's lastSubTextRun if this was the last
+            if (SoftPar.this.lastSubTextRun == this) {
+                SoftPar.this.lastSubTextRun = remainder;
+            }
+
+            return remainder;
         }
-*/
 
         public void createCharBoxes() {
             CharBox previousCharBox = null;
@@ -479,6 +506,8 @@ public class SoftPar extends StructuralBlock {
 
             if (prevCharBox != null) {
                 box.x = prevCharBox.x + prevCharBox.width;
+            } else {
+                box.x = 0;
             }
         }
 
@@ -543,84 +572,147 @@ public class SoftPar extends StructuralBlock {
     }
 
 
-
-/*
     public class WordWrapper {
-
-        SubTextRun firstSubTextRun;
 
         String text;
 
         int minWidth;
 
-        // if availableWidth is negative, we are just looking for minWidth
-        public void calc(int availableWidth) {
+        List<UnbreakableSegment> unbreakableSegments = new ArrayList<>();
 
-            int softParOffset = 0;
-            SubTextRun lastSubTextRun = null;
+        public class UnbreakableSegment extends ArrayList<SubTextRun> {
+            private int width;
 
-            StringBuilder sb = new StringBuilder();
+            void complete() {
+                if (isEmpty()) {
+                    width = 0;
+                    return;
+                }
 
-            CharGridLine singleLine = new CharGridLine();
-
-            for (TextBlock child : children) {
-                if (child instanceof TextRun textRun) {
-                    SubTextRun subTextRun = new SubTextRun(textRun, softParOffset);
-                    subTextRun.createCharBoxes(singleLine);
-                    sb.append(textRun.getStringBuilder());
-                    if (firstSubTextRun == null) {
-                        firstSubTextRun = subTextRun;
-                    }
-                    softParOffset += textRun.getLength();
-                    if (lastSubTextRun != null) {
-                        lastSubTextRun.next = subTextRun;
-                    }
-                    lastSubTextRun = subTextRun;
+                width = 0;
+                SubTextRun.CharBox box = get(0).firstCharBox;
+                SubTextRun.CharBox lastBox = getLast().lastCharBox;
+                while (box != null) {
+                    width += box.width;
+                    if (box == lastBox) break;
+                    box = box.next;
                 }
             }
 
-            this.text = sb.toString();
+            int getWidth() {
+                return width;
+            }
+        }
+
+        public void buildUnbreakableSegments(PhysicalTextLine srcLine) {
+            // Build combined text
+            StringBuilder sb = new StringBuilder();
+            for (SubTextRun subTextRun : srcLine) {
+                sb.append(subTextRun.getTextRun().getStringBuilder(),
+                          subTextRun.textRunOffset,
+                          subTextRun.textRunOffset + subTextRun.length);
+            }
+            text = sb.toString();
+
+            if (text.isEmpty()) {
+                return;
+            }
 
             BreakIterator breakIterator = BreakIterator.getLineInstance();
             breakIterator.setText(text);
 
-            int pos = breakIterator.first();
-            int lastBreak = 0;
             SubTextRun currentSubTextRun = firstSubTextRun;
-            int positionBeingProcessed = -1;
+            UnbreakableSegment currentSegment = new UnbreakableSegment();
 
-            CharGridLine currentLine = emptyFirstLine;
+            int breakPos;
+            while ((breakPos = breakIterator.next()) != BreakIterator.DONE) {
+                // breakPos = first character of NEXT segment
+                // Current segment contains characters 0..breakPos-1
 
-            while (pos != BreakIterator.DONE) {
-
-                if (pos == 0) {
-                    pos = breakIterator.next();
-                    continue;
+                // Collect SubTextRuns that end before breakPos
+                while (currentSubTextRun != null && currentSubTextRun.lastPositionInSoftPar < breakPos) {
+                    currentSegment.add(currentSubTextRun);
+                    currentSubTextRun = currentSubTextRun.next;
                 }
 
-                int segmentLength = pos - lastBreak;
+                // If break falls inside current SubTextRun, split it
+                if (currentSubTextRun != null
+                        && currentSubTextRun.softParOffset < breakPos
+                        && breakPos <= currentSubTextRun.lastPositionInSoftPar) {
+                    SubTextRun remainder = currentSubTextRun.split(breakPos);
+                    currentSegment.add(currentSubTextRun);
+                    currentSubTextRun = remainder;
+                }
 
-                for (int i = 0; i < segmentLength; i++) {
-                    positionBeingProcessed++;
-                    if (positionBeingProcessed <= currentSubTextRun.lastPositionInSoftPar) {
-
-                    } else {
-                        currentSubTextRun.createCharBoxes(currentLine);
-                        currentSubTextRun = currentSubTextRun.next;
+                // Finish segment
+                if (!currentSegment.isEmpty()) {
+                    currentSegment.complete();
+                    unbreakableSegments.add(currentSegment);
+                    if (currentSegment.getWidth() > minWidth) {
+                        minWidth = currentSegment.getWidth();
                     }
                 }
-
-                if (currentLine)
-                    currentSubTextRun.split(positionBeingProcessed);
-                currentSubTextRun.createCharBoxes(currentLine);
-                currentLine = currentLine.getGrid().addLine();
-
-                lastBreak = pos;
-                pos = breakIterator.next();
+                currentSegment = new UnbreakableSegment();
             }
 
+            // Remaining SubTextRuns
+            while (currentSubTextRun != null) {
+                currentSegment.add(currentSubTextRun);
+                currentSubTextRun = currentSubTextRun.next;
+            }
+            if (!currentSegment.isEmpty()) {
+                currentSegment.complete();
+                unbreakableSegments.add(currentSegment);
+                if (currentSegment.getWidth() > minWidth) {
+                    minWidth = currentSegment.getWidth();
+                }
+            }
+        }
+
+        // if availableWidth is negative, we are just looking for minWidth
+        // srcLine is a single line built with all text runs of this SoftPar
+        // it has subTextRuns with 1:1 mapping to textRuns
+        // returns a new ArrayList of phyisical text lines
+        public List<PhysicalTextLine> calc(PhysicalTextLine srcLine, int availableWidth) {
+            List<PhysicalTextLine> result = new ArrayList<>();
+
+            buildUnbreakableSegments(srcLine);
+
+            // If availableWidth is negative, we're just computing minWidth
+            if (availableWidth < 0) {
+                return result;
+            }
+
+            PhysicalTextLine currentLine = new PhysicalTextLine();
+            int currentWidth = 0;
+
+            for (UnbreakableSegment segment : unbreakableSegments) {
+                int segmentWidth = segment.getWidth();
+
+                // Wrap if needed (but always add at least one segment per line)
+                if (currentWidth + segmentWidth > availableWidth && !currentLine.isEmpty()) {
+                    currentLine.complete();
+                    result.add(currentLine);
+                    currentLine = new PhysicalTextLine();
+                    currentWidth = 0;
+                }
+
+                // Add segment's SubTextRuns to current line
+                for (SubTextRun subTextRun : segment) {
+                    currentLine.add(subTextRun);
+                }
+                currentWidth += segmentWidth;
+            }
+
+            // Finish last line
+            if (!currentLine.isEmpty()) {
+                currentLine.complete();
+                result.add(currentLine);
+            }
+
+            return result;
         }
     }
-*/
+
 
 }
