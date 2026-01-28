@@ -47,7 +47,7 @@ public class HardPar extends StructuralBlock {
         SoftPar currentSoftPar = new SoftPar(this);
 
         for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-            if (child instanceof HardLineBreak || child instanceof SoftLineBreak) {
+            if (child instanceof HardLineBreak) {
                 currentSoftPar = new SoftPar(this);
             } else {
                 currentSoftPar.parseMarkdownNode(child, fontData);

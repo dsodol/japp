@@ -9,8 +9,22 @@ import org.jsoup.nodes.Node;
 public class Blockquote extends StructuralBlock {
     public Blockquote(StructuralBlock parent) {
         super(parent);
-        this.backgroundColor = GDI32.RGB(200, 200, 200);
-        this.indents.left = getFontRef().getTextWidth("WW");
+        //this.backgroundColor = GDI32.RGB(200, 200, 200);
+        this.indents.left = getFontRef().getTextWidth("W");
+    }
+
+    @Override
+    void render(RenderContext rc) {
+
+        int x = rc.leftIndent.peek();
+        int y = rc.y;
+        int w = getFontRef().getTextWidth("a");
+        int h = height;
+
+        getDocument().getDrawingSurface().fillRect(x, y, w, h, GDI32.RGB(200, 200, 200));
+
+        super.render(rc);
+
     }
 
     public void parse(Element bqElem, LogicalFontData fontData) {
