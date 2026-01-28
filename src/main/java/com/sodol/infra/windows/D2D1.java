@@ -219,8 +219,8 @@ public final class D2D1 {
             rtProps.set(ValueLayout.JAVA_INT, 0, D2D1_RENDER_TARGET_TYPE_DEFAULT);  // type
             rtProps.set(ValueLayout.JAVA_INT, 4, DXGI_FORMAT_UNKNOWN);              // pixelFormat.format
             rtProps.set(ValueLayout.JAVA_INT, 8, D2D1_ALPHA_MODE_UNKNOWN);          // pixelFormat.alphaMode
-            rtProps.set(ValueLayout.JAVA_FLOAT, 12, 0.0f);                          // dpiX (0 = default)
-            rtProps.set(ValueLayout.JAVA_FLOAT, 16, 0.0f);                          // dpiY (0 = default)
+            rtProps.set(ValueLayout.JAVA_FLOAT, 12, 96.0f);                          // dpiX (96 = 1:1 pixel mapping)
+            rtProps.set(ValueLayout.JAVA_FLOAT, 16, 96.0f);                          // dpiY (96 = 1:1 pixel mapping)
             rtProps.set(ValueLayout.JAVA_INT, 20, 0);                               // usage
             rtProps.set(ValueLayout.JAVA_INT, 24, 0);                               // minLevel
 

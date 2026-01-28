@@ -168,11 +168,16 @@ public class D2D_DrawingSurface implements IDrawingSurface, IFontRefProvider {
         int fontWeight = fontData.isBold() ? DWrite.DWRITE_FONT_WEIGHT_BOLD : DWrite.DWRITE_FONT_WEIGHT_NORMAL;
         int fontStyle = fontData.isItalic() ? DWrite.DWRITE_FONT_STYLE_ITALIC : DWrite.DWRITE_FONT_STYLE_NORMAL;
 
+        // Convert point size to DIPs to match GDI/SWT font sizing
+        // GDI interprets FontData size as points and converts: pixels = points * DPI / 72
+        // At 96 DPI: 14pt -> ~18.67 pixels. DirectWrite expects DIPs (= pixels at 96 DPI).
+        float dipSize = fontData.getSize() * 96f / 72f;
+
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment pTextFormat = DWrite.createTextFormat(
                     pDWriteFactory,
                     fontData.getName(),
-                    fontData.getSize(),
+                    dipSize,
                     fontWeight,
                     fontStyle,
                     arena

@@ -26,6 +26,9 @@ public class DS_MD_Editor_Subapp extends Subapp {
 
     public DS_MD_Editor_Subapp(App app) {
         super(app);
+
+        d2dPocFrame = new D2D_Poc_Frame(this);
+        new DS_MD_FontTest_Frame(this);
     }
 
     @Override
@@ -36,11 +39,13 @@ public class DS_MD_Editor_Subapp extends Subapp {
                 this::createNewFrame
         );
 
+/*
         d2dPocButton = getApp().getToolbar().getSubappsSection().addButton(
                 "D2D",
                 "Direct2D POC",
                 this::showD2dPoc
         );
+*/
     }
 
     private void showD2dPoc() {
@@ -66,14 +71,21 @@ public class DS_MD_Editor_Subapp extends Subapp {
 
     @Override
     public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
-        // Only handle TextEditorFrame
-        if (!frameClassName.equals(DS_MD_Editor_Frame.class.getName())) {
-            return null;
+        if (frameClassName.equals(DS_MD_Editor_Frame.class.getName())) {
+            return createNewFrame();
         }
 
+        //if (frameClassName.equals(D2D_Poc_Frame.class.getName())) {
+        //    d
+        //}
+
+        return super.getOrCreateFrame(frameClassName, suffix);
+
+/*
         if (suffix == null) {
             return null;
         }
+*/
 
         /*
         // Extract filePath from suffix
@@ -88,7 +100,7 @@ public class DS_MD_Editor_Subapp extends Subapp {
         }
         */
         // Untitled frames (have untitledNumber but no filePath) - don't restore
-        return createNewFrame();
+        //return createNewFrame();
     }
 
 

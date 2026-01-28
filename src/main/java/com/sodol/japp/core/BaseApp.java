@@ -118,11 +118,10 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             }
         }
 
-        for (SubappInfoRowCfg row:subappInfo.values()) {
+        for (SubappInfoRowCfg row : subappInfo.values()) {
             if (row.className.equals(DEFAULT_SUBAPP_CLASS)) {
                 row.setEnabled(true);
-            }
-            else if (isSubappAlwaysEnabled(row.className)) {
+            } else if (isSubappAlwaysEnabled(row.className)) {
                 row.setEnabled(true);
             }
         }
@@ -161,7 +160,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
                 try {
                     initSubapp(entry.getValue());
                 } catch (Exception e) {
-                    log.error("Cannot initialize subapp: "+ entry.getKey(), e);
+                    log.error("Cannot initialize subapp: " + entry.getKey(), e);
                 }
             }
         }
@@ -192,20 +191,6 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         notifyAppConfigChanged();
     }
 
-    public ContentFrame getExistingSingleton(String frameClassName) {
-
-        try {
-            Class<?> frameClass = Class.forName(frameClassName);
-            if (SingletonFrame.class.isAssignableFrom(frameClass)) {
-                ContentFrame existing = findFrameByClass(frameClassName);
-                return existing;
-            }
-        } catch (ClassNotFoundException e) {
-            log.warn("Frame class not found: {}", frameClassName);
-        }
-        return null;
-    }
-
     protected void restorePinnedFrames() {
         // Load directly using row class
         pinnedFrames = new LinkedHashMap<>();
@@ -222,7 +207,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         Map<DSPanel, ContentFrame> selectedFrames = new HashMap<>();
 
-        for (PinnedFrameRowCfg pinnedFrameRowCfg: sorted) {
+        for (PinnedFrameRowCfg pinnedFrameRowCfg : sorted) {
             try {
                 FrameIdCfg cfg = pinnedFrameRowCfg.getFrameId();
                 String frameClassName = cfg.getFrameClass();
@@ -238,7 +223,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
                 //frame = getExistingSingleton(frameClassName);
                 //if (frame == null) {
-                    frame = subapp.getOrCreateFrame(frameClassName, cfg.getId());
+                frame = subapp.getOrCreateFrame(frameClassName, cfg.getId());
                 //}
 
                 if (frame == null) {
@@ -276,7 +261,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         staging.setVisible(false);
         staging.setLayoutData(new GridData(0, 0));
 
-        if (layout==null) {
+        if (layout == null) {
             layout = new ThreePanelLayout(contentArea);
         }
 
@@ -292,7 +277,6 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         updateLayoutCombo();
 
         layoutCombo.addListener(SWT.Selection, this::onLayoutComboboxSelectionChange);
-
 
 
         toolbar.requestLayout();

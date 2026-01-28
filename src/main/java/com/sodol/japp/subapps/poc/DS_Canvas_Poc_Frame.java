@@ -126,6 +126,7 @@ public class DS_Canvas_Poc_Frame extends SingletonFrame {
                 random.nextInt(256),
                 random.nextInt(256)
             );
+            testCanvas.redraw();
         });
 
         // Canvas with app default font

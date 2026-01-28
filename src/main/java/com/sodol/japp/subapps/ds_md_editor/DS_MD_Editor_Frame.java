@@ -74,18 +74,19 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
         document.setWordWrapEnabled(false);
 
+        /*
         Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_sample.html");
         try {
             document.loadFromFile(sampleFile);
         } catch (IOException e) {
             log.error("Failed to load sample file: {}", sampleFile, e);
         }
+        */
 
 
-/*
         TextRun textRun = new TextRun(new SoftPar(new HardPar(document)));
-        textRun.append("haha");
-*/
+        textRun.append("Haha");
+
 
         dsmlEditorBaseWithToolbar.setDocument(document);
 
@@ -154,9 +155,9 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         long single = System.nanoTime() - start;
 
         log.info("getCharPairWidth perf: single avg={}ms, 1000x total={}ms, 100000x total={}ms",
-            String.format("%.3f", single / 1_000_000.0),
-            String.format("%.1f", t1000 / 1_000_000.0),
-            String.format("%.1f", t100k / 1_000_000.0));
+                String.format("%.3f", single / 1_000_000.0),
+                String.format("%.1f", t1000 / 1_000_000.0),
+                String.format("%.1f", t100k / 1_000_000.0));
     }
 
 }

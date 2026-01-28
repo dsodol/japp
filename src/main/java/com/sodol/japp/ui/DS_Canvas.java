@@ -95,6 +95,7 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
         private final MemorySegment gcpResults;
 
         private FontRef(LogicalFontData logicalFontData) {
+            this.logicalFontData = logicalFontData;
             this.fontData = fontDataFromLogicalFontData(logicalFontData);
             this.font = new Font(getDisplay(), fontData);
             this.metrics = getTextMetrics(font);
@@ -277,11 +278,11 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
 
     /**
      * Set background color. Drawn automatically by {@link #paint()}.
+     * Call {@link #redraw()} explicitly if you need the change to be visible immediately.
      */
     @Override
     public void setBackgroundColor(int r, int g, int b) {
         this.backgroundColor = GDI32.RGB(r, g, b);
-        redraw();
     }
 
     /**
@@ -720,7 +721,7 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
     /**
      * Backend type enum. DS_Canvas only supports GDI.
      */
-    public enum Backend { GDI, D2D }
+    public enum Backend {GDI, D2D}
 
     /**
      * Set backend. This method does nothing on DS_Canvas (GDI-only).
