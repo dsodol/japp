@@ -95,6 +95,11 @@ public class Document extends StructuralBlock {
                 HardPar hardPar = new HardPar(this);
                 hardPar.parse(el, fontData);
             }
+            case "blockquote" -> {
+                HtmlWhitespaceNormalizer.normalizeBlock(el);
+                var block = new Blockquote(this);
+                block.parse(el, fontData);
+            }
             case "h1" -> {
                 HtmlWhitespaceNormalizer.normalizeBlock(el);
                 Heading heading = new Heading(this);

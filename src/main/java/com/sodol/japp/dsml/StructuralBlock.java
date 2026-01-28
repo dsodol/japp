@@ -8,6 +8,8 @@ public class StructuralBlock extends TextBlock {
     // the border is functional and not just for debugging.
     protected boolean showBorder = true;
 
+    protected int backgroundColor = GDI32.CLR_INVALID;
+
     //protected int indent;
 
     protected Indents indents = new Indents();
@@ -135,6 +137,10 @@ public class StructuralBlock extends TextBlock {
     @Override
     void render(RenderContext rc) {
 
+        if (backgroundColor != GDI32.CLR_INVALID) {
+            fillBlockBackground(rc);
+        }
+
         if (showBorder) {
             drawBlockBorder(rc);
         }
@@ -203,6 +209,21 @@ public class StructuralBlock extends TextBlock {
         }
     }
 
+
+    public void fillBlockBackground(RenderContext rc) {
+        int x = rc.x;
+
+        if (!rc.leftIndent.isEmpty()) {
+            x += rc.leftIndent.peek();
+        }
+
+        int y = rc.y;
+        int w = this.getWidth();
+        int h = this.getHeight();
+
+        IDrawingSurface canvas = this.getDocument().getDrawingSurface();
+        canvas.fillRect(x, y, w, h, backgroundColor);
+    }
 
     protected int getBorderW() {
         return getBorderLeftW() + getBorderRightW();
