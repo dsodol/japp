@@ -49,16 +49,18 @@ public class Document extends StructuralBlock {
     private int renderCount;
 
     public record DocumentPerfStats(
-        long calcMinWidthNanos, int calcMinWidthCount,
-        long doCalcDimensionsNanos, int doCalcDimensionsCount,
-        long renderNanos, int renderCount
+            long calcMinWidthNanos, int calcMinWidthCount,
+            long doCalcDimensionsNanos, int doCalcDimensionsCount,
+            long renderNanos, int renderCount
     ) {
         public double calcMinWidthAvgMs() {
             return calcMinWidthCount > 0 ? (calcMinWidthNanos / 1_000_000.0) / calcMinWidthCount : 0;
         }
+
         public double doCalcDimensionsAvgMs() {
             return doCalcDimensionsCount > 0 ? (doCalcDimensionsNanos / 1_000_000.0) / doCalcDimensionsCount : 0;
         }
+
         public double renderAvgMs() {
             return renderCount > 0 ? (renderNanos / 1_000_000.0) / renderCount : 0;
         }
@@ -94,6 +96,11 @@ public class Document extends StructuralBlock {
                 HtmlWhitespaceNormalizer.normalizeBlock(el);
                 HardPar hardPar = new HardPar(this);
                 hardPar.parse(el, fontData);
+            }
+            case "h1" -> {
+                HtmlWhitespaceNormalizer.normalizeBlock(el);
+                Heading heading = new Heading(this);
+                heading.parse(el, fontData);
             }
             default -> {
                 // Unknown block element - create HardPar with single SoftPar, flatten text
@@ -326,9 +333,9 @@ public class Document extends StructuralBlock {
      */
     public DocumentPerfStats getPerfStats() {
         DocumentPerfStats stats = new DocumentPerfStats(
-            totalCalcMinWidthNanos, calcMinWidthCount,
-            totalDoCalcDimensionsNanos, doCalcDimensionsCount,
-            totalRenderNanos, renderCount
+                totalCalcMinWidthNanos, calcMinWidthCount,
+                totalDoCalcDimensionsNanos, doCalcDimensionsCount,
+                totalRenderNanos, renderCount
         );
         totalCalcMinWidthNanos = 0;
         calcMinWidthCount = 0;

@@ -33,10 +33,11 @@ public class TextRun extends TextBlock {
         return this;
     }
 
-    public void append(String s) {
+    public TextRun append(String s) {
         for (int i = 0; i < s.length(); i++) {
             append(s.charAt(i));
         }
+        return this;
     }
 
     public void append(char ch) {
