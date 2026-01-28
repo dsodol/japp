@@ -15,6 +15,10 @@ public class RenderContext {
     int mouseY;
     List<TextBlock> mousePath = new ArrayList<>();
 
+    SoftPar.PhysicalTextLine mouseHitLine;
+    SoftPar.SubTextRun mouseHitSubTextRun;
+    SoftPar.SubTextRun.CharBox mouseHitCharBox;
+
     //CharGrid charGrid;
 
     public RenderContext() {

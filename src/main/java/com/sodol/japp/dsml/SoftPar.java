@@ -137,6 +137,10 @@ public class SoftPar extends StructuralBlock {
             height += getBorderH();
         }
 
+        if (rc.mouseY >= 0) {
+            hitTestMouse(rc);
+        }
+
 
 /*
         CharGridLine firstLine = rc.charGrid.addLine();
@@ -181,6 +185,57 @@ public class SoftPar extends StructuralBlock {
 */
 
         return rc;
+    }
+
+    private void hitTestMouse(RenderContext rc) {
+        int lineY = rc.y;
+        if (showBorder) {
+            lineY += getDocument().getBorderLineThickness() + getDocument().getBorderTitleHeight();
+        }
+
+        // Find hit line
+        PhysicalTextLine hitLine = null;
+        for (PhysicalTextLine line : lines) {
+            if (rc.mouseY >= lineY && rc.mouseY < lineY + line.height) {
+                hitLine = line;
+                break;
+            }
+            lineY += line.height;
+        }
+        if (hitLine == null) return;
+
+        rc.mouseHitLine = hitLine;
+
+        // Compute startX (same logic as render)
+        int startX = rc.leftIndent.isEmpty() ? 0 : rc.leftIndent.peek();
+        if (showBorder) {
+            startX += getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin();
+        }
+
+        int localMouseX = rc.mouseX - startX;
+
+        // Find hit CharBox
+        SubTextRun.CharBox box = hitLine.get(0).firstCharBox;
+        SubTextRun.CharBox lastBox = hitLine.getLast().lastCharBox;
+        while (box != null) {
+            if (localMouseX >= box.x && localMouseX < box.x + box.width) {
+                rc.mouseHitCharBox = box;
+                break;
+            }
+            if (box == lastBox) break;
+            box = box.next;
+        }
+
+        // Find hit SubTextRun
+        if (rc.mouseHitCharBox != null) {
+            for (SubTextRun subTextRun : hitLine) {
+                if (rc.mouseHitCharBox.x >= subTextRun.firstCharBox.x
+                        && rc.mouseHitCharBox.x <= subTextRun.lastCharBox.x) {
+                    rc.mouseHitSubTextRun = subTextRun;
+                    break;
+                }
+            }
+        }
     }
 
     @Override

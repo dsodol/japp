@@ -120,6 +120,7 @@ public class StructuralBlock extends TextBlock {
             childIndent = childIndent + getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin();
             rc.pushLeft(childIndent);
             rc.pushRight(getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin());
+            rc.y += getDocument().getBorderLineThickness() + getDocument().getBorderTitleHeight();
         } else {
             if (indent > 0) {
                 rc.pushLeft(indent);
@@ -127,14 +128,22 @@ public class StructuralBlock extends TextBlock {
         }
 
         for (TextBlock child : children) {
+            int childStartY = rc.y;
             child.doCalcDimensions(rc);
             height += child.getHeight();
+
+            if (rc.mouseY >= 0 && rc.mouseY >= childStartY && rc.mouseY < childStartY + child.getHeight()) {
+                rc.mousePath.add(child);
+            }
+
+            rc.y += child.getHeight();
         }
 
         if (showBorder) {
             this.height += getBorderH();
             rc.leftIndent.pop();
             rc.rightIndent.pop();
+            rc.y += getDocument().getBorderLineThickness() + getDocument().getBottomBorderMargin();
         } else {
             if (indent > 0) {
                 rc.leftIndent.pop();

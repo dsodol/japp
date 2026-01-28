@@ -215,6 +215,10 @@ public class Document extends StructuralBlock {
     }
 
     public RenderContext calcDimensions() {
+        return calcDimensions(-1, -1);
+    }
+
+    public RenderContext calcDimensions(int mouseX, int mouseY) {
 
         int w = getDocument().getDrawingSurface().getPhysicalWidth();
         int h = getDocument().getDrawingSurface().getPhysicalHeight();
@@ -227,6 +231,9 @@ public class Document extends StructuralBlock {
         rc.width = w;
         rc.height = h;
         rc.y = 0;
+        rc.mouseX = mouseX;
+        rc.mouseY = mouseY;
+        rc.mousePath.clear();
 
         //rc.charGrid = new CharGrid();
 
