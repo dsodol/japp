@@ -2,6 +2,7 @@ package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.LogicalFontData;
+import com.vladsch.flexmark.ast.Paragraph;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 
@@ -24,14 +25,9 @@ public class Blockquote extends StructuralBlock {
                         hardPar.parse(el, fontData);
                     }
                     default -> {
-                        // Unknown block element - create HardPar with single SoftPar, flatten text
                         String text = el.text();
                         if (!text.isEmpty()) {
-                            HardPar hardPar = new HardPar(this);
-                            SoftPar softPar = new SoftPar(hardPar);
-                            TextRun textRun = new TextRun(softPar);
-                            textRun.setLogicalFontData(fontData);
-                            textRun.append(text);
+                            HardPar.createWithText(this, text, fontData);
                         }
                     }
 
@@ -40,6 +36,21 @@ public class Blockquote extends StructuralBlock {
             }
 
 
+        }
+    }
+
+    @Override
+    public void parseMarkdown(com.vladsch.flexmark.util.ast.Node node, LogicalFontData fontData) {
+        for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
+            if (child instanceof Paragraph) {
+                HardPar hardPar = new HardPar(this);
+                hardPar.parseMarkdown(child, fontData);
+            } else {
+                String text = child.getChars().toString().trim();
+                if (!text.isEmpty()) {
+                    HardPar.createWithText(this, text, fontData);
+                }
+            }
         }
     }
 

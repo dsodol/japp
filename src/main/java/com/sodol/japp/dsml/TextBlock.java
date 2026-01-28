@@ -2,6 +2,7 @@ package com.sodol.japp.dsml;
 
 import com.sodol.japp.ui.IFontRef;
 import com.sodol.japp.ui.LogicalFontData;
+import com.vladsch.flexmark.util.ast.Node;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -263,5 +264,28 @@ public class TextBlock {
             return parent.getFontRef();
         }
         return fontRef;
+    }
+
+    public void parseMarkdown(Node node, LogicalFontData fontData) {
+    }
+
+    protected static String extractPlainText(Node node) {
+        StringBuilder sb = new StringBuilder();
+        collectPlainText(node, sb);
+        return sb.toString().trim();
+    }
+
+    private static void collectPlainText(Node node, StringBuilder sb) {
+        if (node instanceof com.vladsch.flexmark.ast.Text) {
+            sb.append(((com.vladsch.flexmark.ast.Text) node).getChars());
+        } else if (node instanceof com.vladsch.flexmark.ast.Code) {
+            sb.append(((com.vladsch.flexmark.ast.Code) node).getText());
+        } else if (node instanceof com.vladsch.flexmark.ast.SoftLineBreak) {
+            sb.append(' ');
+        } else {
+            for (Node child = node.getFirstChild(); child != null; child = child.getNext()) {
+                collectPlainText(child, sb);
+            }
+        }
     }
 }

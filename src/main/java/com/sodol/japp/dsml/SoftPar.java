@@ -4,6 +4,7 @@ import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
 import com.sodol.japp.ui.LogicalFontData;
+import com.vladsch.flexmark.ast.*;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 import org.jsoup.nodes.TextNode;
@@ -287,6 +288,43 @@ public class SoftPar extends StructuralBlock {
             };
             for (Node child : el.childNodes()) {
                 parseNode(child, newFontData);
+            }
+        }
+    }
+
+    public void parseMarkdownNode(com.vladsch.flexmark.util.ast.Node node, LogicalFontData fontData) {
+        if (node instanceof Text text) {
+            String chars = text.getChars().toString();
+            if (!chars.isEmpty()) {
+                TextRun textRun = new TextRun(this);
+                textRun.setLogicalFontData(fontData);
+                textRun.append(chars);
+            }
+        } else if (node instanceof Code code) {
+            String literal = code.getText().toString();
+            if (!literal.isEmpty()) {
+                TextRun textRun = new TextRun(this);
+                textRun.setLogicalFontData(new LogicalFontData(fontData).setName("Consolas"));
+                textRun.append(literal);
+            }
+        } else if (node instanceof Emphasis) {
+            LogicalFontData italicFont = new LogicalFontData(fontData).setItalic(true);
+            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
+                parseMarkdownNode(child, italicFont);
+            }
+        } else if (node instanceof StrongEmphasis) {
+            LogicalFontData boldFont = new LogicalFontData(fontData).setBold(true);
+            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
+                parseMarkdownNode(child, boldFont);
+            }
+        } else if (node instanceof SoftLineBreak) {
+            TextRun textRun = new TextRun(this);
+            textRun.setLogicalFontData(fontData);
+            textRun.append(" ");
+        } else {
+            // Unknown inline node — recurse children
+            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
+                parseMarkdownNode(child, fontData);
             }
         }
     }

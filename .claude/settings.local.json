@@ -11,7 +11,9 @@
       "WebFetch(domain:tomassetti.me)",
       "WebFetch(domain:www.eclipse.org)",
       "WebFetch(domain:prosemirror.net)",
-      "WebFetch(domain:jsoup.org)"
+      "WebFetch(domain:jsoup.org)",
+      "WebFetch(domain:mvnrepository.com)",
+      "WebFetch(domain:javadoc.io)"
     ]
   }
 }

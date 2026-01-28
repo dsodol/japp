@@ -4,6 +4,9 @@ import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
 
 import com.sodol.japp.ui.LogicalFontData;
+import com.vladsch.flexmark.ast.*;
+import com.vladsch.flexmark.parser.Parser;
+import com.vladsch.flexmark.util.ast.Node;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import org.slf4j.Logger;
@@ -111,14 +114,9 @@ public class Document extends StructuralBlock {
                 unorderedList.parse(el, fontData);
             }
             default -> {
-                // Unknown block element - create HardPar with single SoftPar, flatten text
                 String text = el.text();
                 if (!text.isEmpty()) {
-                    HardPar hardPar = new HardPar(this);
-                    SoftPar softPar = new SoftPar(hardPar);
-                    TextRun textRun = new TextRun(softPar);
-                    textRun.setLogicalFontData(fontData);
-                    textRun.append(text);
+                    HardPar.createWithText(this, text, fontData);
                 }
             }
         }
@@ -164,6 +162,41 @@ public class Document extends StructuralBlock {
 
     public void saveToFile(Path path, int indentSize) throws IOException {
         Files.writeString(path, toHtml(indentSize));
+    }
+
+    public void parseMarkdown(String markdown) {
+        Parser parser = Parser.builder().build();
+        com.vladsch.flexmark.util.ast.Document doc = parser.parse(markdown);
+
+        for (Node child = doc.getFirstChild(); child != null; child = child.getNext()) {
+            parseMarkdownBlock(child, logicalFontData);
+        }
+    }
+
+    protected void parseMarkdownBlock(Node node, LogicalFontData fontData) {
+        if (node instanceof Paragraph) {
+            HardPar hardPar = new HardPar(this);
+            hardPar.parseMarkdown(node, fontData);
+        } else if (node instanceof com.vladsch.flexmark.ast.Heading h) {
+            Heading heading = new Heading(this, h.getLevel());
+            heading.parseMarkdown(node, fontData);
+        } else if (node instanceof BlockQuote) {
+            Blockquote blockquote = new Blockquote(this);
+            blockquote.parseMarkdown(node, fontData);
+        } else if (node instanceof BulletList) {
+            UnorderedList list = new UnorderedList(this);
+            list.parseMarkdown(node, fontData);
+        } else {
+            String text = extractPlainText(node);
+            if (!text.isEmpty()) {
+                HardPar.createWithText(this, text, fontData);
+            }
+        }
+    }
+
+    public void loadFromMarkdownFile(Path path) throws IOException {
+        String markdown = Files.readString(path);
+        parseMarkdown(markdown);
     }
 
 /*

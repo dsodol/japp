@@ -67,9 +67,16 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         document.setWordWrapEnabled(false);
 
 
-        Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_sample.html");
+        //Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_sample.html");
+        //try {
+        //    document.loadFromFile(sampleFile);
+        //} catch (IOException e) {
+        //    log.error("Failed to load sample file: {}", sampleFile, e);
+        //}
+
+        Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_sample.md");
         try {
-            document.loadFromFile(sampleFile);
+            document.loadFromMarkdownFile(sampleFile);
         } catch (IOException e) {
             log.error("Failed to load sample file: {}", sampleFile, e);
         }
