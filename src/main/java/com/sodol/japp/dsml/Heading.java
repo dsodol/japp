@@ -17,7 +17,6 @@ public class Heading extends HardPar {
     public void parse(Element el, LogicalFontData logicalFontData) {
         String text = el.text();
         new TextRun(softPar).append(text);
-        
     }
 
 }
