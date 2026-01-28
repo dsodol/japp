@@ -3,7 +3,6 @@ package com.sodol.japp.ui;
 import com.sodol.infra.windows.GDI32;
 import com.sodol.infra.windows.User32;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.graphics.GC;
 import org.eclipse.swt.widgets.Canvas;
@@ -50,9 +49,53 @@ import java.util.Map;
 public class DS_Canvas extends Canvas implements IDrawingSurface {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    // =========================================================================
-    // Font Registry
-    // =========================================================================
+    /**
+     * Create a DS_Canvas with a default font. Size in LogicalFontData is raw pixels.
+     *
+     * @param parent                 Parent composite
+     * @param style                  SWT style flags
+     * @param logicalFontDataDefault Font to use by default (required)
+     */
+    public DS_Canvas(Composite parent, int style, LogicalFontData logicalFontDataDefault) {
+        this(parent, style, logicalFontDataDefault, 1.0, 1.0);
+    }
+
+    /**
+     * Create a DS_Canvas with DPI scaling. Size in LogicalFontData is in points,
+     * converted to pixels using: {@code pixelHeight = pointSize * 96 * dpiScaleY / 72}.
+     *
+     * @param parent                 Parent composite
+     * @param style                  SWT style flags
+     * @param logicalFontDataDefault Font to use by default (required)
+     * @param dpiScaleX              Horizontal DPI scale factor (1.0 = 96 DPI)
+     * @param dpiScaleY              Vertical DPI scale factor (1.0 = 96 DPI)
+     */
+    public DS_Canvas(Composite parent, int style, LogicalFontData logicalFontDataDefault,
+                     double dpiScaleX, double dpiScaleY) {
+        super(parent, style | SWT.DOUBLE_BUFFERED);
+
+        this.dpiScaleX = dpiScaleX;
+        this.dpiScaleY = dpiScaleY;
+        this.dpiAware = dpiScaleX != 1.0 || dpiScaleY != 1.0;
+
+        // Allocate FFM resources once
+        arena = Arena.ofAuto();
+        charBuffer = arena.allocate(ValueLayout.JAVA_CHAR);
+
+        addListener(SWT.Paint, e -> {
+            currentGC = e.gc;
+            long hdc = currentGC.prepareAndGetHandle(true);
+            currentHdc = MemorySegment.ofAddress(hdc);
+            paint();
+            currentHdc = null;
+            currentGC = null;
+        });
+
+        addListener(SWT.Resize, e -> updatePhysicalDimensions());
+
+        log.trace("DS_Canvas created with font: {}, dpiScale: {}x{}", logicalFontDataDefault, dpiScaleX, dpiScaleY);
+    }
+
 
     public static FontData fontDataFromLogicalFontData(LogicalFontData logicalFontData) {
         FontData fontData = new FontData(logicalFontData.getName(), logicalFontData.getSize(), 0);
@@ -76,19 +119,29 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
         return logicalFontData;
     }
 
+    // =========================================================================
+    // Font Registry
+    // =========================================================================
+
+
     /**
-     * Handle to a registered font.
+     * Handle to a registered font. Direct Win32 HFONT, no SWT.
      */
     public class FontRef implements IFontRef {
-        private final Font font;
+        private final LogicalFontData logicalFontData;
+        private final MemorySegment hFont;
         private final GDI32.TextMetrics metrics;
 
-        protected LogicalFontData logicalFontData;
-        protected FontData fontData;
+        // Cached metrics (all in pixels)
+        private final int ascent;
+        private final int descent;
+        private final int lineGap;
+        private final int characterBodyHeight;
+        private final int cellHeight;
 
         // Measurement resources (owned by this FontRef)
-        private final GC measurementGC;
-        private final MemorySegment hdcSeg;
+        private final MemorySegment measurementHdc;
+        private final MemorySegment previousFont;
         private final Arena arena;
         private final MemorySegment twoCharBuffer;
         private final MemorySegment dxArray;
@@ -96,24 +149,51 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
 
         private FontRef(LogicalFontData logicalFontData) {
             this.logicalFontData = logicalFontData;
-            this.fontData = fontDataFromLogicalFontData(logicalFontData);
-            this.font = new Font(getDisplay(), fontData);
-            this.metrics = getTextMetrics(font);
-
-            // Initialize measurement resources
-            this.measurementGC = new GC(DS_Canvas.this);
-            this.measurementGC.setFont(font);
-            long hdc = measurementGC.prepareAndGetHandle(true);
-            this.hdcSeg = MemorySegment.ofAddress(hdc);
-
             this.arena = Arena.ofAuto();
+
+            // Calculate pixel height from logical size
+            int pixelHeight;
+            if (dpiAware) {
+                // Size is in points, convert: points * 96 DPI * scale / 72 points-per-inch
+                pixelHeight = (int) (logicalFontData.getSize() * 96.0 * dpiScaleY / 72.0);
+            } else {
+                // Size is raw pixels
+                pixelHeight = logicalFontData.getSize();
+            }
+
+            // Create font with negative height (character body height = em height)
+            int weight = logicalFontData.isBold() ? GDI32.FW_BOLD : GDI32.FW_NORMAL;
+            this.hFont = GDI32.CreateFontW(
+                    -pixelHeight,
+                    logicalFontData.getName(),
+                    weight,
+                    logicalFontData.isItalic(),
+                    arena
+            );
+
+            // Create measurement DC and select font
+            this.measurementHdc = GDI32.CreateCompatibleDC();
+            this.previousFont = GDI32.SelectObject(measurementHdc, hFont);
+            GDI32.SetBkMode(measurementHdc, GDI32.TRANSPARENT);
+
+            // Get metrics
+            this.metrics = GDI32.GetTextMetricsW(measurementHdc, arena);
+
+            // Cache metrics
+            this.ascent = metrics.ascent();
+            this.descent = metrics.descent();
+            this.lineGap = metrics.internalLeading();
+            this.cellHeight = metrics.height();
+            this.characterBodyHeight = cellHeight - lineGap;
+
+            // Initialize character measurement resources
             this.twoCharBuffer = arena.allocate(ValueLayout.JAVA_CHAR, 2);
             this.dxArray = arena.allocate(ValueLayout.JAVA_INT, 2);
             this.gcpResults = arena.allocate(GDI32.GCP_RESULTSW);
         }
 
-        public Font getFont() {
-            return font;
+        public MemorySegment getHFont() {
+            return hFont;
         }
 
         public GDI32.TextMetrics getMetrics() {
@@ -126,44 +206,47 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
 
         @Override
         public int getAscent() {
-            return metrics.ascent();
+            return ascent;
         }
 
         @Override
         public int getDescent() {
-            return metrics.descent();
+            return descent;
         }
 
         @Override
         public int getLineGap() {
-            return metrics.internalLeading();
+            return lineGap;
         }
 
         @Override
         public int getCharacterBodyHeight() {
-            return metrics.height() - metrics.internalLeading();
+            return characterBodyHeight;
         }
 
         @Override
         public int getCellHeight() {
-            return metrics.height();
+            return cellHeight;
         }
 
         @Override
         public int[] getCharacterPositions(String text) {
-            return getCanvas().getCharacterPositions(text, this);
+            if (text == null || text.isEmpty()) {
+                return new int[0];
+            }
+            return GDI32.GetCharacterPlacementW(measurementHdc, text, arena);
         }
 
         @Override
         public int getCharPairWidth(char first, char second) {
             twoCharBuffer.setAtIndex(ValueLayout.JAVA_CHAR, 0, first);
             twoCharBuffer.setAtIndex(ValueLayout.JAVA_CHAR, 1, second);
-            return GDI32.GetCharPairWidth(hdcSeg, twoCharBuffer, dxArray, gcpResults);
+            return GDI32.GetCharPairWidth(measurementHdc, twoCharBuffer, dxArray, gcpResults);
         }
 
         @Override
         public String getName() {
-            return fontData.getName();
+            return logicalFontData.getName();
         }
 
         @Override
@@ -180,9 +263,27 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
         public int getTextWidth(String s) {
             return 0;
         }
+
+        void dispose() {
+            if (measurementHdc != null && measurementHdc.address() != 0) {
+                GDI32.SelectObject(measurementHdc, previousFont);
+                GDI32.DeleteDC(measurementHdc);
+            }
+            if (hFont != null && hFont.address() != 0) {
+                GDI32.DeleteObject(hFont);
+            }
+        }
     }
 
     private final Map<LogicalFontData, FontRef> fontIndex = new HashMap<>();
+
+    // =========================================================================
+    // DPI Scaling
+    // =========================================================================
+
+    protected final double dpiScaleX;
+    protected final double dpiScaleY;
+    protected final boolean dpiAware;
 
     // =========================================================================
     // Physical Dimensions
@@ -208,36 +309,6 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
     // =========================================================================
     // Constructor
     // =========================================================================
-
-    /**
-     * Create a DS_Canvas with a default font.
-     *
-     * @param parent                 Parent composite
-     * @param style                  SWT style flags
-     * @param logicalFontDataDefault Font to use by default (required)
-     */
-    public DS_Canvas(Composite parent, int style, LogicalFontData logicalFontDataDefault) {
-        super(parent, style | SWT.DOUBLE_BUFFERED);
-
-        // Allocate FFM resources once
-        arena = Arena.ofAuto();
-        charBuffer = arena.allocate(ValueLayout.JAVA_CHAR);
-
-        addListener(SWT.Paint, e -> {
-            currentGC = e.gc;
-            //currentGC.setFont(currentFontRef.getFont());
-            long hdc = currentGC.prepareAndGetHandle(true);
-            currentHdc = MemorySegment.ofAddress(hdc);
-            //updatePhysicalDimensions();
-            paint();
-            currentHdc = null;
-            currentGC = null;
-        });
-
-        addListener(SWT.Resize, e -> updatePhysicalDimensions());
-
-        log.trace("DS_Canvas created with font: {}", logicalFontDataDefault);
-    }
 
     // =========================================================================
     // Font Management
@@ -335,65 +406,10 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
 
 
     /**
-     * Get full font metrics (ascent, descent, leading) using specified font.
-     * Can be called outside paint() cycle.
-     */
-    public GDI32.TextMetrics getTextMetrics(Font font) {
-        GC gc = new GC(this);
-        gc.setFont(font);
-
-        long hdc = gc.prepareAndGetHandle(true);
-        MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
-
-        GDI32.TextMetrics metrics;
-        try (Arena tempArena = Arena.ofConfined()) {
-            metrics = GDI32.GetTextMetricsW(hdcSeg, tempArena);
-        }
-
-        gc.dispose();
-        return metrics != null ? metrics : new GDI32.TextMetrics(
-                16, 13, 3, 0, 0, 8, 16,  // height, ascent, descent, internalLeading, externalLeading, aveCharWidth, maxCharWidth
-                400, 0, 96, 96,          // weight, overhang, digitizedAspectX, digitizedAspectY
-                ' ', '~', '?', ' ',      // firstChar, lastChar, defaultChar, breakChar
-                false, false, false,     // italic, underlined, struckOut
-                0, 0                     // pitchAndFamily (0 = monospace), charSet
-        );
-    }
-
-    /**
      * Get full font metrics using specified FontRef.
      */
     public GDI32.TextMetrics getTextMetrics(FontRef fontRef) {
-        return getTextMetrics(fontRef.getFont());
-    }
-
-    /**
-     * Get advance width of each character with kerning applied.
-     * Uses GetCharacterPlacementW with GCP_USEKERNING flag.
-     * Can be called outside paint() cycle.
-     *
-     * @param text The text to measure
-     * @param font The font to use for measurement
-     * @return Array where result[i] = advance width of character i
-     */
-    public int[] getCharacterPositions(String text, FontRef font) {
-        if (text == null || text.isEmpty()) {
-            return new int[0];
-        }
-
-        GC gc = new GC(this);
-        gc.setFont(font.getFont());
-
-        long hdc = gc.prepareAndGetHandle(true);
-        MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
-
-        int[] positions;
-        try (Arena tempArena = Arena.ofConfined()) {
-            positions = GDI32.GetCharacterPlacementW(hdcSeg, text, tempArena);
-        }
-
-        gc.dispose();
-        return positions != null ? positions : new int[0];
+        return fontRef.getMetrics();
     }
 
     // =========================================================================
@@ -415,13 +431,7 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
     @Override
     public void dispose() {
         for (FontRef ref : fontIndex.values()) {
-            if (ref.measurementGC != null && !ref.measurementGC.isDisposed()) {
-                ref.measurementGC.dispose();
-            }
-            Font font = ref.getFont();
-            if (font != null && !font.isDisposed()) {
-                font.dispose();
-            }
+            ref.dispose();
         }
         fontIndex.clear();
         super.dispose();
@@ -483,14 +493,11 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
 
     @Override
     public void drawChar(int x, int y, char c, int colorRef, IFontRef fontRef) {
-        // Sync font to GC and get fresh HDC
-        currentGC.setFont(((FontRef) fontRef).getFont());
-        long hdc = currentGC.prepareAndGetHandle(true);
-        currentHdc = MemorySegment.ofAddress(hdc);
+        if (currentHdc == null) return;
 
+        GDI32.SelectObject(currentHdc, ((FontRef) fontRef).getHFont());
         GDI32.SetTextColor(currentHdc, colorRef);
         charBuffer.set(ValueLayout.JAVA_CHAR, 0, c);
         GDI32.ExtTextOutW(currentHdc, x, y, charBuffer, 1);
-
     }
 }

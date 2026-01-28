@@ -77,6 +77,7 @@ public final class User32 {
     private static final MethodHandle messageBoxW;
     private static final MethodHandle getPhysicalCursorPos;
     private static final MethodHandle setProcessDpiAwarenessContext;
+    private static final MethodHandle getDpiForWindow;
     private static final MethodHandle updateLayeredWindow;
     private static final MethodHandle getWindowLongW;
     private static final MethodHandle setWindowLongW;
@@ -200,6 +201,15 @@ public final class User32 {
                 FunctionDescriptor.of(
                         ValueLayout.JAVA_INT,   // BOOL return
                         ValueLayout.JAVA_LONG   // DPI_AWARENESS_CONTEXT as long
+                )
+        );
+
+        // UINT GetDpiForWindow(HWND hwnd)
+        getDpiForWindow = LINKER.downcallHandle(
+                USER32.find("GetDpiForWindow").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // UINT return (DPI value)
+                        ValueLayout.JAVA_LONG   // HWND
                 )
         );
 
@@ -595,6 +605,21 @@ public final class User32 {
             return result != 0;
         } catch (Throwable t) {
             throw new RuntimeException("SetProcessDpiAwarenessContext failed", t);
+        }
+    }
+
+    /**
+     * Get the DPI for a window. Returns the actual DPI of the monitor
+     * the window is on (e.g., 144 at 150% scaling, 96 at 100%).
+     *
+     * @param hwnd Window handle
+     * @return DPI value (96 = 100%, 120 = 125%, 144 = 150%, 192 = 200%)
+     */
+    public static int GetDpiForWindow(long hwnd) {
+        try {
+            return (int) getDpiForWindow.invokeExact(hwnd);
+        } catch (Throwable t) {
+            throw new RuntimeException("GetDpiForWindow failed", t);
         }
     }
 

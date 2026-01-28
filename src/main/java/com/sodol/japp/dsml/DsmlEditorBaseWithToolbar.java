@@ -5,12 +5,10 @@ import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.ui.DS_Canvas;
 import com.sodol.japp.ui.LogicalFontData;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
-import org.eclipse.swt.widgets.ScrollBar;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -62,11 +60,24 @@ public class DsmlEditorBaseWithToolbar extends Composite {
     /**
      * Font for the editor and gutter
      */
-    protected final FontData defaultFont;
+    protected final LogicalFontData defaultFont;
 
-    public DsmlEditorBaseWithToolbar(Composite parent, int style, FontData defaultFont) {
+    /**
+     * DPI scaling factors
+     */
+    protected final double dpiScaleX;
+    protected final double dpiScaleY;
+
+    public DsmlEditorBaseWithToolbar(Composite parent, int style, LogicalFontData defaultFont) {
+        this(parent, style, defaultFont, 1.0, 1.0);
+    }
+
+    public DsmlEditorBaseWithToolbar(Composite parent, int style, LogicalFontData defaultFont,
+                                      double dpiScaleX, double dpiScaleY) {
         super(parent, style);
         this.defaultFont = defaultFont;
+        this.dpiScaleX = dpiScaleX;
+        this.dpiScaleY = dpiScaleY;
 
         // Vertical layout: toolbar on top, content below
         GridLayout mainLayout = new GridLayout(1, false);
@@ -76,7 +87,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         setLayout(mainLayout);
 
         // 1. Toolbar (SectionedBar3)
-        toolbar = new SectionedBar3(this, defaultFont);
+        toolbar = new SectionedBar3(this, DS_Canvas.fontDataFromLogicalFontData(defaultFont));
         toolbar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
 
         // Add Bold button to editor toolbar
@@ -122,7 +133,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         gutter.setVisible(false);
 
         // 2b. Editor
-        editor = new DsmlEditorBase(contentArea, SWT.BORDER, defaultFont);
+        editor = new DsmlEditorBase(contentArea, SWT.BORDER, defaultFont, dpiScaleX, dpiScaleY);
         editor.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         // Wire scroll sync: when editor scrolls, redraw gutter
@@ -223,7 +234,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
          */
         private static final int LINE_NUMBER_COLOR = GDI32.RGB(128, 128, 128);
 
-        public LineNumberGutter(Composite parent, int style, FontData font) {
+        public LineNumberGutter(Composite parent, int style, LogicalFontData font) {
             super(parent, style, new LogicalFontData("Segoe UI", 14).setBold(true));
         }
 

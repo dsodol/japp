@@ -156,21 +156,20 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         enforceSingleInstance();
 
-        //////////// DPI
-
-        try {
-            org.eclipse.swt.graphics.Point dpi = display.getDPI();
-            // Standard DPI is 96 on Windows
-            dpiScaleX = dpi.x / 96.0;
-            dpiScaleY = dpi.y / 96.0;
-            log.info("DPI scaling factors: x={}, y={}", dpiScaleX, dpiScaleY);
-        } catch (Exception e) {
-            log.warn("Failed to get DPI scaling, using 1.0: {}", e.getMessage());
-        }
-
         /////////////////////////// Shell
 
         this.shell = new Shell(display);
+
+        //////////// DPI (must be after shell creation — GetDpiForWindow needs a window handle)
+
+        try {
+            int dpi = User32.GetDpiForWindow(shell.handle);
+            dpiScaleX = dpi / 96.0;
+            dpiScaleY = dpi / 96.0;
+            log.info("DPI: {} (scaling factors: x={}, y={})", dpi, dpiScaleX, dpiScaleY);
+        } catch (Exception e) {
+            log.warn("Failed to get DPI scaling, using 1.0: {}", e.getMessage());
+        }
 
         if (appIcons != null && appIcons.length > 0) {
             // keep commented for reference. Now the app should use the icon embedded in the exe.

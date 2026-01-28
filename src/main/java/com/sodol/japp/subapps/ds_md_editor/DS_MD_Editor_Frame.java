@@ -1,12 +1,12 @@
 package com.sodol.japp.subapps.ds_md_editor;
 
 import com.sodol.japp.core.ContentFrame;
+import com.sodol.japp.core.FontDataCfg;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.dsml.*;
-import com.sodol.japp.ui.IFontRef;
-import com.sodol.japp.ui.DS_Canvas;
+import com.sodol.japp.ui.LogicalFontData;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.layout.GridData;
@@ -56,7 +56,10 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
         toolBar.requestLayout();
 
-        dsmlEditorBaseWithToolbar = new DsmlEditorBaseWithToolbar(this, SWT.NONE, getApp().getAppFontDataCfg().toFontData());
+        FontDataCfg fontCfg = getApp().getAppFontDataCfg();
+        LogicalFontData editorFont = new LogicalFontData(fontCfg.getName(), fontCfg.getHeight());
+        dsmlEditorBaseWithToolbar = new DsmlEditorBaseWithToolbar(this, SWT.NONE, editorFont,
+                getApp().getDpiScaleX(), getApp().getDpiScaleY());
         dsmlEditorBaseWithToolbar.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         Document document = new Document(dsmlEditorBaseWithToolbar.getEditor());

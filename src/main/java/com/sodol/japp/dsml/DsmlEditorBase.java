@@ -3,10 +3,9 @@ package com.sodol.japp.dsml;
 import com.sodol.infra.windows.GDI32;
 import com.sodol.infra.windows.User32;
 import com.sodol.japp.ui.DS_Canvas;
+import com.sodol.japp.ui.LogicalFontData;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.widgets.Composite;
-import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.ScrollBar;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -79,9 +78,18 @@ public class DsmlEditorBase extends DS_Canvas {
 
     protected boolean invalid = false;
 
-    public DsmlEditorBase(Composite parent, int style, FontData defaultFont) {
-        super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, DS_Canvas.logicalFontDataFromFontData(defaultFont));
+    public DsmlEditorBase(Composite parent, int style, LogicalFontData defaultFont) {
+        super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);
+        init();
+    }
 
+    public DsmlEditorBase(Composite parent, int style, LogicalFontData defaultFont,
+                           double dpiScaleX, double dpiScaleY) {
+        super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, defaultFont, dpiScaleX, dpiScaleY);
+        init();
+    }
+
+    private void init() {
         // Setup vertical scrollbar
         ScrollBar vBar = getVerticalBar();
         if (vBar != null) {
