@@ -28,6 +28,8 @@ public interface IDrawingSurface {
 
     void drawChar(int x, int y, char c, int colorRef, IFontRef fontRef);
 
+    void drawText(int x, int y, String s, int colorRef, IFontRef fontRef);
+
     // ========================================================================
     // Canvas dimensions and scroll
     // ========================================================================

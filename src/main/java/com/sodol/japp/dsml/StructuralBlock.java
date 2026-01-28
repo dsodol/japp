@@ -94,8 +94,8 @@ public class StructuralBlock extends TextBlock {
 /*
             canvas.setFont(getDocument().borderTitleFontRef);
             canvas.setTextColor(GDI32.RGB(100, 100, 100));  // Dark gray text
-            canvas.drawText(x + 4, y + 2, label + "  #" + getId());
-*/
+            */
+            canvas.drawText(x + 4, y + 2, label + "  #" + getId(), GDI32.RGB(100, 100, 100), getDocument().borderTitleFontRef);
 
         }
     }

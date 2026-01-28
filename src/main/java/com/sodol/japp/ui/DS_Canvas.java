@@ -261,7 +261,14 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
 
         @Override
         public int getTextWidth(String s) {
-            return 0;
+            if (s == null || s.isEmpty()) return 0;
+            char[] chars = s.toCharArray();
+            MemorySegment strBuf = arena.allocate(ValueLayout.JAVA_CHAR, chars.length);
+            for (int i = 0; i < chars.length; i++) {
+                strBuf.setAtIndex(ValueLayout.JAVA_CHAR, i, chars[i]);
+            }
+            GDI32.TextExtent ext = GDI32.GetTextExtentPoint32W(measurementHdc, strBuf, chars.length, arena);
+            return ext != null ? ext.cx() : 0;
         }
 
         void dispose() {
@@ -499,5 +506,20 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
         GDI32.SetTextColor(currentHdc, colorRef);
         charBuffer.set(ValueLayout.JAVA_CHAR, 0, c);
         GDI32.ExtTextOutW(currentHdc, x, y, charBuffer, 1);
+    }
+
+    @Override
+    public void drawText(int x, int y, String s, int colorRef, IFontRef fontRef) {
+        if (currentHdc == null || s == null || s.isEmpty()) return;
+
+        GDI32.SelectObject(currentHdc, ((FontRef) fontRef).getHFont());
+        GDI32.SetTextColor(currentHdc, colorRef);
+
+        char[] chars = s.toCharArray();
+        MemorySegment strBuf = arena.allocate(ValueLayout.JAVA_CHAR, chars.length);
+        for (int i = 0; i < chars.length; i++) {
+            strBuf.setAtIndex(ValueLayout.JAVA_CHAR, i, chars[i]);
+        }
+        GDI32.ExtTextOutW(currentHdc, x, y, strBuf, chars.length);
     }
 }
