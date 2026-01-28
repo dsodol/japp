@@ -2,7 +2,6 @@ package com.sodol.japp.subapps.ds_md_editor.poc;
 
 import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
-import com.sodol.japp.ui.IFontRefProvider;
 import com.sodol.japp.ui.LogicalFontData;
 
 /**
@@ -98,8 +97,7 @@ class MagnifierComponent {
      * @param totalHeight total height of the control
      */
     void draw(IDrawingSurface surface, int totalWidth, int totalHeight) {
-        IFontRefProvider provider = (IFontRefProvider) surface;
-        fontRef = provider.getOrCreateFontRef(fontData);
+        fontRef = surface.getOrCreateFontRef(fontData);
 
         // Calculate region bounds
         int textY = 0;
@@ -218,7 +216,7 @@ class MagnifierComponent {
 
         // Use a small fixed font for metrics display
         LogicalFontData metricsFont = new LogicalFontData("Consolas", 9);
-        IFontRef metricsFontRef = ((IFontRefProvider) surface).getOrCreateFontRef(metricsFont);
+        IFontRef metricsFontRef = surface.getOrCreateFontRef(metricsFont);
         surface.setFont(metricsFontRef);
         surface.setTextColor(0, 0, 0);
 

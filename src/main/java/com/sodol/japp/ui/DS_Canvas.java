@@ -47,7 +47,7 @@ import java.util.Map;
  * }
  * </pre>
  */
-public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvider {
+public class DS_Canvas extends Canvas implements IDrawingSurface {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     // =========================================================================

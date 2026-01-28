@@ -4,7 +4,6 @@ import com.sodol.infra.windows.D2D1;
 import com.sodol.infra.windows.DWrite;
 import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
-import com.sodol.japp.ui.IFontRefProvider;
 import com.sodol.japp.ui.LogicalFontData;
 
 import java.lang.foreign.Arena;
@@ -19,7 +18,7 @@ import java.util.Map;
  * This class manages the render target lifecycle and provides
  * all drawing operations needed by IDrawingSurface.</p>
  */
-public class D2D_DrawingSurface implements IDrawingSurface, IFontRefProvider {
+public class D2D_DrawingSurface implements IDrawingSurface {
 
     // D2D resources
     private MemorySegment pD2DFactory;

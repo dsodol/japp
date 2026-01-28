@@ -175,7 +175,7 @@ public class TextBlock {
 
     public void setLogicalFontData(LogicalFontData logicalFontData) {
         this.logicalFontData = logicalFontData;
-        this.fontRef = document.getiFontRefProvider().getOrCreateFontRef(logicalFontData);
+        this.fontRef = document.getDrawingSurface().getOrCreateFontRef(logicalFontData);
     }
 
     public void renderCharGrid() {

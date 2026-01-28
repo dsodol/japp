@@ -53,7 +53,7 @@ public class TextRun extends TextBlock {
     public void createCharBoxes(CharGridLine line) {
         for (int i = 0; i < stringBuilder.length(); i++) {
             char ch = stringBuilder.charAt(i);
-            CharGridBox box = line.addBox(ch, this.getDocument().getiFontRefProvider().getOrCreateFontRef(this.getLogicalFontData()));
+            CharGridBox box = line.addBox(ch, this.getDocument().getDrawingSurface().getOrCreateFontRef(this.getLogicalFontData()));
         }
     }
 

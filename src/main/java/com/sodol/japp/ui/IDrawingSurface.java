@@ -10,6 +10,10 @@ public interface IDrawingSurface {
     // Font management
     // ========================================================================
 
+    IFontRef getOrCreateFontRef(LogicalFontData logicalFontData);
+
+    IFontRef getOrCreateFontRef(String fontName, int height);
+
     void setFont(IFontRef font);
 
     IFontRef getDefaultFont();

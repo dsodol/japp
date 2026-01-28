@@ -70,7 +70,7 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         dsmlEditorBaseWithToolbar = new DsmlEditorBaseWithToolbar(this, SWT.NONE, getApp().getAppFontDataCfg().toFontData());
         dsmlEditorBaseWithToolbar.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        Document document = new Document(dsmlEditorBaseWithToolbar.getEditor(), dsmlEditorBaseWithToolbar.getEditor());
+        Document document = new Document(dsmlEditorBaseWithToolbar.getEditor());
 
         document.setWordWrapEnabled(false);
 

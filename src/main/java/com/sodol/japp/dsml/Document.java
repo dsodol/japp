@@ -2,7 +2,6 @@ package com.sodol.japp.dsml;
 
 import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
-import com.sodol.japp.ui.IFontRefProvider;
 
 import com.sodol.japp.ui.LogicalFontData;
 import org.jsoup.Jsoup;
@@ -34,8 +33,6 @@ public class Document extends StructuralBlock {
 
     protected IFontRef borderTitleFontRef;
 
-    protected IFontRefProvider iFontRefProvider;
-
     protected IDrawingSurface drawingSurface;
 
     protected RenderContext rc;
@@ -66,14 +63,13 @@ public class Document extends StructuralBlock {
         }
     }
 
-    public Document(IFontRefProvider iFontRefProvider, IDrawingSurface drawingSurface) {
+    public Document(IDrawingSurface drawingSurface) {
         super(null);
-        this.iFontRefProvider = iFontRefProvider;
         this.drawingSurface = drawingSurface;
 
         this.setLogicalFontData(new LogicalFontData("Segoe UI", 12));
 
-        this.borderTitleFontRef = iFontRefProvider.getOrCreateFontRef("Segoe UI", 10);
+        this.borderTitleFontRef = drawingSurface.getOrCreateFontRef("Segoe UI", 10);
         this.wordWrapEnabled = false;
     }
 
@@ -327,10 +323,6 @@ public class Document extends StructuralBlock {
 
     public IDrawingSurface getDrawingSurface() {
         return drawingSurface;
-    }
-
-    public IFontRefProvider getiFontRefProvider() {
-        return iFontRefProvider;
     }
 
     /**

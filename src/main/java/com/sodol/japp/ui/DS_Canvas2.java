@@ -46,7 +46,7 @@ import java.util.Map;
  * canvas.setBackend(DS_Canvas2.Backend.D2D);
  * </pre>
  */
-public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface, IFontRefProvider {
+public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     // =========================================================================
