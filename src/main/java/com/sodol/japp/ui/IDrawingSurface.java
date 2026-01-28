@@ -1,17 +1,22 @@
 package com.sodol.japp.ui;
 
-import com.sodol.infra.windows.GDI32;
-import org.eclipse.swt.graphics.Font;
-import org.eclipse.swt.graphics.FontData;
-
-import java.lang.foreign.Arena;
-import java.lang.foreign.MemorySegment;
-import java.lang.foreign.ValueLayout;
-
+/**
+ * Abstraction for a 2D drawing surface.
+ * Implementations may use GDI, Direct2D, or other backends.
+ */
 public interface IDrawingSurface {
+
+    // ========================================================================
+    // Font management
+    // ========================================================================
+
     void setFont(IFontRef font);
 
     IFontRef getDefaultFont();
+
+    // ========================================================================
+    // Colors
+    // ========================================================================
 
     void setBackgroundColor(int r, int g, int b);
 
@@ -23,7 +28,9 @@ public interface IDrawingSurface {
 
     void setTextColor(int colorRef);
 
-    void paint();
+    // ========================================================================
+    // Drawing operations
+    // ========================================================================
 
     void fillBackground();
 
@@ -35,7 +42,6 @@ public interface IDrawingSurface {
 
     void drawLine(int x1, int y1, int x2, int y2, int colorRef);
 
-
     void drawChar(int x, int y, char c);
 
     void drawChar(int x, int y, char c, int colorRef);
@@ -44,29 +50,35 @@ public interface IDrawingSurface {
 
     void drawText(int x, int y, String s, int colorRef);
 
+    // ========================================================================
+    // Text measurement (uses current font)
+    // ========================================================================
+
     int getTextWidth(String s);
 
     int getCharWidth(char c);
 
     int getTextHeight();
 
-    int getTextHeight(DS_Canvas.FontRef font);
-
-    GDI32.TextMetrics getTextMetrics(Font font);
-
-    GDI32.TextMetrics getTextMetrics(DS_Canvas.FontRef fontRef);
-
-    int[] getCharacterPositions(String text, DS_Canvas.FontRef font);
+    // ========================================================================
+    // Canvas dimensions and scroll
+    // ========================================================================
 
     int getCanvasWidth();
 
     int getCanvasHeight();
 
-    int getPhysicalHeight();
-
     int getPhysicalWidth();
+
+    int getPhysicalHeight();
 
     int getScrollX();
 
     int getScrollY();
+
+    // ========================================================================
+    // Resource management
+    // ========================================================================
+
+    void dispose();
 }

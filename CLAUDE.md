@@ -8,8 +8,9 @@ Do not patronize me.
 
 - "r" shortcut means READ CLAUDE.md and follow instructions.
 
-Remember: if the user gave you this shortcut and it is not a beginning of a chat, 
-it is either: 
+Remember: if the user gave you this shortcut and it is not a beginning of a chat,
+it is either:
+
 1) the chat was compacted
 2) or YOU DID SOMETHING WRONG. Think about it and report.
 
@@ -17,7 +18,7 @@ it is either:
 
 - "wyd" shortcut means: wtf are you doing? STOP IMMEDIATELY and EXPLAIN.
 
-- "sp" - Save detailed plan with narrative, explanation on why, what, and the goals, in your usual plan storage. 
+- "sp" - Save detailed plan with narrative, explanation on why, what, and the goals, in your usual plan storage.
   Tell me where you saved it. I need to restart the session.
 
 - "dnr" - DO NOT RUN THE APP WITHOUT MY PERMISSION.
@@ -25,7 +26,8 @@ it is either:
 - "rn" - now review all null checks in the code you wrote and PROVE to me they are NECESSARY.
 
 - "null" - review your code for unnecessary null checks.
-- 
+-
+
 ## DS MCP servers setup
 
 Note: sodol.org is managed by Cloudflare and proxied to https://192.168.1.55/ on 8080.
@@ -78,7 +80,7 @@ The default app of this project is `com.sodol.japp.core.BaseApp`.
 Read interface com.sodol.japp.core.App. BaseApp exposes its properties via this interface.
 Hold this interface in your context always so you know what is available.
 
-Note: DefaultSubapp ALWAYS EXISTS. 
+Note: DefaultSubapp ALWAYS EXISTS.
 
 ## 4. Build and Run
 
@@ -96,10 +98,9 @@ USE MCP.
 
 ### 4.5 Configuration Files
 
-| File | Purpose |
-|------|---------|
+| File                       | Purpose                         |
+|----------------------------|---------------------------------|
 | `data/debug_settings.json` | Debug API port, Java debug port |
-
 
 ## 7. How to write a test cli util.
 
@@ -119,3 +120,8 @@ public class Test {
     public static void main(String[] args) throws Exception {
         // Initialize logging
         AppLogger.initializeWithConsole(WORKING_DIR, Test.class, Level.INFO);
+
+## Windows SDK
+
+Installed at "C:\Program Files (x86)\Windows Kits\10"
+

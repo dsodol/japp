@@ -110,6 +110,11 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
         }
 
         @Override
+        public int getDescent() {
+            return metrics.descent();
+        }
+
+        @Override
         public int[] getCharacterPositions(String text) {
             return getCanvas().getCharacterPositions(text, this);
         }
@@ -293,7 +298,6 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
      * Override to draw content. Default fills canvas with background color.
      * Call super.paint() first, then draw your content.
      */
-    @Override
     public void paint() {
         fillBackground();
     }
@@ -523,7 +527,6 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
      * Get the height of text in pixels using specified font.
      * Can be called outside paint() cycle.
      */
-    @Override
     public int getTextHeight(FontRef font) {
         GC gc = new GC(this);
         gc.setFont(font.getFont());
@@ -549,7 +552,6 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
      * Get full font metrics (ascent, descent, leading) using specified font.
      * Can be called outside paint() cycle.
      */
-    @Override
     public GDI32.TextMetrics getTextMetrics(Font font) {
         GC gc = new GC(this);
         gc.setFont(font);
@@ -575,7 +577,6 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
     /**
      * Get full font metrics using specified FontRef.
      */
-    @Override
     public GDI32.TextMetrics getTextMetrics(FontRef fontRef) {
         return getTextMetrics(fontRef.getFont());
     }
@@ -589,7 +590,6 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
      * @param font The font to use for measurement
      * @return Array where result[i] = advance width of character i
      */
-    @Override
     public int[] getCharacterPositions(String text, FontRef font) {
         if (text == null || text.isEmpty()) {
             return new int[0];
@@ -682,5 +682,29 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
     @Override
     public int getScrollY() {
         return this.getVerticalBar().getSelection();
+    }
+
+    // =========================================================================
+    // Backend API (for compatibility with DS_Canvas2)
+    // =========================================================================
+
+    /**
+     * Backend type enum. DS_Canvas only supports GDI.
+     */
+    public enum Backend { GDI, D2D }
+
+    /**
+     * Set backend. This method does nothing on DS_Canvas (GDI-only).
+     * Provided for API compatibility with DS_Canvas2.
+     */
+    public void setBackend(Backend backend) {
+        // DS_Canvas is GDI-only, this method does nothing
+    }
+
+    /**
+     * Get current backend. Always returns GDI for DS_Canvas.
+     */
+    public Backend getBackend() {
+        return Backend.GDI;
     }
 }

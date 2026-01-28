@@ -2,16 +2,18 @@ package com.sodol.japp.ui;
 
 public interface IFontRef extends IFontStyle {
 
-    int getAscent();
-
-    int[] getCharacterPositions(String text);
+    String getName();
 
     int getHeight();
 
-    String getName();
+    int getAscent();
 
-    public boolean isBold();
+    int getDescent();
 
-    public boolean isItalic();
+    int[] getCharacterPositions(String text);
+
+    boolean isBold();
+
+    boolean isItalic();
 
 }

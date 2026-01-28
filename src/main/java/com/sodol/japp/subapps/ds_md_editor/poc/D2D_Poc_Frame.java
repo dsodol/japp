@@ -85,6 +85,16 @@ public class D2D_Poc_Frame extends SingletonFrame {
         redrawButton.setText("Redraw");
         redrawButton.addListener(SWT.Selection, e -> canvas.redraw());
 
+        // D2D toggle checkbox
+        Button useD2DCheck = new Button(topBar, SWT.CHECK);
+        useD2DCheck.setText("Use D2D");
+        useD2DCheck.setSelection(true);
+        useD2DCheck.addListener(SWT.Selection, e -> {
+            canvas.setBackend(useD2DCheck.getSelection()
+                ? DS_Canvas2.Backend.D2D
+                : DS_Canvas2.Backend.GDI);
+        });
+
         // D2D canvas fills the rest
         canvas = new D2D_TextDemo_Canvas(this, SWT.BORDER, new LogicalFontData("Consolas", 14));
         canvas.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
@@ -144,81 +154,81 @@ class D2D_TextDemo_Canvas extends DS_Canvas2 {
     }
 
     @Override
-    protected void paint(IDrawingSurface surface) {
+    protected void paint() {
         frameCount++;
 
         // Light gray background
-        surface.setBackgroundColor(240, 240, 240);
-        surface.fillBackground();
+        setBackgroundColor(240, 240, 240);
+        fillBackground();
 
         int y = 20;
-        int lineHeight = surface.getTextHeight() + 4;
+        int lineHeight = getTextHeight() + 4;
 
         // Title
-        surface.setTextColor(0, 0, 128);
-        surface.drawText(20, y, "DirectWrite Text Rendering Demo");
+        setTextColor(0, 0, 128);
+        drawText(20, y, "DirectWrite Text Rendering Demo");
         y += lineHeight + 10;
 
         // Current font info
-        surface.setTextColor(0, 0, 0);
-        surface.drawText(20, y, "Current font: " + currentFontName);
+        setTextColor(0, 0, 0);
+        drawText(20, y, "Current font: " + currentFontName);
         y += lineHeight;
 
         // Font metrics
         IFontRef font = getCurrentFont();
         String metricsText = String.format("Height: %d, Ascent: %d, Descent: %d",
                 font.getHeight(), font.getAscent(), font.getDescent());
-        surface.drawText(20, y, metricsText);
+        drawText(20, y, metricsText);
         y += lineHeight + 10;
 
         // Sample text with character positions
         String sampleText = "Hello, DirectWrite!";
-        surface.setTextColor(0, 0, 0);
-        surface.drawText(20, y, sampleText);
+        setTextColor(0, 0, 0);
+        drawText(20, y, sampleText);
 
         // Draw character position markers
         int[] positions = font.getCharacterPositions(sampleText);
-        surface.setLineColor(255, 0, 0);
+        setLineColor(255, 0, 0);
         int markerY = y + font.getHeight() + 2;
         for (int i = 0; i < positions.length; i++) {
             int x = 20 + positions[i];
-            surface.drawLine(x, markerY, x, markerY + 4);
+            drawLine(x, markerY, x, markerY + 4);
         }
         y += lineHeight + 15;
 
         // Width measurement demo
-        String widthText = "Width test: MMMMM = " + surface.getTextWidth("MMMMM") + "px, iiiii = " + surface.getTextWidth("iiiii") + "px";
-        surface.setTextColor(64, 64, 64);
-        surface.drawText(20, y, widthText);
+        String widthText = "Width test: MMMMM = " + getTextWidth("MMMMM") + "px, iiiii = " + getTextWidth("iiiii") + "px";
+        setTextColor(64, 64, 64);
+        drawText(20, y, widthText);
         y += lineHeight + 10;
 
         // Colored text
-        surface.setTextColor(192, 0, 0);
-        surface.drawText(20, y, "Red text");
-        surface.setTextColor(0, 128, 0);
-        surface.drawText(120, y, "Green text");
-        surface.setTextColor(0, 0, 192);
-        surface.drawText(240, y, "Blue text");
+        setTextColor(192, 0, 0);
+        drawText(20, y, "Red text");
+        setTextColor(0, 128, 0);
+        drawText(120, y, "Green text");
+        setTextColor(0, 0, 192);
+        drawText(240, y, "Blue text");
         y += lineHeight + 10;
 
         // Frame counter
-        surface.setTextColor(128, 128, 128);
-        surface.drawText(20, y, "Frame: " + frameCount);
+        setTextColor(128, 128, 128);
+        drawText(20, y, "Frame: " + frameCount);
 
         // Draw some shapes to show mixed rendering
         y += lineHeight + 10;
-        surface.setFillColor(255, 200, 200);
-        surface.fillRect(20, y, 80, 30);
-        surface.setFillColor(200, 255, 200);
-        surface.fillRect(110, y, 80, 30);
-        surface.setFillColor(200, 200, 255);
-        surface.fillRect(200, y, 80, 30);
+        setFillColor(255, 200, 200);
+        fillRect(20, y, 80, 30);
+        setFillColor(200, 255, 200);
+        fillRect(110, y, 80, 30);
+        setFillColor(200, 200, 255);
+        fillRect(200, y, 80, 30);
 
         // Labels on shapes
-        surface.setTextColor(0, 0, 0);
-        surface.drawText(35, y + 8, "Shape 1");
-        surface.drawText(125, y + 8, "Shape 2");
-        surface.drawText(215, y + 8, "Shape 3");
+        setTextColor(0, 0, 0);
+        drawText(35, y + 8, "Shape 1");
+        drawText(125, y + 8, "Shape 2");
+        drawText(215, y + 8, "Shape 3");
     }
 
     public int getFrameCount() {

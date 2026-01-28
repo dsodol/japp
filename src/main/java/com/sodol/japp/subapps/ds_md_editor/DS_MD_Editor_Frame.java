@@ -5,7 +5,9 @@ import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.dsml.*;
+import com.sodol.japp.ui.DS_Canvas;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.slf4j.Logger;
@@ -36,6 +38,18 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
         SectionedBar3 toolBar = new SectionedBar3(this, this.getApp().getAppFontDataCfg().toFontData());
         toolBar.getSectionLeft().addButton("Check Perf", "Measure calcDimensions and render time", this::checkPerf);
+
+        Button useD2DCheck = new Button(toolBar.getSectionLeft().getComposite(), SWT.CHECK);
+        useD2DCheck.setText("Use D2D");
+        useD2DCheck.setToolTipText("Toggle Direct2D hardware acceleration");
+        useD2DCheck.setSelection(true);
+        useD2DCheck.addListener(SWT.Selection, e -> {
+            DsmlEditorBase editor = dsmlEditorBaseWithToolbar.getEditor();
+            editor.setBackend(useD2DCheck.getSelection()
+                ? DS_Canvas.Backend.D2D
+                : DS_Canvas.Backend.GDI);
+        });
+
         toolBar.requestLayout();
 
         dsmlEditorBaseWithToolbar = new DsmlEditorBaseWithToolbar(this, SWT.NONE, getApp().getAppFontDataCfg().toFontData());
@@ -80,28 +94,25 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
         int iterations = 100;
 
-        // Measure calcDimensions
-        long start = System.nanoTime();
+        // Clear any existing stats
+        doc.getPerfStats();
+
+        // Run iterations
+        DsmlEditorBase editor = dsmlEditorBaseWithToolbar.getEditor();
         for (int i = 0; i < iterations; i++) {
             doc.calcDimensions();
-        }
-        double calcTotalMs = (System.nanoTime() - start) / 1_000_000.0;
-        double calcAvgMs = calcTotalMs / iterations;
-
-        // Measure render (synchronous via update())
-        DsmlEditorBase editor = dsmlEditorBaseWithToolbar.getEditor();
-        start = System.nanoTime();
-        for (int i = 0; i < iterations; i++) {
             editor.redraw();
             editor.update();
         }
-        double renderTotalMs = (System.nanoTime() - start) / 1_000_000.0;
-        double renderAvgMs = renderTotalMs / iterations;
 
-        log.info("Perf ({}x): calcDimensions total={} avg={}ms, render total={} avg={}ms",
-                iterations,
-                String.format("%.2fms", calcTotalMs), String.format("%.3f", calcAvgMs),
-                String.format("%.2fms", renderTotalMs), String.format("%.3f", renderAvgMs));
+        // Get accumulated stats (resets counters)
+        var stats = doc.getPerfStats();
+
+        log.info("Perf ({}x): calcMinWidth avg={}ms, doCalcDimensions avg={}ms, render avg={}ms",
+                stats.calcMinWidthCount(),
+                String.format("%.3f", stats.calcMinWidthAvgMs()),
+                String.format("%.3f", stats.doCalcDimensionsAvgMs()),
+                String.format("%.3f", stats.renderAvgMs()));
     }
 
 }

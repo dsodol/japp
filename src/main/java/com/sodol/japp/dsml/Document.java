@@ -40,6 +40,30 @@ public class Document extends StructuralBlock {
 
     protected RenderContext rc;
 
+    // Performance tracking
+    private long totalCalcMinWidthNanos;
+    private int calcMinWidthCount;
+    private long totalDoCalcDimensionsNanos;
+    private int doCalcDimensionsCount;
+    private long totalRenderNanos;
+    private int renderCount;
+
+    public record DocumentPerfStats(
+        long calcMinWidthNanos, int calcMinWidthCount,
+        long doCalcDimensionsNanos, int doCalcDimensionsCount,
+        long renderNanos, int renderCount
+    ) {
+        public double calcMinWidthAvgMs() {
+            return calcMinWidthCount > 0 ? (calcMinWidthNanos / 1_000_000.0) / calcMinWidthCount : 0;
+        }
+        public double doCalcDimensionsAvgMs() {
+            return doCalcDimensionsCount > 0 ? (doCalcDimensionsNanos / 1_000_000.0) / doCalcDimensionsCount : 0;
+        }
+        public double renderAvgMs() {
+            return renderCount > 0 ? (renderNanos / 1_000_000.0) / renderCount : 0;
+        }
+    }
+
     public Document(IFontRefProvider iFontRefProvider, IDrawingSurface drawingSurface) {
         super(null);
         this.iFontRefProvider = iFontRefProvider;
@@ -199,11 +223,19 @@ public class Document extends StructuralBlock {
         //rc.charGrid = new CharGrid();
 
         try {
+            long start = System.nanoTime();
             calcMinWidth(rc);
+            totalCalcMinWidthNanos += System.nanoTime() - start;
+            calcMinWidthCount++;
+
             if (rc.width < minWidth) {
                 rc.width = minWidth;
             }
+
+            start = System.nanoTime();
             doCalcDimensions(rc);
+            totalDoCalcDimensionsNanos += System.nanoTime() - start;
+            doCalcDimensionsCount++;
         } catch (Exception e) {
             log.error("Cannot calc dimensions", e);
         }
@@ -217,6 +249,7 @@ public class Document extends StructuralBlock {
             return;
         }
 
+        long start = System.nanoTime();
         try {
             rc.x = -drawingSurface.getScrollX();
 
@@ -270,6 +303,9 @@ public class Document extends StructuralBlock {
             }
         } catch (Exception e) {
             log.error("Cannot render", e);
+        } finally {
+            totalRenderNanos += System.nanoTime() - start;
+            renderCount++;
         }
     }
 
@@ -283,5 +319,23 @@ public class Document extends StructuralBlock {
 
     public IFontRefProvider getiFontRefProvider() {
         return iFontRefProvider;
+    }
+
+    /**
+     * Get accumulated performance stats and reset counters.
+     */
+    public DocumentPerfStats getPerfStats() {
+        DocumentPerfStats stats = new DocumentPerfStats(
+            totalCalcMinWidthNanos, calcMinWidthCount,
+            totalDoCalcDimensionsNanos, doCalcDimensionsCount,
+            totalRenderNanos, renderCount
+        );
+        totalCalcMinWidthNanos = 0;
+        calcMinWidthCount = 0;
+        totalDoCalcDimensionsNanos = 0;
+        doCalcDimensionsCount = 0;
+        totalRenderNanos = 0;
+        renderCount = 0;
+        return stats;
     }
 }
