@@ -114,6 +114,11 @@ public class StructuralBlock extends TextBlock {
 
         this.height = 0;
 
+        // Save rc.y so the parent's rc.y += child.getHeight() is the sole advancement.
+        // Internally we use rc.y for position tracking (hitTestMouse needs it),
+        // but restore before returning to avoid double-counting.
+        int savedY = rc.y;
+
         int childIndent = indent;
 
         if (showBorder) {
@@ -143,12 +148,13 @@ public class StructuralBlock extends TextBlock {
             this.height += getBorderH();
             rc.leftIndent.pop();
             rc.rightIndent.pop();
-            rc.y += getDocument().getBorderLineThickness() + getDocument().getBottomBorderMargin();
         } else {
             if (indent > 0) {
                 rc.leftIndent.pop();
             }
         }
+
+        rc.y = savedY;
 
         return rc;
     }

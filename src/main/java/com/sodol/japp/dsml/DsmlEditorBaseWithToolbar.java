@@ -1,6 +1,7 @@
 package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
+import com.sodol.infra.windows.User32;
 import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.ui.DS_Canvas;
 import com.sodol.japp.ui.LogicalFontData;
@@ -114,6 +115,20 @@ public class DsmlEditorBaseWithToolbar extends Composite {
             }
         });
 
+        // Add checkbox to highlight character under mouse cursor
+        Button highlightMouseCheckbox = new Button(toolbar.getSectionLeft().getComposite(), SWT.CHECK);
+        highlightMouseCheckbox.setText("Highlight Mouse");
+        highlightMouseCheckbox.addListener(SWT.Selection, e -> {
+            Document doc = editor.getDocument();
+            if (doc != null) {
+                doc.highlightMousePosition = highlightMouseCheckbox.getSelection();
+                if (!highlightMouseCheckbox.getSelection()) {
+                    doc.calcDimensions();
+                    editor.redraw();
+                }
+            }
+        });
+
         toolbar.requestLayout();
 
         // 2. Content area (gutter + editor side by side)
@@ -135,6 +150,24 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         // 2b. Editor
         editor = new DsmlEditorBase(contentArea, SWT.BORDER, defaultFont, dpiScaleX, dpiScaleY);
         editor.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+
+        // Mouse move: when highlight is on, recalc with mouse coords and repaint
+        // Use WinAPI for physical pixel coords matching GDI rendering.
+        editor.addListener(SWT.MouseMove, e -> {
+            Document doc = editor.getDocument();
+            if (doc != null && doc.highlightMousePosition) {
+                int[] screenPos = User32.GetPhysicalCursorPos();
+                if (screenPos != null) {
+                    int[] clientPos = User32.ScreenToClient(editor.handle, screenPos[0], screenPos[1]);
+                    if (clientPos != null) {
+                        int mouseX = clientPos[0] + editor.getScrollX();
+                        int mouseY = clientPos[1] + editor.getScrollY();
+                        doc.calcDimensions(mouseX, mouseY);
+                        editor.redraw();
+                    }
+                }
+            }
+        });
 
         // Wire scroll sync: when editor scrolls, redraw gutter
 /*

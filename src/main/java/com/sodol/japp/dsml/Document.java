@@ -35,6 +35,8 @@ public class Document extends StructuralBlock {
 
     protected IDrawingSurface drawingSurface;
 
+    protected boolean highlightMousePosition;
+
     protected RenderContext rc;
 
     // Performance tracking

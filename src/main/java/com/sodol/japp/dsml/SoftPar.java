@@ -481,10 +481,17 @@ public class SoftPar extends StructuralBlock {
 
             SubTextRun.CharBox box = get(0).firstCharBox;
             IDrawingSurface surface = getDocument().getDrawingSurface();
+            boolean highlight = getDocument().highlightMousePosition;
 
             while (box != getLast().lastCharBox) {
+                if (highlight && box == rc.mouseHitCharBox) {
+                    surface.fillRect(startX + box.x, rc.y, box.width, height, GDI32.RGB(173, 216, 230));
+                }
                 box.render(surface, startX + box.x, rc.y);
                 box = box.next;
+            }
+            if (highlight && box == rc.mouseHitCharBox) {
+                surface.fillRect(startX + box.x, rc.y, box.width, height, GDI32.RGB(173, 216, 230));
             }
             box.render(surface, startX + box.x, rc.y);
 
