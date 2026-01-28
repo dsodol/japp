@@ -392,9 +392,9 @@ public class SoftPar extends StructuralBlock {
 
                 int drawY = y + yOffset;
 
-                canvas.setFont(fontRef);
-                canvas.setTextColor(GDI32.RGB(0, 0, 0));
-                canvas.drawChar(x, drawY, ch);
+                //canvas.setFont(fontRef);
+                //canvas.setTextColor(GDI32.RGB(0, 0, 0));
+                canvas.drawChar(x, drawY, ch, GDI32.RGB(0, 0, 0), fontRef);
             }
 
             public IFontRef getFontRef() {

@@ -5,7 +5,6 @@ import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.subapps.default_subapp.FileBrowser2Frame;
-import com.sodol.japp.subapps.poc.dshtml_editor.DshtmlEditorPoc_Frame;
 import com.sodol.japp.subapps.poc.literator.DOMSourceViewTestFrame;
 import com.sodol.japp.subapps.poc.literator.LiteratorPoc_01_Frame;
 import org.eclipse.swt.SWT;
@@ -27,8 +26,6 @@ public class PocSubapp extends Subapp {
     private MonoSpace_Poc_01_Frame monoSpaceFrame;
     protected LiteratorPoc_01_Frame literatorPoc_01_frame;
     private DOMSourceViewTestFrame domSourceViewTestFrame;
-    private DS_Canvas_Poc_Frame dsCanvasPocFrame;
-    private DshtmlEditorPoc_Frame dshtmlEditorPocFrame;
 
     // FileBrowser2 context menu integration
     private BiConsumer<Menu, Path> dshtmlContextMenuExtender;
@@ -42,8 +39,6 @@ public class PocSubapp extends Subapp {
         monoSpaceFrame = new MonoSpace_Poc_01_Frame(this);
         literatorPoc_01_frame = new LiteratorPoc_01_Frame(this);
         domSourceViewTestFrame = new DOMSourceViewTestFrame(this);
-        dsCanvasPocFrame = new DS_Canvas_Poc_Frame(this);
-        dshtmlEditorPocFrame = new DshtmlEditorPoc_Frame(this);
 
         // Register context menu extender for DSHTML renderer
         FileBrowser2Frame fb = getApp().getdefaultSubapp().getFileBrowserFrame();
@@ -80,14 +75,5 @@ public class PocSubapp extends Subapp {
      * Add "Open in DSHTML Renderer" context menu item for supported file types.
      */
     private void addDshtmlMenuItem(Menu menu, Path path) {
-        String name = path.getFileName().toString().toLowerCase();
-        if (name.endsWith(".html") || name.endsWith(".xhtml") || name.endsWith(".md") || name.endsWith(".markdown")) {
-            MenuItem item = new MenuItem(menu, SWT.PUSH);
-            item.setText("Open in DSHTML Renderer");
-            item.addListener(SWT.Selection, e -> {
-                dshtmlEditorPocFrame.loadFile(path);
-                getApp().showAndActivateFrame(dshtmlEditorPocFrame);
-            });
-        }
     }
 }

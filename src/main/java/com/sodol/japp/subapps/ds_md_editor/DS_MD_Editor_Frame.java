@@ -121,6 +121,7 @@ public class DS_MD_Editor_Frame extends ContentFrame {
     }
 
     private void testGetCharacterPositions() {
+/*
         DsmlEditorBase editor = dsmlEditorBaseWithToolbar.getEditor();
         IFontRef fontRef = editor.getDefaultFont();
 
@@ -147,6 +148,7 @@ public class DS_MD_Editor_Frame extends ContentFrame {
                 String.format("%.3f", single / 1_000_000.0),
                 String.format("%.1f", t1000 / 1_000_000.0),
                 String.format("%.1f", t100k / 1_000_000.0));
+*/
     }
 
 }

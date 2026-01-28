@@ -43,10 +43,10 @@ public class D2D_FontRef implements IFontRef {
     /**
      * Creates a D2D font reference.
      *
-     * @param pFactory IDWriteFactory pointer (retained, not owned)
-     * @param pTextFormat IDWriteTextFormat pointer (owned, will be released on dispose)
+     * @param pFactory        IDWriteFactory pointer (retained, not owned)
+     * @param pTextFormat     IDWriteTextFormat pointer (owned, will be released on dispose)
      * @param logicalFontData the logical font specification
-     * @param arena arena for temporary allocations during metric computation
+     * @param arena           arena for temporary allocations during metric computation
      */
     public D2D_FontRef(MemorySegment pFactory, MemorySegment pTextFormat,
                        LogicalFontData logicalFontData, Arena arena) {
@@ -294,5 +294,10 @@ public class D2D_FontRef implements IFontRef {
         } catch (Exception e) {
             log.warn("Error disposing D2D_FontRef", e);
         }
+    }
+
+    @Override
+    public int getTextWidth(String s) {
+        return 0;
     }
 }

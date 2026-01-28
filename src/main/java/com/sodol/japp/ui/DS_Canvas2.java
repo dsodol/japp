@@ -241,6 +241,11 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface2 {
                 GDI32.DeleteObject(hFont);
             }
         }
+
+        @Override
+        public int getTextWidth(String s) {
+            return 0;
+        }
     }
 
     // =========================================================================
@@ -366,6 +371,11 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface2 {
 
         public LogicalFontData getLogicalFontData() {
             return data;
+        }
+
+        @Override
+        public int getTextWidth(String s) {
+            return 0;
         }
     }
 

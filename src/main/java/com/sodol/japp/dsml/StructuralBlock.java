@@ -91,9 +91,11 @@ public class StructuralBlock extends TextBlock {
             canvas.fillRect(x + 1, y + 1, w - 1, labelHeight - 10, titleBarColor);
 
             // Label text (left-aligned in title bar)
+/*
             canvas.setFont(getDocument().borderTitleFontRef);
             canvas.setTextColor(GDI32.RGB(100, 100, 100));  // Dark gray text
             canvas.drawText(x + 4, y + 2, label + "  #" + getId());
+*/
 
         }
     }

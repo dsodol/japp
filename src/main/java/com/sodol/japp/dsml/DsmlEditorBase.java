@@ -169,7 +169,7 @@ public class DsmlEditorBase extends DS_Canvas {
             return;
         }
 
-        int viewportHeight = getCanvasHeight();
+        int viewportHeight = getPhysicalHeight();
 
         ScrollBar vBar = getVerticalBar();
         if (vBar != null) {
@@ -181,8 +181,8 @@ public class DsmlEditorBase extends DS_Canvas {
 
         if (getHorizontalBar() != null) {
             getHorizontalBar().setMaximum(document.getWidth());
-            getHorizontalBar().setThumb(getCanvasWidth());
-            getHorizontalBar().setPageIncrement(getCanvasWidth());
+            getHorizontalBar().setThumb(getPhysicalWidth());
+            getHorizontalBar().setPageIncrement(getPhysicalWidth());
             getHorizontalBar().setIncrement(SCROLL_INCREMENT);
 
         }
@@ -215,7 +215,7 @@ public class DsmlEditorBase extends DS_Canvas {
      */
     public void setScrollY(int scrollY) {
         int docHeight = document != null ? document.getHeight() : 0;
-        int maxScroll = Math.max(0, docHeight - getCanvasHeight());
+        int maxScroll = Math.max(0, docHeight - getPhysicalHeight());
         //this.scrollY = Math.max(0, Math.min(scrollY, maxScroll));
         ScrollBar vBar = getVerticalBar();
         if (vBar != null) {

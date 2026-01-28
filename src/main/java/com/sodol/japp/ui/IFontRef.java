@@ -45,6 +45,8 @@ public interface IFontRef extends IFontStyle {
 
     int getCharPairWidth(char first, char second);
 
+    int getTextWidth(String s);
+    
     // ========================================================================
     // Style
     // ========================================================================

@@ -119,11 +119,11 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         GridData gutterGd = new GridData(SWT.LEFT, SWT.FILL, false, true);
         gutterGd.widthHint = gutterWidth;
         gutter.setLayoutData(gutterGd);
+        gutter.setVisible(false);
 
         // 2b. Editor
         editor = new DsmlEditorBase(contentArea, SWT.BORDER, defaultFont);
         editor.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-        editor.setBackgroundColor(255, 255, 255);
 
         // Wire scroll sync: when editor scrolls, redraw gutter
 /*
@@ -225,12 +225,12 @@ public class DsmlEditorBaseWithToolbar extends Composite {
 
         public LineNumberGutter(Composite parent, int style, FontData font) {
             super(parent, style, new LogicalFontData("Segoe UI", 14).setBold(true));
-            setBackgroundColor(245, 245, 245);
         }
 
         @Override
         public void paint() {
-            super.paint();  // Fill background
+            //super.paint();  // Fill background
+            fillBackground(GDI32.RGB(200, 200, 200));
 
 /*
             DocumentBlock doc = editor.getDocument();
@@ -243,7 +243,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
 */
             int scrollY = 0;
 
-            int viewportHeight = getCanvasHeight();
+            int viewportHeight = getPhysicalHeight();
 
             // Find visible lines
             int y = 0;
@@ -271,7 +271,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
             if (firstVisibleLine == -1) return;
 
             // Draw line numbers
-            setTextColor(LINE_NUMBER_COLOR);
+            //setTextColor(LINE_NUMBER_COLOR);
 
             y = 0;
 /*
