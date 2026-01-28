@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
-import com.sodol.japp.subapps.ds_md_editor.poc.D2D_Poc_Frame;
 import org.eclipse.swt.widgets.Button;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,12 +21,10 @@ public class DS_MD_Editor_Subapp extends Subapp {
 
     Button newFrameButton;
     Button d2dPocButton;
-    private D2D_Poc_Frame d2dPocFrame;
 
     public DS_MD_Editor_Subapp(App app) {
         super(app);
 
-        d2dPocFrame = new D2D_Poc_Frame(this);
         new DS_MD_FontTest_Frame(this);
     }
 
@@ -46,14 +43,6 @@ public class DS_MD_Editor_Subapp extends Subapp {
                 this::showD2dPoc
         );
 */
-    }
-
-    private void showD2dPoc() {
-        if (d2dPocFrame == null) {
-            d2dPocFrame = new D2D_Poc_Frame(this);
-        }
-        getApp().route(d2dPocFrame, d2dPocFrame.getDefaultPanel());
-        getApp().activate(d2dPocFrame);
     }
 
     public DS_MD_Editor_Frame createNewFrame() {
