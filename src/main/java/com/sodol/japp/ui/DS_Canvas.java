@@ -146,6 +146,7 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
         private final MemorySegment twoCharBuffer;
         private final MemorySegment dxArray;
         private final MemorySegment gcpResults;
+        private final HashMap<Integer, Integer> charPairWidthCache = new HashMap<>();
 
         private FontRef(LogicalFontData logicalFontData) {
             this.logicalFontData = logicalFontData;
@@ -239,9 +240,15 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
 
         @Override
         public int getCharPairWidth(char first, char second) {
+            int key = (first << 16) | second;
+            Integer cached = charPairWidthCache.get(key);
+            if (cached != null) return cached;
+
             twoCharBuffer.setAtIndex(ValueLayout.JAVA_CHAR, 0, first);
             twoCharBuffer.setAtIndex(ValueLayout.JAVA_CHAR, 1, second);
-            return GDI32.GetCharPairWidth(measurementHdc, twoCharBuffer, dxArray, gcpResults);
+            int width = GDI32.GetCharPairWidth(measurementHdc, twoCharBuffer, dxArray, gcpResults);
+            charPairWidthCache.put(key, width);
+            return width;
         }
 
         @Override

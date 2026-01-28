@@ -1,5 +1,7 @@
 package com.sodol.japp.dsml;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Stack;
 
 public class RenderContext {
@@ -8,6 +10,10 @@ public class RenderContext {
 
     Stack<Integer> leftIndent = new Stack<>();
     Stack<Integer> rightIndent = new Stack<>();
+
+    int mouseX;
+    int mouseY;
+    List<TextBlock> mousePath = new ArrayList<>();
 
     //CharGrid charGrid;
 
