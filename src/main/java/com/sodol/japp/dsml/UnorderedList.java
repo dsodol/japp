@@ -8,6 +8,7 @@ public class UnorderedList extends StructuralBlock {
 
     public UnorderedList(StructuralBlock parent) {
         super(parent);
+        indent = 50;
     }
 
     protected void parse(Element el, LogicalFontData fontData) {
@@ -31,6 +32,7 @@ public class UnorderedList extends StructuralBlock {
         public Item(StructuralBlock parent) {
             super(parent);
             softPar = new SoftPar(this);
+            new TextRun(softPar).append("• ");
         }
 
         public void setText(String text) {

@@ -182,7 +182,7 @@ public class SoftPar extends StructuralBlock {
 
         return rc;
     }
-    
+
     @Override
     void render(RenderContext rc) {
 
@@ -194,7 +194,11 @@ public class SoftPar extends StructuralBlock {
             //rc.pushRight(getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin());
         }
 
-        int startX = rc.x + rc.leftIndent.peek();
+        int startX = rc.x;
+        if (!rc.leftIndent.isEmpty()) {
+            startX += rc.leftIndent.peek();
+        }
+
         if (showBorder) {
             startX += getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin();
         }

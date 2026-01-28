@@ -9,6 +9,8 @@ public class StructuralBlock extends TextBlock {
     // the border is functional and not just for debugging.
     protected boolean showBorder = true;
 
+    protected int indent;
+
     public StructuralBlock(StructuralBlock parent) {
         super(parent);
         //calcMinDimensions();
@@ -24,11 +26,19 @@ public class StructuralBlock extends TextBlock {
 
     @Override
     void render(RenderContext rc) {
+
+        int childIndent = indent;
+
         if (showBorder) {
             drawBlockBorder(rc);
             rc.y += getDocument().getBorderLineThickness() + getDocument().getBorderTitleHeight();
-            rc.pushLeft(getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin());
+            childIndent = childIndent + getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin();
+            rc.pushLeft(childIndent);
             rc.pushRight(getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin());
+        } else {
+            if (indent > 0) {
+                rc.pushLeft(indent);
+            }
         }
 
         for (TextBlock child : children) {
@@ -39,6 +49,10 @@ public class StructuralBlock extends TextBlock {
             rc.leftIndent.pop();
             rc.rightIndent.pop();
             rc.y += getDocument().getBorderLineThickness() + getDocument().getBottomBorderMargin();
+        } else {
+            if (indent > 0) {
+                rc.leftIndent.pop();
+            }
         }
     }
 
@@ -46,7 +60,12 @@ public class StructuralBlock extends TextBlock {
         //int x = offsetX - scrollX;
         //int y = offsetY - scrollY;
 
-        int x = rc.x + rc.leftIndent.peek();
+
+        int x = rc.x;
+
+        if (!rc.leftIndent.isEmpty()) {
+            x += rc.leftIndent.peek();
+        }
 
         int y = rc.y;
 
@@ -94,9 +113,16 @@ public class StructuralBlock extends TextBlock {
 
         this.height = 0;
 
+        int childIndent = indent;
+
         if (showBorder) {
-            rc.pushLeft(getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin());
+            childIndent = childIndent + getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin();
+            rc.pushLeft(childIndent);
             rc.pushRight(getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin());
+        } else {
+            if (indent > 0) {
+                rc.pushLeft(indent);
+            }
         }
 
         for (TextBlock child : children) {
@@ -108,6 +134,10 @@ public class StructuralBlock extends TextBlock {
             this.height += getBorderH();
             rc.leftIndent.pop();
             rc.rightIndent.pop();
+        } else {
+            if (indent > 0) {
+                rc.leftIndent.pop();
+            }
         }
 
         return rc;
@@ -124,7 +154,7 @@ public class StructuralBlock extends TextBlock {
     @Override
     protected void calcMinWidth(RenderContext rc) {
 
-        minWidth = 0;
+        minWidth = indent;
 
         for (TextBlock child : children) {
             child.calcMinWidth(rc);
