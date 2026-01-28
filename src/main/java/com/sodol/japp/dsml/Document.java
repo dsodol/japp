@@ -102,6 +102,11 @@ public class Document extends StructuralBlock {
                 Heading heading = new Heading(this);
                 heading.parse(el, fontData);
             }
+            case "ul" -> {
+                HtmlWhitespaceNormalizer.normalizeBlock(el);
+                UnorderedList unorderedList = new UnorderedList(this);
+                unorderedList.parse(el, fontData);
+            }
             default -> {
                 // Unknown block element - create HardPar with single SoftPar, flatten text
                 String text = el.text();
