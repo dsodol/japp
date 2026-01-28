@@ -190,15 +190,15 @@ class ComparisonCanvas extends DS_Canvas2 {
 
         String label = fontName + " " + fontSize + "pt" +
                 (bold ? " B" : "") + (italic ? " I" : "") +
-                " [H:" + font.getHeight() + " A:" + font.getAscent() + " D:" + font.getDescent() + "]";
+                " [Cell:" + font.getCellHeight() + " A:" + font.getAscent() + " D:" + font.getDescent() + " Gap:" + font.getLineGap() + "]";
         setTextColor(0, 0, 128);
         drawText(10, y, label);
-        y += font.getHeight() + 2;
+        y += font.getCellHeight() + 2;
 
         String sample = "AaBbCcXxYyZz 0123456789";
         setTextColor(0, 0, 0);
         drawText(10, y, sample);
-        y += font.getHeight() + 6;
+        y += font.getCellHeight() + 6;
 
         return y;
     }

@@ -4,9 +4,7 @@ import com.sodol.infra.windows.GDI32;
 import com.sodol.infra.windows.User32;
 import com.sodol.japp.ui.d2d.D2D_DrawingSurface;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.FontData;
-import org.eclipse.swt.graphics.GC;
 import org.eclipse.swt.internal.win32.PAINTSTRUCT;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.DS_CanvasBase;
@@ -78,7 +76,6 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface, IFontR
 
     // GDI paint state (valid only during paint cycle)
     private MemorySegment gdiCurrentHdc;
-    private GC gdiCurrentGC;
 
     // GDI font registry
     private final Map<LogicalFontData, GdiFontRef> gdiFontRegistry = new HashMap<>();
@@ -110,68 +107,99 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface, IFontR
     // =========================================================================
 
     /**
-     * GDI font reference with SWT Font and metrics.
+     * GDI font reference with direct Win32 HFONT (no SWT Font).
+     * Creates font using CreateFontW with negative height (character body height).
      */
     public class GdiFontRef implements IFontRef {
-        private final Font font;
-        private final GDI32.TextMetrics metrics;
         private final LogicalFontData logicalFontData;
-        private final FontData fontData;
+        private final MemorySegment hFont;
+        private final GDI32.TextMetrics metrics;
+
+        // Cached metrics (all in pixels)
+        private final int ascent;
+        private final int descent;
+        private final int lineGap;
+        private final int characterBodyHeight;
+        private final int cellHeight;
 
         // Measurement resources
-        private final GC measurementGC;
-        private final MemorySegment hdcSeg;
         private final Arena arena;
+        private final MemorySegment measurementHdc;
+        private final MemorySegment previousFont;
         private final MemorySegment twoCharBuffer;
         private final MemorySegment dxArray;
         private final MemorySegment gcpResults;
 
         private GdiFontRef(LogicalFontData logicalFontData) {
             this.logicalFontData = logicalFontData;
-            this.fontData = fontDataFromLogicalFontData(logicalFontData);
-            this.font = new Font(getDisplay(), fontData);
-            this.metrics = getGdiTextMetrics(font);
-
-            // Initialize measurement resources
-            this.measurementGC = new GC(DS_Canvas2.this);
-            this.measurementGC.setFont(font);
-            long hdc = measurementGC.prepareAndGetHandle(true);
-            this.hdcSeg = MemorySegment.ofAddress(hdc);
-
             this.arena = Arena.ofAuto();
+
+            // Create font with negative height (character body height = em height)
+            int weight = logicalFontData.isBold() ? GDI32.FW_BOLD : GDI32.FW_NORMAL;
+            this.hFont = GDI32.CreateFontW(
+                    -logicalFontData.getSize(),  // Negative = character body height
+                    logicalFontData.getName(),
+                    weight,
+                    logicalFontData.isItalic(),
+                    arena
+            );
+
+            // Create measurement DC and select font
+            this.measurementHdc = GDI32.CreateCompatibleDC();
+            this.previousFont = GDI32.SelectObject(measurementHdc, hFont);
+            GDI32.SetBkMode(measurementHdc, GDI32.TRANSPARENT);
+
+            // Get metrics
+            this.metrics = GDI32.GetTextMetricsW(measurementHdc, arena);
+
+            // Cache explicit metrics
+            this.ascent = metrics.ascent();
+            this.descent = metrics.descent();
+            this.lineGap = metrics.internalLeading();
+            this.cellHeight = metrics.height();  // tmHeight = ascent + descent
+            this.characterBodyHeight = cellHeight - lineGap;
+
+            // Initialize character measurement resources
             this.twoCharBuffer = arena.allocate(ValueLayout.JAVA_CHAR, 2);
             this.dxArray = arena.allocate(ValueLayout.JAVA_INT, 2);
             this.gcpResults = arena.allocate(GDI32.GCP_RESULTSW);
         }
 
-        public Font getFont() { return font; }
+        public MemorySegment getHFont() { return hFont; }
         public GDI32.TextMetrics getMetrics() { return metrics; }
+        public MemorySegment getMeasurementHdc() { return measurementHdc; }
 
-        @Override public int getAscent() { return metrics.ascent(); }
-        @Override public int getDescent() { return metrics.descent(); }
-        @Override public int getHeight() { return metrics.height(); }
-        @Override public String getName() { return fontData.getName(); }
+        @Override public String getName() { return logicalFontData.getName(); }
+        @Override public int getAscent() { return ascent; }
+        @Override public int getDescent() { return descent; }
+        @Override public int getLineGap() { return lineGap; }
+        @Override public int getCharacterBodyHeight() { return characterBodyHeight; }
+        @Override public int getCellHeight() { return cellHeight; }
         @Override public boolean isBold() { return metrics.isBold(); }
         @Override public boolean isItalic() { return metrics.italic(); }
 
         @Override
         public int[] getCharacterPositions(String text) {
-            return getGdiCharacterPositions(text, this);
+            if (text == null || text.isEmpty()) {
+                return new int[0];
+            }
+            return GDI32.GetCharacterPlacementW(measurementHdc, text, arena);
         }
 
         @Override
         public int getCharPairWidth(char first, char second) {
             twoCharBuffer.setAtIndex(ValueLayout.JAVA_CHAR, 0, first);
             twoCharBuffer.setAtIndex(ValueLayout.JAVA_CHAR, 1, second);
-            return GDI32.GetCharPairWidth(hdcSeg, twoCharBuffer, dxArray, gcpResults);
+            return GDI32.GetCharPairWidth(measurementHdc, twoCharBuffer, dxArray, gcpResults);
         }
 
         void dispose() {
-            if (measurementGC != null && !measurementGC.isDisposed()) {
-                measurementGC.dispose();
+            if (measurementHdc != null && measurementHdc.address() != 0) {
+                GDI32.SelectObject(measurementHdc, previousFont);
+                GDI32.DeleteDC(measurementHdc);
             }
-            if (font != null && !font.isDisposed()) {
-                font.dispose();
+            if (hFont != null && hFont.address() != 0) {
+                GDI32.DeleteObject(hFont);
             }
         }
     }
@@ -211,15 +239,6 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface, IFontR
         }
 
         @Override
-        public int getHeight() {
-            try {
-                return backendRef != null ? backendRef.getHeight() : data.getSize();
-            } catch (Exception e) {
-                return data.getSize();
-            }
-        }
-
-        @Override
         public int getAscent() {
             try {
                 return backendRef != null ? backendRef.getAscent() : Math.round(data.getSize() * 0.8f);
@@ -234,6 +253,33 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface, IFontR
                 return backendRef != null ? backendRef.getDescent() : Math.round(data.getSize() * 0.2f);
             } catch (Exception e) {
                 return Math.round(data.getSize() * 0.2f);
+            }
+        }
+
+        @Override
+        public int getLineGap() {
+            try {
+                return backendRef != null ? backendRef.getLineGap() : 0;
+            } catch (Exception e) {
+                return 0;
+            }
+        }
+
+        @Override
+        public int getCharacterBodyHeight() {
+            try {
+                return backendRef != null ? backendRef.getCharacterBodyHeight() : data.getSize();
+            } catch (Exception e) {
+                return data.getSize();
+            }
+        }
+
+        @Override
+        public int getCellHeight() {
+            try {
+                return backendRef != null ? backendRef.getCellHeight() : data.getSize();
+            } catch (Exception e) {
+                return data.getSize();
             }
         }
 
@@ -394,46 +440,6 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface, IFontR
         return gdiFontRegistry.computeIfAbsent(fontData, GdiFontRef::new);
     }
 
-    private GDI32.TextMetrics getGdiTextMetrics(Font font) {
-        GC gc = new GC(this);
-        gc.setFont(font);
-        long hdc = gc.prepareAndGetHandle(true);
-        MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
-
-        GDI32.TextMetrics metrics;
-        try (Arena tempArena = Arena.ofConfined()) {
-            metrics = GDI32.GetTextMetricsW(hdcSeg, tempArena);
-        }
-        gc.dispose();
-
-        return metrics != null ? metrics : new GDI32.TextMetrics(
-                16, 13, 3, 0, 0, 8, 16,
-                400, 0, 96, 96,
-                ' ', '~', '?', ' ',
-                false, false, false,
-                0, 0
-        );
-    }
-
-    private int[] getGdiCharacterPositions(String text, GdiFontRef font) {
-        if (text == null || text.isEmpty()) {
-            return new int[0];
-        }
-
-        GC gc = new GC(this);
-        gc.setFont(font.getFont());
-        long hdc = gc.prepareAndGetHandle(true);
-        MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
-
-        int[] positions;
-        try (Arena tempArena = Arena.ofConfined()) {
-            positions = GDI32.GetCharacterPlacementW(hdcSeg, text, tempArena);
-        }
-        gc.dispose();
-
-        return positions != null ? positions : new int[0];
-    }
-
     // =========================================================================
     // Wrapper Font Management
     // =========================================================================
@@ -462,8 +468,9 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface, IFontR
                 d2dSurface.setFont(wrapper.getBackendRef());
             } else if (backend == Backend.GDI && wrapper.getBackendRef() instanceof GdiFontRef gdiRef) {
                 gdiCurrentFont = gdiRef;
-                if (gdiCurrentGC != null) {
-                    gdiCurrentGC.setFont(gdiRef.getFont());
+                // Select font into paint DC if we're in a paint cycle
+                if (gdiCurrentHdc != null) {
+                    GDI32.SelectObject(gdiCurrentHdc, gdiRef.getHFont());
                 }
             }
         }
@@ -515,21 +522,24 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface, IFontR
                     }
                 }
             } else {
-                // GDI path
-                GC gc = new GC(this);
+                // GDI path - use BeginPaint HDC directly
+                long hdc = ps.hdc;
+                gdiCurrentHdc = MemorySegment.ofAddress(hdc);
+                MemorySegment previousFont = null;
                 try {
-                    gdiCurrentGC = gc;
-                    gdiCurrentGC.setFont(gdiCurrentFont.getFont());
-                    long hdc = gdiCurrentGC.prepareAndGetHandle(true);
-                    gdiCurrentHdc = MemorySegment.ofAddress(hdc);
+                    // Select current font into paint DC
+                    previousFont = GDI32.SelectObject(gdiCurrentHdc, gdiCurrentFont.getHFont());
+                    GDI32.SetBkMode(gdiCurrentHdc, GDI32.TRANSPARENT);
 
                     paint();
                 } catch (Exception e) {
                     log.error("Error in paint()", e);
                 } finally {
+                    // Restore previous font
+                    if (previousFont != null) {
+                        GDI32.SelectObject(gdiCurrentHdc, previousFont);
+                    }
                     gdiCurrentHdc = null;
-                    gdiCurrentGC = null;
-                    gc.dispose();
                 }
             }
         } finally {
@@ -722,11 +732,7 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface, IFontR
     }
 
     private void gdiDrawChar(int x, int y, char c, int colorRef) {
-        if (gdiCurrentHdc == null || gdiCurrentGC == null) return;
-
-        gdiCurrentGC.setFont(gdiCurrentFont.getFont());
-        long hdc = gdiCurrentGC.prepareAndGetHandle(true);
-        gdiCurrentHdc = MemorySegment.ofAddress(hdc);
+        if (gdiCurrentHdc == null) return;
 
         GDI32.SetTextColor(gdiCurrentHdc, colorRef);
         gdiCharBuffer.set(ValueLayout.JAVA_CHAR, 0, c);
@@ -752,11 +758,7 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface, IFontR
     }
 
     private void gdiDrawText(int x, int y, String s, int colorRef) {
-        if (gdiCurrentHdc == null || gdiCurrentGC == null || s == null || s.isEmpty()) return;
-
-        gdiCurrentGC.setFont(gdiCurrentFont.getFont());
-        long hdc = gdiCurrentGC.prepareAndGetHandle(true);
-        gdiCurrentHdc = MemorySegment.ofAddress(hdc);
+        if (gdiCurrentHdc == null || s == null || s.isEmpty()) return;
 
         GDI32.SetTextColor(gdiCurrentHdc, colorRef);
 
@@ -790,26 +792,21 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface, IFontR
     private int gdiGetTextWidth(String s) {
         if (s == null || s.isEmpty()) return 0;
 
-        GC gc = new GC(this);
-        gc.setFont(gdiCurrentFont.getFont());
-        long hdc = gc.prepareAndGetHandle(true);
-        MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
+        // Use font's measurement DC
+        MemorySegment hdc = gdiCurrentFont.getMeasurementHdc();
 
-        int width = 0;
         try (Arena tempArena = Arena.ofConfined()) {
             char[] chars = s.toCharArray();
             MemorySegment strBuf = tempArena.allocate(ValueLayout.JAVA_CHAR, chars.length);
             for (int i = 0; i < chars.length; i++) {
                 strBuf.setAtIndex(ValueLayout.JAVA_CHAR, i, chars[i]);
             }
-            GDI32.TextExtent ext = GDI32.GetTextExtentPoint32W(hdcSeg, strBuf, chars.length, tempArena);
+            GDI32.TextExtent ext = GDI32.GetTextExtentPoint32W(hdc, strBuf, chars.length, tempArena);
             if (ext != null) {
-                width = ext.cx();
+                return ext.cx();
             }
         }
-
-        gc.dispose();
-        return width;
+        return 0;
     }
 
     @Override
@@ -822,22 +819,17 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface, IFontR
     }
 
     private int gdiGetCharWidth(char c) {
-        GC gc = new GC(this);
-        gc.setFont(gdiCurrentFont.getFont());
-        long hdc = gc.prepareAndGetHandle(true);
-        MemorySegment hdcSeg = MemorySegment.ofAddress(hdc);
+        // Use font's measurement DC
+        MemorySegment hdc = gdiCurrentFont.getMeasurementHdc();
 
-        int width = 0;
         try (Arena tempArena = Arena.ofConfined()) {
             gdiCharBuffer.set(ValueLayout.JAVA_CHAR, 0, c);
-            GDI32.TextExtent ext = GDI32.GetTextExtentPoint32W(hdcSeg, gdiCharBuffer, 1, tempArena);
+            GDI32.TextExtent ext = GDI32.GetTextExtentPoint32W(hdc, gdiCharBuffer, 1, tempArena);
             if (ext != null) {
-                width = ext.cx();
+                return ext.cx();
             }
         }
-
-        gc.dispose();
-        return width;
+        return 0;
     }
 
     @Override
@@ -845,7 +837,7 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface, IFontR
         if (backend == Backend.D2D && d2dSurface != null) {
             return d2dSurface.getTextHeight();
         } else {
-            return currentFontRef != null ? currentFontRef.getHeight() : 16;
+            return currentFontRef != null ? currentFontRef.getCellHeight() : 16;
         }
     }
 

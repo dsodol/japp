@@ -202,7 +202,7 @@ public class Document extends StructuralBlock {
     }
 
     public int getBorderTitleHeight() {
-        return this.borderTitleFontRef.getHeight() + 4;
+        return this.borderTitleFontRef.getCellHeight() + 4;
     }
 
     public void setShowBordersRecursive(boolean show) {

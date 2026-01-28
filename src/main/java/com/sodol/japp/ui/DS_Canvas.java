@@ -135,6 +135,21 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
         }
 
         @Override
+        public int getLineGap() {
+            return metrics.internalLeading();
+        }
+
+        @Override
+        public int getCharacterBodyHeight() {
+            return metrics.height() - metrics.internalLeading();
+        }
+
+        @Override
+        public int getCellHeight() {
+            return metrics.height();
+        }
+
+        @Override
         public int[] getCharacterPositions(String text) {
             return getCanvas().getCharacterPositions(text, this);
         }
@@ -144,11 +159,6 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
             twoCharBuffer.setAtIndex(ValueLayout.JAVA_CHAR, 0, first);
             twoCharBuffer.setAtIndex(ValueLayout.JAVA_CHAR, 1, second);
             return GDI32.GetCharPairWidth(hdcSeg, twoCharBuffer, dxArray, gcpResults);
-        }
-
-        @Override
-        public int getHeight() {
-            return metrics.height();
         }
 
         @Override

@@ -227,8 +227,8 @@ class MagnifierComponent {
                 fontRef.getName(), fontData.getSize(),
                 fontRef.isBold() ? " B" : "",
                 fontRef.isItalic() ? " I" : ""));
-        surface.drawText(4, y + 4 + lineHeight, String.format("H:%d  A:%d  D:%d",
-                fontRef.getHeight(), fontRef.getAscent(), fontRef.getDescent()));
+        surface.drawText(4, y + 4 + lineHeight, String.format("Cell:%d  A:%d  D:%d  Gap:%d",
+                fontRef.getCellHeight(), fontRef.getAscent(), fontRef.getDescent(), fontRef.getLineGap()));
         surface.drawText(4, y + 4 + lineHeight * 2, "W: " + widthsStr);
         surface.drawText(4, y + 4 + lineHeight * 3, "Pos: " + posStr);
     }

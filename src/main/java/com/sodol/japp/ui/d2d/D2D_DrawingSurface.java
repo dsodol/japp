@@ -168,10 +168,9 @@ public class D2D_DrawingSurface implements IDrawingSurface, IFontRefProvider {
         int fontWeight = fontData.isBold() ? DWrite.DWRITE_FONT_WEIGHT_BOLD : DWrite.DWRITE_FONT_WEIGHT_NORMAL;
         int fontStyle = fontData.isItalic() ? DWrite.DWRITE_FONT_STYLE_ITALIC : DWrite.DWRITE_FONT_STYLE_NORMAL;
 
-        // Convert point size to DIPs to match GDI/SWT font sizing
-        // GDI interprets FontData size as points and converts: pixels = points * DPI / 72
-        // At 96 DPI: 14pt -> ~18.67 pixels. DirectWrite expects DIPs (= pixels at 96 DPI).
-        float dipSize = fontData.getSize() * 96f / 72f;
+        // Size is in physical pixels (DIPs at 96 DPI).
+        // No scaling — fontData.getSize() is the character body height in pixels.
+        float dipSize = fontData.getSize();
 
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment pTextFormat = DWrite.createTextFormat(
@@ -333,7 +332,7 @@ public class D2D_DrawingSurface implements IDrawingSurface, IFontRefProvider {
     public void drawText(int x, int y, String s) {
         if (frameArena == null || pTextBrush == null || currentFont == null || s == null || s.isEmpty()) return;
         D2D1.drawText(pRenderTarget, s, currentFont.getTextFormat(),
-                x, y, x + 100000, y + currentFont.getHeight(),
+                x, y, x + 100000, y + currentFont.getCellHeight(),
                 pTextBrush, frameArena);
     }
 
@@ -346,7 +345,7 @@ public class D2D_DrawingSurface implements IDrawingSurface, IFontRefProvider {
         MemorySegment brush = D2D1.createSolidColorBrush(pRenderTarget, r / 255.0f, g / 255.0f, b / 255.0f, 1.0f, frameArena);
         if (brush != null) {
             D2D1.drawText(pRenderTarget, s, currentFont.getTextFormat(),
-                    x, y, x + 100000, y + currentFont.getHeight(),
+                    x, y, x + 100000, y + currentFont.getCellHeight(),
                     brush, frameArena);
             D2D1.release(brush);
         }
@@ -382,7 +381,7 @@ public class D2D_DrawingSurface implements IDrawingSurface, IFontRefProvider {
 
     @Override
     public int getTextHeight() {
-        return currentFont != null ? currentFont.getHeight() : 16;
+        return currentFont != null ? currentFont.getCellHeight() : 16;
     }
 
     // ========================================================================

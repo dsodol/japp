@@ -27,10 +27,12 @@ public class D2D_FontRef implements IFontRef {
     private final MemorySegment pTextFormat;  // IDWriteTextFormat*
     private final MemorySegment pFactory;     // IDWriteFactory* (for creating layouts)
 
-    // Cached metrics (computed once at construction)
-    private final int height;
+    // Cached metrics (computed once at construction, all in pixels)
     private final int ascent;
     private final int descent;
+    private final int lineGap;
+    private final int characterBodyHeight;
+    private final int cellHeight;
     private final float fontSize;
 
     // Pre-allocated measurement resources
@@ -63,7 +65,7 @@ public class D2D_FontRef implements IFontRef {
         this.fontSize = fs;
 
         // Compute metrics by creating a text layout with a sample character
-        int h, a, d;
+        int a, d, lg, cbh, ch;
         try {
             MemorySegment layout = DWrite.createTextLayout(pFactory, "Hg", pTextFormat, 1000f, 1000f, arena);
             if (layout != null && !layout.equals(MemorySegment.NULL)) {
@@ -73,34 +75,49 @@ public class D2D_FontRef implements IFontRef {
                         float lineHeight = DWrite.getLineHeight(lineMetrics);
                         float baseline = DWrite.getLineBaseline(lineMetrics);
 
-                        h = Math.round(lineHeight);
-                        a = Math.round(baseline);
-                        d = Math.round(lineHeight - baseline);
+                        ch = Math.round(lineHeight);  // Cell height (full line slot)
+                        a = Math.round(baseline);     // Ascent (includes internal leading)
+                        d = Math.round(lineHeight - baseline);  // Descent
+
+                        // Character body height is the em height (fontSize in DIPs)
+                        cbh = Math.round(fontSize);
+
+                        // LineGap is internal leading: difference between cell height and character body
+                        lg = ch - cbh;
+                        if (lg < 0) lg = 0;
                     } else {
-                        // Fallback
-                        h = Math.round(fontSize * 1.2f);
-                        a = Math.round(fontSize);
+                        // Fallback estimates
+                        cbh = Math.round(fontSize);
+                        lg = Math.round(fontSize * 0.2f);
+                        ch = cbh + lg;
+                        a = Math.round(fontSize * 0.8f) + lg;
                         d = Math.round(fontSize * 0.2f);
                     }
                 } finally {
                     DWrite.release(layout);
                 }
             } else {
-                // Fallback
-                h = Math.round(fontSize * 1.2f);
-                a = Math.round(fontSize);
+                // Fallback estimates
+                cbh = Math.round(fontSize);
+                lg = Math.round(fontSize * 0.2f);
+                ch = cbh + lg;
+                a = Math.round(fontSize * 0.8f) + lg;
                 d = Math.round(fontSize * 0.2f);
             }
         } catch (Exception e) {
             log.warn("Failed to compute font metrics, using estimates", e);
-            h = Math.round(fontSize * 1.2f);
-            a = Math.round(fontSize);
+            cbh = Math.round(fontSize);
+            lg = Math.round(fontSize * 0.2f);
+            ch = cbh + lg;
+            a = Math.round(fontSize * 0.8f) + lg;
             d = Math.round(fontSize * 0.2f);
         }
 
-        this.height = h;
         this.ascent = a;
         this.descent = d;
+        this.lineGap = lg;
+        this.characterBodyHeight = cbh;
+        this.cellHeight = ch;
 
         // Initialize measurement resources
         this.measurementArena = Arena.ofAuto();
@@ -128,11 +145,6 @@ public class D2D_FontRef implements IFontRef {
     }
 
     @Override
-    public int getHeight() {
-        return height;
-    }
-
-    @Override
     public int getAscent() {
         return ascent;
     }
@@ -140,6 +152,21 @@ public class D2D_FontRef implements IFontRef {
     @Override
     public int getDescent() {
         return descent;
+    }
+
+    @Override
+    public int getLineGap() {
+        return lineGap;
+    }
+
+    @Override
+    public int getCharacterBodyHeight() {
+        return characterBodyHeight;
+    }
+
+    @Override
+    public int getCellHeight() {
+        return cellHeight;
     }
 
     @Override

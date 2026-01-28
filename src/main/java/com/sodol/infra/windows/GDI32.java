@@ -136,9 +136,45 @@ public final class GDI32 {
     private static final long OFF_TM_tmPitchAndFamily = 55;  // BYTE
     private static final long OFF_TM_tmCharSet = 56;         // BYTE
 
+    // Font weight constants for CreateFontW
+    public static final int FW_DONTCARE = 0;
+    public static final int FW_THIN = 100;
+    public static final int FW_EXTRALIGHT = 200;
+    public static final int FW_LIGHT = 300;
+    public static final int FW_NORMAL = 400;
+    public static final int FW_MEDIUM = 500;
+    public static final int FW_SEMIBOLD = 600;
+    public static final int FW_BOLD = 700;
+    public static final int FW_EXTRABOLD = 800;
+    public static final int FW_HEAVY = 900;
+
+    // Charset constants for CreateFontW
+    public static final int DEFAULT_CHARSET = 1;
+
+    // Output precision for CreateFontW
+    public static final int OUT_DEFAULT_PRECIS = 0;
+    public static final int OUT_TT_PRECIS = 4;  // Prefer TrueType
+
+    // Clip precision for CreateFontW
+    public static final int CLIP_DEFAULT_PRECIS = 0;
+
+    // Font quality for CreateFontW
+    public static final int DEFAULT_QUALITY = 0;
+    public static final int CLEARTYPE_QUALITY = 5;
+
+    // Pitch and family for CreateFontW
+    public static final int DEFAULT_PITCH = 0;
+    public static final int FIXED_PITCH = 1;
+    public static final int FF_DONTCARE = 0;
+
+    // Background mode for SetBkMode
+    public static final int TRANSPARENT = 1;
+    public static final int OPAQUE = 2;
+
     // Method handles
     private static final MethodHandle createCompatibleDC;
     private static final MethodHandle createDIBSection;
+    private static final MethodHandle createFontW;
     private static final MethodHandle selectObject;
     private static final MethodHandle deleteDC;
     private static final MethodHandle deleteObject;
@@ -154,6 +190,7 @@ public final class GDI32 {
     private static final MethodHandle rectangle;
     private static final MethodHandle getCharacterPlacementW;
     private static final MethodHandle getTextMetricsW;
+    private static final MethodHandle setBkMode;
 
     static {
         GDI32_LIB = SymbolLookup.libraryLookup("gdi32", Arena.global());
@@ -179,6 +216,31 @@ public final class GDI32 {
                         ValueLayout.ADDRESS,    // ppvBits (void**)
                         ValueLayout.ADDRESS,    // hSection (NULL)
                         ValueLayout.JAVA_INT    // offset (0)
+                )
+        );
+
+        // HFONT CreateFontW(int cHeight, int cWidth, int cEscapement, int cOrientation,
+        //                   int cWeight, DWORD bItalic, DWORD bUnderline, DWORD bStrikeOut,
+        //                   DWORD iCharSet, DWORD iOutPrecision, DWORD iClipPrecision,
+        //                   DWORD iQuality, DWORD iPitchAndFamily, LPCWSTR pszFaceName)
+        createFontW = LINKER.downcallHandle(
+                GDI32_LIB.find("CreateFontW").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.ADDRESS,    // HFONT return
+                        ValueLayout.JAVA_INT,   // cHeight
+                        ValueLayout.JAVA_INT,   // cWidth
+                        ValueLayout.JAVA_INT,   // cEscapement
+                        ValueLayout.JAVA_INT,   // cOrientation
+                        ValueLayout.JAVA_INT,   // cWeight
+                        ValueLayout.JAVA_INT,   // bItalic
+                        ValueLayout.JAVA_INT,   // bUnderline
+                        ValueLayout.JAVA_INT,   // bStrikeOut
+                        ValueLayout.JAVA_INT,   // iCharSet
+                        ValueLayout.JAVA_INT,   // iOutPrecision
+                        ValueLayout.JAVA_INT,   // iClipPrecision
+                        ValueLayout.JAVA_INT,   // iQuality
+                        ValueLayout.JAVA_INT,   // iPitchAndFamily
+                        ValueLayout.ADDRESS     // pszFaceName
                 )
         );
 
@@ -348,6 +410,16 @@ public final class GDI32 {
                         ValueLayout.ADDRESS     // lptm (TEXTMETRICW*)
                 )
         );
+
+        // int SetBkMode(HDC hdc, int mode)
+        setBkMode = LINKER.downcallHandle(
+                GDI32_LIB.find("SetBkMode").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // int return (previous mode)
+                        ValueLayout.ADDRESS,    // hdc
+                        ValueLayout.JAVA_INT    // mode
+                )
+        );
     }
 
     private GDI32() {}
@@ -418,6 +490,60 @@ public final class GDI32 {
             return new DIBSectionResult(bitmap, pixels);
         } catch (Throwable t) {
             throw new RuntimeException("CreateDIBSection failed", t);
+        }
+    }
+
+    /**
+     * Create a logical font with the specified characteristics.
+     *
+     * @param height     Font height in pixels. Positive = cell height, Negative = character body height (em).
+     * @param faceName   Font family name (e.g., "Consolas", "Segoe UI")
+     * @param weight     Font weight (FW_NORMAL, FW_BOLD, etc.)
+     * @param italic     True for italic
+     * @param arena      Arena for allocating font name string
+     * @return HFONT handle, or NULL on failure
+     */
+    public static MemorySegment CreateFontW(int height, String faceName, int weight, boolean italic, Arena arena) {
+        try {
+            // Convert font name to wide string (UTF-16LE)
+            MemorySegment fontName = arena.allocate((faceName.length() + 1) * 2L);
+            for (int i = 0; i < faceName.length(); i++) {
+                fontName.set(ValueLayout.JAVA_CHAR, i * 2L, faceName.charAt(i));
+            }
+
+            return (MemorySegment) createFontW.invokeExact(
+                    height,                 // cHeight
+                    0,                      // cWidth (0 = auto)
+                    0,                      // cEscapement
+                    0,                      // cOrientation
+                    weight,                 // cWeight
+                    italic ? 1 : 0,         // bItalic
+                    0,                      // bUnderline
+                    0,                      // bStrikeOut
+                    DEFAULT_CHARSET,        // iCharSet
+                    OUT_TT_PRECIS,          // iOutPrecision (prefer TrueType)
+                    CLIP_DEFAULT_PRECIS,    // iClipPrecision
+                    CLEARTYPE_QUALITY,      // iQuality
+                    DEFAULT_PITCH | FF_DONTCARE,  // iPitchAndFamily
+                    fontName                // pszFaceName
+            );
+        } catch (Throwable t) {
+            throw new RuntimeException("CreateFontW failed", t);
+        }
+    }
+
+    /**
+     * Set the background mix mode for text operations.
+     *
+     * @param hdc  Device context handle
+     * @param mode TRANSPARENT or OPAQUE
+     * @return Previous mode
+     */
+    public static int SetBkMode(MemorySegment hdc, int mode) {
+        try {
+            return (int) setBkMode.invokeExact(hdc, mode);
+        } catch (Throwable t) {
+            throw new RuntimeException("SetBkMode failed", t);
         }
     }
 

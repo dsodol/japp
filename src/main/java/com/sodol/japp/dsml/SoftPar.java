@@ -441,8 +441,8 @@ public class SoftPar extends StructuralBlock {
             if (box.getFontRef().getAscent() > ascent) {
                 ascent = box.getFontRef().getAscent();
             }
-            if (box.getFontRef().getHeight() > getHeight()) {
-                height = box.getFontRef().getHeight();
+            if (box.getFontRef().getCellHeight() > getHeight()) {
+                height = box.getFontRef().getCellHeight();
             }
 
             if (prevCharBox != null) {

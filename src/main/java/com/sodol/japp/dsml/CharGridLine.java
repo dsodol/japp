@@ -36,8 +36,8 @@ public class CharGridLine extends ArrayList<CharGridBox> {
             if (box.getFontRef().getAscent() > ascent) {
                 ascent = box.getFontRef().getAscent();
             }
-            if (box.getFontRef().getHeight() > getHeight()) {
-                height = box.getFontRef().getHeight();
+            if (box.getFontRef().getCellHeight() > getHeight()) {
+                height = box.getFontRef().getCellHeight();
             }
             if (i > 0) {
                 box.x = get(i - 1).x + get(i - 1).width;
