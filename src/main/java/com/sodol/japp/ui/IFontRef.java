@@ -12,6 +12,8 @@ public interface IFontRef extends IFontStyle {
 
     int[] getCharacterPositions(String text);
 
+    int getCharPairWidth(char first, char second);
+
     boolean isBold();
 
     boolean isItalic();

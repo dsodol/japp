@@ -118,11 +118,30 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface, IFontR
         private final LogicalFontData logicalFontData;
         private final FontData fontData;
 
+        // Measurement resources
+        private final GC measurementGC;
+        private final MemorySegment hdcSeg;
+        private final Arena arena;
+        private final MemorySegment twoCharBuffer;
+        private final MemorySegment dxArray;
+        private final MemorySegment gcpResults;
+
         private GdiFontRef(LogicalFontData logicalFontData) {
             this.logicalFontData = logicalFontData;
             this.fontData = fontDataFromLogicalFontData(logicalFontData);
             this.font = new Font(getDisplay(), fontData);
             this.metrics = getGdiTextMetrics(font);
+
+            // Initialize measurement resources
+            this.measurementGC = new GC(DS_Canvas2.this);
+            this.measurementGC.setFont(font);
+            long hdc = measurementGC.prepareAndGetHandle(true);
+            this.hdcSeg = MemorySegment.ofAddress(hdc);
+
+            this.arena = Arena.ofAuto();
+            this.twoCharBuffer = arena.allocate(ValueLayout.JAVA_CHAR, 2);
+            this.dxArray = arena.allocate(ValueLayout.JAVA_INT, 2);
+            this.gcpResults = arena.allocate(GDI32.GCP_RESULTSW);
         }
 
         public Font getFont() { return font; }
@@ -140,7 +159,17 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface, IFontR
             return getGdiCharacterPositions(text, this);
         }
 
+        @Override
+        public int getCharPairWidth(char first, char second) {
+            twoCharBuffer.setAtIndex(ValueLayout.JAVA_CHAR, 0, first);
+            twoCharBuffer.setAtIndex(ValueLayout.JAVA_CHAR, 1, second);
+            return GDI32.GetCharPairWidth(hdcSeg, twoCharBuffer, dxArray, gcpResults);
+        }
+
         void dispose() {
+            if (measurementGC != null && !measurementGC.isDisposed()) {
+                measurementGC.dispose();
+            }
             if (font != null && !font.isDisposed()) {
                 font.dispose();
             }
@@ -230,6 +259,14 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface, IFontR
 
         @Override public boolean isBold() { return data.isBold(); }
         @Override public boolean isItalic() { return data.isItalic(); }
+
+        @Override
+        public int getCharPairWidth(char first, char second) {
+            if (backendRef != null) {
+                return backendRef.getCharPairWidth(first, second);
+            }
+            return Math.round(data.getSize() * 0.6f);
+        }
 
         public IFontRef getBackendRef() { return backendRef; }
         public LogicalFontData getLogicalFontData() { return data; }

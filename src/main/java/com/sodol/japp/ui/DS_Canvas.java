@@ -86,10 +86,29 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
         protected LogicalFontData logicalFontData;
         protected FontData fontData;
 
+        // Measurement resources (owned by this FontRef)
+        private final GC measurementGC;
+        private final MemorySegment hdcSeg;
+        private final Arena arena;
+        private final MemorySegment twoCharBuffer;
+        private final MemorySegment dxArray;
+        private final MemorySegment gcpResults;
+
         private FontRef(LogicalFontData logicalFontData) {
             this.fontData = fontDataFromLogicalFontData(logicalFontData);
             this.font = new Font(getDisplay(), fontData);
             this.metrics = getTextMetrics(font);
+
+            // Initialize measurement resources
+            this.measurementGC = new GC(DS_Canvas.this);
+            this.measurementGC.setFont(font);
+            long hdc = measurementGC.prepareAndGetHandle(true);
+            this.hdcSeg = MemorySegment.ofAddress(hdc);
+
+            this.arena = Arena.ofAuto();
+            this.twoCharBuffer = arena.allocate(ValueLayout.JAVA_CHAR, 2);
+            this.dxArray = arena.allocate(ValueLayout.JAVA_INT, 2);
+            this.gcpResults = arena.allocate(GDI32.GCP_RESULTSW);
         }
 
         public Font getFont() {
@@ -117,6 +136,13 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
         @Override
         public int[] getCharacterPositions(String text) {
             return getCanvas().getCharacterPositions(text, this);
+        }
+
+        @Override
+        public int getCharPairWidth(char first, char second) {
+            twoCharBuffer.setAtIndex(ValueLayout.JAVA_CHAR, 0, first);
+            twoCharBuffer.setAtIndex(ValueLayout.JAVA_CHAR, 1, second);
+            return GDI32.GetCharPairWidth(hdcSeg, twoCharBuffer, dxArray, gcpResults);
         }
 
         @Override
@@ -645,6 +671,9 @@ public class DS_Canvas extends Canvas implements IDrawingSurface, IFontRefProvid
     @Override
     public void dispose() {
         for (FontRef ref : fontIndex.values()) {
+            if (ref.measurementGC != null && !ref.measurementGC.isDisposed()) {
+                ref.measurementGC.dispose();
+            }
             Font font = ref.getFont();
             if (font != null && !font.isDisposed()) {
                 font.dispose();

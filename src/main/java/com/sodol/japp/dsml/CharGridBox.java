@@ -35,12 +35,7 @@ public class CharGridBox {
 */
 
     protected void calcWidthFromPair(char secondChar) {
-        StringBuilder sb = new StringBuilder();
-        sb.append(this.ch);
-        sb.append(secondChar);
-        String s = sb.toString();
-        int[] widths = fontRef.getCharacterPositions(s);
-        this.width = widths[0];
+        this.width = fontRef.getCharPairWidth(this.ch, secondChar);
     }
 
     /*

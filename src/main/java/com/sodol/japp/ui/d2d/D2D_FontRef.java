@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandles;
 
 /**
@@ -31,6 +32,11 @@ public class D2D_FontRef implements IFontRef {
     private final int ascent;
     private final int descent;
     private final float fontSize;
+
+    // Pre-allocated measurement resources
+    private final Arena measurementArena;
+    private final MemorySegment twoCharBuffer;
+    private final MemorySegment ppTextLayout;
 
     /**
      * Creates a D2D font reference.
@@ -95,6 +101,11 @@ public class D2D_FontRef implements IFontRef {
         this.height = h;
         this.ascent = a;
         this.descent = d;
+
+        // Initialize measurement resources
+        this.measurementArena = Arena.ofAuto();
+        this.twoCharBuffer = measurementArena.allocate(ValueLayout.JAVA_CHAR, 2);
+        this.ppTextLayout = measurementArena.allocate(ValueLayout.ADDRESS);
     }
 
     /**
@@ -208,6 +219,30 @@ public class D2D_FontRef implements IFontRef {
         } catch (Exception e) {
             log.warn("getCharacterPositions failed, returning fallback", e);
             return fallbackPositions;
+        }
+    }
+
+    @Override
+    public int getCharPairWidth(char first, char second) {
+        twoCharBuffer.setAtIndex(ValueLayout.JAVA_CHAR, 0, first);
+        twoCharBuffer.setAtIndex(ValueLayout.JAVA_CHAR, 1, second);
+
+        MemorySegment layout = DWrite.createTextLayout(pFactory, twoCharBuffer, 2,
+                pTextFormat, 100000f, 1000f, ppTextLayout);
+
+        if (layout == null || layout.equals(MemorySegment.NULL)) {
+            return Math.round(fontSize * 0.6f);
+        }
+
+        try {
+            // Get cluster metrics for first character width
+            MemorySegment clusters = DWrite.getClusterMetrics(layout, 2, measurementArena);
+            if (clusters != null && !clusters.equals(MemorySegment.NULL)) {
+                return Math.round(DWrite.getClusterWidth(clusters, 0));
+            }
+            return Math.round(fontSize * 0.6f);
+        } finally {
+            DWrite.release(layout);
         }
     }
 

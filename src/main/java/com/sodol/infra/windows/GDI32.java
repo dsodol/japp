@@ -715,6 +715,46 @@ public final class GDI32 {
     }
 
     /**
+     * Get first character's advance width for a 2-char string using pre-allocated buffers.
+     * Optimized for repeated calls - no allocations.
+     *
+     * @param hdc        Device context handle (with font selected)
+     * @param charBuffer Pre-allocated buffer for 2 wchar_t (4 bytes), caller sets the chars
+     * @param dxArray    Pre-allocated buffer for 2 ints (8 bytes)
+     * @param gcpResults Pre-allocated GCP_RESULTSW struct
+     * @return Advance width of first character, or 0 on failure
+     */
+    public static int GetCharPairWidth(MemorySegment hdc,
+                                        MemorySegment charBuffer,
+                                        MemorySegment dxArray,
+                                        MemorySegment gcpResults) {
+        // Initialize GCP_RESULTSW
+        gcpResults.set(ValueLayout.JAVA_INT, OFF_GCP_lStructSize, (int) GCP_RESULTSW.byteSize());
+        gcpResults.set(ValueLayout.ADDRESS, OFF_GCP_lpDx, dxArray);
+        gcpResults.set(ValueLayout.JAVA_INT, OFF_GCP_nGlyphs, 2);
+
+        try {
+            int ret = (int) getCharacterPlacementW.invokeExact(
+                    hdc,
+                    charBuffer,
+                    2,
+                    0,
+                    gcpResults,
+                    GCP_USEKERNING
+            );
+
+            if (ret == 0) {
+                return 0;
+            }
+
+            return dxArray.getAtIndex(ValueLayout.JAVA_INT, 0);
+
+        } catch (Throwable t) {
+            throw new RuntimeException("GetCharPairWidth failed", t);
+        }
+    }
+
+    /**
      * Get font metrics for the currently selected font using GetTextMetricsW.
      * Returns ascent, descent, and other font metrics needed for text layout.
      *

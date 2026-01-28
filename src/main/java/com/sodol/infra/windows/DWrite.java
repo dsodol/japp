@@ -299,6 +299,42 @@ public final class DWrite {
         }
     }
 
+    /**
+     * Creates a text layout from a pre-allocated wchar buffer.
+     * Optimized version that avoids String allocation.
+     */
+    public static MemorySegment createTextLayout(MemorySegment pFactory, MemorySegment charBuffer, int charCount,
+                                                  MemorySegment pTextFormat, float maxWidth, float maxHeight,
+                                                  MemorySegment ppTextLayout) {
+        try {
+            MemorySegment methodPtr = getVtableMethod(pFactory.reinterpret(1024), VTABLE_Factory_CreateTextLayout);
+
+            MethodHandle mh = LINKER.downcallHandle(
+                    methodPtr,
+                    FunctionDescriptor.of(
+                            ValueLayout.JAVA_INT,    // HRESULT
+                            ValueLayout.ADDRESS,     // this
+                            ValueLayout.ADDRESS,     // string
+                            ValueLayout.JAVA_INT,    // stringLength
+                            ValueLayout.ADDRESS,     // textFormat
+                            ValueLayout.JAVA_FLOAT,  // maxWidth
+                            ValueLayout.JAVA_FLOAT,  // maxHeight
+                            ValueLayout.ADDRESS      // ppTextLayout
+                    )
+            );
+
+            int hr = (int) mh.invokeExact(pFactory, charBuffer, charCount, pTextFormat, maxWidth, maxHeight, ppTextLayout);
+
+            if (hr < 0) {
+                return MemorySegment.NULL;
+            }
+
+            return ppTextLayout.get(ValueLayout.ADDRESS, 0);
+        } catch (Throwable e) {
+            throw new RuntimeException("CreateTextLayout failed", e);
+        }
+    }
+
     // ========================================================================
     // IDWriteTextFormat methods (vtable indices from SDK)
     // IUnknown: 0-2

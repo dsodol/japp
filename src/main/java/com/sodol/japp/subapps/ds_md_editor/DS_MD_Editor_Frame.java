@@ -5,6 +5,7 @@ import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.dsml.*;
+import com.sodol.japp.ui.IFontRef;
 import com.sodol.japp.ui.DS_Canvas;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Button;
@@ -38,6 +39,7 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
         SectionedBar3 toolBar = new SectionedBar3(this, this.getApp().getAppFontDataCfg().toFontData());
         toolBar.getSectionLeft().addButton("Check Perf", "Measure calcDimensions and render time", this::checkPerf);
+        toolBar.getSectionLeft().addButton("Test GCP", "Test GetCharacterPlacementW performance", this::testGetCharacterPositions);
 
         Button useD2DCheck = new Button(toolBar.getSectionLeft().getComposite(), SWT.CHECK);
         useD2DCheck.setText("Use D2D");
@@ -46,8 +48,21 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         useD2DCheck.addListener(SWT.Selection, e -> {
             DsmlEditorBase editor = dsmlEditorBaseWithToolbar.getEditor();
             editor.setBackend(useD2DCheck.getSelection()
-                ? DS_Canvas.Backend.D2D
-                : DS_Canvas.Backend.GDI);
+                    ? DS_Canvas.Backend.D2D
+                    : DS_Canvas.Backend.GDI);
+        });
+
+        Button wordWrapCheck = new Button(toolBar.getSectionLeft().getComposite(), SWT.CHECK);
+        wordWrapCheck.setText("Word Wrap");
+        wordWrapCheck.setToolTipText("Toggle word wrapping");
+        wordWrapCheck.setSelection(false);
+        wordWrapCheck.addListener(SWT.Selection, e -> {
+            Document doc = dsmlEditorBaseWithToolbar.getEditor().getDocument();
+            if (doc != null) {
+                doc.setWordWrapEnabled(wordWrapCheck.getSelection());
+                doc.calcDimensions();
+                dsmlEditorBaseWithToolbar.getEditor().redraw();
+            }
         });
 
         toolBar.requestLayout();
@@ -57,7 +72,7 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
         Document document = new Document(dsmlEditorBaseWithToolbar.getEditor(), dsmlEditorBaseWithToolbar.getEditor());
 
-        document.setWordWrapEnabled(true);
+        document.setWordWrapEnabled(false);
 
         Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_sample.html");
         try {
@@ -113,6 +128,35 @@ public class DS_MD_Editor_Frame extends ContentFrame {
                 String.format("%.3f", stats.calcMinWidthAvgMs()),
                 String.format("%.3f", stats.doCalcDimensionsAvgMs()),
                 String.format("%.3f", stats.renderAvgMs()));
+    }
+
+    private void testGetCharacterPositions() {
+        DsmlEditorBase editor = dsmlEditorBaseWithToolbar.getEditor();
+        IFontRef fontRef = editor.getDefaultFont();
+
+        // 1,000 iterations (warmup + measurement)
+        long start = System.nanoTime();
+        for (int i = 0; i < 1000; i++) {
+            fontRef.getCharPairWidth('a', 'b');
+        }
+        long t1000 = System.nanoTime() - start;
+
+        // 100,000 iterations
+        start = System.nanoTime();
+        for (int i = 0; i < 100_000; i++) {
+            fontRef.getCharPairWidth('a', 'b');
+        }
+        long t100k = System.nanoTime() - start;
+
+        // Single execution (after warmup)
+        start = System.nanoTime();
+        fontRef.getCharPairWidth('a', 'b');
+        long single = System.nanoTime() - start;
+
+        log.info("getCharPairWidth perf: single avg={}ms, 1000x total={}ms, 100000x total={}ms",
+            String.format("%.3f", single / 1_000_000.0),
+            String.format("%.1f", t1000 / 1_000_000.0),
+            String.format("%.1f", t100k / 1_000_000.0));
     }
 
 }

@@ -82,9 +82,6 @@ public class SoftPar extends StructuralBlock {
 
         lastSubTextRun = currentSubTextRun;
 
-        //firstSubTextRun.lineIsComplete();
-
-
         if (getWordWrapEnabled()) {
             WordWrapper wrapper = new WordWrapper();
             wrapper.calc(buildSingleLine(), -1);
@@ -96,29 +93,6 @@ public class SoftPar extends StructuralBlock {
         }
 
 
-        //lines.clear();
-
-
-/*
-        CharGridLine firstLine = rc.charGrid.addLine();
-        lines.add(firstLine);
-
-        for (TextBlock child : children) {
-            if (child instanceof TextRun textRun) {
-                textRun.createCharBoxes(firstLine);
-            } else {
-                log.error("not text run");
-                //throw new RuntimeException()
-            }
-        }
-
-
-        if (getWordWrapEnabled()) {
-
-        } else {
-            minWidth = firstLine.getWidth();
-        }
-*/
         if (showBorder) {
             minWidth += getBorderW();
         }
@@ -208,21 +182,7 @@ public class SoftPar extends StructuralBlock {
 
         return rc;
     }
-
-    protected void removeWordWrap() {
-/*
-        CharGrid.Line.Box eolBox = lines.get(0).lastBox;
-        for (int i=1; i<lines.size(); i++) {
-            CharGrid.Line line = lines.get(i);
-            CharGrid.Line.Box box = line.firstBox;
-            eolBox.addSuccessor(box);
-            eolBox = line.lastBox;
-            getCharGrid().remove(line);
-            lines.remove(1);
-        }
-*/
-    }
-
+    
     @Override
     void render(RenderContext rc) {
 
@@ -242,24 +202,6 @@ public class SoftPar extends StructuralBlock {
         for (PhysicalTextLine line : lines) {
             line.render(rc, startX);
         }
-/*
-        SubTextRun.CharBox box = firstSubTextRun.firstCharBox;
-        while (box != null) {
-            box.render(getDocument().getDrawingSurface(), startX + box.x, rc.y);
-        }
-*/
-
-/*
-        for (CharGridLine line : lines) {
-
-            for (int i = 0; i < line.size(); i++) {
-                CharGridBox box = line.get(i);
-                box.render(getDocument().getDrawingSurface(), startX + box.getX(), rc.y);
-            }
-
-            rc.y += line.height;
-        }
-*/
 
         if (showBorder) {
             rc.y += getDocument().getBorderLineThickness() + getDocument().getBottomBorderMargin();
@@ -437,12 +379,7 @@ public class SoftPar extends StructuralBlock {
             }
 
             protected void calcWidthFromPair(char secondChar) {
-                StringBuilder sb = new StringBuilder();
-                sb.append(this.ch);
-                sb.append(secondChar);
-                String s = sb.toString();
-                int[] widths = fontRef.getCharacterPositions(s);
-                this.width = widths[0];
+                this.width = fontRef.getCharPairWidth(this.ch, secondChar);
             }
 
             public void render(IDrawingSurface canvas, int x, int y) {
@@ -609,8 +546,8 @@ public class SoftPar extends StructuralBlock {
             StringBuilder sb = new StringBuilder();
             for (SubTextRun subTextRun : srcLine) {
                 sb.append(subTextRun.getTextRun().getStringBuilder(),
-                          subTextRun.textRunOffset,
-                          subTextRun.textRunOffset + subTextRun.length);
+                        subTextRun.textRunOffset,
+                        subTextRun.textRunOffset + subTextRun.length);
             }
             text = sb.toString();
 
