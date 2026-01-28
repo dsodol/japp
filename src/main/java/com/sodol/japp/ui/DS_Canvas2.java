@@ -2,7 +2,7 @@ package com.sodol.japp.ui;
 
 import com.sodol.infra.windows.GDI32;
 import com.sodol.infra.windows.User32;
-import com.sodol.japp.ui.d2d.D2D_DrawingSurface;
+import com.sodol.japp.ui.d2d.D2D_DrawingSurface2;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.internal.win32.PAINTSTRUCT;
@@ -46,14 +46,14 @@ import java.util.Map;
  * canvas.setBackend(DS_Canvas2.Backend.D2D);
  * </pre>
  */
-public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface {
+public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface2 {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     // =========================================================================
     // Backend Selection
     // =========================================================================
 
-    public enum Backend { GDI, D2D }
+    public enum Backend {GDI, D2D}
 
     private Backend backend = Backend.D2D;
 
@@ -61,7 +61,7 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface {
     // D2D Backend (used when backend == D2D)
     // =========================================================================
 
-    private D2D_DrawingSurface d2dSurface;
+    private D2D_DrawingSurface2 d2dSurface;
     private boolean d2dSurfaceValid = false;
 
     // =========================================================================
@@ -165,18 +165,57 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface {
             this.gcpResults = arena.allocate(GDI32.GCP_RESULTSW);
         }
 
-        public MemorySegment getHFont() { return hFont; }
-        public GDI32.TextMetrics getMetrics() { return metrics; }
-        public MemorySegment getMeasurementHdc() { return measurementHdc; }
+        public MemorySegment getHFont() {
+            return hFont;
+        }
 
-        @Override public String getName() { return logicalFontData.getName(); }
-        @Override public int getAscent() { return ascent; }
-        @Override public int getDescent() { return descent; }
-        @Override public int getLineGap() { return lineGap; }
-        @Override public int getCharacterBodyHeight() { return characterBodyHeight; }
-        @Override public int getCellHeight() { return cellHeight; }
-        @Override public boolean isBold() { return metrics.isBold(); }
-        @Override public boolean isItalic() { return metrics.italic(); }
+        public GDI32.TextMetrics getMetrics() {
+            return metrics;
+        }
+
+        public MemorySegment getMeasurementHdc() {
+            return measurementHdc;
+        }
+
+        @Override
+        public String getName() {
+            return logicalFontData.getName();
+        }
+
+        @Override
+        public int getAscent() {
+            return ascent;
+        }
+
+        @Override
+        public int getDescent() {
+            return descent;
+        }
+
+        @Override
+        public int getLineGap() {
+            return lineGap;
+        }
+
+        @Override
+        public int getCharacterBodyHeight() {
+            return characterBodyHeight;
+        }
+
+        @Override
+        public int getCellHeight() {
+            return cellHeight;
+        }
+
+        @Override
+        public boolean isBold() {
+            return metrics.isBold();
+        }
+
+        @Override
+        public boolean isItalic() {
+            return metrics.italic();
+        }
 
         @Override
         public int[] getCharacterPositions(String text) {
@@ -303,8 +342,15 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface {
             return positions;
         }
 
-        @Override public boolean isBold() { return data.isBold(); }
-        @Override public boolean isItalic() { return data.isItalic(); }
+        @Override
+        public boolean isBold() {
+            return data.isBold();
+        }
+
+        @Override
+        public boolean isItalic() {
+            return data.isItalic();
+        }
 
         @Override
         public int getCharPairWidth(char first, char second) {
@@ -314,8 +360,13 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface {
             return Math.round(data.getSize() * 0.6f);
         }
 
-        public IFontRef getBackendRef() { return backendRef; }
-        public LogicalFontData getLogicalFontData() { return data; }
+        public IFontRef getBackendRef() {
+            return backendRef;
+        }
+
+        public LogicalFontData getLogicalFontData() {
+            return data;
+        }
     }
 
     // =========================================================================
@@ -416,7 +467,7 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface {
         }
 
         try {
-            d2dSurface = new D2D_DrawingSurface(getHwnd(), width, height, defaultFontData);
+            d2dSurface = new D2D_DrawingSurface2(getHwnd(), width, height, defaultFontData);
             d2dSurfaceValid = true;
 
             // Rebind all wrapper fonts to D2D backend
@@ -897,7 +948,7 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface {
     // Surface Access
     // =========================================================================
 
-    public D2D_DrawingSurface getD2DSurface() {
+    public D2D_DrawingSurface2 getD2DSurface() {
         return d2dSurface;
     }
 

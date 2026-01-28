@@ -1,7 +1,6 @@
 package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
-import com.sodol.japp.ui.DS_Canvas;
 import com.sodol.japp.ui.IDrawingSurface;
 
 public class StructuralBlock extends TextBlock {

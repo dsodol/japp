@@ -2,7 +2,7 @@ package com.sodol.japp.ui.d2d;
 
 import com.sodol.infra.windows.D2D1;
 import com.sodol.infra.windows.DWrite;
-import com.sodol.japp.ui.IDrawingSurface;
+import com.sodol.japp.ui.IDrawingSurface2;
 import com.sodol.japp.ui.IFontRef;
 import com.sodol.japp.ui.LogicalFontData;
 
@@ -18,7 +18,7 @@ import java.util.Map;
  * This class manages the render target lifecycle and provides
  * all drawing operations needed by IDrawingSurface.</p>
  */
-public class D2D_DrawingSurface implements IDrawingSurface {
+public class D2D_DrawingSurface2 implements IDrawingSurface2 {
 
     // D2D resources
     private MemorySegment pD2DFactory;
@@ -56,12 +56,12 @@ public class D2D_DrawingSurface implements IDrawingSurface {
     /**
      * Creates a D2D drawing surface.
      *
-     * @param hwnd window handle for the render target
-     * @param width initial width
-     * @param height initial height
+     * @param hwnd            window handle for the render target
+     * @param width           initial width
+     * @param height          initial height
      * @param defaultFontData default font specification
      */
-    public D2D_DrawingSurface(long hwnd, int width, int height, LogicalFontData defaultFontData) {
+    public D2D_DrawingSurface2(long hwnd, int width, int height, LogicalFontData defaultFontData) {
         this.physicalWidth = width;
         this.physicalHeight = height;
         this.canvasWidth = width;

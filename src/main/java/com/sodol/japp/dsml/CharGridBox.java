@@ -1,7 +1,5 @@
 package com.sodol.japp.dsml;
 
-import com.sodol.infra.windows.GDI32;
-import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
 
 public class CharGridBox {
