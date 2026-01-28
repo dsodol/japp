@@ -9,6 +9,8 @@ import org.jsoup.nodes.Node;
 public class HardPar extends StructuralBlock {
     public HardPar(StructuralBlock parent) {
         super(parent);
+        this.indents.top = getFontRef().getCharacterBodyHeight() / 2;
+        this.indents.bottom = getFontRef().getCharacterBodyHeight() / 2;
     }
 
     @Override

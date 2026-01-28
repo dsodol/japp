@@ -26,6 +26,8 @@ public interface IDrawingSurface {
 
     void drawLine(int x1, int y1, int x2, int y2, int colorRef);
 
+    void drawRect(int x, int y, int width, int height, int lineWidth, int colorRef);
+
     void drawChar(int x, int y, char c, int colorRef, IFontRef fontRef);
 
     void drawText(int x, int y, String s, int colorRef, IFontRef fontRef);

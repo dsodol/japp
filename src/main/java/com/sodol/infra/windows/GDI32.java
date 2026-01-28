@@ -22,9 +22,13 @@ public final class GDI32 {
     public static final int LOGPIXELSY = 90;  // Vertical DPI
 
     // Stock object constants for GetStockObject
+    public static final int NULL_BRUSH = 5;
     public static final int NULL_PEN = 8;
     public static final int DC_BRUSH = 18;
     public static final int DC_PEN = 19;
+
+    // Pen style constants for CreatePen
+    public static final int PS_SOLID = 0;
 
     // SetDCPenColor special value
     public static final int CLR_INVALID = 0xFFFFFFFF;
@@ -191,6 +195,7 @@ public final class GDI32 {
     private static final MethodHandle getCharacterPlacementW;
     private static final MethodHandle getTextMetricsW;
     private static final MethodHandle setBkMode;
+    private static final MethodHandle createPen;
 
     static {
         GDI32_LIB = SymbolLookup.libraryLookup("gdi32", Arena.global());
@@ -420,6 +425,17 @@ public final class GDI32 {
                         ValueLayout.JAVA_INT    // mode
                 )
         );
+
+        // HPEN CreatePen(int iStyle, int cWidth, COLORREF color)
+        createPen = LINKER.downcallHandle(
+                GDI32_LIB.find("CreatePen").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.ADDRESS,    // HPEN return
+                        ValueLayout.JAVA_INT,   // iStyle (e.g. PS_SOLID)
+                        ValueLayout.JAVA_INT,   // cWidth (pen width in pixels)
+                        ValueLayout.JAVA_INT    // color (COLORREF)
+                )
+        );
     }
 
     private GDI32() {}
@@ -589,6 +605,23 @@ public final class GDI32 {
             return result != 0;
         } catch (Throwable t) {
             throw new RuntimeException("DeleteObject failed", t);
+        }
+    }
+
+    /**
+     * Create a logical pen with specified style, width, and color.
+     * The caller must delete the pen with {@link #DeleteObject} when done.
+     *
+     * @param style Pen style (e.g. {@link #PS_SOLID})
+     * @param width Pen width in pixels
+     * @param color Color as COLORREF (0x00BBGGRR)
+     * @return Handle to the created pen
+     */
+    public static MemorySegment CreatePen(int style, int width, int color) {
+        try {
+            return (MemorySegment) createPen.invokeExact(style, width, color);
+        } catch (Throwable t) {
+            throw new RuntimeException("CreatePen failed", t);
         }
     }
 

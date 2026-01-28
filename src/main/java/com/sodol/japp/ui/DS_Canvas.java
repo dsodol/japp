@@ -418,6 +418,36 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
         GDI32.LineTo(currentHdc, x2, y2);
     }
 
+    // =========================================================================
+    // Draw Rectangle (outline only)
+    // =========================================================================
+
+    private void drawRectImpl(int x, int y, int width, int height, int lineWidth, int colorRef) {
+        if (currentHdc == null) return;
+
+        MemorySegment pen = GDI32.CreatePen(GDI32.PS_SOLID, lineWidth, colorRef);
+        MemorySegment previousPen = GDI32.SelectObject(currentHdc, pen);
+
+        MemorySegment nullBrush = GDI32.GetStockObject(GDI32.NULL_BRUSH);
+        GDI32.SelectObject(currentHdc, nullBrush);
+
+        // +1 because GDI32.Rectangle excludes right/bottom edge
+        GDI32.Rectangle(currentHdc, x, y, x + width + 1, y + height + 1);
+
+        GDI32.SelectObject(currentHdc, previousPen);
+        GDI32.DeleteObject(pen);
+    }
+
+    /**
+     * Draw a rectangle outline with explicit color and line width.
+     *
+     * @param lineWidth Line width in pixels
+     * @param colorRef  Color in COLORREF format (use {@link GDI32#RGB(int, int, int)})
+     */
+    @Override
+    public void drawRect(int x, int y, int width, int height, int lineWidth, int colorRef) {
+        drawRectImpl(x, y, width, height, lineWidth, colorRef);
+    }
 
     /**
      * Get full font metrics using specified FontRef.

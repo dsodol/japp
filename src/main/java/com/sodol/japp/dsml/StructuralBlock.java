@@ -8,7 +8,9 @@ public class StructuralBlock extends TextBlock {
     // the border is functional and not just for debugging.
     protected boolean showBorder = true;
 
-    protected int indent;
+    //protected int indent;
+
+    protected Indents indents = new Indents();
 
     public StructuralBlock(StructuralBlock parent) {
         super(parent);
@@ -22,37 +24,138 @@ public class StructuralBlock extends TextBlock {
         return child;
     }
 
+    protected int getBorderLeftW() {
+        if (showBorder) {
+            return getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin();
+        } else {
+            return 0;
+        }
+    }
+
+    protected int getBorderRightW() {
+        if (showBorder) {
+            return getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin();
+        } else {
+            return 0;
+        }
+    }
+
+    protected int getBorderTopH() {
+        if (showBorder) {
+            return getDocument().getBorderLineThickness() + getDocument().getBorderTitleHeight();
+        } else {
+            return 0;
+        }
+    }
+
+    protected int getBorderBottomH() {
+        if (showBorder) {
+            return getDocument().getBorderLineThickness() + getDocument().getBottomBorderMargin();
+        } else {
+            return 0;
+        }
+    }
+
+    protected int getEffectiveLeftIndent() {
+        return indents.left + getBorderLeftW();
+    }
+
+    protected int getEffectiveRightIndent() {
+        return indents.right + getBorderRightW();
+    }
+
+    protected int getEffectiveTopIndent() {
+        return indents.top + getBorderTopH();
+    }
+
+    protected int getEffectiveBottomIndent() {
+        return indents.bottom + getBorderBottomH();
+    }
+
+
+    @Override
+    protected void calcMinWidth(RenderContext rc) {
+
+        minWidth = getEffectiveLeftIndent() + getEffectiveRightIndent();
+
+        for (TextBlock child : children) {
+            child.calcMinWidth(rc);
+            if (child.minWidth > minWidth) {
+                minWidth = child.minWidth;
+            }
+        }
+
+    }
+
+    @Override
+    public RenderContext doCalcDimensions(RenderContext rc) {
+
+        // that's the available width as specified by the parent
+        int w = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
+
+        if (w < minWidth) {
+            w = minWidth;
+        }
+
+        this.width = w;
+
+        this.height = 0;
+
+        int leftIndent = getEffectiveLeftIndent();
+        int rightIndent = getEffectiveRightIndent();
+
+        rc.pushLeft(leftIndent);
+        rc.pushRight(rightIndent);
+
+        rc.y += getEffectiveTopIndent();
+        this.height += getEffectiveTopIndent();
+
+        for (TextBlock child : children) {
+            //int childStartY = rc.y;
+            child.doCalcDimensions(rc);
+            height += child.getHeight();
+
+            //if (rc.mouseY >= 0 && rc.mouseY >= childStartY && rc.mouseY < childStartY + child.getHeight()) {
+            //    rc.mousePath.add(child);
+            //}
+
+            //rc.y += child.getHeight();
+        }
+
+        this.height += getEffectiveBottomIndent();
+        rc.y += getEffectiveBottomIndent();
+
+        rc.leftIndent.pop();
+        rc.rightIndent.pop();
+
+        return rc;
+    }
+
 
     @Override
     void render(RenderContext rc) {
 
-        int childIndent = indent;
-
         if (showBorder) {
             drawBlockBorder(rc);
-            rc.y += getDocument().getBorderLineThickness() + getDocument().getBorderTitleHeight();
-            childIndent = childIndent + getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin();
-            rc.pushLeft(childIndent);
-            rc.pushRight(getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin());
-        } else {
-            if (indent > 0) {
-                rc.pushLeft(indent);
-            }
         }
+
+        int leftIndent = getEffectiveLeftIndent();
+        int rightIndent = getEffectiveRightIndent();
+
+        rc.pushLeft(leftIndent);
+        rc.pushRight(rightIndent);
+
+        rc.y += getEffectiveTopIndent();
 
         for (TextBlock child : children) {
             child.render(rc);
         }
 
-        if (showBorder) {
-            rc.leftIndent.pop();
-            rc.rightIndent.pop();
-            rc.y += getDocument().getBorderLineThickness() + getDocument().getBottomBorderMargin();
-        } else {
-            if (indent > 0) {
-                rc.leftIndent.pop();
-            }
-        }
+        rc.y += getEffectiveBottomIndent();
+
+        rc.leftIndent.pop();
+        rc.rightIndent.pop();
+
     }
 
     public void drawBlockBorder(RenderContext rc) {
@@ -101,103 +204,13 @@ public class StructuralBlock extends TextBlock {
     }
 
 
-    @Override
-    public RenderContext doCalcDimensions(RenderContext rc) {
-
-        int w = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
-
-        if (w < minWidth) {
-            w = minWidth;
-        }
-
-        this.width = w;
-
-        this.height = 0;
-
-        // Save rc.y so the parent's rc.y += child.getHeight() is the sole advancement.
-        // Internally we use rc.y for position tracking (hitTestMouse needs it),
-        // but restore before returning to avoid double-counting.
-        int savedY = rc.y;
-
-        int childIndent = indent;
-
-        if (showBorder) {
-            childIndent = childIndent + getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin();
-            rc.pushLeft(childIndent);
-            rc.pushRight(getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin());
-            rc.y += getDocument().getBorderLineThickness() + getDocument().getBorderTitleHeight();
-        } else {
-            if (indent > 0) {
-                rc.pushLeft(indent);
-            }
-        }
-
-        for (TextBlock child : children) {
-            int childStartY = rc.y;
-            child.doCalcDimensions(rc);
-            height += child.getHeight();
-
-            if (rc.mouseY >= 0 && rc.mouseY >= childStartY && rc.mouseY < childStartY + child.getHeight()) {
-                rc.mousePath.add(child);
-            }
-
-            rc.y += child.getHeight();
-        }
-
-        if (showBorder) {
-            this.height += getBorderH();
-            rc.leftIndent.pop();
-            rc.rightIndent.pop();
-        } else {
-            if (indent > 0) {
-                rc.leftIndent.pop();
-            }
-        }
-
-        rc.y = savedY;
-
-        return rc;
-    }
-
     protected int getBorderW() {
-        return getDocument().getBorderLineThickness() * 2 + getDocument().getLeftBorderMargin() + getDocument().getRightBorderMargin();
+        return getBorderLeftW() + getBorderRightW();
     }
 
     protected int getBorderH() {
-        return getDocument().getBorderLineThickness() * 2 + getDocument().getBorderTitleHeight() + getDocument().getBottomBorderMargin();
+        return getBorderTopH() + getBorderBottomH();
     }
 
-    @Override
-    protected void calcMinWidth(RenderContext rc) {
-
-        minWidth = indent;
-
-        for (TextBlock child : children) {
-            child.calcMinWidth(rc);
-            if (child.minWidth > minWidth) {
-                minWidth = child.minWidth;
-            }
-        }
-
-        if (showBorder) {
-            minWidth += getBorderW();
-        }
-
-
-    }
-
-
-/*
-    @Override
-    protected void calcMinDimensions() {
-        super.calcMinDimensions();
-
-        if (showBorder) {
-            minHeight += getBorderH();
-        }
-
-        calcMinWidth();
-    }
-*/
 
 }

@@ -8,7 +8,7 @@ public class UnorderedList extends StructuralBlock {
 
     public UnorderedList(StructuralBlock parent) {
         super(parent);
-        indent = 50;
+        this.indents.left = getFontRef().getTextWidth("WW");
     }
 
     protected void parse(Element el, LogicalFontData fontData) {
