@@ -4,7 +4,7 @@ import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.LogicalFontData;
 
-public class CodeBlock extends StructuralBlock {
+public class CodeBlock extends ContinuousSemanticBlock {
 
     protected String language;  // e.g., "python", "java" — for future use
 

@@ -27,7 +27,7 @@ import java.util.List;
  */
 
 
-public class Document extends StructuralBlock {
+public class Document extends StructuredSemanticBlock {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected final DsmlIdGenerator dsmlIdGenerator = new DsmlIdGenerator();

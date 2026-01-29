@@ -1,0 +1,39 @@
+package com.sodol.japp.dsml;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.invoke.MethodHandles;
+
+/**
+ * Base class for semantic content blocks.
+ *
+ * Semantic blocks represent meaningful content containers (as opposed to
+ * structural organizing blocks like ListBlock or ListItem).
+ *
+ * Subclasses define what children they allow via isAllowedChild().
+ */
+public abstract class SemanticBlock extends StructuralBlock {
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    public SemanticBlock(StructuralBlock parent) {
+        super(parent);
+    }
+
+    /**
+     * Returns true if the given child block is allowed in this semantic block.
+     * Subclasses override to define their containment rules.
+     */
+    protected abstract boolean isAllowedChild(TextBlock child);
+
+    @Override
+    protected TextBlock add(TextBlock child) {
+        if (!isAllowedChild(child)) {
+            log.warn("Cannot add {} to {}",
+                child.getClass().getSimpleName(),
+                this.getClass().getSimpleName());
+            return null;
+        }
+        return super.add(child);
+    }
+}

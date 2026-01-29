@@ -8,7 +8,7 @@ import org.eclipse.swt.graphics.FontData;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 
-public class HardPar extends StructuralBlock {
+public class HardPar extends ContinuousSemanticBlock {
     public HardPar(StructuralBlock parent) {
         super(parent);
         this.indents.top = getFontRef().getCharacterBodyHeight() / 2;

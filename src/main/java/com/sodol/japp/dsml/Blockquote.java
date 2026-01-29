@@ -6,7 +6,7 @@ import com.vladsch.flexmark.ast.Paragraph;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 
-public class Blockquote extends StructuralBlock {
+public class Blockquote extends StructuredSemanticBlock {
     public Blockquote(StructuralBlock parent) {
         super(parent);
         //this.backgroundColor = GDI32.RGB(200, 200, 200);

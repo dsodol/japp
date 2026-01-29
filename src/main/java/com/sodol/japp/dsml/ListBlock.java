@@ -1,6 +1,9 @@
 package com.sodol.japp.dsml;
 
 import com.sodol.japp.ui.LogicalFontData;
+import com.vladsch.flexmark.ast.BulletList;
+import com.vladsch.flexmark.ast.OrderedList;
+import com.vladsch.flexmark.ast.Paragraph;
 
 import java.util.List;
 
@@ -17,10 +20,39 @@ public abstract class ListBlock extends StructuralBlock {
 
     public void parseMarkdown(com.vladsch.flexmark.util.ast.Node node, LogicalFontData fontData) {
         for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-            if (child instanceof com.vladsch.flexmark.ast.ListItem) {
+            if (child instanceof com.vladsch.flexmark.ast.ListItem listItemNode) {
                 ListItem item = createItem();
-                item.setText(extractPlainText(child));
+                parseListItemContent(item, listItemNode, fontData);
             }
+        }
+    }
+
+    /**
+     * Parse the content of a flexmark ListItem into our ListItem.
+     * Handles text content (Paragraph) and nested lists (BulletList/OrderedList).
+     */
+    protected void parseListItemContent(ListItem item, com.vladsch.flexmark.ast.ListItem listItemNode, LogicalFontData fontData) {
+        for (com.vladsch.flexmark.util.ast.Node child = listItemNode.getFirstChild(); child != null; child = child.getNext()) {
+            if (child instanceof Paragraph) {
+                // Text content goes into the item's ownContent
+                // Iterate through Paragraph's children (inline nodes)
+                for (com.vladsch.flexmark.util.ast.Node inlineNode = child.getFirstChild();
+                     inlineNode != null;
+                     inlineNode = inlineNode.getNext()) {
+                    item.softPar.parseMarkdownNode(inlineNode, fontData);
+                }
+            } else if (child instanceof BulletList) {
+                // Nested bulleted list
+                BulletedList nestedList = new BulletedList(item);
+                nestedList.parseMarkdown(child, fontData);
+                item.setChildList(nestedList);
+            } else if (child instanceof OrderedList) {
+                // Nested numbered list
+                NumberedList nestedList = new NumberedList(item);
+                nestedList.parseMarkdown(child, fontData);
+                item.setChildList(nestedList);
+            }
+            // Other content types (CodeBlock, Blockquote) could be handled here in the future
         }
     }
 
