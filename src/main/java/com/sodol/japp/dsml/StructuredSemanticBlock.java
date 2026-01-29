@@ -21,6 +21,7 @@ public class StructuredSemanticBlock extends SemanticBlock {
         return child instanceof HardPar
             || child instanceof ListBlock
             || child instanceof CodeBlock
-            || child instanceof Blockquote;
+            || child instanceof Blockquote
+            || child instanceof FootnoteDefinition;
     }
 }

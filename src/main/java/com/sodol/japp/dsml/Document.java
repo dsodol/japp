@@ -5,6 +5,7 @@ import com.sodol.japp.ui.IFontRef;
 
 import com.sodol.japp.ui.LogicalFontData;
 import com.vladsch.flexmark.ast.*;
+import com.vladsch.flexmark.ext.footnotes.FootnoteExtension;
 import com.vladsch.flexmark.parser.Parser;
 import com.vladsch.flexmark.util.ast.Node;
 import org.jsoup.Jsoup;
@@ -165,7 +166,9 @@ public class Document extends StructuredSemanticBlock {
     }
 
     public void parseMarkdown(String markdown) {
-        Parser parser = Parser.builder().build();
+        Parser parser = Parser.builder()
+                .extensions(List.of(FootnoteExtension.create()))
+                .build();
         com.vladsch.flexmark.util.ast.Document doc = parser.parse(markdown);
 
         log.info(doc.getChars().unescape());
@@ -197,6 +200,9 @@ public class Document extends StructuredSemanticBlock {
         } else if (node instanceof IndentedCodeBlock) {
             CodeBlock codeBlock = new CodeBlock(this);
             codeBlock.parseMarkdown(node, fontData);
+        } else if (node instanceof com.vladsch.flexmark.ext.footnotes.FootnoteBlock fb) {
+            FootnoteDefinition def = new FootnoteDefinition(this, fb);
+            def.parseMarkdown(node, fontData);
         } else {
             String text = extractPlainText(node);
             if (!text.isEmpty()) {
