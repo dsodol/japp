@@ -32,8 +32,8 @@ public class GdiOffscreenDrawingSurface extends GdiDrawingSurface {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private final MemorySegment memDC;
-    private final GDI32.DIBSectionResult dibResult;
-    private final MemorySegment previousBitmap;
+    private GDI32.DIBSectionResult dibResult;
+    private MemorySegment previousBitmap;
 
     /**
      * Create an offscreen drawing surface.
@@ -78,6 +78,34 @@ public class GdiOffscreenDrawingSurface extends GdiDrawingSurface {
      */
     public void beginPaint() {
         startFrame(memDC);
+    }
+
+    /**
+     * Resize the backing bitmap. Deselects the current bitmap, deletes it,
+     * creates a new DIB section at the requested size, and selects it into the DC.
+     * All registered fonts remain valid — they are independent of the selected bitmap.
+     *
+     * @param width  New width in pixels
+     * @param height New height in pixels
+     */
+    public void resize(int width, int height) {
+        // Deselect current bitmap and delete it
+        GDI32.SelectObject(memDC, previousBitmap);
+        GDI32.DeleteObject(dibResult.bitmap());
+
+        // Create new DIB section (negative height = top-down)
+        this.dibResult = GDI32.CreateDIBSection(memDC, width, -height, arena);
+        if (dibResult == null) {
+            throw new RuntimeException("CreateDIBSection failed during resize for " + width + "x" + height);
+        }
+
+        this.previousBitmap = GDI32.SelectObject(memDC, dibResult.bitmap());
+        GDI32.SetBkMode(memDC, GDI32.TRANSPARENT);
+
+        setPhysicalWidth(width);
+        setPhysicalHeight(height);
+
+        log.debug("GdiOffscreenDrawingSurface resized to {}x{}", width, height);
     }
 
     /**
