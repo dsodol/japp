@@ -8,14 +8,18 @@ public class LogicalFontData {
 
     protected boolean isBold;
     protected boolean isItalic;
+    protected boolean isUnderline;
 
     protected int size;
+    protected int color;
 
     public LogicalFontData(LogicalFontData src) {
         this.name = src.getName();
         this.size = src.getSize();
         this.isBold = src.isBold();
         this.isItalic = src.isItalic();
+        this.isUnderline = src.isUnderline();
+        this.color = src.getColor();
     }
 
     public LogicalFontData(String name, int size) {
@@ -46,6 +50,24 @@ public class LogicalFontData {
         return this;
     }
 
+    public boolean isUnderline() {
+        return isUnderline;
+    }
+
+    public LogicalFontData setUnderline(boolean underline) {
+        isUnderline = underline;
+        return this;
+    }
+
+    public int getColor() {
+        return color;
+    }
+
+    public LogicalFontData setColor(int color) {
+        this.color = color;
+        return this;
+    }
+
     public LogicalFontData setSize(int size) {
         this.size = size;
         return this;
@@ -63,12 +85,13 @@ public class LogicalFontData {
     public boolean equals(Object o) {
         if (o == null || getClass() != o.getClass()) return false;
         LogicalFontData that = (LogicalFontData) o;
-        return isBold == that.isBold && isItalic == that.isItalic && size == that.size && Objects.equals(name, that.name);
+        return isBold == that.isBold && isItalic == that.isItalic && isUnderline == that.isUnderline
+                && size == that.size && color == that.color && Objects.equals(name, that.name);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(name, isBold, isItalic, size);
+        return Objects.hash(name, isBold, isItalic, isUnderline, size, color);
     }
 
     @Override
@@ -77,7 +100,9 @@ public class LogicalFontData {
                 "isBold=" + isBold +
                 ", name='" + name + '\'' +
                 ", isItalic=" + isItalic +
+                ", isUnderline=" + isUnderline +
                 ", size=" + size +
+                ", color=" + color +
                 '}';
     }
 }

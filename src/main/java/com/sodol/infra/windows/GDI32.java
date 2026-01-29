@@ -520,6 +520,21 @@ public final class GDI32 {
      * @return HFONT handle, or NULL on failure
      */
     public static MemorySegment CreateFontW(int height, String faceName, int weight, boolean italic, Arena arena) {
+        return CreateFontW(height, faceName, weight, italic, false, arena);
+    }
+
+    /**
+     * Create a logical font with the specified characteristics.
+     *
+     * @param height     Font height in pixels. Positive = cell height, Negative = character body height (em).
+     * @param faceName   Font family name (e.g., "Consolas", "Segoe UI")
+     * @param weight     Font weight (FW_NORMAL, FW_BOLD, etc.)
+     * @param italic     True for italic
+     * @param underline  True for underline
+     * @param arena      Arena for allocating font name string
+     * @return HFONT handle, or NULL on failure
+     */
+    public static MemorySegment CreateFontW(int height, String faceName, int weight, boolean italic, boolean underline, Arena arena) {
         try {
             // Convert font name to wide string (UTF-16LE)
             MemorySegment fontName = arena.allocate((faceName.length() + 1) * 2L);
@@ -534,7 +549,7 @@ public final class GDI32 {
                     0,                      // cOrientation
                     weight,                 // cWeight
                     italic ? 1 : 0,         // bItalic
-                    0,                      // bUnderline
+                    underline ? 1 : 0,      // bUnderline
                     0,                      // bStrikeOut
                     DEFAULT_CHARSET,        // iCharSet
                     OUT_TT_PRECIS,          // iOutPrecision (prefer TrueType)

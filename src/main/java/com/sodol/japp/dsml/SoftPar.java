@@ -317,6 +317,13 @@ public class SoftPar extends StructuralBlock {
             for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
                 parseMarkdownNode(child, boldFont);
             }
+        } else if (node instanceof Link) {
+            LogicalFontData linkFont = new LogicalFontData(fontData)
+                    .setColor(GDI32.RGB(0, 0, 238))
+                    .setUnderline(true);
+            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
+                parseMarkdownNode(child, linkFont);
+            }
         } else if (node instanceof SoftLineBreak) {
             TextRun textRun = new TextRun(this);
             textRun.setLogicalFontData(fontData);
@@ -489,7 +496,7 @@ public class SoftPar extends StructuralBlock {
 
                 //canvas.setFont(fontRef);
                 //canvas.setTextColor(GDI32.RGB(0, 0, 0));
-                canvas.drawChar(x, drawY, ch, GDI32.RGB(0, 0, 0), fontRef);
+                canvas.drawChar(x, drawY, ch, fontRef.getColor(), fontRef);
             }
 
             public IFontRef getFontRef() {

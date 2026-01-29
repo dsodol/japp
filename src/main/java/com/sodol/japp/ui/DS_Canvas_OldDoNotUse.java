@@ -267,6 +267,11 @@ public class DS_Canvas_OldDoNotUse extends Canvas implements IDrawingSurface {
         }
 
         @Override
+        public int getColor() {
+            return logicalFontData.getColor();
+        }
+
+        @Override
         public int getTextWidth(String s) {
             if (s == null || s.isEmpty()) return 0;
             char[] chars = s.toCharArray();
