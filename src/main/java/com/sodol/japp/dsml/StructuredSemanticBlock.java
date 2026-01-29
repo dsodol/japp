@@ -23,6 +23,7 @@ public class StructuredSemanticBlock extends SemanticBlock {
             || child instanceof CodeBlock
             || child instanceof Blockquote
             || child instanceof FootnoteDefinition
-            || child instanceof Table;
+            || child instanceof Table
+            || child instanceof HorizontalRule;
     }
 }

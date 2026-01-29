@@ -208,6 +208,8 @@ public class Document extends StructuredSemanticBlock {
         } else if (node instanceof TableBlock) {
             Table table = new Table(this);
             table.parseMarkdown(node, fontData);
+        } else if (node instanceof ThematicBreak) {
+            new HorizontalRule(this);
         } else {
             String text = extractPlainText(node);
             if (!text.isEmpty()) {

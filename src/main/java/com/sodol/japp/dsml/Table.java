@@ -39,7 +39,6 @@ public class Table extends StructuralBlock {
 
     public Table(StructuralBlock parent) {
         super(parent);
-        this.showBorder = false;
         this.indents.top = getFontRef().getCharacterBodyHeight() / 2;
         this.indents.bottom = getFontRef().getCharacterBodyHeight() / 2;
     }

@@ -28,7 +28,6 @@ public class TableRow extends StructuralBlock {
     public TableRow(Table parent, boolean isHeaderRow) {
         super(parent);
         this.isHeaderRow = isHeaderRow;
-        this.showBorder = false;
     }
 
     public void parseMarkdown(Node node, LogicalFontData fontData, List<TableColumn> columns) {

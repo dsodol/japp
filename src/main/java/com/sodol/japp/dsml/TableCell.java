@@ -32,7 +32,6 @@ public class TableCell extends StructuralBlock {
         this.isHeader = isHeader;
         this.alignment = TableColumn.Alignment.LEFT;
         this.wordWrapEnabled = true;
-        this.showBorder = false;
 
         this.contentIndents.left = CELL_PADDING;
         this.contentIndents.right = CELL_PADDING;
