@@ -300,4 +300,9 @@ public class D2D_FontRef implements IFontRef {
     public int getTextWidth(String s) {
         return 0;
     }
+
+    @Override
+    public LogicalFontData getTargetLogicalFontData() {
+        return null;
+    }
 }

@@ -46,7 +46,7 @@ public interface IFontRef extends IFontStyle {
     int getCharPairWidth(char first, char second);
 
     int getTextWidth(String s);
-    
+
     // ========================================================================
     // Style
     // ========================================================================
@@ -54,5 +54,7 @@ public interface IFontRef extends IFontStyle {
     boolean isBold();
 
     boolean isItalic();
+
+    LogicalFontData getTargetLogicalFontData();
 
 }

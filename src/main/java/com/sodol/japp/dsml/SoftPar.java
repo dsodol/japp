@@ -297,8 +297,8 @@ public class SoftPar extends StructuralBlock {
             String chars = text.getChars().toString();
             if (!chars.isEmpty()) {
                 TextRun textRun = new TextRun(this);
-                textRun.setLogicalFontData(fontData);
                 textRun.append(chars);
+                textRun.setLogicalFontData(fontData);
             }
         } else if (node instanceof Code code) {
             String literal = code.getText().toString();
@@ -433,7 +433,7 @@ public class SoftPar extends StructuralBlock {
             }
             for (int i = 0; i < length; i++) {
                 char ch = getTextRun().getStringBuilder().charAt(i);
-                CharBox box = new CharBox(ch, fontRef);
+                CharBox box = new CharBox(ch, textRun.getFontRef());
                 lastCharBox = box;
                 if (previousCharBox != null) {
                     previousCharBox.setNext(box);

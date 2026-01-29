@@ -246,6 +246,11 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface2 {
         public int getTextWidth(String s) {
             return 0;
         }
+
+        @Override
+        public LogicalFontData getTargetLogicalFontData() {
+            return null;
+        }
     }
 
     // =========================================================================
@@ -376,6 +381,11 @@ public class DS_Canvas2 extends DS_CanvasBase implements IDrawingSurface2 {
         @Override
         public int getTextWidth(String s) {
             return 0;
+        }
+
+        @Override
+        public LogicalFontData getTargetLogicalFontData() {
+            return null;
         }
     }
 

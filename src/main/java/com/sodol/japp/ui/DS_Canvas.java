@@ -287,7 +287,12 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
                 GDI32.DeleteObject(hFont);
             }
         }
-    }
+
+        @Override
+        public LogicalFontData getTargetLogicalFontData() {
+            return logicalFontData;
+        }
+    } // FontRef
 
     private final Map<LogicalFontData, FontRef> fontIndex = new HashMap<>();
 

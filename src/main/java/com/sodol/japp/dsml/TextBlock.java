@@ -2,14 +2,21 @@ package com.sodol.japp.dsml;
 
 import com.sodol.japp.ui.IFontRef;
 import com.sodol.japp.ui.LogicalFontData;
+import com.vladsch.flexmark.html.HtmlRenderer;
 import com.vladsch.flexmark.util.ast.Node;
+import org.jsoup.Jsoup;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
 public class TextBlock {
+
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected final List<TextBlock> children = new ArrayList<>();
 
@@ -270,33 +277,13 @@ public class TextBlock {
     }
 
     protected static String extractPlainText(Node node) {
-        StringBuilder sb = new StringBuilder();
-        collectPlainText(node, sb);
-        return sb.toString().trim();
-    }
-
-    private static void collectPlainText(Node node, StringBuilder sb) {
-        if (node instanceof com.vladsch.flexmark.ast.Text) {
-            sb.append(((com.vladsch.flexmark.ast.Text) node).getChars());
-        } else if (node instanceof com.vladsch.flexmark.ast.Code) {
-            sb.append(((com.vladsch.flexmark.ast.Code) node).getText());
-        } else if (node instanceof com.vladsch.flexmark.ast.SoftLineBreak) {
-            sb.append(' ');
-        } else if (node instanceof com.vladsch.flexmark.ast.FencedCodeBlock fcb) {
-            sb.append(fcb.getContentChars());
-        } else if (node instanceof com.vladsch.flexmark.ast.IndentedCodeBlock icb) {
-            sb.append(icb.getContentChars());
-        } else if (node.getFirstChild() != null) {
-            for (Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                collectPlainText(child, sb);
-            }
-        } else {
-            // No children, no explicit handler — fallback to raw chars
-            sb.append(node.getChars());
-        }
+        String html = HtmlRenderer.builder().build().render(node);
+        String s = Jsoup.parse(html).outerHtml();
+        log.info("{} -> {}", node, s);
+        return s;
     }
 
     public void processReadOnlyInput(InputData inputData) {
-        
+
     }
 }
