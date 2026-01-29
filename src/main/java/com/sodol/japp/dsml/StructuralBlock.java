@@ -13,6 +13,7 @@ public class StructuralBlock extends TextBlock {
     //protected int indent;
 
     protected Indents indents = new Indents();
+    protected Indents contentIndents = new Indents();
 
     public StructuralBlock(StructuralBlock parent) {
         super(parent);
@@ -106,8 +107,8 @@ public class StructuralBlock extends TextBlock {
         int leftIndent = getEffectiveLeftIndent();
         int rightIndent = getEffectiveRightIndent();
 
-        rc.pushLeft(leftIndent);
-        rc.pushRight(rightIndent);
+        rc.pushLeft(leftIndent + contentIndents.left);
+        rc.pushRight(rightIndent + contentIndents.right);
 
         rc.y += getEffectiveTopIndent();
         this.height += getEffectiveTopIndent();
@@ -148,8 +149,8 @@ public class StructuralBlock extends TextBlock {
         int leftIndent = getEffectiveLeftIndent();
         int rightIndent = getEffectiveRightIndent();
 
-        rc.pushLeft(leftIndent);
-        rc.pushRight(rightIndent);
+        rc.pushLeft(leftIndent + contentIndents.left);
+        rc.pushRight(rightIndent + contentIndents.right);
 
         rc.y += getEffectiveTopIndent();
 
@@ -211,13 +212,9 @@ public class StructuralBlock extends TextBlock {
 
 
     public void fillBlockBackground(RenderContext rc) {
-        int x = rc.x;
+        int x = rc.x + getEffectiveLeftIndent();
 
-        if (!rc.leftIndent.isEmpty()) {
-            x += rc.leftIndent.peek();
-        }
-
-        int y = rc.y;
+        int y = rc.y + getEffectiveTopIndent();
         int w = this.getWidth();
         int h = this.getHeight();
 

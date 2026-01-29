@@ -110,7 +110,7 @@ public class Document extends StructuralBlock {
             }
             case "ul" -> {
                 HtmlWhitespaceNormalizer.normalizeBlock(el);
-                UnorderedList unorderedList = new UnorderedList(this);
+                BulletedList unorderedList = new BulletedList(this);
                 unorderedList.parse(el, fontData);
             }
             default -> {
@@ -184,8 +184,17 @@ public class Document extends StructuralBlock {
             Blockquote blockquote = new Blockquote(this);
             blockquote.parseMarkdown(node, fontData);
         } else if (node instanceof BulletList) {
-            UnorderedList list = new UnorderedList(this);
+            BulletedList list = new BulletedList(this);
             list.parseMarkdown(node, fontData);
+        } else if (node instanceof OrderedList) {
+            NumberedList list = new NumberedList(this);
+            list.parseMarkdown(node, fontData);
+        } else if (node instanceof FencedCodeBlock) {
+            CodeBlock codeBlock = new CodeBlock(this);
+            codeBlock.parseMarkdown(node, fontData);
+        } else if (node instanceof IndentedCodeBlock) {
+            CodeBlock codeBlock = new CodeBlock(this);
+            codeBlock.parseMarkdown(node, fontData);
         } else {
             String text = extractPlainText(node);
             if (!text.isEmpty()) {

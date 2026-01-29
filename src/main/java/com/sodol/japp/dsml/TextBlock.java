@@ -282,10 +282,21 @@ public class TextBlock {
             sb.append(((com.vladsch.flexmark.ast.Code) node).getText());
         } else if (node instanceof com.vladsch.flexmark.ast.SoftLineBreak) {
             sb.append(' ');
-        } else {
+        } else if (node instanceof com.vladsch.flexmark.ast.FencedCodeBlock fcb) {
+            sb.append(fcb.getContentChars());
+        } else if (node instanceof com.vladsch.flexmark.ast.IndentedCodeBlock icb) {
+            sb.append(icb.getContentChars());
+        } else if (node.getFirstChild() != null) {
             for (Node child = node.getFirstChild(); child != null; child = child.getNext()) {
                 collectPlainText(child, sb);
             }
+        } else {
+            // No children, no explicit handler — fallback to raw chars
+            sb.append(node.getChars());
         }
+    }
+
+    public void processReadOnlyInput(InputData inputData) {
+        
     }
 }
