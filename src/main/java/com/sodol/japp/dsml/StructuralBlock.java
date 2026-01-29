@@ -79,12 +79,15 @@ public class StructuralBlock extends TextBlock {
     @Override
     protected void calcMinWidth(RenderContext rc) {
 
-        minWidth = getEffectiveLeftIndent() + getEffectiveRightIndent();
+        minWidth = getEffectiveLeftIndent() + getEffectiveRightIndent() + contentIndents.left + contentIndents.right;
 
         for (TextBlock child : children) {
             child.calcMinWidth(rc);
-            if (child.minWidth > minWidth) {
-                minWidth = child.minWidth;
+
+            int w = child.minWidth + contentIndents.left + contentIndents.right;
+
+            if (w > minWidth) {
+                minWidth = w;
             }
         }
 
