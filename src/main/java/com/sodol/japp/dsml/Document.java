@@ -6,6 +6,7 @@ import com.sodol.japp.ui.IFontRef;
 import com.sodol.japp.ui.LogicalFontData;
 import com.vladsch.flexmark.ast.*;
 import com.vladsch.flexmark.ext.footnotes.FootnoteExtension;
+import com.vladsch.flexmark.ext.gfm.strikethrough.StrikethroughExtension;
 import com.vladsch.flexmark.ext.tables.TableBlock;
 import com.vladsch.flexmark.ext.tables.TablesExtension;
 import com.vladsch.flexmark.parser.Parser;
@@ -169,7 +170,7 @@ public class Document extends StructuredSemanticBlock {
 
     public void parseMarkdown(String markdown) {
         Parser parser = Parser.builder()
-                .extensions(List.of(FootnoteExtension.create(), TablesExtension.create()))
+                .extensions(List.of(FootnoteExtension.create(), TablesExtension.create(), StrikethroughExtension.create()))
                 .build();
         com.vladsch.flexmark.util.ast.Document doc = parser.parse(markdown);
 

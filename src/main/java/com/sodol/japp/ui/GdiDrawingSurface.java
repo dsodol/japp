@@ -115,6 +115,7 @@ public class GdiDrawingSurface implements IDrawingSurface {
                     weight,
                     logicalFontData.isItalic(),
                     logicalFontData.isUnderline(),
+                    logicalFontData.isStrikethrough(),
                     arena
             );
             this.color = logicalFontData.getColor();

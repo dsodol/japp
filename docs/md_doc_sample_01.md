@@ -1,2 +1,7 @@
-[a website](http://foo.bar)
+Tables can look like this:
+
+| Syntax      | Description |
+| ----------- | ----------- |
+| Header      | Title       |
+| Paragraph   | Text        |
 

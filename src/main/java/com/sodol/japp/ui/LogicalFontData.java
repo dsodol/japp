@@ -9,6 +9,7 @@ public class LogicalFontData {
     protected boolean isBold;
     protected boolean isItalic;
     protected boolean isUnderline;
+    protected boolean isStrikethrough;
 
     protected int size;
     protected int color;
@@ -19,6 +20,7 @@ public class LogicalFontData {
         this.isBold = src.isBold();
         this.isItalic = src.isItalic();
         this.isUnderline = src.isUnderline();
+        this.isStrikethrough = src.isStrikethrough();
         this.color = src.getColor();
     }
 
@@ -59,6 +61,15 @@ public class LogicalFontData {
         return this;
     }
 
+    public boolean isStrikethrough() {
+        return isStrikethrough;
+    }
+
+    public LogicalFontData setStrikethrough(boolean strikethrough) {
+        isStrikethrough = strikethrough;
+        return this;
+    }
+
     public int getColor() {
         return color;
     }
@@ -86,12 +97,13 @@ public class LogicalFontData {
         if (o == null || getClass() != o.getClass()) return false;
         LogicalFontData that = (LogicalFontData) o;
         return isBold == that.isBold && isItalic == that.isItalic && isUnderline == that.isUnderline
+                && isStrikethrough == that.isStrikethrough
                 && size == that.size && color == that.color && Objects.equals(name, that.name);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(name, isBold, isItalic, isUnderline, size, color);
+        return Objects.hash(name, isBold, isItalic, isUnderline, isStrikethrough, size, color);
     }
 
     @Override
@@ -101,6 +113,7 @@ public class LogicalFontData {
                 ", name='" + name + '\'' +
                 ", isItalic=" + isItalic +
                 ", isUnderline=" + isUnderline +
+                ", isStrikethrough=" + isStrikethrough +
                 ", size=" + size +
                 ", color=" + color +
                 '}';

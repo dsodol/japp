@@ -44,7 +44,7 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         Button wordWrapCheck = new Button(toolBar.getSectionLeft().getComposite(), SWT.CHECK);
         wordWrapCheck.setText("Word Wrap");
         wordWrapCheck.setToolTipText("Toggle word wrapping");
-        wordWrapCheck.setSelection(false);
+        wordWrapCheck.setSelection(true);
         wordWrapCheck.addListener(SWT.Selection, e -> {
             Document doc = dsmlEditorBaseWithToolbar.getEditor().getDocument();
             if (doc != null) {
@@ -64,7 +64,7 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
         Document document = new Document(dsmlEditorBaseWithToolbar.getEditor());
 
-        document.setWordWrapEnabled(false);
+        document.setWordWrapEnabled(wordWrapCheck.getSelection());
 
 
         //Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_sample.html");
@@ -74,7 +74,10 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         //    log.error("Failed to load sample file: {}", sampleFile, e);
         //}
 
-        Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_sample.md");
+        Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_ref.md");
+
+        //Path sampleFile = getApp().getWorkingDirectory().resolve("data_runtime\\md_examples\\Orion_Book_md_example.md");
+
         try {
             document.loadFromMarkdownFile(sampleFile);
         } catch (IOException e) {
@@ -90,7 +93,7 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
         dsmlEditorBaseWithToolbar.setDocument(document);
 
-        log.info("\n" + document.toHtml());
+        //log.info("\n" + document.toHtml());
 
         this.layout(true);
 
