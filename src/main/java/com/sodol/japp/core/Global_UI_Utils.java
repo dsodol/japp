@@ -1,5 +1,6 @@
 package com.sodol.japp.core;
 
+import com.sodol.japp.ui.LogicalFontData;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.*;
 import org.eclipse.swt.widgets.*;
@@ -160,6 +161,28 @@ public class Global_UI_Utils {
         }
 
         return result;
+    }
+
+    public static FontData fontDataFromLogicalFontData(LogicalFontData logicalFontData) {
+        FontData fontData = new FontData(logicalFontData.getName(), logicalFontData.getSize(), 0);
+        if (logicalFontData.isBold()) {
+            fontData.setStyle(fontData.getStyle() | SWT.BOLD);
+        }
+        if (logicalFontData.isItalic()) {
+            fontData.setStyle(fontData.getStyle() | SWT.ITALIC);
+        }
+        return fontData;
+    }
+
+    public static LogicalFontData logicalFontDataFromFontData(FontData fd) {
+        LogicalFontData logicalFontData = new LogicalFontData(fd.getName(), fd.getHeight());
+        if ((fd.getStyle() & SWT.BOLD) != 0) {
+            logicalFontData.setBold(true);
+        }
+        if ((fd.getStyle() & SWT.ITALIC) != 0) {
+            logicalFontData.setItalic(true);
+        }
+        return logicalFontData;
     }
 
     protected static int calculateFontHeight(Font font) {

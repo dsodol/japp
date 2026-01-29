@@ -8,6 +8,7 @@ import org.eclipse.swt.widgets.Composite;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.lang.foreign.MemorySegment;
 import java.lang.invoke.MethodHandles;
 
 /**
@@ -41,7 +42,8 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
 
         addListener(SWT.Paint, e -> {
             syncScrollToSurface();
-            gdiDrawingSurface.startFrame(e.gc);
+            long hdc = e.gc.prepareAndGetHandle(true);
+            gdiDrawingSurface.startFrame(MemorySegment.ofAddress(hdc));
             paint();
         });
 

@@ -1,9 +1,6 @@
 package com.sodol.japp.ui;
 
 import com.sodol.infra.windows.GDI32;
-import org.eclipse.swt.SWT;
-import org.eclipse.swt.graphics.FontData;
-import org.eclipse.swt.graphics.GC;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,7 +37,6 @@ public class GdiDrawingSurface implements IDrawingSurface {
     // =========================================================================
 
     protected MemorySegment currentHdc;
-    protected GC currentGC;
 
     // =========================================================================
     // FFM Resources
@@ -63,32 +59,8 @@ public class GdiDrawingSurface implements IDrawingSurface {
 
     }
 
-    public void startFrame(GC gc) {
-        this.currentGC = gc;
-        long hdc = currentGC.prepareAndGetHandle(true);
-        currentHdc = MemorySegment.ofAddress(hdc);
-    }
-
-    public static FontData fontDataFromLogicalFontData(LogicalFontData logicalFontData) {
-        FontData fontData = new FontData(logicalFontData.getName(), logicalFontData.getSize(), 0);
-        if (logicalFontData.isBold) {
-            fontData.setStyle(fontData.getStyle() | SWT.BOLD);
-        }
-        if (logicalFontData.isItalic) {
-            fontData.setStyle(fontData.getStyle() | SWT.ITALIC);
-        }
-        return fontData;
-    }
-
-    public static LogicalFontData logicalFontDataFromFontData(FontData fd) {
-        LogicalFontData logicalFontData = new LogicalFontData(fd.getName(), fd.getHeight());
-        if ((fd.getStyle() & SWT.BOLD) == 1) {
-            logicalFontData.setBold(true);
-        }
-        if ((fd.getStyle() & SWT.ITALIC) == 1) {
-            logicalFontData.setBold(true);
-        }
-        return logicalFontData;
+    public void startFrame(MemorySegment hdc) {
+        this.currentHdc = hdc;
     }
 
     // =========================================================================
