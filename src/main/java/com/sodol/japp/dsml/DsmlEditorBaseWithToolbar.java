@@ -4,6 +4,7 @@ import com.sodol.infra.windows.GDI32;
 import com.sodol.infra.windows.User32;
 import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.ui.DS_Canvas;
+import com.sodol.japp.ui.GdiDrawingSurface;
 import com.sodol.japp.ui.LogicalFontData;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
@@ -88,7 +89,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         setLayout(mainLayout);
 
         // 1. Toolbar (SectionedBar3)
-        toolbar = new SectionedBar3(this, DS_Canvas.fontDataFromLogicalFontData(defaultFont));
+        toolbar = new SectionedBar3(this, GdiDrawingSurface.fontDataFromLogicalFontData(defaultFont));
         toolbar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
 
         // Add Bold button to editor toolbar
