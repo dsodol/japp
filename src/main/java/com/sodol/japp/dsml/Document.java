@@ -168,6 +168,8 @@ public class Document extends StructuredSemanticBlock {
         Parser parser = Parser.builder().build();
         com.vladsch.flexmark.util.ast.Document doc = parser.parse(markdown);
 
+        log.info(doc.getChars().unescape());
+
         for (Node child = doc.getFirstChild(); child != null; child = child.getNext()) {
             parseMarkdownBlock(child, logicalFontData);
         }

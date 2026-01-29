@@ -277,8 +277,11 @@ public class TextBlock {
     }
 
     protected static String extractPlainText(Node node) {
+/*
         String html = HtmlRenderer.builder().build().render(node);
         String s = Jsoup.parse(html).outerHtml();
+*/
+        String s = node.getChars().unescape();
         log.info("{} -> {}", node, s);
         return s;
     }

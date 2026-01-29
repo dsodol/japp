@@ -322,9 +322,11 @@ public class SoftPar extends StructuralBlock {
             textRun.setLogicalFontData(fontData);
             textRun.append(" ");
         } else {
-            // Unknown inline node — recurse children
-            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, fontData);
+            String text = extractPlainText(node);
+            if (!text.isEmpty()) {
+                TextRun textRun = new TextRun(this);
+                textRun.setLogicalFontData(fontData);
+                textRun.append(text);
             }
         }
     }
@@ -575,21 +577,13 @@ public class SoftPar extends StructuralBlock {
             box.calcWidthFromPair(',');
 
 
-            // offset y
-
-/*
+            // Second pass: set yOffset for baseline alignment
             box = get(0).firstCharBox;
-            prevCharBox = null;
-
             while (box != getLast().lastCharBox) {
                 box.yOffset = ascent - box.fontRef.getAscent();
-                prevCharBox = box;
                 box = box.next;
             }
-
-            processBoxOnComplete(prevCharBox, box);
-            box.calcWidthFromPair(',');
-*/
+            box.yOffset = ascent - box.fontRef.getAscent();
 
 
             isComplete = true;

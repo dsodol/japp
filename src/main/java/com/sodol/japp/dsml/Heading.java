@@ -38,7 +38,7 @@ public class Heading extends HardPar {
 
     @Override
     public void parseMarkdown(Node node, LogicalFontData fontData) {
-        String text = extractPlainText(node);
+        String text = ((com.vladsch.flexmark.ast.Heading) node).getText().toString();
         new TextRun(softPar).append(text);
     }
 

@@ -51,8 +51,14 @@ public abstract class ListBlock extends StructuralBlock {
                 NumberedList nestedList = new NumberedList(item);
                 nestedList.parseMarkdown(child, fontData);
                 item.setChildList(nestedList);
+            } else {
+                String text = extractPlainText(child);
+                if (!text.isEmpty()) {
+                    TextRun textRun = new TextRun(item.softPar);
+                    textRun.setLogicalFontData(fontData);
+                    textRun.append(text);
+                }
             }
-            // Other content types (CodeBlock, Blockquote) could be handled here in the future
         }
     }
 

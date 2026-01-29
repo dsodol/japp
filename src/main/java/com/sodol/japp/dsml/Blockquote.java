@@ -60,7 +60,7 @@ public class Blockquote extends StructuredSemanticBlock {
                 HardPar hardPar = new HardPar(this);
                 hardPar.parseMarkdown(child, fontData);
             } else {
-                String text = child.getChars().toString().trim();
+                String text = extractPlainText(child);
                 if (!text.isEmpty()) {
                     HardPar.createWithText(this, text, fontData);
                 }

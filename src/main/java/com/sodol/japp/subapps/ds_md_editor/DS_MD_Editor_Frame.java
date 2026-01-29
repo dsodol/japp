@@ -74,7 +74,7 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         //    log.error("Failed to load sample file: {}", sampleFile, e);
         //}
 
-        Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_sample_01.md");
+        Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_sample.md");
         try {
             document.loadFromMarkdownFile(sampleFile);
         } catch (IOException e) {

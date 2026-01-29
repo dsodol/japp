@@ -4,7 +4,11 @@
       <root url="file://$PROJECT_DIR$/lib" />
     </CLASSES>
     <JAVADOC />
-    <SOURCES />
+    <SOURCES>
+      <root url="jar://$USER_HOME$/.ideaLibSources/flexmark-0.64.8-sources.jar!/" />
+      <root url="jar://$USER_HOME$/.ideaLibSources/flexmark-util-data-0.64.8-sources.jar!/" />
+      <root url="jar://$USER_HOME$/.ideaLibSources/flexmark-util-ast-0.64.8-sources.jar!/" />
+    </SOURCES>
     <jarDirectory url="file://$PROJECT_DIR$/lib" recursive="false" />
   </library>
 </component>
