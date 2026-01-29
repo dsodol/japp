@@ -6,6 +6,8 @@ import com.sodol.japp.ui.IFontRef;
 import com.sodol.japp.ui.LogicalFontData;
 import com.vladsch.flexmark.ast.*;
 import com.vladsch.flexmark.ext.footnotes.FootnoteExtension;
+import com.vladsch.flexmark.ext.tables.TableBlock;
+import com.vladsch.flexmark.ext.tables.TablesExtension;
 import com.vladsch.flexmark.parser.Parser;
 import com.vladsch.flexmark.util.ast.Node;
 import org.jsoup.Jsoup;
@@ -167,11 +169,11 @@ public class Document extends StructuredSemanticBlock {
 
     public void parseMarkdown(String markdown) {
         Parser parser = Parser.builder()
-                .extensions(List.of(FootnoteExtension.create()))
+                .extensions(List.of(FootnoteExtension.create(), TablesExtension.create()))
                 .build();
         com.vladsch.flexmark.util.ast.Document doc = parser.parse(markdown);
 
-        log.info(doc.getChars().unescape());
+        //log.info(doc.getChars().unescape());
 
         for (Node child = doc.getFirstChild(); child != null; child = child.getNext()) {
             parseMarkdownBlock(child, logicalFontData);
@@ -203,6 +205,9 @@ public class Document extends StructuredSemanticBlock {
         } else if (node instanceof com.vladsch.flexmark.ext.footnotes.FootnoteBlock fb) {
             FootnoteDefinition def = new FootnoteDefinition(this, fb);
             def.parseMarkdown(node, fontData);
+        } else if (node instanceof TableBlock) {
+            Table table = new Table(this);
+            table.parseMarkdown(node, fontData);
         } else {
             String text = extractPlainText(node);
             if (!text.isEmpty()) {
