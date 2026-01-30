@@ -13,6 +13,7 @@ public class LogicalFontData {
 
     protected int size;
     protected int color;
+    protected int backgroundColor = -1;
 
     public LogicalFontData(LogicalFontData src) {
         this.name = src.getName();
@@ -22,6 +23,7 @@ public class LogicalFontData {
         this.isUnderline = src.isUnderline();
         this.isStrikethrough = src.isStrikethrough();
         this.color = src.getColor();
+        this.backgroundColor = src.getBackgroundColor();
     }
 
     public LogicalFontData(String name, int size) {
@@ -79,6 +81,15 @@ public class LogicalFontData {
         return this;
     }
 
+    public int getBackgroundColor() {
+        return backgroundColor;
+    }
+
+    public LogicalFontData setBackgroundColor(int backgroundColor) {
+        this.backgroundColor = backgroundColor;
+        return this;
+    }
+
     public LogicalFontData setSize(int size) {
         this.size = size;
         return this;
@@ -98,12 +109,13 @@ public class LogicalFontData {
         LogicalFontData that = (LogicalFontData) o;
         return isBold == that.isBold && isItalic == that.isItalic && isUnderline == that.isUnderline
                 && isStrikethrough == that.isStrikethrough
-                && size == that.size && color == that.color && Objects.equals(name, that.name);
+                && size == that.size && color == that.color && backgroundColor == that.backgroundColor
+                && Objects.equals(name, that.name);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(name, isBold, isItalic, isUnderline, isStrikethrough, size, color);
+        return Objects.hash(name, isBold, isItalic, isUnderline, isStrikethrough, size, color, backgroundColor);
     }
 
     @Override
@@ -116,6 +128,7 @@ public class LogicalFontData {
                 ", isStrikethrough=" + isStrikethrough +
                 ", size=" + size +
                 ", color=" + color +
+                ", backgroundColor=" + backgroundColor +
                 '}';
     }
 }

@@ -273,7 +273,7 @@ public class TextBlock {
         return fontRef;
     }
 
-    public void parseMarkdown(Node node, LogicalFontData fontData) {
+    public void parseMarkdown(Node node, ParsingContext ctx) {
     }
 
     protected static String extractPlainText(Node node) {

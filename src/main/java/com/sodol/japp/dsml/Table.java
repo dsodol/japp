@@ -2,7 +2,7 @@ package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.IDrawingSurface;
-import com.sodol.japp.ui.LogicalFontData;
+
 import com.vladsch.flexmark.ext.tables.TableBlock;
 import com.vladsch.flexmark.ext.tables.TableBody;
 import com.vladsch.flexmark.ext.tables.TableHead;
@@ -44,7 +44,7 @@ public class Table extends StructuralBlock {
     }
 
     @Override
-    public void parseMarkdown(Node node, LogicalFontData fontData) {
+    public void parseMarkdown(Node node, ParsingContext ctx) {
         if (!(node instanceof TableBlock)) {
             log.warn("Expected TableBlock, got {}", node.getClass().getSimpleName());
             return;
@@ -78,9 +78,9 @@ public class Table extends StructuralBlock {
         // Second pass: parse rows
         for (Node child = node.getFirstChild(); child != null; child = child.getNext()) {
             if (child instanceof TableHead) {
-                parseRowsFrom(child, fontData, true);
+                parseRowsFrom(child, ctx, true);
             } else if (child instanceof TableBody) {
-                parseRowsFrom(child, fontData, false);
+                parseRowsFrom(child, ctx, false);
             }
         }
     }
@@ -96,11 +96,11 @@ public class Table extends StructuralBlock {
         }
     }
 
-    private void parseRowsFrom(Node sectionNode, LogicalFontData fontData, boolean isHeader) {
+    private void parseRowsFrom(Node sectionNode, ParsingContext ctx, boolean isHeader) {
         for (Node child = sectionNode.getFirstChild(); child != null; child = child.getNext()) {
             if (child instanceof com.vladsch.flexmark.ext.tables.TableRow) {
                 TableRow row = new TableRow(this, isHeader);
-                row.parseMarkdown(child, fontData, columns);
+                row.parseMarkdown(child, ctx, columns);
                 rows.add(row);
             }
         }

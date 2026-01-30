@@ -51,7 +51,8 @@ public class CodeBlock extends ContinuousSemanticBlock {
 
     }
 
-    public void parseMarkdown(com.vladsch.flexmark.util.ast.Node node, LogicalFontData fontData) {
+    @Override
+    public void parseMarkdown(com.vladsch.flexmark.util.ast.Node node, ParsingContext ctx) {
         String content;
         if (node instanceof com.vladsch.flexmark.ast.FencedCodeBlock fcb) {
             content = fcb.getContentChars().toString();

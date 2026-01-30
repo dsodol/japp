@@ -50,6 +50,7 @@ public class Document extends StructuredSemanticBlock {
     protected IDrawingSurface drawingSurface;
 
     protected boolean highlightMousePosition;
+    protected boolean showEols;
 
     protected RenderContext rc;
 
@@ -193,42 +194,43 @@ public class Document extends StructuredSemanticBlock {
 
         //log.info(doc.getChars().unescape());
 
+        ParsingContext ctx = new ParsingContext(logicalFontData);
         for (Node child = doc.getFirstChild(); child != null; child = child.getNext()) {
-            parseMarkdownBlock(child, logicalFontData);
+            parseMarkdownBlock(child, ctx);
         }
     }
 
-    protected void parseMarkdownBlock(Node node, LogicalFontData fontData) {
+    protected void parseMarkdownBlock(Node node, ParsingContext ctx) {
         if (node instanceof Paragraph) {
             HardPar hardPar = new HardPar(this);
-            hardPar.parseMarkdown(node, fontData);
+            hardPar.parseMarkdown(node, ctx);
         } else if (node instanceof com.vladsch.flexmark.ast.Heading h) {
             Heading heading = new Heading(this, h.getLevel());
-            heading.parseMarkdown(node, fontData);
+            heading.parseMarkdown(node, ctx);
         } else if (node instanceof BlockQuote) {
             Blockquote blockquote = new Blockquote(this);
-            blockquote.parseMarkdown(node, fontData);
+            blockquote.parseMarkdown(node, ctx);
         } else if (node instanceof BulletList) {
             BulletedList list = new BulletedList(this);
-            list.parseMarkdown(node, fontData);
+            list.parseMarkdown(node, ctx);
         } else if (node instanceof OrderedList) {
             NumberedList list = new NumberedList(this);
-            list.parseMarkdown(node, fontData);
+            list.parseMarkdown(node, ctx);
         } else if (node instanceof FencedCodeBlock) {
             CodeBlock codeBlock = new CodeBlock(this);
-            codeBlock.parseMarkdown(node, fontData);
+            codeBlock.parseMarkdown(node, ctx);
         } else if (node instanceof IndentedCodeBlock) {
             CodeBlock codeBlock = new CodeBlock(this);
-            codeBlock.parseMarkdown(node, fontData);
+            codeBlock.parseMarkdown(node, ctx);
         } else if (node instanceof com.vladsch.flexmark.ext.footnotes.FootnoteBlock fb) {
             FootnoteDefinition def = new FootnoteDefinition(this, fb);
-            def.parseMarkdown(node, fontData);
+            def.parseMarkdown(node, ctx);
         } else if (node instanceof TableBlock) {
             Table table = new Table(this);
-            table.parseMarkdown(node, fontData);
+            table.parseMarkdown(node, ctx);
         } else if (node instanceof DefinitionList) {
             DefinitionListBlock defList = new DefinitionListBlock(this);
-            defList.parseMarkdown(node, fontData);
+            defList.parseMarkdown(node, ctx);
         } else if (node instanceof ThematicBreak) {
             new HorizontalRule(this);
         } else if (node instanceof Reference) {
@@ -236,7 +238,7 @@ public class Document extends StructuredSemanticBlock {
         } else {
             String text = extractPlainText(node);
             if (!text.isEmpty()) {
-                HardPar.createWithText(this, text, fontData);
+                HardPar.createWithText(this, text, ctx.getFontData());
             }
         }
     }

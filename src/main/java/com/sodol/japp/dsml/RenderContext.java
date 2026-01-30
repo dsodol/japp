@@ -17,7 +17,7 @@ public class RenderContext {
 
     SoftPar.PhysicalTextLine mouseHitLine;
     SoftPar.SubTextRun mouseHitSubTextRun;
-    SoftPar.SubTextRun.CharBox mouseHitCharBox;
+    CharBox mouseHitCharBox;
 
     //CharGrid charGrid;
 

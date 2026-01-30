@@ -56,38 +56,38 @@ public class Blockquote extends StructuredSemanticBlock {
     }
 
     @Override
-    public void parseMarkdown(com.vladsch.flexmark.util.ast.Node node, LogicalFontData fontData) {
+    public void parseMarkdown(com.vladsch.flexmark.util.ast.Node node, ParsingContext ctx) {
         for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
             if (child instanceof Paragraph) {
                 HardPar hardPar = new HardPar(this);
-                hardPar.parseMarkdown(child, fontData);
+                hardPar.parseMarkdown(child, ctx);
             } else if (child instanceof com.vladsch.flexmark.ast.Heading h) {
                 Heading heading = new Heading(this, h.getLevel());
-                heading.parseMarkdown(child, fontData);
+                heading.parseMarkdown(child, ctx);
             } else if (child instanceof BlockQuote) {
                 Blockquote nested = new Blockquote(this);
-                nested.parseMarkdown(child, fontData);
+                nested.parseMarkdown(child, ctx);
             } else if (child instanceof BulletList) {
                 BulletedList list = new BulletedList(this);
-                list.parseMarkdown(child, fontData);
+                list.parseMarkdown(child, ctx);
             } else if (child instanceof OrderedList) {
                 NumberedList list = new NumberedList(this);
-                list.parseMarkdown(child, fontData);
+                list.parseMarkdown(child, ctx);
             } else if (child instanceof FencedCodeBlock || child instanceof IndentedCodeBlock) {
                 CodeBlock codeBlock = new CodeBlock(this);
-                codeBlock.parseMarkdown(child, fontData);
+                codeBlock.parseMarkdown(child, ctx);
             } else if (child instanceof TableBlock) {
                 Table table = new Table(this);
-                table.parseMarkdown(child, fontData);
+                table.parseMarkdown(child, ctx);
             } else if (child instanceof DefinitionList) {
                 DefinitionListBlock defList = new DefinitionListBlock(this);
-                defList.parseMarkdown(child, fontData);
+                defList.parseMarkdown(child, ctx);
             } else if (child instanceof ThematicBreak) {
                 new HorizontalRule(this);
             } else {
                 String text = extractPlainText(child);
                 if (!text.isEmpty()) {
-                    HardPar.createWithText(this, text, fontData);
+                    HardPar.createWithText(this, text, ctx.getFontData());
                 }
             }
         }

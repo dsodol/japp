@@ -65,5 +65,12 @@ public class TextRun extends TextBlock {
         return stringBuilder;
     }
 
+    public int getBackgroundColor() {
+        return getLogicalFontData() != null ? getLogicalFontData().getBackgroundColor() : -1;
+    }
 
+    /** Factory for CharBox creation. Overridden by SuperscriptTextRun and SubscriptTextRun. */
+    public CharBox createCharBox(SoftPar.SubTextRun owner, char ch) {
+        return new CharBox(owner, ch, getFontRef());
+    }
 }

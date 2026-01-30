@@ -43,14 +43,14 @@ public class HardPar extends ContinuousSemanticBlock {
     }
 
     @Override
-    public void parseMarkdown(com.vladsch.flexmark.util.ast.Node node, LogicalFontData fontData) {
+    public void parseMarkdown(com.vladsch.flexmark.util.ast.Node node, ParsingContext ctx) {
         SoftPar currentSoftPar = new SoftPar(this);
 
         for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
             if (child instanceof HardLineBreak) {
                 currentSoftPar = new SoftPar(this);
             } else {
-                currentSoftPar.parseMarkdownNode(child, fontData);
+                currentSoftPar.parseMarkdownNode(child, ctx);
             }
         }
     }

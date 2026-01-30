@@ -1,6 +1,6 @@
 package com.sodol.japp.dsml;
 
-import com.sodol.japp.ui.LogicalFontData;
+
 import com.vladsch.flexmark.ast.Paragraph;
 import com.vladsch.flexmark.ext.footnotes.FootnoteBlock;
 import com.vladsch.flexmark.util.ast.Node;
@@ -20,7 +20,7 @@ public class FootnoteDefinition extends StructuredSemanticBlock {
     }
 
     @Override
-    public void parseMarkdown(Node node, LogicalFontData fontData) {
+    public void parseMarkdown(Node node, ParsingContext ctx) {
         String label = getLabel() + ". ";
         boolean first = true;
 
@@ -32,24 +32,24 @@ public class FootnoteDefinition extends StructuredSemanticBlock {
                     SoftPar softPar = new SoftPar(hardPar);
                     new TextRun(softPar).append(label);
                     for (Node inlineNode = child.getFirstChild(); inlineNode != null; inlineNode = inlineNode.getNext()) {
-                        softPar.parseMarkdownNode(inlineNode, fontData);
+                        softPar.parseMarkdownNode(inlineNode, ctx);
                     }
                     first = false;
                 } else {
                     HardPar hardPar = new HardPar(this);
-                    hardPar.parseMarkdown(child, fontData);
+                    hardPar.parseMarkdown(child, ctx);
                 }
             } else {
                 String text = extractPlainText(child);
                 if (!text.isEmpty()) {
-                    HardPar.createWithText(this, text, fontData);
+                    HardPar.createWithText(this, text, ctx.getFontData());
                 }
             }
         }
 
         if (first) {
             // No Paragraph children — show label alone
-            HardPar.createWithText(this, label, fontData);
+            HardPar.createWithText(this, label, ctx.getFontData());
         }
     }
 }

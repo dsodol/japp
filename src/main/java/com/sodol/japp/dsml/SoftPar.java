@@ -2,7 +2,7 @@ package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.IDrawingSurface;
-import com.sodol.japp.ui.IFontRef;
+
 import com.sodol.japp.ui.LogicalFontData;
 import com.vladsch.flexmark.ast.*;
 import org.jsoup.nodes.Element;
@@ -216,8 +216,8 @@ public class SoftPar extends StructuralBlock {
         int localMouseX = rc.mouseX - startX;
 
         // Find hit CharBox
-        SubTextRun.CharBox box = hitLine.get(0).firstCharBox;
-        SubTextRun.CharBox lastBox = hitLine.getLast().lastCharBox;
+        CharBox box = hitLine.get(0).firstCharBox;
+        CharBox lastBox = hitLine.getLast().lastCharBox;
         while (box != null) {
             if (localMouseX >= box.x && localMouseX < box.x + box.width) {
                 rc.mouseHitCharBox = box;
@@ -292,123 +292,122 @@ public class SoftPar extends StructuralBlock {
         }
     }
 
+    /** Backward compatibility wrapper — wraps fontData in a fresh ParsingContext. */
     public void parseMarkdownNode(com.vladsch.flexmark.util.ast.Node node, LogicalFontData fontData) {
+        parseMarkdownNode(node, new ParsingContext(fontData));
+    }
+
+    public void parseMarkdownNode(com.vladsch.flexmark.util.ast.Node node, ParsingContext ctx) {
         if (node instanceof Text text) {
-            String chars = text.getChars().toString();
+            String chars = text.getChars().unescape();
             if (!chars.isEmpty()) {
-                TextRun textRun = new TextRun(this);
-                textRun.append(chars);
-                textRun.setLogicalFontData(fontData);
+                ctx.createTextRun(this).append(chars);
             }
         } else if (node instanceof Code code) {
             String literal = code.getText().toString();
             if (!literal.isEmpty()) {
-                TextRun textRun = new TextRun(this);
-                textRun.setLogicalFontData(new LogicalFontData(fontData).setName("Consolas"));
-                textRun.append(literal);
+                ctx.pushCode();
+                ctx.createTextRun(this).append(literal);
+                ctx.pop();
             }
         } else if (node instanceof Emphasis) {
-            LogicalFontData italicFont = new LogicalFontData(fontData).setItalic(true);
+            ctx.pushItalic();
             for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, italicFont);
+                parseMarkdownNode(child, ctx);
             }
+            ctx.pop();
         } else if (node instanceof StrongEmphasis) {
-            LogicalFontData boldFont = new LogicalFontData(fontData).setBold(true);
+            ctx.pushBold();
             for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, boldFont);
+                parseMarkdownNode(child, ctx);
             }
+            ctx.pop();
         } else if (node instanceof com.vladsch.flexmark.ext.gfm.strikethrough.Strikethrough) {
-            LogicalFontData strikeFont = new LogicalFontData(fontData).setStrikethrough(true);
+            ctx.pushStrikethrough();
             for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, strikeFont);
+                parseMarkdownNode(child, ctx);
             }
+            ctx.pop();
         } else if (node instanceof Link) {
-            LogicalFontData linkFont = new LogicalFontData(fontData)
+            ctx.push(new LogicalFontData(ctx.getFontData())
                     .setColor(GDI32.RGB(0, 0, 238))
-                    .setUnderline(true);
+                    .setUnderline(true));
             for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, linkFont);
+                parseMarkdownNode(child, ctx);
             }
+            ctx.pop();
         } else if (node instanceof com.vladsch.flexmark.ext.footnotes.Footnote fn) {
             com.vladsch.flexmark.ext.footnotes.FootnoteBlock fb = fn.getFootnoteBlock();
             String label = String.valueOf(fb != null ? fb.getFootnoteOrdinal() + 1 : 0);
-            LogicalFontData superFont = new LogicalFontData(fontData)
-                    .setSize((int) (fontData.getSize() * 0.7))
-                    .setColor(GDI32.RGB(0, 0, 238));
-            TextRun textRun = new TextRun(this);
-            textRun.setLogicalFontData(superFont);
-            textRun.append(label);
+            ctx.pushSuperscript();
+            ctx.push(new LogicalFontData(ctx.getFontData()).setColor(GDI32.RGB(0, 0, 238)));
+            ctx.createTextRun(this).append(label);
+            ctx.pop();
+            ctx.pop();
         } else if (node instanceof AutoLink al) {
-            LogicalFontData linkFont = new LogicalFontData(fontData)
+            ctx.push(new LogicalFontData(ctx.getFontData())
                     .setColor(GDI32.RGB(0, 0, 238))
-                    .setUnderline(true);
-            TextRun textRun = new TextRun(this);
-            textRun.setLogicalFontData(linkFont);
-            textRun.append(al.getText().unescape());
+                    .setUnderline(true));
+            ctx.createTextRun(this).append(al.getText().unescape());
+            ctx.pop();
         } else if (node instanceof MailLink ml) {
-            LogicalFontData linkFont = new LogicalFontData(fontData)
+            ctx.push(new LogicalFontData(ctx.getFontData())
                     .setColor(GDI32.RGB(0, 0, 238))
-                    .setUnderline(true);
-            TextRun textRun = new TextRun(this);
-            textRun.setLogicalFontData(linkFont);
-            textRun.append(ml.getText().unescape());
+                    .setUnderline(true));
+            ctx.createTextRun(this).append(ml.getText().unescape());
+            ctx.pop();
         } else if (node instanceof LinkRef) {
-            LogicalFontData linkFont = new LogicalFontData(fontData)
+            ctx.push(new LogicalFontData(ctx.getFontData())
                     .setColor(GDI32.RGB(0, 0, 238))
-                    .setUnderline(true);
+                    .setUnderline(true));
             for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, linkFont);
+                parseMarkdownNode(child, ctx);
             }
+            ctx.pop();
         } else if (node instanceof Image img) {
-            LogicalFontData imgFont = new LogicalFontData(fontData)
+            ctx.push(new LogicalFontData(ctx.getFontData())
                     .setColor(GDI32.RGB(128, 128, 128))
-                    .setItalic(true);
+                    .setItalic(true));
             String alt = img.getText().toString();
-            TextRun textRun = new TextRun(this);
-            textRun.setLogicalFontData(imgFont);
-            textRun.append("[Image: " + alt + "]");
+            ctx.createTextRun(this).append("[Image: " + alt + "]");
+            ctx.pop();
         } else if (node instanceof ImageRef ir) {
-            LogicalFontData imgFont = new LogicalFontData(fontData)
+            ctx.push(new LogicalFontData(ctx.getFontData())
                     .setColor(GDI32.RGB(128, 128, 128))
-                    .setItalic(true);
+                    .setItalic(true));
             String alt = ir.getText().toString();
-            TextRun textRun = new TextRun(this);
-            textRun.setLogicalFontData(imgFont);
-            textRun.append("[Image: " + alt + "]");
+            ctx.createTextRun(this).append("[Image: " + alt + "]");
+            ctx.pop();
         } else if (node instanceof com.vladsch.flexmark.ext.gfm.strikethrough.Subscript) {
-            LogicalFontData subFont = new LogicalFontData(fontData)
-                    .setSize((int) (fontData.getSize() * 0.7));
+            ctx.pushSubscript();
             for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, subFont);
+                parseMarkdownNode(child, ctx);
             }
+            ctx.pop();
         } else if (node instanceof com.vladsch.flexmark.ext.superscript.Superscript) {
-            LogicalFontData supFont = new LogicalFontData(fontData)
-                    .setSize((int) (fontData.getSize() * 0.7));
+            ctx.pushSuperscript();
             for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, supFont);
+                parseMarkdownNode(child, ctx);
             }
+            ctx.pop();
         } else if (node instanceof com.sodol.japp.dsml.flexmark.Highlight) {
-            LogicalFontData highlightFont = new LogicalFontData(fontData)
-                    .setColor(GDI32.RGB(128, 0, 128));
+            ctx.pushHighlight();
             for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, highlightFont);
+                parseMarkdownNode(child, ctx);
             }
+            ctx.pop();
         } else if (node instanceof TextBase) {
             for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, fontData);
+                parseMarkdownNode(child, ctx);
             }
         } else if (node instanceof com.vladsch.flexmark.ext.attributes.AttributesNode) {
             // Metadata node ({#id .class}) — produces no visible output
         } else if (node instanceof SoftLineBreak) {
-            TextRun textRun = new TextRun(this);
-            textRun.setLogicalFontData(fontData);
-            textRun.append(" ");
+            ctx.createTextRun(this).append(" ");
         } else {
             String text = extractPlainText(node);
             if (!text.isEmpty()) {
-                TextRun textRun = new TextRun(this);
-                textRun.setLogicalFontData(fontData);
-                textRun.append(text);
+                ctx.createTextRun(this).append(text);
             }
         }
     }
@@ -517,7 +516,9 @@ public class SoftPar extends StructuralBlock {
             }
             for (int i = 0; i < length; i++) {
                 char ch = getTextRun().getStringBuilder().charAt(i);
-                CharBox box = new CharBox(ch, textRun.getFontRef());
+                CharBox box = textRun.createCharBox(this, ch);
+                int bg = textRun.getBackgroundColor();
+                if (bg >= 0) box.backgroundColor = bg;
                 lastCharBox = box;
                 if (previousCharBox != null) {
                     previousCharBox.setNext(box);
@@ -533,51 +534,6 @@ public class SoftPar extends StructuralBlock {
             return textRun;
         }
 
-
-        public class CharBox {
-
-            final char ch;
-            int x;           // X position within line
-            // note it is mutable: depends on the next char due to kerning
-            int width;
-
-            int charIndex;
-
-            CharBox next;
-
-            int yOffset;
-
-            final IFontRef fontRef;
-
-            public CharBox(char ch, IFontRef fontRef) {
-                this.ch = ch;
-                this.fontRef = fontRef;
-            }
-
-            public void setNext(CharBox nextBox) {
-                this.next = nextBox;
-                calcWidthFromPair(nextBox.ch);
-            }
-
-            protected void calcWidthFromPair(char secondChar) {
-                this.width = fontRef.getCharPairWidth(this.ch, secondChar);
-            }
-
-            public void render(IDrawingSurface canvas, int x, int y) {
-                // Baseline alignment: offset based on ascent difference
-                //int drawY = y + (getLine().getAscent() - fontRef.getAscent());
-
-                int drawY = y + yOffset;
-
-                //canvas.setFont(fontRef);
-                //canvas.setTextColor(GDI32.RGB(0, 0, 0));
-                canvas.drawChar(x, drawY, ch, fontRef.getColor(), fontRef);
-            }
-
-            public IFontRef getFontRef() {
-                return fontRef;
-            }
-        }
 
     } // SubTextRun
 
@@ -601,7 +557,7 @@ public class SoftPar extends StructuralBlock {
 
         public void render(RenderContext rc, int startX) {
 
-            SubTextRun.CharBox box = get(0).firstCharBox;
+            CharBox box = get(0).firstCharBox;
             IDrawingSurface surface = getDocument().getDrawingSurface();
             boolean highlight = getDocument().highlightMousePosition;
 
@@ -621,13 +577,13 @@ public class SoftPar extends StructuralBlock {
 
         }
 
-        public void processBoxOnComplete(SubTextRun.CharBox prevCharBox, SubTextRun.CharBox box) {
-            if (box.getFontRef().getAscent() > ascent) {
-                ascent = box.getFontRef().getAscent();
-            }
-            if (box.getFontRef().getCellHeight() > getHeight()) {
-                height = box.getFontRef().getCellHeight();
-            }
+        public void processBoxOnComplete(CharBox prevCharBox, CharBox box) {
+            int shift = box.getBaselineShift();
+            int effectiveAscent = box.fontRef.getAscent() + Math.max(0, -shift);
+            if (effectiveAscent > ascent) ascent = effectiveAscent;
+
+            int effectiveHeight = box.fontRef.getCellHeight() + Math.abs(shift);
+            if (effectiveHeight > height) height = effectiveHeight;
 
             if (prevCharBox != null) {
                 box.x = prevCharBox.x + prevCharBox.width;
@@ -643,9 +599,9 @@ public class SoftPar extends StructuralBlock {
                 return;
             }
 
-            SubTextRun.CharBox box = get(0).firstCharBox;
+            CharBox box = get(0).firstCharBox;
 
-            SubTextRun.CharBox prevCharBox = null;
+            CharBox prevCharBox = null;
 
             while (box != getLast().lastCharBox) {
                 processBoxOnComplete(prevCharBox, box);
@@ -662,10 +618,10 @@ public class SoftPar extends StructuralBlock {
             // Second pass: set yOffset for baseline alignment
             box = get(0).firstCharBox;
             while (box != getLast().lastCharBox) {
-                box.yOffset = ascent - box.fontRef.getAscent();
+                box.yOffset = ascent - box.fontRef.getAscent() + box.getBaselineShift();
                 box = box.next;
             }
-            box.yOffset = ascent - box.fontRef.getAscent();
+            box.yOffset = ascent - box.fontRef.getAscent() + box.getBaselineShift();
 
 
             isComplete = true;
@@ -707,8 +663,8 @@ public class SoftPar extends StructuralBlock {
                 }
 
                 width = 0;
-                SubTextRun.CharBox box = get(0).firstCharBox;
-                SubTextRun.CharBox lastBox = getLast().lastCharBox;
+                CharBox box = get(0).firstCharBox;
+                CharBox lastBox = getLast().lastCharBox;
                 while (box != null) {
                     width += box.width;
                     if (box == lastBox) break;

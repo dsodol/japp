@@ -5,4 +5,9 @@ public class EOL extends TextRun {
         super(parent);
         append("↵");
     }
+
+    @Override
+    public CharBox createCharBox(SoftPar.SubTextRun owner, char ch) {
+        return new EolCharBox(owner, ch, getFontRef());
+    }
 }

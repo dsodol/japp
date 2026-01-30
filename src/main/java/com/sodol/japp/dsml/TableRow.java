@@ -1,7 +1,7 @@
 package com.sodol.japp.dsml;
 
 import com.sodol.japp.ui.IDrawingSurface;
-import com.sodol.japp.ui.LogicalFontData;
+
 import com.vladsch.flexmark.util.ast.Node;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,7 +30,7 @@ public class TableRow extends StructuralBlock {
         this.isHeaderRow = isHeaderRow;
     }
 
-    public void parseMarkdown(Node node, LogicalFontData fontData, List<TableColumn> columns) {
+    public void parseMarkdown(Node node, ParsingContext ctx, List<TableColumn> columns) {
         int colIndex = 0;
         for (Node child = node.getFirstChild(); child != null; child = child.getNext()) {
             if (child instanceof com.vladsch.flexmark.ext.tables.TableCell flexCell) {
@@ -38,7 +38,7 @@ public class TableRow extends StructuralBlock {
                 if (colIndex < columns.size()) {
                     cell.setAlignment(columns.get(colIndex).getAlignment());
                 }
-                cell.parseMarkdown(child, fontData);
+                cell.parseMarkdown(child, ctx);
                 cells.add(cell);
                 colIndex++;
             }

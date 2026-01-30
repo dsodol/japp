@@ -19,6 +19,7 @@ public class StructuredSemanticBlock extends SemanticBlock {
     @Override
     protected boolean isAllowedChild(TextBlock child) {
         return child instanceof HardPar
+            || child instanceof SoftPar
             || child instanceof ListBlock
             || child instanceof CodeBlock
             || child instanceof Blockquote

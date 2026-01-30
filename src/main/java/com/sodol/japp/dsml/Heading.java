@@ -37,11 +37,12 @@ public class Heading extends HardPar {
     }
 
     @Override
-    public void parseMarkdown(Node node, LogicalFontData fontData) {
-        LogicalFontData headingFont = softPar.getLogicalFontData();
+    public void parseMarkdown(Node node, ParsingContext ctx) {
+        ctx.push(softPar.getLogicalFontData());
         for (Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-            softPar.parseMarkdownNode(child, headingFont);
+            softPar.parseMarkdownNode(child, ctx);
         }
+        ctx.pop();
     }
 
 }
