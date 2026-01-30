@@ -9,6 +9,7 @@ import com.sodol.infra.windows.User32;
 import com.sodol.japp.core.cfg.AppCfgJson;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_ORM;
+import com.vladsch.flexmark.util.misc.ArrayUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -74,6 +75,8 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
     public void initArgsAndLogging(String[] args) {
         AppLogger.initializeUIAppenderOnly();
 
+        log.info("Cmd line args: "+ Arrays.asList(args));
+
         this.appArgs = new AppArgs(args);
 
         // Consume --wd (required)
@@ -89,6 +92,8 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
         if (!Files.isDirectory(workingDirectory)) {
             throw new RuntimeException("Working directory path is not a directory: " + workingDirectory);
         }
+
+        log.info("Working directory: "+workingDirectory);
 
         // Consume --no-debug-api
         noDebugApiFlag = appArgs.consumeSwitch("--no-debug-api");
