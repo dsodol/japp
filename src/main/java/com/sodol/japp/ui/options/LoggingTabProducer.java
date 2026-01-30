@@ -43,6 +43,9 @@ public class LoggingTabProducer implements OptionsDlgTabProducer {
     private Text filterText;
     private LoggingTreeNode rootNode;
 
+    // Optional initial filter (set before opening dialog, cleared after use)
+    private String initialFilter;
+
     // Column IDs
     private enum Col { NAME, LEVEL, EFFECTIVE }
 
@@ -52,6 +55,14 @@ public class LoggingTabProducer implements OptionsDlgTabProducer {
         this.loggingCfg = loggingCfg;
         this.loggingClassLevels = loggingClassLevels;
         this.appClassesSupplier = appClassesSupplier;
+    }
+
+    /**
+     * Set an initial filter to pre-populate the filter field when the dialog opens.
+     * Consumed on next dialog open, then cleared.
+     */
+    public void setInitialFilter(String filter) {
+        this.initialFilter = filter;
     }
 
     @Override
@@ -126,6 +137,12 @@ public class LoggingTabProducer implements OptionsDlgTabProducer {
         tree.setChangeListener(this::onLevelChanged);
 
         updateEffectiveLevels();
+
+        // Apply initial filter if set, then clear it
+        if (initialFilter != null && !initialFilter.isEmpty()) {
+            filterText.setText(initialFilter);
+            initialFilter = null;
+        }
 
         // Return CfgUI that applies pending changes
         return new CfgUI(parent) {

@@ -309,8 +309,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
                     if (!getDisplay().readAndDispatch()) {
                         getDisplay().sleep();
                     }
-                } catch (IllegalArgumentException | SWTException e) {
-                    //e.printStackTrace();
+                } catch (Exception e) {
                     log.error("Error in event loop: "+e.getMessage(), e);
                 }
             }
@@ -534,6 +533,16 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
      * Open the Logging Options dialog.
      */
     protected void openLoggingOptions() {
+        openLoggingOptions(null);
+    }
+
+    /**
+     * Open the Logging Options dialog with an optional initial filter.
+     */
+    public void openLoggingOptions(String initialFilter) {
+        if (initialFilter != null) {
+            loggingTabProducer.setInitialFilter(initialFilter);
+        }
         OptionsDlg dialog = new OptionsDlg(shell, loggingTabProducer);
         if (dialog.open()) {
             loggingCfg.saveCfg();

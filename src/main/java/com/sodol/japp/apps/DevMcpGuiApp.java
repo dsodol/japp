@@ -3,6 +3,7 @@ package com.sodol.japp.apps;
 import com.sodol.dscw.mcp.dev_mcp.DevMcp;
 import com.sodol.dscw.mcp.dev_mcp.DevMcpUtils;
 import com.sodol.dscw.mcp.dev_mcp.DevMcpUtils2;
+import com.sodol.infra.SandboxRegistryRealPaths;
 import com.sodol.japp.subapps.dev_mcp_gui.DevMcpGuiSubapp;
 import com.sodol.japp.core.BaseApp;
 import org.eclipse.swt.widgets.Display;
@@ -26,14 +27,25 @@ public class DevMcpGuiApp extends BaseApp {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    private final DevMcp mcpServer;
+    private final PrintStream mcpOut;
+    private DevMcp mcpServer;
+    private SandboxRegistryRealPaths mcpRegistry;
 
-    public DevMcpGuiApp(DevMcp mcpServer) {
-        this.mcpServer = mcpServer;
+    public DevMcpGuiApp(PrintStream mcpOut) {
+        this.mcpOut = mcpOut;
     }
 
     public DevMcp getMcpServer() {
         return mcpServer;
+    }
+
+    public SandboxRegistryRealPaths getMcpRegistry() {
+        return mcpRegistry;
+    }
+
+    @Override
+    protected void enforceSingleInstance() {
+        // Allow multiple instances — each Claude Code session needs its own MCP server
     }
 
     @Override
@@ -49,36 +61,38 @@ public class DevMcpGuiApp extends BaseApp {
         return false;
     }
 
-    public static void main(String[] args) {
-        // Capture stdout for MCP JSON-RPC, redirect System.out to stderr.
-        // After this, only mcpOut writes to real stdout. Everything else goes to stderr.
-        PrintStream mcpOut = DevMcpUtils.captureStdout();
+    @Override
+    public void initArgsAndLogging(String[] args) {
+        super.initArgsAndLogging(args);
+        initMcpServer(args);
+    }
 
-        System.err.println("[DIAG] DevMcpGuiApp main() entered, PID=" + ProcessHandle.current().pid());
+    private void initMcpServer(String[] args) {
+        log.info("Initializing MCP server");
 
-        // Parse args (same parser as headless DevMcp)
         var config = DevMcpUtils2.parseArgs(args);
         if (!config.useStdio()) {
+            log.error("DevMcpGui requires --stdio mode");
             System.err.println("DevMcpGui requires --stdio flag. It is designed to be launched by Claude Code.");
             System.exit(1);
         }
 
-        // Create MCP server (registers all tools)
         var settings = DevMcpUtils2.createSettings(config);
-        var registry = DevMcpUtils.createRegistry(config);
-        DevMcp server = new DevMcp(settings, registry);
-        server.setStdioOut(mcpOut);
+        this.mcpRegistry = new SandboxRegistryRealPaths(
+                config.roots().get(0),
+                config.roots().toArray(new String[0])
+        );
+        log.info("Sandbox registry created, currentDirectory={}, roots={}", config.roots().get(0), config.roots());
 
-        // Create the app (before starting threads, so EOF callback has a valid reference)
-        DevMcpGuiApp app = new DevMcpGuiApp(server);
+        this.mcpServer = new DevMcp(settings, mcpRegistry);
+        mcpServer.setStdioOut(mcpOut);
 
-        // When Claude Code disconnects (stdin EOF), close the GUI
-        server.setOnEofCallback(() -> {
+        mcpServer.setOnEofCallback(() -> {
             log.info("MCP stdio EOF — shutting down GUI");
             Display display = Display.getDefault();
             if (display != null && !display.isDisposed()) {
                 display.asyncExec(() -> {
-                    Shell shell = app.getShell();
+                    Shell shell = getShell();
                     if (shell != null && !shell.isDisposed()) {
                         shell.close();
                     }
@@ -86,12 +100,19 @@ public class DevMcpGuiApp extends BaseApp {
             }
         });
 
-        // Start MCP stdio loop on background thread (daemon — dies with JVM)
-        Thread stdioThread = new Thread(server::runStdio, "mcp-stdio");
+        Thread stdioThread = new Thread(mcpServer::runStdio, "mcp-stdio");
         stdioThread.setDaemon(true);
         stdioThread.start();
 
-        // Run BaseApp on main thread (SWT event loop — blocks until window closes)
+        log.info("MCP stdio thread started");
+    }
+
+    public static void main(String[] args) {
+        // Capture stdout for MCP JSON-RPC, redirect System.out to stderr.
+        // Must be first — before anything writes to stdout.
+        PrintStream mcpOut = DevMcpUtils.captureStdout();
+
+        DevMcpGuiApp app = new DevMcpGuiApp(mcpOut);
         app.run(args);
     }
 }

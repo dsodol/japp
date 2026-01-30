@@ -1,5 +1,7 @@
 package com.sodol.japp.subapps.dev_mcp_gui;
 
+import com.sodol.dscw.mcp.generic.McpContext;
+import com.sodol.infra.SandboxRegistryRealPaths;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.ui.dstable.DSColumn;
@@ -8,6 +10,9 @@ import com.sodol.japp.ui.dstable.DSTable;
 import com.sodol.japp.ui.dstable.DSTableModel;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.FillLayout;
+import org.eclipse.swt.widgets.TabFolder;
+import org.eclipse.swt.widgets.TabItem;
+import org.eclipse.swt.widgets.Composite;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -16,8 +21,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Shows live MCP tool invocations in a DSTable.
- * Updated from the MCP stdio thread via Display.asyncExec().
+ * MCP Monitor with two tabs:
+ * 1. Invocation Log — live tool call table
+ * 2. Tool Explorer — list all tools, run them manually
  */
 public class DevMcpMonitorFrame extends SingletonFrame {
 
@@ -27,6 +33,7 @@ public class DevMcpMonitorFrame extends SingletonFrame {
 
     private final List<ToolInvocationEntry> entries = new ArrayList<>();
     private DSTable<ToolInvocationEntry> table;
+    private ToolExplorerTab explorerTab;
 
     protected DevMcpMonitorFrame(DevMcpGuiSubapp owner) {
         super(owner);
@@ -46,7 +53,25 @@ public class DevMcpMonitorFrame extends SingletonFrame {
     public void createContent() {
         setLayout(new FillLayout());
 
-        table = new DSTable<>(this, SWT.BORDER | SWT.SINGLE | SWT.FULL_SELECTION);
+        TabFolder tabFolder = new TabFolder(this, SWT.NONE);
+
+        // Tab 1: Invocation Log
+        TabItem logTab = new TabItem(tabFolder, SWT.NONE);
+        logTab.setText("Invocation Log");
+        logTab.setControl(createLogTab(tabFolder));
+
+        // Tab 2: Tool Explorer
+        TabItem explorerTabItem = new TabItem(tabFolder, SWT.NONE);
+        explorerTabItem.setText("Tool Explorer");
+        explorerTab = new ToolExplorerTab(tabFolder, SWT.NONE);
+        explorerTabItem.setControl(explorerTab);
+    }
+
+    private Composite createLogTab(TabFolder parent) {
+        Composite logComposite = new Composite(parent, SWT.NONE);
+        logComposite.setLayout(new FillLayout());
+
+        table = new DSTable<>(logComposite, SWT.BORDER | SWT.SINGLE | SWT.FULL_SELECTION);
 
         table.addColumn(new DSColumn(Col.TIME, "Time", DSColumnType.TEXT, 90, false, null, null));
         table.addColumn(new DSColumn(Col.TOOL, "Tool", DSColumnType.TEXT, 180, false, null, null));
@@ -74,6 +99,16 @@ public class DevMcpMonitorFrame extends SingletonFrame {
                 // Read-only table
             }
         });
+
+        return logComposite;
+    }
+
+    /**
+     * Initialize the Tool Explorer tab with server context and registry.
+     * Called after the frame is created and the MCP server is available.
+     */
+    public void initExplorer(McpContext ctx, SandboxRegistryRealPaths registry) {
+        explorerTab.init(ctx, registry);
     }
 
     /**

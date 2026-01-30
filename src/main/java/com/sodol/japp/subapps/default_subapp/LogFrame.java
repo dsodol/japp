@@ -4,17 +4,21 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.IThrowableProxy;
 import ch.qos.logback.classic.spi.StackTraceElementProxy;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.*;
 import com.sodol.japp.core.cfg.AppCfgJson;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
+import com.sodol.japp.ui.dstable.DSColumn;
+import com.sodol.japp.ui.dstable.DSColumnType;
+import com.sodol.japp.ui.dstable.DSTable;
+import com.sodol.japp.ui.dstable.DSTableModel;
 import com.sodol.japp.ui.options.OptionsDlg;
 import com.sodol.infra.UIAppender;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.custom.StyleRange;
-import org.eclipse.swt.custom.StyledText;
-import org.eclipse.swt.events.KeyAdapter;
-import org.eclipse.swt.events.KeyEvent;
+import org.eclipse.swt.dnd.Clipboard;
+import org.eclipse.swt.dnd.TextTransfer;
+import org.eclipse.swt.dnd.Transfer;
 import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.layout.GridData;
@@ -35,9 +39,9 @@ import java.util.Map;
 
 /**
  * Log viewer content frame with ILoggingEvent storage and view filtering.
- * Shows logs in real-time with configurable display settings.
+ * Shows logs in real-time using DSTable with configurable display settings.
  * Connects to AppLogger via UIAppender listener.
- * 
+ *
  * Uses UIAppender's ring buffer as the authoritative source of log history.
  * When opened, queries UIAppender for existing events and renders them.
  */
@@ -47,18 +51,25 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
     private static final String[] LOG_LEVEL_NAMES = {"TRACE", "DEBUG", "INFO", "WARN", "ERROR"};
     private static final Level[] LOG_LEVELS = {Level.TRACE, Level.DEBUG, Level.INFO, Level.WARN, Level.ERROR};
 
+    // Column IDs
+    private enum LogCol { TIME, LEVEL, SOURCE, MESSAGE }
+
     // UI components
     private Composite toolbar;
     private Combo levelFilterCombo;
     private Text classFilterText;
     private Button clearFilterButton;
     private Button settingsButton;
-    private StyledText text;
+    private LogTable logTable;
     private Font logFont;
     private Color errorColor;
+    private Color continuationColor;
+    private MenuItem autoScrollItem;
 
-    // Local event cache (subset of UIAppender's buffer, for display)
+    // Event storage
     private final List<ILoggingEvent> events = new ArrayList<>();
+    private final List<ILoggingEvent> filteredEvents = new ArrayList<>();
+    private final List<LogDisplayRow> displayRows = new ArrayList<>();
     private final Object eventsLock = new Object();
 
     // View settings (persisted via DS_SingleRowCfg)
@@ -79,11 +90,10 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
 
     // Runtime-only state (not persisted)
     private Level levelFilterParsed = Level.TRACE;
-    private int contextMenuLineIndex = -1;
 
     // Status bar section
     private Label statusLabel;
-    
+
     // Direct Map instead of wrapper class
     private Map<String, LogFrameViewClassLevelRowCfg> classLevels = new LinkedHashMap<>();
 
@@ -123,36 +133,44 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         // Create toolbar
         createToolbar();
 
-        // Create log text area
-        text = new StyledText(this, SWT.MULTI | SWT.V_SCROLL | SWT.H_SCROLL | SWT.READ_ONLY);
-        text.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        // Create color for ERROR level messages
+        errorColor = new Color(getDisplay(), 220, 50, 50);
+        continuationColor = new Color(getDisplay(), 140, 140, 140);
+
+        // Create log table
+        logTable = new LogTable(this, SWT.BORDER | SWT.FULL_SELECTION | SWT.VIRTUAL);
+        logTable.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+
+        logTable.addColumn(new DSColumn(LogCol.TIME, "Time", DSColumnType.TEXT, 180, false, null, null));
+        logTable.addColumn(new DSColumn(LogCol.LEVEL, "Level", DSColumnType.TEXT, 60, false, null, null));
+        logTable.addColumn(new DSColumn(LogCol.SOURCE, "Source", DSColumnType.TEXT, 250, false, null, null));
+        logTable.addColumn(new DSColumn(LogCol.MESSAGE, "Message", DSColumnType.TEXT, 600, false, null, null));
+
+        logTable.setModel(new LogTableModel());
 
         // Context menu
         createContextMenu();
 
         // Keyboard shortcuts
-        text.addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyPressed(KeyEvent e) {
-                if ((e.stateMask & SWT.CTRL) != 0 && e.keyCode == 'f') {
-                    openFindDialog();
-                }
+        logTable.getTable().addListener(SWT.KeyDown, e -> {
+            if ((e.stateMask & SWT.CTRL) != 0 && e.keyCode == 'f') {
+                openFindDialog();
             }
         });
 
         // Load log font from settings
         loadLogFont();
 
-        // Create color for ERROR level messages
-        errorColor = new Color(getDisplay(), 220, 50, 50);
-
-        // Dispose resources when text is disposed
-        text.addDisposeListener(e -> {
+        // Dispose resources when table is disposed
+        logTable.addDisposeListener(e -> {
             if (logFont != null && !logFont.isDisposed()) {
                 logFont.dispose();
             }
             if (errorColor != null && !errorColor.isDisposed()) {
                 errorColor.dispose();
+            }
+            if (continuationColor != null && !continuationColor.isDisposed()) {
+                continuationColor.dispose();
             }
             UIAppender.removeUIListener(this);
         });
@@ -185,10 +203,10 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         synchronized (eventsLock) {
             events.addAll(history);
             trimBuffer();
+            rebuildFilteredEvents();
         }
 
-        // Render the history
-        rerenderLog();
+        refreshTable();
     }
 
     private void createToolbar() {
@@ -235,9 +253,7 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         clearFilterButton = new Button(toolbar, SWT.PUSH);
         clearFilterButton.setText("\u00D7"); // ×
         clearFilterButton.setToolTipText("Clear class filter");
-        clearFilterButton.addListener(SWT.Selection, e -> {
-            classFilterText.setText("");
-        });
+        clearFilterButton.addListener(SWT.Selection, e -> classFilterText.setText(""));
 
         // Settings button
         settingsButton = new Button(toolbar, SWT.PUSH);
@@ -247,19 +263,8 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
     }
 
     private void createContextMenu() {
-        Menu contextMenu = new Menu(text);
-        text.setMenu(contextMenu);
-
-        // Capture line at mouse position
-        text.addListener(SWT.MenuDetect, e -> {
-            org.eclipse.swt.graphics.Point widgetPoint = text.toControl(e.x, e.y);
-            try {
-                int offset = text.getOffsetAtPoint(widgetPoint);
-                contextMenuLineIndex = text.getLineAtOffset(offset);
-            } catch (IllegalArgumentException ex) {
-                contextMenuLineIndex = -1;
-            }
-        });
+        Menu contextMenu = new Menu(logTable.getTable());
+        logTable.getTable().setMenu(contextMenu);
 
         MenuItem findItem = new MenuItem(contextMenu, SWT.PUSH);
         findItem.setText("Find...\tCtrl+F");
@@ -269,33 +274,67 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
 
         MenuItem copyItem = new MenuItem(contextMenu, SWT.PUSH);
         copyItem.setText("Copy\tCtrl+C");
-        copyItem.addListener(SWT.Selection, e -> text.copy());
-
-        MenuItem selectAllItem = new MenuItem(contextMenu, SWT.PUSH);
-        selectAllItem.setText("Select All\tCtrl+A");
-        selectAllItem.addListener(SWT.Selection, e -> text.selectAll());
+        copyItem.addListener(SWT.Selection, e -> copySelectedRow());
 
         new MenuItem(contextMenu, SWT.SEPARATOR);
 
-        MenuItem autoScrollItem = new MenuItem(contextMenu, SWT.CHECK);
+        autoScrollItem = new MenuItem(contextMenu, SWT.CHECK);
         autoScrollItem.setText("Auto-scroll");
         autoScrollItem.setSelection(autoScroll);
         autoScrollItem.addListener(SWT.Selection, e -> {
             autoScroll = autoScrollItem.getSelection();
+            if (autoScroll) {
+                scrollToBottom();
+            }
             updateStatusBar();
         });
 
+        // Sync checkbox state every time the menu opens
+        contextMenu.addListener(SWT.Show, e -> autoScrollItem.setSelection(autoScroll));
+
         new MenuItem(contextMenu, SWT.SEPARATOR);
+
+        // Set Log Level for the class that produced the right-clicked row
+        MenuItem setLogLevelItem = new MenuItem(contextMenu, SWT.PUSH);
+        setLogLevelItem.setText("Set Log Level...");
+        setLogLevelItem.addListener(SWT.Selection, e -> openLoggingOptionsForSelectedRow());
 
         MenuItem configureLoggingItem = new MenuItem(contextMenu, SWT.PUSH);
         configureLoggingItem.setText("Configure Logging...");
-        configureLoggingItem.addListener(SWT.Selection, e -> openLoggingOptions());
+        configureLoggingItem.addListener(SWT.Selection, e -> getApp().openLoggingOptions(null));
+    }
+
+    /**
+     * Open logging options dialog pre-filtered to the class of the selected row.
+     */
+    private void openLoggingOptionsForSelectedRow() {
+        LogDisplayRow row = logTable.getSelection();
+        if (row == null) {
+            getApp().openLoggingOptions(null);
+            return;
+        }
+        String className = getClassName(row.getEvent());
+        getApp().openLoggingOptions(className);
+    }
+
+    /**
+     * Copy the selected row's formatted text to clipboard.
+     */
+    private void copySelectedRow() {
+        LogDisplayRow row = logTable.getSelection();
+        if (row == null) return;
+
+        String formatted = formatEventFullLine(row.getEvent());
+        Clipboard clipboard = new Clipboard(getDisplay());
+        clipboard.setContents(
+                new Object[]{formatted},
+                new Transfer[]{TextTransfer.getInstance()});
+        clipboard.dispose();
     }
 
     private void loadLogFont() {
-        // Create font from persisted settings
         logFont = new Font(getDisplay(), fontFamily, fontSize, fontStyle);
-        text.setFont(logFont);
+        logTable.getTable().setFont(logFont);
     }
 
     private Level dsLevelToLogback(DS_LoggingLevel level) {
@@ -344,13 +383,17 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
      */
     @Override
     public void onLoggingEvent(ILoggingEvent event) {
-        if (text == null || text.isDisposed()) {
+        if (logTable == null || logTable.isDisposed()) {
             return;
         }
 
         synchronized (eventsLock) {
             events.add(event);
             trimBuffer();
+
+            if (passesFilter(event)) {
+                filteredEvents.add(event);
+            }
         }
 
         // Only render if frame is visible - otherwise just buffer
@@ -359,15 +402,12 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
             return;
         }
 
-        // Check if event passes current filter before rendering
-        if (!passesFilter(event)) {
-            return;
+        if (passesFilter(event)) {
+            logTable.getDisplay().asyncExec(() -> {
+                if (logTable.isDisposed()) return;
+                appendEvent(event);
+            });
         }
-
-        text.getDisplay().asyncExec(() -> {
-            if (text.isDisposed()) return;
-            appendEventToDisplay(event);
-        });
     }
 
     /**
@@ -463,19 +503,71 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         return null; // No explicit setting - use default (show all)
     }
 
+    // ======================== Formatting ========================
+
     /**
-     * Format an ILoggingEvent for display.
+     * Format timestamp for the Time column.
      */
-    private String formatEvent(ILoggingEvent event) {
+    private String formatTimestamp(ILoggingEvent event) {
+        Instant instant = Instant.ofEpochMilli(event.getTimeStamp());
+        ZonedDateTime zdt = instant.atZone(ZoneId.systemDefault());
+        return String.format("%04d-%02d-%02d %02d:%02d:%02d.%03d",
+                zdt.getYear(), zdt.getMonthValue(), zdt.getDayOfMonth(),
+                zdt.getHour(), zdt.getMinute(), zdt.getSecond(),
+                zdt.getNano() / 1_000_000);
+    }
+
+    /**
+     * Format source info (class.method:line) for the Source column.
+     */
+    private String formatSource(ILoggingEvent event) {
+        StringBuilder sb = new StringBuilder();
+        String className = getClassName(event);
+        String methodName = getMethodName(event);
+        int lineNumber = getLineNumber(event);
+
+        if (showClass) {
+            sb.append(useFullClass ? className : getSimpleClassName(className));
+        }
+
+        if (showMethod && methodName != null && !methodName.isEmpty()) {
+            if (showClass) sb.append(".");
+            sb.append(methodName);
+        }
+
+        if (showLine && lineNumber > 0) {
+            sb.append(":").append(lineNumber);
+        }
+
+        return sb.toString();
+    }
+
+    /**
+     * Format message for the Message column.
+     * Includes exception class and message (first line) if present.
+     */
+    private String formatMessage(ILoggingEvent event) {
+        String message = event.getFormattedMessage();
+        IThrowableProxy throwableProxy = event.getThrowableProxy();
+        if (throwableProxy != null) {
+            String exMessage = throwableProxy.getMessage();
+            if (exMessage != null) {
+                message += " | " + throwableProxy.getClassName() + ": " + exMessage;
+            } else {
+                message += " | " + throwableProxy.getClassName();
+            }
+        }
+        return message;
+    }
+
+    /**
+     * Format a full single-line representation of an event (for clipboard copy).
+     */
+    private String formatEventFullLine(ILoggingEvent event) {
         StringBuilder sb = new StringBuilder();
 
         if (showTimestamp) {
-            Instant instant = Instant.ofEpochMilli(event.getTimeStamp());
-            ZonedDateTime zdt = instant.atZone(ZoneId.systemDefault());
-            sb.append(String.format("[%04d-%02d-%02d %02d:%02d:%02d.%03d]",
-                zdt.getYear(), zdt.getMonthValue(), zdt.getDayOfMonth(),
-                zdt.getHour(), zdt.getMinute(), zdt.getSecond(),
-                zdt.getNano() / 1_000_000));
+            sb.append("[").append(formatTimestamp(event)).append("]");
         }
 
         if (showLevel) {
@@ -483,34 +575,15 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
             sb.append("[").append(event.getLevel().toString()).append("]");
         }
 
-        String className = getClassName(event);
-        String methodName = getMethodName(event);
-        int lineNumber = getLineNumber(event);
-
-        if (showClass || showMethod || showLine) {
+        String source = formatSource(event);
+        if (!source.isEmpty()) {
             if (sb.length() > 0) sb.append(" ");
-            sb.append("[");
-
-            if (showClass) {
-                sb.append(useFullClass ? className : getSimpleClassName(className));
-            }
-
-            if (showMethod && methodName != null && !methodName.isEmpty()) {
-                if (showClass) sb.append(".");
-                sb.append(methodName);
-            }
-
-            if (showLine && lineNumber > 0) {
-                sb.append(":").append(lineNumber);
-            }
-
-            sb.append("]");
+            sb.append("[").append(source).append("]");
         }
 
         if (sb.length() > 0) sb.append(" ");
         sb.append(event.getFormattedMessage());
 
-        // Append exception stack trace if present
         IThrowableProxy throwableProxy = event.getThrowableProxy();
         if (throwableProxy != null) {
             sb.append("\n").append(formatThrowable(throwableProxy));
@@ -532,14 +605,12 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
      * Recursively format throwable and its causes.
      */
     private void formatThrowableRecursive(StringBuilder sb, IThrowableProxy proxy, String prefix) {
-        // Exception class and message
         sb.append(prefix).append(proxy.getClassName());
         if (proxy.getMessage() != null) {
             sb.append(": ").append(proxy.getMessage());
         }
         sb.append("\n");
 
-        // Stack trace
         StackTraceElementProxy[] stackTrace = proxy.getStackTraceElementProxyArray();
         if (stackTrace != null) {
             for (StackTraceElementProxy step : stackTrace) {
@@ -547,7 +618,6 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
             }
         }
 
-        // Suppressed exceptions
         IThrowableProxy[] suppressed = proxy.getSuppressed();
         if (suppressed != null) {
             for (IThrowableProxy sup : suppressed) {
@@ -556,7 +626,6 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
             }
         }
 
-        // Cause
         IThrowableProxy cause = proxy.getCause();
         if (cause != null) {
             sb.append(prefix).append("Caused by: ");
@@ -564,24 +633,137 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         }
     }
 
-    private void appendEventToDisplay(ILoggingEvent event) {
-        String formatted = formatEvent(event) + "\n";
+    // ======================== Display Row Splitting ========================
 
-        int startOffset = text.getCharCount();
-        text.append(formatted);
+    /**
+     * Build one or more display rows from a single logging event.
+     * Multi-line messages and stack traces produce continuation rows.
+     */
+    private List<LogDisplayRow> buildDisplayRows(ILoggingEvent event) {
+        List<LogDisplayRow> rows = new ArrayList<>();
 
-        // Apply red color for ERROR level
-        if (event.getLevel() == Level.ERROR && errorColor != null && !errorColor.isDisposed()) {
-            StyleRange style = new StyleRange();
-            style.start = startOffset;
-            style.length = formatted.length();
-            style.foreground = errorColor;
-            text.setStyleRange(style);
+        String message = event.getFormattedMessage();
+        String[] lines = message.split("\n");
+
+        // First line is the primary row
+        rows.add(new LogDisplayRow(event, lines[0], true));
+
+        // Remaining message lines are continuation rows
+        for (int i = 1; i < lines.length; i++) {
+            rows.add(new LogDisplayRow(event, "  " + lines[i], false));
+        }
+
+        // Stack trace lines as continuation rows
+        IThrowableProxy throwableProxy = event.getThrowableProxy();
+        if (throwableProxy != null) {
+            String stackTrace = formatThrowable(throwableProxy);
+            for (String line : stackTrace.split("\n")) {
+                if (!line.isEmpty()) {
+                    rows.add(new LogDisplayRow(event, "  " + line, false));
+                }
+            }
+        }
+
+        return rows;
+    }
+
+    // ======================== Scrolling ========================
+
+    /**
+     * Scroll the log table to the bottom.
+     */
+    private void scrollToBottom() {
+        Table swtTable = logTable.getTable();
+        int count = swtTable.getItemCount();
+        if (count > 0) {
+            swtTable.showItem(swtTable.getItem(count - 1));
+        }
+    }
+
+    // ======================== Append single event ========================
+
+    /**
+     * Append a single event as a new row. No rebuild.
+     */
+    private void appendEvent(ILoggingEvent event) {
+        List<LogDisplayRow> rows = buildDisplayRows(event);
+        synchronized (eventsLock) {
+            displayRows.addAll(rows);
+        }
+        for (LogDisplayRow row : rows) {
+            logTable.addRow(row);
         }
 
         if (autoScroll) {
-            text.setTopIndex(text.getLineCount() - 1);
+            Table swtTable = logTable.getTable();
+            int count = swtTable.getItemCount();
+            if (count > 0) {
+                // Scroll to the primary row (event header), not the last continuation line
+                swtTable.showItem(swtTable.getItem(count - rows.size()));
+            }
         }
+
+        updateStatusBar();
+    }
+
+    // ======================== Table refresh (full rebuild) ========================
+
+    /**
+     * Rebuild filtered events list from the full events list.
+     * Must be called under eventsLock.
+     */
+    private void rebuildFilteredEvents() {
+        filteredEvents.clear();
+        displayRows.clear();
+        for (ILoggingEvent event : events) {
+            if (passesFilter(event)) {
+                filteredEvents.add(event);
+                displayRows.addAll(buildDisplayRows(event));
+            }
+        }
+    }
+
+    private void refreshTable() {
+        if (logTable == null || logTable.isDisposed()) return;
+
+        Table swtTable = logTable.getTable();
+        int topIndex = swtTable.getTopIndex();
+
+        logTable.refresh();
+
+        if (autoScroll) {
+            int count = swtTable.getItemCount();
+            if (count > 0) {
+                // Find the last primary row (event header) to scroll to
+                int target = count - 1;
+                for (int i = count - 1; i >= 0; i--) {
+                    LogDisplayRow row = (LogDisplayRow) swtTable.getItem(i).getData();
+                    if (row.isPrimary()) {
+                        target = i;
+                        break;
+                    }
+                }
+                swtTable.showItem(swtTable.getItem(target));
+            }
+        } else {
+            // Restore scroll position — refresh() calls removeAll() which resets to top
+            swtTable.setTopIndex(topIndex);
+        }
+
+        updateStatusBar();
+    }
+
+    private void rerenderLog() {
+        if (logTable == null || logTable.isDisposed()) return;
+
+        synchronized (eventsLock) {
+            rebuildFilteredEvents();
+        }
+
+        logTable.getDisplay().asyncExec(() -> {
+            if (logTable.isDisposed()) return;
+            refreshTable();
+        });
     }
 
     private void trimBuffer() {
@@ -593,47 +775,6 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
                 }
             }
         }
-    }
-
-    private void rerenderLog() {
-        if (text == null || text.isDisposed()) return;
-
-        text.getDisplay().asyncExec(() -> {
-            if (text.isDisposed()) return;
-
-            // Build content in memory first to avoid visible "replay"
-            StringBuilder sb = new StringBuilder();
-            List<StyleRange> styles = new ArrayList<>();
-
-            synchronized (eventsLock) {
-                for (ILoggingEvent event : events) {
-                    if (passesFilter(event)) {
-                        int start = sb.length();
-                        String formatted = formatEvent(event) + "\n";
-                        sb.append(formatted);
-
-                        // Collect ERROR styles for batch application
-                        if (event.getLevel() == Level.ERROR && errorColor != null && !errorColor.isDisposed()) {
-                            StyleRange style = new StyleRange();
-                            style.start = start;
-                            style.length = formatted.length();
-                            style.foreground = errorColor;
-                            styles.add(style);
-                        }
-                    }
-                }
-            }
-
-            // Set all at once - single redraw
-            text.setText(sb.toString());
-            if (!styles.isEmpty()) {
-                text.setStyleRanges(styles.toArray(new StyleRange[0]));
-            }
-
-            if (autoScroll) {
-                text.setTopIndex(text.getLineCount() - 1);
-            }
-        });
     }
 
     // ======================== Buffer Stats ========================
@@ -686,12 +827,6 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         dialog.open();
     }
 
-    private void openLoggingOptions() {
-        // Open the Options dialog to the Logging tab
-        // TODO: Implement options dialog navigation
-        log.info("Configure Logging - would open Options dialog to Logging tab");
-    }
-
     private void openFindDialog() {
         new FindDialog(getShell()).open();
     }
@@ -711,9 +846,15 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
 
         if (becameVisible) {
             log.trace("LogFrame became visible");
-            rerenderLog();  // Render all buffered events at once
+            rerenderLog();
             updateStatusBar();
         }
+    }
+
+    @Override
+    public void loadPersistenceSuffix(ObjectNode suffix) {
+        super.loadPersistenceSuffix(suffix);
+        updateStatusBar();
     }
 
     @Override
@@ -733,11 +874,64 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         statusLabel.getParent().requestLayout();
     }
 
+    // ======================== Log Table (DSTable subclass) ========================
+
+    /**
+     * DSTable subclass that colors ERROR rows red.
+     */
+    private class LogTable extends DSTable<LogDisplayRow> {
+
+        public LogTable(Composite parent, int style) {
+            super(parent, style);
+        }
+
+        @Override
+        protected void updateTableItem(TableItem tableItem, LogDisplayRow row) {
+            super.updateTableItem(tableItem, row);
+            if (!row.isPrimary()) {
+                tableItem.setForeground(continuationColor);
+            } else if (row.getEvent().getLevel() == Level.ERROR) {
+                tableItem.setForeground(errorColor);
+            }
+        }
+    }
+
+    // ======================== Table Model ========================
+
+    private class LogTableModel implements DSTableModel<LogDisplayRow> {
+
+        @Override
+        public List<LogDisplayRow> getItems() {
+            synchronized (eventsLock) {
+                return new ArrayList<>(displayRows);
+            }
+        }
+
+        @Override
+        public Object getValue(LogDisplayRow row, Enum<?> columnId) {
+            if (!row.isPrimary()) {
+                return columnId == LogCol.MESSAGE ? row.getMessageLine() : "";
+            }
+            ILoggingEvent event = row.getEvent();
+            return switch ((LogCol) columnId) {
+                case TIME -> formatTimestamp(event);
+                case LEVEL -> event.getLevel().toString();
+                case SOURCE -> formatSource(event);
+                case MESSAGE -> row.getMessageLine();
+            };
+        }
+
+        @Override
+        public void setValue(LogDisplayRow row, Enum<?> columnId, Object value) {
+            // Read-only table
+        }
+    }
+
     // ======================== Find Dialog ========================
 
     private class FindDialog extends Dialog {
         private String lastSearchTerm = "";
-        private int lastPosition = 0;
+        private int lastRowIndex = -1;
 
         public FindDialog(Shell parent) {
             super(parent, SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL);
@@ -770,25 +964,19 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
             Button findNextBtn = new Button(buttons, SWT.PUSH);
             findNextBtn.setText("Find Next");
             findNextBtn.setLayoutData(new GridData(80, SWT.DEFAULT));
-            findNextBtn.addListener(SWT.Selection, e -> {
-                findNext(searchText.getText(), caseSensitive.getSelection());
-            });
+            findNextBtn.addListener(SWT.Selection, e -> findNext(searchText.getText(), caseSensitive.getSelection()));
 
             Button findPrevBtn = new Button(buttons, SWT.PUSH);
             findPrevBtn.setText("Find Prev");
             findPrevBtn.setLayoutData(new GridData(80, SWT.DEFAULT));
-            findPrevBtn.addListener(SWT.Selection, e -> {
-                findPrevious(searchText.getText(), caseSensitive.getSelection());
-            });
+            findPrevBtn.addListener(SWT.Selection, e -> findPrevious(searchText.getText(), caseSensitive.getSelection()));
 
             Button closeBtn = new Button(buttons, SWT.PUSH);
             closeBtn.setText("Close");
             closeBtn.setLayoutData(new GridData(80, SWT.DEFAULT));
             closeBtn.addListener(SWT.Selection, e -> shell.close());
 
-            searchText.addListener(SWT.DefaultSelection, e -> {
-                findNext(searchText.getText(), caseSensitive.getSelection());
-            });
+            searchText.addListener(SWT.DefaultSelection, e -> findNext(searchText.getText(), caseSensitive.getSelection()));
 
             shell.pack();
             shell.open();
@@ -801,57 +989,68 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
             }
         }
 
-        private void findNext(String searchTerm, boolean caseSensitive) {
-            if (searchTerm.isEmpty()) return;
-            lastSearchTerm = searchTerm;
+        private boolean rowMatchesTerm(int rowIndex, String term, boolean caseSensitiveFlag) {
+            Table swtTable = logTable.getTable();
+            if (rowIndex < 0 || rowIndex >= swtTable.getItemCount()) return false;
 
-            String content = text.getText();
-            String term = searchTerm;
-
-            if (!caseSensitive) {
-                content = content.toLowerCase();
-                term = term.toLowerCase();
+            TableItem item = swtTable.getItem(rowIndex);
+            for (int col = 0; col < swtTable.getColumnCount(); col++) {
+                String cellText = item.getText(col);
+                if (!caseSensitiveFlag) {
+                    cellText = cellText.toLowerCase();
+                }
+                if (cellText.contains(term)) {
+                    return true;
+                }
             }
-
-            int pos = content.indexOf(term, lastPosition + 1);
-            if (pos == -1) {
-                pos = content.indexOf(term, 0);
-            }
-
-            if (pos >= 0) {
-                lastPosition = pos;
-                text.setSelection(pos, pos + searchTerm.length());
-                text.showSelection();
-            } else {
-                log.debug("Find: not found: {}", searchTerm);
-            }
+            return false;
         }
 
-        private void findPrevious(String searchTerm, boolean caseSensitive) {
+        private void findNext(String searchTerm, boolean caseSensitiveFlag) {
             if (searchTerm.isEmpty()) return;
             lastSearchTerm = searchTerm;
+            String term = caseSensitiveFlag ? searchTerm : searchTerm.toLowerCase();
 
-            String content = text.getText();
-            String term = searchTerm;
+            Table swtTable = logTable.getTable();
+            int count = swtTable.getItemCount();
+            if (count == 0) return;
 
-            if (!caseSensitive) {
-                content = content.toLowerCase();
-                term = term.toLowerCase();
+            int startRow = lastRowIndex + 1;
+            for (int i = 0; i < count; i++) {
+                int rowIndex = (startRow + i) % count;
+                if (rowMatchesTerm(rowIndex, term, caseSensitiveFlag)) {
+                    lastRowIndex = rowIndex;
+                    swtTable.setSelection(rowIndex);
+                    swtTable.showSelection();
+                    return;
+                }
             }
 
-            int searchFrom = lastPosition > 0 ? lastPosition - 1 : content.length();
-            int pos = content.lastIndexOf(term, searchFrom);
-            if (pos == -1) {
-                pos = content.lastIndexOf(term, content.length());
+            log.debug("Find: not found: {}", searchTerm);
+        }
+
+        private void findPrevious(String searchTerm, boolean caseSensitiveFlag) {
+            if (searchTerm.isEmpty()) return;
+            lastSearchTerm = searchTerm;
+            String term = caseSensitiveFlag ? searchTerm : searchTerm.toLowerCase();
+
+            Table swtTable = logTable.getTable();
+            int count = swtTable.getItemCount();
+            if (count == 0) return;
+
+            int startRow = lastRowIndex - 1;
+            if (startRow < 0) startRow = count - 1;
+            for (int i = 0; i < count; i++) {
+                int rowIndex = (startRow - i + count) % count;
+                if (rowMatchesTerm(rowIndex, term, caseSensitiveFlag)) {
+                    lastRowIndex = rowIndex;
+                    swtTable.setSelection(rowIndex);
+                    swtTable.showSelection();
+                    return;
+                }
             }
 
-            if (pos >= 0) {
-                lastPosition = pos;
-                text.setSelection(pos, pos + searchTerm.length());
-                text.showSelection();
-            } else {
-                log.debug("Find: not found: {}", searchTerm);
-            }
+            log.debug("Find: not found: {}", searchTerm);
         }
     }
 }

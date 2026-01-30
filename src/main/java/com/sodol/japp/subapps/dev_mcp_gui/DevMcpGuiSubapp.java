@@ -1,6 +1,8 @@
 package com.sodol.japp.subapps.dev_mcp_gui;
 
 import com.sodol.dscw.mcp.dev_mcp.DevMcp;
+import com.sodol.dscw.mcp.generic.McpContext;
+import com.sodol.infra.SandboxRegistryRealPaths;
 import com.sodol.japp.apps.DevMcpGuiApp;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.PanelName;
@@ -35,10 +37,17 @@ public class DevMcpGuiSubapp extends Subapp {
         monitorFrame.createContent();
         app.route(monitorFrame, PanelName.CENTER_LEFT);
 
-        // Wire tool call listener from MCP server to monitor frame
-        DevMcp server = ((DevMcpGuiApp) app).getMcpServer();
+        // Get server and registry from the app
+        DevMcpGuiApp guiApp = (DevMcpGuiApp) app;
+        DevMcp server = guiApp.getMcpServer();
+        SandboxRegistryRealPaths registry = guiApp.getMcpRegistry();
+        McpContext ctx = server.getContext("");
         Display display = app.getDisplay();
 
+        // Initialize the Tool Explorer tab
+        monitorFrame.initExplorer(ctx, registry);
+
+        // Wire tool call listener to the invocation log
         server.setToolCallListener((toolName, durationMs, success) ->
             display.asyncExec(() -> {
                 if (monitorFrame.isDisposed()) return;

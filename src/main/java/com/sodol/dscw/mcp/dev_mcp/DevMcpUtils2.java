@@ -54,6 +54,7 @@ public class DevMcpUtils2 {
                     if (i + 1 < args.length) {
                         workingDirectory = args[++i];
                     } else {
+                        log.error("--wd requires a value");
                         System.err.println("--wd requires a value");
                         System.exit(1);
                     }
@@ -68,6 +69,7 @@ public class DevMcpUtils2 {
                     if (i + 1 < args.length) {
                         port = Integer.parseInt(args[++i]);
                     } else {
+                        log.error("--port requires a value");
                         System.err.println("--port requires a value");
                         System.exit(1);
                     }
@@ -78,6 +80,7 @@ public class DevMcpUtils2 {
                 }
                 default -> {
                     if (arg.startsWith("-")) {
+                        log.error("Unknown option: {}", arg);
                         System.err.println("Unknown option: " + arg);
                         printUsage();
                         System.exit(1);
@@ -89,6 +92,7 @@ public class DevMcpUtils2 {
 
         // --wd is required
         if (workingDirectory == null) {
+            log.error("--wd <path> is required");
             System.err.println("Error: --wd <path> is required");
             printUsage();
             System.exit(1);
@@ -104,6 +108,7 @@ public class DevMcpUtils2 {
             roots.add(workingDirectory);
         }
 
+        log.info("Parsed MCP config: wd={}, stdio={}, http={}, port={}, roots={}", workingDirectory, useStdio, useHttp, port, roots);
         return new Config(workingDirectory, useStdio, useHttp, connectToProxy, port, roots);
     }
 
@@ -166,6 +171,7 @@ public class DevMcpUtils2 {
     public static DevMcpSettingsCfg createSettings(Config config) {
         final int port = config.port();
         final boolean connectToProxy = config.connectToProxy();
+        log.info("MCP settings: port={}, standalone={}", port, !connectToProxy);
 
         return new DevMcpSettingsCfg() {
             @Override

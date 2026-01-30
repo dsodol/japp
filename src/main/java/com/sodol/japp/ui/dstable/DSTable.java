@@ -119,8 +119,9 @@ public class DSTable<T> extends Composite {
 
     /**
      * Update a single table item from the model.
+     * Subclasses can override to customize rendering (e.g., per-row coloring).
      */
-    private void updateTableItem(TableItem tableItem, T item) {
+    protected void updateTableItem(TableItem tableItem, T item) {
         for (int i = 0; i < columns.size(); i++) {
             DSColumn col = columns.get(i);
             Object value = model.getValue(item, col.getId());
@@ -423,6 +424,15 @@ public class DSTable<T> extends Composite {
         } catch (NumberFormatException e) {
             return false;
         }
+    }
+
+    /**
+     * Append a single row without rebuilding the table.
+     */
+    public void addRow(T row) {
+        TableItem tableItem = new TableItem(table, SWT.NONE);
+        tableItem.setData(row);
+        updateTableItem(tableItem, row);
     }
 
     /**

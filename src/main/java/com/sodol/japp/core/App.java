@@ -110,4 +110,6 @@ public interface App {
 
     void setSaveHandler(Runnable handler);
 
+    void openLoggingOptions(String initialFilter);
+
 }

@@ -38,11 +38,14 @@ public class DevMcpUtils {
      */
     public static SandboxRegistryRealPaths createRegistry(DevMcpUtils2.Config config) {
         try {
-            return new SandboxRegistryRealPaths(
+            var registry = new SandboxRegistryRealPaths(
                 config.workingDirectory(),
                 config.roots().toArray(new String[0])
             );
+            log.info("Sandbox registry created, roots: {}", config.roots());
+            return registry;
         } catch (IllegalArgumentException e) {
+            log.error("Error creating sandbox: {}", e.getMessage());
             System.err.println("Error creating sandbox: " + e.getMessage());
             System.exit(1);
             return null;  // Unreachable
