@@ -38,8 +38,10 @@ public class Heading extends HardPar {
 
     @Override
     public void parseMarkdown(Node node, LogicalFontData fontData) {
-        String text = ((com.vladsch.flexmark.ast.Heading) node).getText().toString();
-        new TextRun(softPar).append(text);
+        LogicalFontData headingFont = softPar.getLogicalFontData();
+        for (Node child = node.getFirstChild(); child != null; child = child.getNext()) {
+            softPar.parseMarkdownNode(child, headingFont);
+        }
     }
 
 }

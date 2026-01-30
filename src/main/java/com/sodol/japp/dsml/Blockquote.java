@@ -2,7 +2,9 @@ package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.LogicalFontData;
-import com.vladsch.flexmark.ast.Paragraph;
+import com.vladsch.flexmark.ast.*;
+import com.vladsch.flexmark.ext.definition.DefinitionList;
+import com.vladsch.flexmark.ext.tables.TableBlock;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 
@@ -59,6 +61,29 @@ public class Blockquote extends StructuredSemanticBlock {
             if (child instanceof Paragraph) {
                 HardPar hardPar = new HardPar(this);
                 hardPar.parseMarkdown(child, fontData);
+            } else if (child instanceof com.vladsch.flexmark.ast.Heading h) {
+                Heading heading = new Heading(this, h.getLevel());
+                heading.parseMarkdown(child, fontData);
+            } else if (child instanceof BlockQuote) {
+                Blockquote nested = new Blockquote(this);
+                nested.parseMarkdown(child, fontData);
+            } else if (child instanceof BulletList) {
+                BulletedList list = new BulletedList(this);
+                list.parseMarkdown(child, fontData);
+            } else if (child instanceof OrderedList) {
+                NumberedList list = new NumberedList(this);
+                list.parseMarkdown(child, fontData);
+            } else if (child instanceof FencedCodeBlock || child instanceof IndentedCodeBlock) {
+                CodeBlock codeBlock = new CodeBlock(this);
+                codeBlock.parseMarkdown(child, fontData);
+            } else if (child instanceof TableBlock) {
+                Table table = new Table(this);
+                table.parseMarkdown(child, fontData);
+            } else if (child instanceof DefinitionList) {
+                DefinitionListBlock defList = new DefinitionListBlock(this);
+                defList.parseMarkdown(child, fontData);
+            } else if (child instanceof ThematicBreak) {
+                new HorizontalRule(this);
             } else {
                 String text = extractPlainText(child);
                 if (!text.isEmpty()) {

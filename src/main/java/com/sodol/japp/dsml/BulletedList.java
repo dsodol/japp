@@ -32,4 +32,11 @@ public class BulletedList extends ListBlock {
             new TextRun(softPar).append("• ");
         }
     }
+
+    public class TaskItem extends ListItem {
+        public TaskItem(StructuralBlock parent, boolean isDone) {
+            super(parent);
+            new TextRun(softPar).append(isDone ? "[x] " : "[ ] ");
+        }
+    }
 }

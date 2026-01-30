@@ -1,9 +1,9 @@
 package com.sodol.japp.dsml;
 
 import com.sodol.japp.ui.LogicalFontData;
-import com.vladsch.flexmark.ast.BulletList;
-import com.vladsch.flexmark.ast.OrderedList;
-import com.vladsch.flexmark.ast.Paragraph;
+import com.vladsch.flexmark.ast.*;
+import com.vladsch.flexmark.ext.definition.DefinitionList;
+import com.vladsch.flexmark.ext.tables.TableBlock;
 
 import java.util.List;
 
@@ -21,7 +21,12 @@ public abstract class ListBlock extends StructuralBlock {
     public void parseMarkdown(com.vladsch.flexmark.util.ast.Node node, LogicalFontData fontData) {
         for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
             if (child instanceof com.vladsch.flexmark.ast.ListItem listItemNode) {
-                ListItem item = createItem();
+                ListItem item;
+                if (listItemNode instanceof com.vladsch.flexmark.ext.gfm.tasklist.TaskListItem taskItem) {
+                    item = ((BulletedList) this).new TaskItem(this, taskItem.isItemDoneMarker());
+                } else {
+                    item = createItem();
+                }
                 parseListItemContent(item, listItemNode, fontData);
             }
         }
@@ -51,6 +56,20 @@ public abstract class ListBlock extends StructuralBlock {
                 NumberedList nestedList = new NumberedList(item);
                 nestedList.parseMarkdown(child, fontData);
                 item.setChildList(nestedList);
+            } else if (child instanceof BlockQuote) {
+                Blockquote blockquote = new Blockquote(item);
+                blockquote.parseMarkdown(child, fontData);
+            } else if (child instanceof FencedCodeBlock || child instanceof IndentedCodeBlock) {
+                CodeBlock codeBlock = new CodeBlock(item);
+                codeBlock.parseMarkdown(child, fontData);
+            } else if (child instanceof TableBlock) {
+                Table table = new Table(item);
+                table.parseMarkdown(child, fontData);
+            } else if (child instanceof DefinitionList) {
+                DefinitionListBlock defList = new DefinitionListBlock(item);
+                defList.parseMarkdown(child, fontData);
+            } else if (child instanceof ThematicBreak) {
+                new HorizontalRule(item);
             } else {
                 String text = extractPlainText(child);
                 if (!text.isEmpty()) {

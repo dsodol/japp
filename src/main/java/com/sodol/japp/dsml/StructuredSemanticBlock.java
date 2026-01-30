@@ -24,6 +24,7 @@ public class StructuredSemanticBlock extends SemanticBlock {
             || child instanceof Blockquote
             || child instanceof FootnoteDefinition
             || child instanceof Table
-            || child instanceof HorizontalRule;
+            || child instanceof HorizontalRule
+            || child instanceof DefinitionListBlock;
     }
 }

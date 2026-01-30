@@ -338,6 +338,67 @@ public class SoftPar extends StructuralBlock {
             TextRun textRun = new TextRun(this);
             textRun.setLogicalFontData(superFont);
             textRun.append(label);
+        } else if (node instanceof AutoLink al) {
+            LogicalFontData linkFont = new LogicalFontData(fontData)
+                    .setColor(GDI32.RGB(0, 0, 238))
+                    .setUnderline(true);
+            TextRun textRun = new TextRun(this);
+            textRun.setLogicalFontData(linkFont);
+            textRun.append(al.getText().unescape());
+        } else if (node instanceof MailLink ml) {
+            LogicalFontData linkFont = new LogicalFontData(fontData)
+                    .setColor(GDI32.RGB(0, 0, 238))
+                    .setUnderline(true);
+            TextRun textRun = new TextRun(this);
+            textRun.setLogicalFontData(linkFont);
+            textRun.append(ml.getText().unescape());
+        } else if (node instanceof LinkRef) {
+            LogicalFontData linkFont = new LogicalFontData(fontData)
+                    .setColor(GDI32.RGB(0, 0, 238))
+                    .setUnderline(true);
+            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
+                parseMarkdownNode(child, linkFont);
+            }
+        } else if (node instanceof Image img) {
+            LogicalFontData imgFont = new LogicalFontData(fontData)
+                    .setColor(GDI32.RGB(128, 128, 128))
+                    .setItalic(true);
+            String alt = img.getText().toString();
+            TextRun textRun = new TextRun(this);
+            textRun.setLogicalFontData(imgFont);
+            textRun.append("[Image: " + alt + "]");
+        } else if (node instanceof ImageRef ir) {
+            LogicalFontData imgFont = new LogicalFontData(fontData)
+                    .setColor(GDI32.RGB(128, 128, 128))
+                    .setItalic(true);
+            String alt = ir.getText().toString();
+            TextRun textRun = new TextRun(this);
+            textRun.setLogicalFontData(imgFont);
+            textRun.append("[Image: " + alt + "]");
+        } else if (node instanceof com.vladsch.flexmark.ext.gfm.strikethrough.Subscript) {
+            LogicalFontData subFont = new LogicalFontData(fontData)
+                    .setSize((int) (fontData.getSize() * 0.7));
+            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
+                parseMarkdownNode(child, subFont);
+            }
+        } else if (node instanceof com.vladsch.flexmark.ext.superscript.Superscript) {
+            LogicalFontData supFont = new LogicalFontData(fontData)
+                    .setSize((int) (fontData.getSize() * 0.7));
+            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
+                parseMarkdownNode(child, supFont);
+            }
+        } else if (node instanceof com.sodol.japp.dsml.flexmark.Highlight) {
+            LogicalFontData highlightFont = new LogicalFontData(fontData)
+                    .setColor(GDI32.RGB(128, 0, 128));
+            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
+                parseMarkdownNode(child, highlightFont);
+            }
+        } else if (node instanceof TextBase) {
+            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
+                parseMarkdownNode(child, fontData);
+            }
+        } else if (node instanceof com.vladsch.flexmark.ext.attributes.AttributesNode) {
+            // Metadata node ({#id .class}) — produces no visible output
         } else if (node instanceof SoftLineBreak) {
             TextRun textRun = new TextRun(this);
             textRun.setLogicalFontData(fontData);

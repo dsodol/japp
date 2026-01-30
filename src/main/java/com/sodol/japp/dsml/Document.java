@@ -6,7 +6,14 @@ import com.sodol.japp.ui.IFontRef;
 import com.sodol.japp.ui.LogicalFontData;
 import com.vladsch.flexmark.ast.*;
 import com.vladsch.flexmark.ext.footnotes.FootnoteExtension;
-import com.vladsch.flexmark.ext.gfm.strikethrough.StrikethroughExtension;
+import com.sodol.japp.dsml.flexmark.HighlightExtension;
+import com.vladsch.flexmark.ext.autolink.AutolinkExtension;
+import com.vladsch.flexmark.ext.attributes.AttributesExtension;
+import com.vladsch.flexmark.ext.definition.DefinitionExtension;
+import com.vladsch.flexmark.ext.definition.DefinitionList;
+import com.vladsch.flexmark.ext.gfm.strikethrough.StrikethroughSubscriptExtension;
+import com.vladsch.flexmark.ext.gfm.tasklist.TaskListExtension;
+import com.vladsch.flexmark.ext.superscript.SuperscriptExtension;
 import com.vladsch.flexmark.ext.tables.TableBlock;
 import com.vladsch.flexmark.ext.tables.TablesExtension;
 import com.vladsch.flexmark.parser.Parser;
@@ -170,7 +177,17 @@ public class Document extends StructuredSemanticBlock {
 
     public void parseMarkdown(String markdown) {
         Parser parser = Parser.builder()
-                .extensions(List.of(FootnoteExtension.create(), TablesExtension.create(), StrikethroughExtension.create()))
+                .extensions(List.of(
+                        FootnoteExtension.create(),
+                        TablesExtension.create(),
+                        StrikethroughSubscriptExtension.create(),
+                        SuperscriptExtension.create(),
+                        TaskListExtension.create(),
+                        DefinitionExtension.create(),
+                        AutolinkExtension.create(),
+                        AttributesExtension.create(),
+                        HighlightExtension.create()
+                ))
                 .build();
         com.vladsch.flexmark.util.ast.Document doc = parser.parse(markdown);
 
@@ -209,8 +226,13 @@ public class Document extends StructuredSemanticBlock {
         } else if (node instanceof TableBlock) {
             Table table = new Table(this);
             table.parseMarkdown(node, fontData);
+        } else if (node instanceof DefinitionList) {
+            DefinitionListBlock defList = new DefinitionListBlock(this);
+            defList.parseMarkdown(node, fontData);
         } else if (node instanceof ThematicBreak) {
             new HorizontalRule(this);
+        } else if (node instanceof Reference) {
+            // Link reference definition — metadata, no visible output
         } else {
             String text = extractPlainText(node);
             if (!text.isEmpty()) {
