@@ -28,6 +28,11 @@
     "mainClass": "com.sodol.japp.apps.FileViewerApp",
     "description": "File Viewer",
     "icon": "data/icons/ds_fv.ico"
+  },
+  "DevMcpGuiApp": {
+    "mainClass": "com.sodol.japp.apps.DevMcpGuiApp",
+    "description": "DevMcp with GUI workbench",
+    "icon": "data/icons/dev_mcp_gui.ico"
   }
 
 }

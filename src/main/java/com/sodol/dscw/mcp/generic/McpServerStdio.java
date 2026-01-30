@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.PrintStream;
 import java.lang.invoke.MethodHandles;
 import java.util.Map;
 import java.util.concurrent.ThreadFactory;
@@ -30,6 +31,42 @@ import java.util.concurrent.ThreadFactory;
 public class McpServerStdio extends McpServerBackend {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    private PrintStream stdioOut = System.out;
+    private Runnable onEofCallback;
+    private StdioToolCallListener toolCallListener;
+
+    /**
+     * Listener for stdio tool call events (name, duration, success).
+     */
+    public interface StdioToolCallListener {
+        void onToolCall(String toolName, long durationMs, boolean success);
+    }
+
+    /**
+     * Sets the output stream for stdio responses.
+     * Default is System.out. Use this to redirect MCP output to a captured stream
+     * when System.out has been redirected (e.g., in DevMcpGui).
+     */
+    public void setStdioOut(PrintStream stdioOut) {
+        this.stdioOut = stdioOut;
+    }
+
+    /**
+     * Sets a callback invoked when stdin EOF is detected (client disconnected).
+     * Called from the stdio loop thread before runStdio() returns.
+     */
+    public void setOnEofCallback(Runnable onEofCallback) {
+        this.onEofCallback = onEofCallback;
+    }
+
+    /**
+     * Sets a listener notified after each tool call with name, duration, and success status.
+     * Called from the stdio loop thread.
+     */
+    public void setToolCallListener(StdioToolCallListener toolCallListener) {
+        this.toolCallListener = toolCallListener;
+    }
 
     /**
      * Constructor without ThreadFactory — uses default.
@@ -93,8 +130,8 @@ public class McpServerStdio extends McpServerBackend {
                         if (response != null) {
                             String responseStr = JSON.writeValueAsString(response);
                             log.trace("[{}] Stdio OUT: {}", getServerName(), responseStr);
-                            System.out.println(responseStr);
-                            System.out.flush();
+                            stdioOut.println(responseStr);
+                            stdioOut.flush();
                         }
                     } catch (Exception e) {
                         log.error("[{}] Error processing message: {}", getServerName(), e.getMessage(), e);
@@ -120,6 +157,14 @@ public class McpServerStdio extends McpServerBackend {
         }
 
         log.info("[{}] Stdio message loop ended", getServerName());
+
+        if (onEofCallback != null) {
+            try {
+                onEofCallback.run();
+            } catch (Exception e) {
+                log.error("[{}] EOF callback error: {}", getServerName(), e.getMessage(), e);
+            }
+        }
     }
 
     /**
@@ -155,7 +200,15 @@ public class McpServerStdio extends McpServerBackend {
                     JsonNode args = params.has("arguments")
                         ? params.get("arguments")
                         : JSON.createObjectNode();
-                    yield handler.processToolCall(ctx, name, args);
+                    long startTime = System.currentTimeMillis();
+                    Map<String, Object> toolResult = handler.processToolCall(ctx, name, args);
+                    if (toolCallListener != null) {
+                        long duration = System.currentTimeMillis() - startTime;
+                        boolean isError = toolResult.containsKey("isError")
+                                && Boolean.TRUE.equals(toolResult.get("isError"));
+                        toolCallListener.onToolCall(name, duration, !isError);
+                    }
+                    yield toolResult;
                 }
                 default -> null;
             };
