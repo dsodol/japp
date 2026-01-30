@@ -6,6 +6,7 @@ import com.sodol.japp.ui.DS_Canvas;
 import com.sodol.japp.ui.LogicalFontData;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.ScrollBar;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,19 +58,9 @@ public class DsmlEditorBase extends DS_Canvas {
     private boolean showCharBoxes = false;
 
     /**
-     * Caret visibility for blinking
-     */
-    private boolean caretVisible = true;
-
-    /**
      * Caret blink interval in milliseconds
      */
     private static final int CARET_BLINK_MS = 500;
-
-    /**
-     * Caret thickness in pixels
-     */
-    private int caretThickness = 3;
 
     /**
      * Scroll amount per line
@@ -109,14 +100,11 @@ public class DsmlEditorBase extends DS_Canvas {
         }
 
         // Keyboard handling (caret navigation)
-/*
-        addListener(SWT.KeyDown, this::handleKeyDown);
+        addListener(SWT.KeyDown, e -> onKeyDown(e));
 
-        // Mouse handling (caret positioning and drag selection)
-        addListener(SWT.MouseDown, this::handleMouseDown);
-        addListener(SWT.MouseMove, this::handleMouseMove);
-        addListener(SWT.MouseUp, this::handleMouseUp);
-*/
+        // Focus tracking — drives hasFocusInPrinciple on Document
+        addListener(SWT.FocusIn, e -> onFocusIn());
+        addListener(SWT.FocusOut, e -> onFocusOut());
 
         // Setup caret blink timer
         setupCaretBlink();
@@ -137,7 +125,9 @@ public class DsmlEditorBase extends DS_Canvas {
             @Override
             public void run() {
                 if (!isDisposed()) {
-                    caretVisible = !caretVisible;
+                    if (document != null) {
+                        document.caretVisible = !document.caretVisible;
+                    }
                     redraw();
                     getDisplay().timerExec(CARET_BLINK_MS, this);
                 }
@@ -150,7 +140,9 @@ public class DsmlEditorBase extends DS_Canvas {
      * Reset caret blink - show caret immediately (called on any caret movement).
      */
     private void resetCaretBlink() {
-        caretVisible = true;
+        if (document != null) {
+            document.caretVisible = true;
+        }
         redraw();
     }
 
@@ -162,6 +154,31 @@ public class DsmlEditorBase extends DS_Canvas {
         //this.scrollX = 0;
         //this.scrollY = 0;
         calcDimensions();
+        document.onFocusReceived();
+        redraw();
+    }
+
+    private void onKeyDown(Event e) {
+        if (document != null) {
+            boolean contentChanged = document.handleKeyEvent(e);
+            if (contentChanged) {
+                calcDimensions();
+            }
+            resetCaretBlink();
+        }
+    }
+
+    private void onFocusIn() {
+        if (document != null) {
+            document.hasFocusInPrinciple = true;
+        }
+        redraw();
+    }
+
+    private void onFocusOut() {
+        if (document != null) {
+            document.hasFocusInPrinciple = false;
+        }
         redraw();
     }
 

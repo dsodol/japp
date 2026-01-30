@@ -2,6 +2,8 @@ package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.IDrawingSurface;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.widgets.Event;
 
 import com.sodol.japp.ui.LogicalFontData;
 import com.vladsch.flexmark.ast.*;
@@ -48,9 +50,212 @@ public class SoftPar extends StructuralBlock {
     /** Absolute X where text content starts (left indent + border). Set during doCalcDimensions. */
     protected int contentStartX;
 
+    /** Caret position — the CharBox the caret is after. Null = position 0 (before first character).
+     *  Derived cache — only valid between layout passes. Use setCaretCharBox() to update. */
+    protected CharBox caretCharBox;
+
+    /** Durable caret position. -1 = not caret owner. 0 = before first char. N = after N-th char (1-based). */
+    protected int caretOffset = -1;
+
     public SoftPar(StructuralBlock parent) {
         super(parent);
         add(new EOL(this));
+    }
+
+    @Override
+    public TextBlock onFocusReceived() {
+        setCaretCharBox(null); // position 0 — before first character
+        return this;
+    }
+
+    public boolean handleKeyEvent(Event event) {
+        return switch (event.keyCode) {
+            case SWT.ARROW_RIGHT -> { handleArrowRight(); yield false; }
+            case SWT.ARROW_LEFT  -> { handleArrowLeft();  yield false; }
+            case SWT.ARROW_DOWN  -> { handleArrowDown();  yield false; }
+            case SWT.ARROW_UP    -> { handleArrowUp();    yield false; }
+            case SWT.BS          -> handleBackspace();
+            case SWT.DEL         -> handleDelete();
+            default -> {
+                if (event.character >= 0x20 && event.character != 0x7F) {
+                    yield handleCharacterInput(event.character);
+                }
+                yield false;
+            }
+        };
+    }
+
+    private void handleArrowRight() {
+        if (caretCharBox == null) {
+            // Position 0 → move to first CharBox
+            if (firstSubTextRun != null) {
+                setCaretCharBox(firstSubTextRun.firstCharBox);
+            }
+        } else if (caretCharBox.next != null) {
+            setCaretCharBox(caretCharBox.next);
+        } else {
+            parent.moveCaretDown(this, 0);
+        }
+    }
+
+    private void handleArrowLeft() {
+        if (caretCharBox == null) {
+            parent.moveCaretUp(this, Integer.MAX_VALUE);
+            return;
+        }
+        setCaretCharBox(caretCharBox.prev); // null means back to position 0
+    }
+
+    private void handleArrowDown() {
+        int lineIndex = getCaretLineIndex();
+        int targetX = getCaretX();
+        if (lineIndex >= lines.size() - 1) {
+            parent.moveCaretDown(this, targetX);
+            return;
+        }
+        setCaretCharBox(findClosestCharBox(lines.get(lineIndex + 1), targetX));
+    }
+
+    private void handleArrowUp() {
+        int lineIndex = getCaretLineIndex();
+        int targetX = getCaretX();
+        if (lineIndex <= 0) {
+            parent.moveCaretUp(this, targetX);
+            return;
+        }
+        setCaretCharBox(findClosestCharBox(lines.get(lineIndex - 1), targetX));
+    }
+
+    private int getCaretLineIndex() {
+        if (caretCharBox == null) {
+            return 0;
+        }
+        PhysicalTextLine line = subTextRunToLine.get(caretCharBox.subTextRun);
+        return lines.indexOf(line);
+    }
+
+    private int getCaretX() {
+        if (caretCharBox == null) {
+            return 0;
+        }
+        return caretCharBox.x + caretCharBox.width;
+    }
+
+    /**
+     * Find the CharBox on the given line whose "after" position (right edge)
+     * is closest to targetX. Returns null if position 0 is closest.
+     */
+    private CharBox findClosestCharBox(PhysicalTextLine line, int targetX) {
+        CharBox box = line.get(0).firstCharBox;
+        CharBox lastBox = line.getLast().lastCharBox;
+
+        CharBox best = null;
+        int bestDist = targetX; // distance from position 0 (x=0) to targetX
+
+        while (true) {
+            int rightEdge = box.x + box.width;
+            int dist = Math.abs(rightEdge - targetX);
+            if (dist < bestDist) {
+                best = box;
+                bestDist = dist;
+            }
+            if (box == lastBox) break;
+            box = box.next;
+        }
+
+        return best;
+    }
+
+    public void acceptFocusAtFirstLine(int targetX) {
+        setCaretCharBox(findClosestCharBox(lines.get(0), targetX));
+    }
+
+    public void acceptFocusAtLastLine(int targetX) {
+        setCaretCharBox(findClosestCharBox(lines.get(lines.size() - 1), targetX));
+    }
+
+    private void setCaretCharBox(CharBox box) {
+        caretCharBox = box;
+        if (box == null) {
+            caretOffset = 0;
+        } else {
+            caretOffset = box.subTextRun.softParOffset
+                        + (box.charIndex - box.subTextRun.textRunOffset) + 1;
+        }
+    }
+
+    private CharBox getCharBoxAtSoftParOffset(int offset) {
+        if (offset <= 0 || firstSubTextRun == null) return null;
+        CharBox box = firstSubTextRun.firstCharBox;
+        for (int i = 1; i < offset; i++) {
+            if (box.next == null) break;
+            box = box.next;
+        }
+        return box;
+    }
+
+    private boolean isEolOnly() {
+        return textRuns.size() == 1 && textRuns.get(0) instanceof EOL;
+    }
+
+    private boolean handleCharacterInput(char ch) {
+        if (isEolOnly()) {
+            return handleCharacterInputIntoEmptySoftPar(ch);
+        }
+        TextRun textRun;
+        int insertPos;
+        if (caretCharBox != null) {
+            textRun = caretCharBox.subTextRun.textRun;
+            insertPos = caretCharBox.charIndex + 1;
+        } else {
+            textRun = textRuns.get(0);
+            insertPos = 0;
+        }
+        caretOffset++;
+        textRun.getStringBuilder().insert(insertPos, ch);
+        return true;
+    }
+
+    private boolean handleCharacterInputIntoEmptySoftPar(char ch) {
+        TextRun tr = new TextRun(this);
+        tr.setLogicalFontData(getLogicalFontData());
+        tr.getStringBuilder().append(ch);
+        caretOffset = 1;
+        return true;
+    }
+
+    private boolean handleBackspace() {
+        if (caretCharBox == null) return false;
+        TextRun textRun = caretCharBox.subTextRun.textRun;
+        textRun.getStringBuilder().deleteCharAt(caretCharBox.charIndex);
+        caretOffset--;
+        cleanupEmptyTextRun(textRun);
+        return true;
+    }
+
+    private boolean handleDelete() {
+        CharBox target;
+        if (caretCharBox == null) {
+            if (isEolOnly()) return false;
+            target = firstSubTextRun.firstCharBox;
+        } else if (caretCharBox.next != null) {
+            target = caretCharBox.next;
+        } else {
+            return false;
+        }
+        TextRun textRun = target.subTextRun.textRun;
+        textRun.getStringBuilder().deleteCharAt(target.charIndex);
+        // caretOffset unchanged
+        cleanupEmptyTextRun(textRun);
+        return true;
+    }
+
+    private void cleanupEmptyTextRun(TextRun textRun) {
+        if (textRun.getLength() > 0) return;
+        textRuns.remove(textRun);
+        if (textRuns.isEmpty()) {
+            new EOL(this);
+        }
     }
 
     @Override
@@ -104,6 +309,11 @@ public class SoftPar extends StructuralBlock {
 
         if (showBorder) {
             minWidth += getBorderW();
+        }
+
+        // Restore caretCharBox from durable caretOffset after CharBox rebuild
+        if (caretOffset >= 0) {
+            caretCharBox = getCharBoxAtSoftParOffset(caretOffset);
         }
     }
 
@@ -210,7 +420,7 @@ public class SoftPar extends StructuralBlock {
     }
 
     @Override
-    public void processReadOnlyInput(InputData inputData) {
+    public void processMouseInput(MouseInputData inputData) {
         if (inputData.mouseY < absoluteY || inputData.mouseY >= absoluteY + height) {
             return;
         }
@@ -264,12 +474,41 @@ public class SoftPar extends StructuralBlock {
             startX += getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin();
         }
 
+        int caretLineY = -1;
+        int caretLineHeight = 0;
+
         for (PhysicalTextLine line : lines) {
+            if (getDocument().hasFocusInPrinciple && getDocument().focusedSoftPar == this && caretLineY < 0) {
+                if (isCaretOnLine(line)) {
+                    caretLineY = lineY;
+                    caretLineHeight = line.height;
+                }
+            }
             line.render(lineY, startX);
             lineY += line.height;
         }
 
+        // Draw caret
+        if (caretLineY >= 0 && getDocument().caretVisible) {
+            int caretX;
+            if (caretCharBox == null) {
+                caretX = startX;
+            } else {
+                caretX = startX + caretCharBox.x + caretCharBox.width;
+            }
+            IDrawingSurface surface = getDocument().getDrawingSurface();
+            surface.fillRect(caretX, caretLineY, getDocument().caretThickness, caretLineHeight, GDI32.RGB(0, 0, 0));
+        }
+
         rc.y += this.height;
+    }
+
+    private boolean isCaretOnLine(PhysicalTextLine line) {
+        if (caretCharBox == null) {
+            // Position 0 — caret is on the first line
+            return line == lines.get(0);
+        }
+        return subTextRunToLine.get(caretCharBox.subTextRun) == line;
     }
 
     public void parseNode(Node node, LogicalFontData fontData) {
@@ -519,6 +758,7 @@ public class SoftPar extends StructuralBlock {
             for (int i = 0; i < length; i++) {
                 char ch = getTextRun().getStringBuilder().charAt(i);
                 CharBox box = textRun.createCharBox(this, ch);
+                box.charIndex = textRunOffset + i;
                 int bg = textRun.getBackgroundColor();
                 if (bg >= 0) box.backgroundColor = bg;
                 lastCharBox = box;

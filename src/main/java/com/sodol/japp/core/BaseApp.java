@@ -248,6 +248,15 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             entry.getKey().setSelection(entry.getValue().getTabIndex());
         }
 
+        // Give focus to CENTER_LEFT's active tab on startup
+        DSPanel centerLeft = layout.getPanel(PanelName.CENTER_LEFT);
+        if (centerLeft != null) {
+            CTabItem selected = centerLeft.getSelection();
+            if (selected != null && selected.getControl() instanceof ContentFrame frame) {
+                activate(frame);
+            }
+        }
+
     }
 
     protected void initBaseAppPhase01() {

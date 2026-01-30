@@ -134,12 +134,12 @@ public class StructuralBlock extends TextBlock {
     }
 
     @Override
-    public void processReadOnlyInput(InputData inputData) {
+    public void processMouseInput(MouseInputData inputData) {
         if (inputData.mouseY < absoluteY || inputData.mouseY >= absoluteY + height) {
             return;
         }
         for (TextBlock child : children) {
-            child.processReadOnlyInput(inputData);
+            child.processMouseInput(inputData);
         }
     }
 

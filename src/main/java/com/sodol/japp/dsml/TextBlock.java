@@ -286,7 +286,63 @@ public class TextBlock {
         return s;
     }
 
-    public void processReadOnlyInput(InputData inputData) {
+    public SoftPar getFirstSoftPar() {
+        if (this instanceof SoftPar sp) return sp;
+        for (TextBlock child : children) {
+            SoftPar sp = child.getFirstSoftPar();
+            if (sp != null) return sp;
+        }
+        return null;
+    }
 
+    public SoftPar getLastSoftPar() {
+        if (this instanceof SoftPar sp) return sp;
+        for (int i = children.size() - 1; i >= 0; i--) {
+            SoftPar sp = children.get(i).getLastSoftPar();
+            if (sp != null) return sp;
+        }
+        return null;
+    }
+
+    public void moveCaretDown(TextBlock requestingChild, int targetX) {
+        int index = children.indexOf(requestingChild);
+        for (int i = index + 1; i < children.size(); i++) {
+            SoftPar sp = children.get(i).getFirstSoftPar();
+            if (sp != null) {
+                document.focusedSoftPar = sp;
+                sp.acceptFocusAtFirstLine(targetX);
+                return;
+            }
+        }
+        if (parent != null) {
+            parent.moveCaretDown(this, targetX);
+        }
+    }
+
+    public void moveCaretUp(TextBlock requestingChild, int targetX) {
+        int index = children.indexOf(requestingChild);
+        for (int i = index - 1; i >= 0; i--) {
+            SoftPar sp = children.get(i).getLastSoftPar();
+            if (sp != null) {
+                document.focusedSoftPar = sp;
+                sp.acceptFocusAtLastLine(targetX);
+                return;
+            }
+        }
+        if (parent != null) {
+            parent.moveCaretUp(this, targetX);
+        }
+    }
+
+    public void processMouseInput(MouseInputData inputData) {
+
+    }
+
+    public TextBlock onFocusReceived() {
+        for (TextBlock child : children) {
+            TextBlock focused = child.onFocusReceived();
+            if (focused != null) return focused;
+        }
+        return null;
     }
 }

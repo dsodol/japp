@@ -1,6 +1,6 @@
 package com.sodol.japp.dsml;
 
-public class InputData {
+public class MouseInputData {
     int mouseX;
     int mouseY;
 }

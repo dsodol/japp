@@ -18,6 +18,7 @@ import com.vladsch.flexmark.ext.tables.TableBlock;
 import com.vladsch.flexmark.ext.tables.TablesExtension;
 import com.vladsch.flexmark.parser.Parser;
 import com.vladsch.flexmark.util.ast.Node;
+import org.eclipse.swt.widgets.Event;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import org.slf4j.Logger;
@@ -52,10 +53,24 @@ public class Document extends StructuredSemanticBlock {
     protected boolean highlightMousePosition;
     protected boolean showEols;
 
-    /** Single highlight result — the CharBox under the mouse. Cleared before each processReadOnlyInput traversal. */
+    /**
+     * Single highlight result — the CharBox under the mouse. Cleared before each processMouseInput traversal.
+     */
     protected CharBox mouseHitCharBox;
 
     protected RenderContext rc;
+
+    // if false, do not show the caret
+    protected boolean hasFocusInPrinciple;
+
+    /** The SoftPar that currently has the caret. Set by onFocusReceived propagation. */
+    protected SoftPar focusedSoftPar;
+
+    /** Caret blink state — toggled by the editor's blink timer. */
+    protected boolean caretVisible = true;
+
+    /** Caret line thickness in pixels. */
+    protected int caretThickness = 3;
 
     // Performance tracking
     private long totalCalcMinWidthNanos;
@@ -274,9 +289,29 @@ public class Document extends StructuredSemanticBlock {
     }
 
     @Override
-    public void processReadOnlyInput(InputData inputData) {
+    public void processMouseInput(MouseInputData inputData) {
         mouseHitCharBox = null;
-        super.processReadOnlyInput(inputData);
+        super.processMouseInput(inputData);
+    }
+
+    @Override
+    public TextBlock onFocusReceived() {
+        TextBlock focused = super.onFocusReceived();
+        if (focused instanceof SoftPar sp) {
+            focusedSoftPar = sp;
+        }
+        return focused;
+    }
+
+    public boolean handleKeyEvent(Event event) {
+        if (focusedSoftPar != null) {
+            return focusedSoftPar.handleKeyEvent(event);
+        }
+        return false;
+    }
+
+    public SoftPar getFocusedSoftPar() {
+        return focusedSoftPar;
     }
 
     public int getBorderLineThickness() {

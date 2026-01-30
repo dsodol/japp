@@ -2,6 +2,7 @@ package com.sodol.japp.subapps.ds_md_editor;
 
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.FontDataCfg;
+import com.sodol.japp.core.FrameState;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.core.Subapp;
@@ -97,6 +98,13 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
         this.layout(true);
 
+    }
+
+    @Override
+    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
+        if (newState == FrameState.ACTIVE_FOCUS) {
+            dsmlEditorBaseWithToolbar.getEditor().setFocus();
+        }
     }
 
     @Override

@@ -159,10 +159,10 @@ public class DsmlEditorBaseWithToolbar extends Composite {
                 if (screenPos != null) {
                     int[] clientPos = User32.ScreenToClient(editor.handle, screenPos[0], screenPos[1]);
                     if (clientPos != null) {
-                        InputData inputData = new InputData();
+                        MouseInputData inputData = new MouseInputData();
                         inputData.mouseX = clientPos[0] + editor.getScrollX();
                         inputData.mouseY = clientPos[1] + editor.getScrollY();
-                        doc.processReadOnlyInput(inputData);
+                        doc.processMouseInput(inputData);
                         editor.redraw();
                     }
                 }

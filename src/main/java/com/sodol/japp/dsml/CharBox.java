@@ -14,6 +14,7 @@ public class CharBox {
 
     int charIndex;
 
+    CharBox prev;
     CharBox next;
 
     int yOffset;
@@ -31,6 +32,7 @@ public class CharBox {
 
     public void setNext(CharBox nextBox) {
         this.next = nextBox;
+        nextBox.prev = this;
         calcWidthFromPair(nextBox.ch);
     }
 
