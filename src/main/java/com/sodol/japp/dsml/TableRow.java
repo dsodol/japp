@@ -93,8 +93,6 @@ public class TableRow extends StructuralBlock {
             cellRc.width = columnWidth;
             cellRc.height = rc.height;
             cellRc.y = 0;
-            cellRc.mouseX = -1;
-            cellRc.mouseY = -1;
 
             cell.doCalcDimensions(cellRc);
 
@@ -135,8 +133,6 @@ public class TableRow extends StructuralBlock {
             cellRc.height = rc.height;
             cellRc.x = cellX;
             cellRc.y = rowY;
-            cellRc.mouseX = rc.mouseX;
-            cellRc.mouseY = rc.mouseY;
 
             cell.render(cellRc);
 

@@ -123,10 +123,7 @@ public class DsmlEditorBase extends DS_Canvas {
 
         // Resize listener - recalculate dimensions when viewport changes
         addListener(SWT.Resize, e -> {
-            if (document != null) {
-                document.calcDimensions();
-                updateScrollbars();
-            }
+            calcDimensions();
         });
 
         updatePhysicalDimensions();
@@ -164,9 +161,18 @@ public class DsmlEditorBase extends DS_Canvas {
         this.document = document;
         //this.scrollX = 0;
         //this.scrollY = 0;
-        document.calcDimensions();
-        updateScrollbars();
+        calcDimensions();
         redraw();
+    }
+
+    /**
+     * Runs the document layout cycle (calcMinWidth + calcDimensions) and updates scrollbars.
+     */
+    public void calcDimensions() {
+        if (document != null) {
+            document.calcDimensions();
+            updateScrollbars();
+        }
     }
 
     /**

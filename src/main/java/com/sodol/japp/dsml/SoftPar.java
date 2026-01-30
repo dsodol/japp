@@ -14,7 +14,9 @@ import org.slf4j.LoggerFactory;
 import java.lang.invoke.MethodHandles;
 import java.text.BreakIterator;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /*
 
@@ -39,6 +41,12 @@ public class SoftPar extends StructuralBlock {
 
     protected SubTextRun firstSubTextRun;
     protected SubTextRun lastSubTextRun;
+
+    /** Maps each SubTextRun to the PhysicalTextLine it belongs to. Rebuilt after layout. */
+    protected Map<SubTextRun, PhysicalTextLine> subTextRunToLine = new HashMap<>();
+
+    /** Absolute X where text content starts (left indent + border). Set during doCalcDimensions. */
+    protected int contentStartX;
 
     public SoftPar(StructuralBlock parent) {
         super(parent);
@@ -112,6 +120,13 @@ public class SoftPar extends StructuralBlock {
 
     @Override
     public RenderContext doCalcDimensions(RenderContext rc) {
+        this.absoluteY = rc.y;
+
+        this.contentStartX = rc.leftIndent.peek();
+        if (showBorder) {
+            contentStartX += getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin();
+        }
+
         width = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
 
         if (width < minWidth) {
@@ -138,8 +153,12 @@ public class SoftPar extends StructuralBlock {
             height += getBorderH();
         }
 
-        if (rc.mouseY >= 0) {
-            hitTestMouse(rc);
+        // Build SubTextRun → PhysicalTextLine lookup
+        subTextRunToLine.clear();
+        for (PhysicalTextLine line : lines) {
+            for (SubTextRun str : line) {
+                subTextRunToLine.put(str, line);
+            }
         }
 
 
@@ -185,19 +204,26 @@ public class SoftPar extends StructuralBlock {
         }
 */
 
+        rc.y += this.height;
+
         return rc;
     }
 
-    private void hitTestMouse(RenderContext rc) {
-        int lineY = rc.y;
+    @Override
+    public void processReadOnlyInput(InputData inputData) {
+        if (inputData.mouseY < absoluteY || inputData.mouseY >= absoluteY + height) {
+            return;
+        }
+
+        // Find hit line by Y
+        int lineY = absoluteY;
         if (showBorder) {
             lineY += getDocument().getBorderLineThickness() + getDocument().getBorderTitleHeight();
         }
 
-        // Find hit line
         PhysicalTextLine hitLine = null;
         for (PhysicalTextLine line : lines) {
-            if (rc.mouseY >= lineY && rc.mouseY < lineY + line.height) {
+            if (inputData.mouseY >= lineY && inputData.mouseY < lineY + line.height) {
                 hitLine = line;
                 break;
             }
@@ -205,49 +231,28 @@ public class SoftPar extends StructuralBlock {
         }
         if (hitLine == null) return;
 
-        rc.mouseHitLine = hitLine;
+        // Find hit CharBox by X
+        int localMouseX = inputData.mouseX - contentStartX;
 
-        // Compute startX (same logic as render)
-        int startX = rc.leftIndent.isEmpty() ? 0 : rc.leftIndent.peek();
-        if (showBorder) {
-            startX += getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin();
-        }
-
-        int localMouseX = rc.mouseX - startX;
-
-        // Find hit CharBox
         CharBox box = hitLine.get(0).firstCharBox;
         CharBox lastBox = hitLine.getLast().lastCharBox;
         while (box != null) {
             if (localMouseX >= box.x && localMouseX < box.x + box.width) {
-                rc.mouseHitCharBox = box;
-                break;
+                getDocument().mouseHitCharBox = box;
+                return;
             }
             if (box == lastBox) break;
             box = box.next;
-        }
-
-        // Find hit SubTextRun
-        if (rc.mouseHitCharBox != null) {
-            for (SubTextRun subTextRun : hitLine) {
-                if (rc.mouseHitCharBox.x >= subTextRun.firstCharBox.x
-                        && rc.mouseHitCharBox.x <= subTextRun.lastCharBox.x) {
-                    rc.mouseHitSubTextRun = subTextRun;
-                    break;
-                }
-            }
         }
     }
 
     @Override
     void render(RenderContext rc) {
-
+        int lineY = rc.y;
 
         if (showBorder) {
             drawBlockBorder(rc);
-            rc.y += getDocument().getBorderLineThickness() + getDocument().getBorderTitleHeight();
-            //rc.pushLeft(getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin());
-            //rc.pushRight(getDocument().getBorderLineThickness() + getDocument().getRightBorderMargin());
+            lineY += getDocument().getBorderLineThickness() + getDocument().getBorderTitleHeight();
         }
 
         int startX = rc.x;
@@ -260,14 +265,11 @@ public class SoftPar extends StructuralBlock {
         }
 
         for (PhysicalTextLine line : lines) {
-            line.render(rc, startX);
+            line.render(lineY, startX);
+            lineY += line.height;
         }
 
-        if (showBorder) {
-            rc.y += getDocument().getBorderLineThickness() + getDocument().getBottomBorderMargin();
-            //rc.leftIndent.pop();
-            //rc.rightIndent.pop();
-        }
+        rc.y += this.height;
     }
 
     public void parseNode(Node node, LogicalFontData fontData) {
@@ -555,25 +557,28 @@ public class SoftPar extends StructuralBlock {
         public PhysicalTextLine() {
         }
 
-        public void render(RenderContext rc, int startX) {
+        public void render(int y, int startX) {
 
             CharBox box = get(0).firstCharBox;
             IDrawingSurface surface = getDocument().getDrawingSurface();
             boolean highlight = getDocument().highlightMousePosition;
+            CharBox hitCharBox = getDocument().mouseHitCharBox;
 
             while (box != getLast().lastCharBox) {
-                if (highlight && box == rc.mouseHitCharBox) {
-                    surface.fillRect(startX + box.x, rc.y, box.width, height, GDI32.RGB(173, 216, 230));
+                if (highlight && box == hitCharBox) {
+                    surface.fillRect(startX + box.x, y, box.width, height, GDI32.RGB(173, 216, 230));
+                    getDocument().mouseHitCharBox = null;
+                    hitCharBox = null;
                 }
-                box.render(surface, startX + box.x, rc.y);
+                box.render(surface, startX + box.x, y);
                 box = box.next;
             }
-            if (highlight && box == rc.mouseHitCharBox) {
-                surface.fillRect(startX + box.x, rc.y, box.width, height, GDI32.RGB(173, 216, 230));
+            if (highlight && box == hitCharBox) {
+                surface.fillRect(startX + box.x, y, box.width, height, GDI32.RGB(173, 216, 230));
+                getDocument().mouseHitCharBox = null;
+                hitCharBox = null;
             }
-            box.render(surface, startX + box.x, rc.y);
-
-            rc.y += height;
+            box.render(surface, startX + box.x, y);
 
         }
 

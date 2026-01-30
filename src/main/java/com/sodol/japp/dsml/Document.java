@@ -52,6 +52,9 @@ public class Document extends StructuredSemanticBlock {
     protected boolean highlightMousePosition;
     protected boolean showEols;
 
+    /** Single highlight result — the CharBox under the mouse. Cleared before each processReadOnlyInput traversal. */
+    protected CharBox mouseHitCharBox;
+
     protected RenderContext rc;
 
     // Performance tracking
@@ -270,6 +273,12 @@ public class Document extends StructuredSemanticBlock {
         return super.getPreviousCharGridLine(targetChild);
     }
 
+    @Override
+    public void processReadOnlyInput(InputData inputData) {
+        mouseHitCharBox = null;
+        super.processReadOnlyInput(inputData);
+    }
+
     public int getBorderLineThickness() {
         return 1;
     }
@@ -304,10 +313,6 @@ public class Document extends StructuredSemanticBlock {
     }
 
     public RenderContext calcDimensions() {
-        return calcDimensions(-1, -1);
-    }
-
-    public RenderContext calcDimensions(int mouseX, int mouseY) {
 
         int w = getDocument().getDrawingSurface().getPhysicalWidth();
         int h = getDocument().getDrawingSurface().getPhysicalHeight();
@@ -315,14 +320,10 @@ public class Document extends StructuredSemanticBlock {
             return null;
         }
 
-
         rc = new RenderContext();
         rc.width = w;
         rc.height = h;
         rc.y = 0;
-        rc.mouseX = mouseX;
-        rc.mouseY = mouseY;
-        rc.mousePath.clear();
 
         //rc.charGrid = new CharGrid();
 

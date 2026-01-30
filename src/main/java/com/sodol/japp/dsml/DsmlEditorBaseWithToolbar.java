@@ -42,6 +42,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
 
     protected SectionedBar3 toolbar;
     protected LineNumberGutter gutter;
+
     protected DsmlEditorBase editor;
 
     /**
@@ -111,7 +112,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
             Document doc = editor.getDocument();
             if (doc != null) {
                 doc.setShowBordersRecursive(borderCheckbox.getSelection());
-                doc.calcDimensions();
+                editor.calcDimensions();
                 editor.redraw();
             }
         });
@@ -123,10 +124,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
             Document doc = editor.getDocument();
             if (doc != null) {
                 doc.highlightMousePosition = highlightMouseCheckbox.getSelection();
-                if (!highlightMouseCheckbox.getSelection()) {
-                    doc.calcDimensions();
-                    editor.redraw();
-                }
+                editor.redraw();
             }
         });
 
@@ -161,9 +159,10 @@ public class DsmlEditorBaseWithToolbar extends Composite {
                 if (screenPos != null) {
                     int[] clientPos = User32.ScreenToClient(editor.handle, screenPos[0], screenPos[1]);
                     if (clientPos != null) {
-                        int mouseX = clientPos[0] + editor.getScrollX();
-                        int mouseY = clientPos[1] + editor.getScrollY();
-                        doc.calcDimensions(mouseX, mouseY);
+                        InputData inputData = new InputData();
+                        inputData.mouseX = clientPos[0] + editor.getScrollX();
+                        inputData.mouseY = clientPos[1] + editor.getScrollY();
+                        doc.processReadOnlyInput(inputData);
                         editor.redraw();
                     }
                 }

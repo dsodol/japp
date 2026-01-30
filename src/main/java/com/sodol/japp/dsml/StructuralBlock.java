@@ -5,6 +5,8 @@ import com.sodol.japp.ui.IDrawingSurface;
 
 public class StructuralBlock extends TextBlock {
 
+    protected int absoluteY;
+
     // the border is functional and not just for debugging.
     protected boolean showBorder = true;
 
@@ -95,6 +97,7 @@ public class StructuralBlock extends TextBlock {
 
     @Override
     public RenderContext doCalcDimensions(RenderContext rc) {
+        this.absoluteY = rc.y;
 
         // that's the available width as specified by the parent
         int w = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
@@ -117,15 +120,8 @@ public class StructuralBlock extends TextBlock {
         this.height += getEffectiveTopIndent();
 
         for (TextBlock child : children) {
-            //int childStartY = rc.y;
             child.doCalcDimensions(rc);
             height += child.getHeight();
-
-            //if (rc.mouseY >= 0 && rc.mouseY >= childStartY && rc.mouseY < childStartY + child.getHeight()) {
-            //    rc.mousePath.add(child);
-            //}
-
-            //rc.y += child.getHeight();
         }
 
         this.height += getEffectiveBottomIndent();
@@ -137,6 +133,15 @@ public class StructuralBlock extends TextBlock {
         return rc;
     }
 
+    @Override
+    public void processReadOnlyInput(InputData inputData) {
+        if (inputData.mouseY < absoluteY || inputData.mouseY >= absoluteY + height) {
+            return;
+        }
+        for (TextBlock child : children) {
+            child.processReadOnlyInput(inputData);
+        }
+    }
 
     @Override
     void render(RenderContext rc) {
