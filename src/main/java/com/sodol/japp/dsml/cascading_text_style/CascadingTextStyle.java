@@ -5,6 +5,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class CascadingTextStyle {
+
+    public static final CascadingTextStyle EMPTY = new EmptyCascadingTextStyle();
+
     protected final CascadingFontStyle fontStyle = new CascadingFontStyle();
 
     protected final Map<CTS_Field_Enum, Object> fields = new HashMap<>();
@@ -70,5 +73,19 @@ public class CascadingTextStyle {
             fields.put(field.fieldType(), field.value());
         }
 
+    }
+
+    public TextStyle buildTextStyle() {
+        return new TextStyle(
+                fontStyle.buildFontStyle(),
+                getColor() != null ? getColor() : 0
+        );
+    }
+
+    public TextStyle buildFromParent(TextStyle parent) {
+        return new TextStyle(
+                fontStyle.buildFromParent(parent.fontStyle()),
+                getColor() != null ? getColor() : parent.color()
+        );
     }
 }

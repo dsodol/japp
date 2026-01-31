@@ -237,7 +237,6 @@ public class SoftPar extends StructuralBlock {
 
     private boolean handleCharacterInputIntoEmptySoftPar(char ch) {
         TextRun tr = new TextRun(this);
-        tr.setLogicalFontData(getLogicalFontData());
         tr.getStringBuilder().append(ch);
         caretOffset = 1;
         return true;
@@ -298,10 +297,6 @@ public class SoftPar extends StructuralBlock {
     protected void calcMinWidth(RenderContext rc) {
 
         lines.clear();
-
-        if (this.fontStyle == null) {
-            this.fontRef = parent.getFontRef();
-        }
 
         minWidth = 0;
 

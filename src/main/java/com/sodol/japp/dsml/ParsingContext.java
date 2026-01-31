@@ -114,7 +114,7 @@ public class ParsingContext {
             //case SUBSCRIPT -> new SubscriptTextRun(parent);
             default -> new TextRun(parent);
         };
-        run.setLogicalFontData(getFontData());
+        //run.setLogicalFontData(getFontData());
         return run;
     }
 }

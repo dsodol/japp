@@ -15,7 +15,6 @@ public class HardPar extends ContinuousSemanticBlock {
         HardPar hardPar = new HardPar(parent);
         SoftPar softPar = new SoftPar(hardPar);
         TextRun textRun = new TextRun(softPar);
-        textRun.setLogicalFontData(fontData);
         textRun.append(text);
         return hardPar;
     }

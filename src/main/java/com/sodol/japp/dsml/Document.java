@@ -1,5 +1,6 @@
 package com.sodol.japp.dsml;
 
+import com.sodol.japp.dsml.cascading_text_style.TextStyle;
 import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
 
@@ -95,7 +96,7 @@ public class Document extends StructuredSemanticBlock {
         super(null);
         this.drawingSurface = drawingSurface;
 
-        this.setLogicalFontData(new FontStyle("Segoe UI", 12));
+        this.textStyle = new TextStyle();
 
         this.borderTitleFontRef = drawingSurface.getOrCreateFontRef("Segoe UI", 10);
         this.wordWrapEnabled = false;
@@ -106,12 +107,14 @@ public class Document extends StructuredSemanticBlock {
     }
 
     public void parseHtml(String html) {
+/*
         org.jsoup.nodes.Document doc = Jsoup.parse(html);
         Element body = doc.body();
 
         for (Element child : body.children()) {
             parseBlockElement(child, fontStyle);
         }
+*/
     }
 
     protected void parseBlockElement(Element el, FontStyle fontData) {
@@ -402,5 +405,10 @@ public class Document extends StructuredSemanticBlock {
         totalRenderNanos = 0;
         renderCount = 0;
         return stats;
+    }
+
+    @Override
+    public void pullParentTextStyle() {
+        textStyle = cascadingTextStyle.buildTextStyle();
     }
 }

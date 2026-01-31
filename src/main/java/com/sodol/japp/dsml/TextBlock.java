@@ -1,5 +1,6 @@
 package com.sodol.japp.dsml;
 
+import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.dsml.cascading_text_style.TextStyle;
 import com.sodol.japp.ui.IFontRef;
 import com.sodol.japp.ui.FontStyle;
@@ -22,9 +23,13 @@ public class TextBlock {
 
     protected final TextBlock parent;
 
-    protected FontStyle fontStyle;
+    //protected FontStyle fontStyle;
+
+    protected TextStyle lastParentTextStyle;
 
     protected TextStyle textStyle;
+
+    protected CascadingTextStyle cascadingTextStyle = CascadingTextStyle.EMPTY;
 
     protected IFontRef fontRef;
 
@@ -174,6 +179,7 @@ public class TextBlock {
     }
 */
 
+/*
     public FontStyle getLogicalFontData() {
         if (fontStyle != null) {
             return fontStyle;
@@ -185,6 +191,7 @@ public class TextBlock {
         this.fontStyle = fontStyle;
         this.fontRef = document.getDrawingSurface().getOrCreateFontRef(fontStyle);
     }
+*/
 
     public void renderCharGrid() {
 
@@ -332,4 +339,14 @@ public class TextBlock {
         }
         return null;
     }
+
+    public void pullParentTextStyle() {
+        if (parent.textStyle == this.lastParentTextStyle) {
+            return;
+        }
+
+        textStyle = cascadingTextStyle.buildFromParent(parent.textStyle);
+        fontRef = getDocument().getDrawingSurface().getOrCreateFontRef(textStyle.fontStyle());
+    }
+
 }

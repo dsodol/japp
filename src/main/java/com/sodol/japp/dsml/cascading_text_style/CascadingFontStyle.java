@@ -1,10 +1,14 @@
 package com.sodol.japp.dsml.cascading_text_style;
 
+import com.sodol.japp.ui.FontStyle;
+
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
 
 public class CascadingFontStyle {
+
+    public static final CascadingFontStyle EMPTY = new EmptyCascadingFontStyle();
 
     protected final Map<CTS_Field_Enum, Object> fields = new HashMap<>();
 
@@ -104,5 +108,27 @@ public class CascadingFontStyle {
 
     void set(CTS_Field field) {
         fields.put(field.fieldType(), field.value());
+    }
+
+    public FontStyle buildFontStyle() {
+        return new FontStyle(
+                getFontName() != null ? getFontName() : "Segoe UI",
+                getSize() != null ? getSize() : 12,
+                getBold() != null && getBold(),
+                getItalic() != null && getItalic(),
+                getUnderline() != null && getUnderline(),
+                getStrike() != null && getStrike()
+        );
+    }
+
+    public FontStyle buildFromParent(FontStyle parent) {
+        return new FontStyle(
+                getFontName() != null ? getFontName() : parent.name(),
+                getSize() != null ? getSize() : parent.size(),
+                getBold() != null ? getBold() : parent.isBold(),
+                getItalic() != null ? getItalic() : parent.isItalic(),
+                getUnderline() != null ? getUnderline() : parent.isUnderline(),
+                getStrike() != null ? getStrike() : parent.isStrikethrough()
+        );
     }
 }

@@ -10,7 +10,7 @@ public class CodeBlock extends ContinuousSemanticBlock {
 
     public CodeBlock(StructuralBlock parent) {
         super(parent);
-        this.fontStyle = new FontStyle("Consolas", 12);
+        //this.fontStyle = new FontStyle("Consolas", 12);
         this.wordWrapEnabled = false;
         this.indents.left = getFontRef().getTextWidth("WW");
         this.indents.top = 4;

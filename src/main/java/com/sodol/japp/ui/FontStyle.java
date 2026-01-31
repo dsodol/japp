@@ -5,6 +5,10 @@ public record FontStyle(
         boolean isBold, boolean isItalic, boolean isUnderline, boolean isStrikethrough
 ) {
 
+    public FontStyle() {
+        this("Segoe UI", 12);
+    }
+
     /**
      * Most common: just name + size, everything else defaults.
      */
