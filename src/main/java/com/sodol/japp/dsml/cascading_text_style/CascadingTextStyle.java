@@ -1,0 +1,65 @@
+package com.sodol.japp.dsml.cascading_text_style;
+
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
+
+public class CascadingTextStyle {
+    protected final CascadingFontStyle fontStyle = new CascadingFontStyle();
+
+    protected final Map<CTS_Field_Enum, Object> fields = new HashMap<>();
+
+    public static final EnumSet<CTS_Field_Enum> allTextStyleFields = EnumSet.of(
+            CTS_Field_Enum.COLOR,
+            CTS_Field_Enum.BG_STYLE,
+            CTS_Field_Enum.SUB_SUPER_SCRIPT
+    );
+
+    // --- Getters ---
+
+    public CascadingFontStyle getFontStyle() {
+        return fontStyle;
+    }
+
+    public Integer getColor() {
+        return (Integer) fields.get(CTS_Field_Enum.COLOR);
+    }
+
+    public CTS_BgStyleEnum getBgStyle() {
+        return (CTS_BgStyleEnum) fields.get(CTS_Field_Enum.BG_STYLE);
+    }
+
+    public CTS_SubSuperScriptEnum getSubSuperScript() {
+        return (CTS_SubSuperScriptEnum) fields.get(CTS_Field_Enum.SUB_SUPER_SCRIPT);
+    }
+
+    // --- Setters ---
+
+    public CascadingTextStyle setColor(Integer value) {
+        if (value == null) fields.remove(CTS_Field_Enum.COLOR);
+        else fields.put(CTS_Field_Enum.COLOR, value);
+        return this;
+    }
+
+    public CascadingTextStyle setBgStyle(CTS_BgStyleEnum value) {
+        if (value == null) fields.remove(CTS_Field_Enum.BG_STYLE);
+        else fields.put(CTS_Field_Enum.BG_STYLE, value);
+        return this;
+    }
+
+    public CascadingTextStyle setSubSuperScript(CTS_SubSuperScriptEnum value) {
+        if (value == null) fields.remove(CTS_Field_Enum.SUB_SUPER_SCRIPT);
+        else fields.put(CTS_Field_Enum.SUB_SUPER_SCRIPT, value);
+        return this;
+    }
+
+    // --- Utility ---
+
+    public boolean isEmpty() {
+        return fields.isEmpty() & fontStyle.isEmpty();
+    }
+
+    public boolean isComplete() {
+        return fields.size() == allTextStyleFields.size() & fontStyle.isComplete();
+    }
+}

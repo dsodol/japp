@@ -1,0 +1,104 @@
+package com.sodol.japp.dsml.cascading_text_style;
+
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
+
+public class CascadingFontStyle {
+
+    protected final Map<CTS_Field_Enum, Object> fields = new HashMap<>();
+
+    public final EnumSet<CTS_Field_Enum> allFontStyleFields = EnumSet.of(
+            CTS_Field_Enum.FONT_TYPE,
+            CTS_Field_Enum.FONT_NAME,
+            CTS_Field_Enum.SIZE,
+            CTS_Field_Enum.STRIKE,
+            CTS_Field_Enum.UNDERLINE,
+            CTS_Field_Enum.BOLD,
+            CTS_Field_Enum.ITALIC
+    );
+
+    // --- Getters ---
+
+    public CTS_FontTypeEnum getFontType() {
+        return (CTS_FontTypeEnum) fields.get(CTS_Field_Enum.FONT_TYPE);
+    }
+
+    public String getFontName() {
+        return (String) fields.get(CTS_Field_Enum.FONT_NAME);
+    }
+
+    public Integer getSize() {
+        return (Integer) fields.get(CTS_Field_Enum.SIZE);
+    }
+
+    public Boolean getBold() {
+        return (Boolean) fields.get(CTS_Field_Enum.BOLD);
+    }
+
+    public Boolean getItalic() {
+        return (Boolean) fields.get(CTS_Field_Enum.ITALIC);
+    }
+
+    public Boolean getStrike() {
+        return (Boolean) fields.get(CTS_Field_Enum.STRIKE);
+    }
+
+    public Boolean getUnderline() {
+        return (Boolean) fields.get(CTS_Field_Enum.UNDERLINE);
+    }
+
+    // --- Setters ---
+
+    public CascadingFontStyle setFontType(CTS_FontTypeEnum value) {
+        if (value == null) fields.remove(CTS_Field_Enum.FONT_TYPE);
+        else fields.put(CTS_Field_Enum.FONT_TYPE, value);
+        return this;
+    }
+
+    public CascadingFontStyle setFontName(String value) {
+        if (value == null) fields.remove(CTS_Field_Enum.FONT_NAME);
+        else fields.put(CTS_Field_Enum.FONT_NAME, value);
+        return this;
+    }
+
+    public CascadingFontStyle setSize(Integer value) {
+        if (value == null) fields.remove(CTS_Field_Enum.SIZE);
+        else fields.put(CTS_Field_Enum.SIZE, value);
+        return this;
+    }
+
+    public CascadingFontStyle setBold(Boolean value) {
+        if (value == null) fields.remove(CTS_Field_Enum.BOLD);
+        else fields.put(CTS_Field_Enum.BOLD, value);
+        return this;
+    }
+
+    public CascadingFontStyle setItalic(Boolean value) {
+        if (value == null) fields.remove(CTS_Field_Enum.ITALIC);
+        else fields.put(CTS_Field_Enum.ITALIC, value);
+        return this;
+    }
+
+    public CascadingFontStyle setStrike(Boolean value) {
+        if (value == null) fields.remove(CTS_Field_Enum.STRIKE);
+        else fields.put(CTS_Field_Enum.STRIKE, value);
+        return this;
+    }
+
+    public CascadingFontStyle setUnderline(Boolean value) {
+        if (value == null) fields.remove(CTS_Field_Enum.UNDERLINE);
+        else fields.put(CTS_Field_Enum.UNDERLINE, value);
+        return this;
+    }
+
+    // --- Utility ---
+
+    public boolean isEmpty() {
+        return fields.isEmpty();
+    }
+
+    public boolean isComplete() {
+        return fields.size() == allFontStyleFields.size();
+    }
+}
