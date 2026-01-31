@@ -56,20 +56,26 @@ public class Document extends StructuredSemanticBlock {
     /**
      * Single highlight result — the CharBox under the mouse. Cleared before each processMouseInput traversal.
      */
-    protected CharBox mouseHitCharBox;
+    protected TextRun.CharBox mouseHitCharBox;
 
     protected RenderContext rc;
 
     // if false, do not show the caret
     protected boolean hasFocusInPrinciple;
 
-    /** The SoftPar that currently has the caret. Set by onFocusReceived propagation. */
+    /**
+     * The SoftPar that currently has the caret. Set by onFocusReceived propagation.
+     */
     protected SoftPar focusedSoftPar;
 
-    /** Caret blink state — toggled by the editor's blink timer. */
+    /**
+     * Caret blink state — toggled by the editor's blink timer.
+     */
     protected boolean caretVisible = true;
 
-    /** Caret line thickness in pixels. */
+    /**
+     * Caret line thickness in pixels.
+     */
     protected int caretThickness = 3;
 
     // Performance tracking

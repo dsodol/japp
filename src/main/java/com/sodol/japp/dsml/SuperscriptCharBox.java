@@ -2,7 +2,7 @@ package com.sodol.japp.dsml;
 
 import com.sodol.japp.ui.IFontRef;
 
-public class SuperscriptCharBox extends CharBox {
+public class SuperscriptCharBox extends TextRun.CharBox {
 
     public SuperscriptCharBox(SoftPar.SubTextRun subTextRun, char ch, IFontRef fontRef) {
         super(subTextRun, ch, fontRef);

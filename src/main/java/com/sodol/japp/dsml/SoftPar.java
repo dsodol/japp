@@ -44,17 +44,25 @@ public class SoftPar extends StructuralBlock {
     protected SubTextRun firstSubTextRun;
     protected SubTextRun lastSubTextRun;
 
-    /** Maps each SubTextRun to the PhysicalTextLine it belongs to. Rebuilt after layout. */
+    /**
+     * Maps each SubTextRun to the PhysicalTextLine it belongs to. Rebuilt after layout.
+     */
     protected Map<SubTextRun, PhysicalTextLine> subTextRunToLine = new HashMap<>();
 
-    /** Absolute X where text content starts (left indent + border). Set during doCalcDimensions. */
+    /**
+     * Absolute X where text content starts (left indent + border). Set during doCalcDimensions.
+     */
     protected int contentStartX;
 
-    /** Caret position — the CharBox the caret is after. Null = position 0 (before first character).
-     *  Derived cache — only valid between layout passes. Use setCaretCharBox() to update. */
-    protected CharBox caretCharBox;
+    /**
+     * Caret position — the CharBox the caret is after. Null = position 0 (before first character).
+     * Derived cache — only valid between layout passes. Use setCaretCharBox() to update.
+     */
+    protected TextRun.CharBox caretCharBox;
 
-    /** Durable caret position. -1 = not caret owner. 0 = before first char. N = after N-th char (1-based). */
+    /**
+     * Durable caret position. -1 = not caret owner. 0 = before first char. N = after N-th char (1-based).
+     */
     protected int caretOffset = -1;
 
     public SoftPar(StructuralBlock parent) {
@@ -70,12 +78,24 @@ public class SoftPar extends StructuralBlock {
 
     public boolean handleKeyEvent(Event event) {
         return switch (event.keyCode) {
-            case SWT.ARROW_RIGHT -> { handleArrowRight(); yield false; }
-            case SWT.ARROW_LEFT  -> { handleArrowLeft();  yield false; }
-            case SWT.ARROW_DOWN  -> { handleArrowDown();  yield false; }
-            case SWT.ARROW_UP    -> { handleArrowUp();    yield false; }
-            case SWT.BS          -> handleBackspace();
-            case SWT.DEL         -> handleDelete();
+            case SWT.ARROW_RIGHT -> {
+                handleArrowRight();
+                yield false;
+            }
+            case SWT.ARROW_LEFT -> {
+                handleArrowLeft();
+                yield false;
+            }
+            case SWT.ARROW_DOWN -> {
+                handleArrowDown();
+                yield false;
+            }
+            case SWT.ARROW_UP -> {
+                handleArrowUp();
+                yield false;
+            }
+            case SWT.BS -> handleBackspace();
+            case SWT.DEL -> handleDelete();
             default -> {
                 if (event.character >= 0x20 && event.character != 0x7F) {
                     yield handleCharacterInput(event.character);
@@ -145,11 +165,11 @@ public class SoftPar extends StructuralBlock {
      * Find the CharBox on the given line whose "after" position (right edge)
      * is closest to targetX. Returns null if position 0 is closest.
      */
-    private CharBox findClosestCharBox(PhysicalTextLine line, int targetX) {
-        CharBox box = line.get(0).firstCharBox;
-        CharBox lastBox = line.getLast().lastCharBox;
+    private TextRun.CharBox findClosestCharBox(PhysicalTextLine line, int targetX) {
+        TextRun.CharBox box = line.get(0).firstCharBox;
+        TextRun.CharBox lastBox = line.getLast().lastCharBox;
 
-        CharBox best = null;
+        TextRun.CharBox best = null;
         int bestDist = targetX; // distance from position 0 (x=0) to targetX
 
         while (true) {
@@ -174,19 +194,19 @@ public class SoftPar extends StructuralBlock {
         setCaretCharBox(findClosestCharBox(lines.get(lines.size() - 1), targetX));
     }
 
-    private void setCaretCharBox(CharBox box) {
+    private void setCaretCharBox(TextRun.CharBox box) {
         caretCharBox = box;
         if (box == null) {
             caretOffset = 0;
         } else {
             caretOffset = box.subTextRun.softParOffset
-                        + (box.charIndex - box.subTextRun.textRunOffset) + 1;
+                    + (box.charIndex - box.subTextRun.textRunOffset) + 1;
         }
     }
 
-    private CharBox getCharBoxAtSoftParOffset(int offset) {
+    private TextRun.CharBox getCharBoxAtSoftParOffset(int offset) {
         if (offset <= 0 || firstSubTextRun == null) return null;
-        CharBox box = firstSubTextRun.firstCharBox;
+        TextRun.CharBox box = firstSubTextRun.firstCharBox;
         for (int i = 1; i < offset; i++) {
             if (box.next == null) break;
             box = box.next;
@@ -234,7 +254,7 @@ public class SoftPar extends StructuralBlock {
     }
 
     private boolean handleDelete() {
-        CharBox target;
+        TextRun.CharBox target;
         if (caretCharBox == null) {
             if (isEolOnly()) return false;
             target = firstSubTextRun.firstCharBox;
@@ -444,8 +464,8 @@ public class SoftPar extends StructuralBlock {
         // Find hit CharBox by X
         int localMouseX = inputData.mouseX - contentStartX;
 
-        CharBox box = hitLine.get(0).firstCharBox;
-        CharBox lastBox = hitLine.getLast().lastCharBox;
+        TextRun.CharBox box = hitLine.get(0).firstCharBox;
+        TextRun.CharBox lastBox = hitLine.getLast().lastCharBox;
         while (box != null) {
             if (localMouseX >= box.x && localMouseX < box.x + box.width) {
                 getDocument().mouseHitCharBox = box;
@@ -533,7 +553,9 @@ public class SoftPar extends StructuralBlock {
         }
     }
 
-    /** Backward compatibility wrapper — wraps fontData in a fresh ParsingContext. */
+    /**
+     * Backward compatibility wrapper — wraps fontData in a fresh ParsingContext.
+     */
     public void parseMarkdownNode(com.vladsch.flexmark.util.ast.Node node, LogicalFontData fontData) {
         parseMarkdownNode(node, new ParsingContext(fontData));
     }
@@ -675,8 +697,8 @@ public class SoftPar extends StructuralBlock {
 
         CharGridLine line;
 
-        CharBox firstCharBox;
-        CharBox lastCharBox;
+        TextRun.CharBox firstCharBox;
+        TextRun.CharBox lastCharBox;
 
         SubTextRun previous;
         SubTextRun next;
@@ -713,11 +735,11 @@ public class SoftPar extends StructuralBlock {
             int localSplit = splitSoftParPos - softParOffset;
 
             // Find the last CharBox of the truncated SubTextRun (position localSplit - 1)
-            CharBox newLastCharBox = this.firstCharBox;
+            TextRun.CharBox newLastCharBox = this.firstCharBox;
             for (int i = 1; i < localSplit; i++) {
                 newLastCharBox = newLastCharBox.next;
             }
-            CharBox remainderFirstCharBox = newLastCharBox.next;
+            TextRun.CharBox remainderFirstCharBox = newLastCharBox.next;
 
             // Create remainder SubTextRun
             SubTextRun remainder = new SubTextRun();
@@ -751,13 +773,13 @@ public class SoftPar extends StructuralBlock {
         }
 
         public void createCharBoxes() {
-            CharBox previousCharBox = null;
+            TextRun.CharBox previousCharBox = null;
             if (previous != null) {
                 previousCharBox = previous.lastCharBox;
             }
             for (int i = 0; i < length; i++) {
                 char ch = getTextRun().getStringBuilder().charAt(i);
-                CharBox box = textRun.createCharBox(this, ch);
+                TextRun.CharBox box = textRun.createCharBox(this, ch);
                 box.charIndex = textRunOffset + i;
                 int bg = textRun.getBackgroundColor();
                 if (bg >= 0) box.backgroundColor = bg;
@@ -799,10 +821,10 @@ public class SoftPar extends StructuralBlock {
 
         public void render(int y, int startX) {
 
-            CharBox box = get(0).firstCharBox;
+            TextRun.CharBox box = get(0).firstCharBox;
             IDrawingSurface surface = getDocument().getDrawingSurface();
             boolean highlight = getDocument().highlightMousePosition;
-            CharBox hitCharBox = getDocument().mouseHitCharBox;
+            TextRun.CharBox hitCharBox = getDocument().mouseHitCharBox;
 
             while (box != getLast().lastCharBox) {
                 if (highlight && box == hitCharBox) {
@@ -822,7 +844,7 @@ public class SoftPar extends StructuralBlock {
 
         }
 
-        public void processBoxOnComplete(CharBox prevCharBox, CharBox box) {
+        public void processBoxOnComplete(TextRun.CharBox prevCharBox, TextRun.CharBox box) {
             int shift = box.getBaselineShift();
             int effectiveAscent = box.fontRef.getAscent() + Math.max(0, -shift);
             if (effectiveAscent > ascent) ascent = effectiveAscent;
@@ -844,9 +866,9 @@ public class SoftPar extends StructuralBlock {
                 return;
             }
 
-            CharBox box = get(0).firstCharBox;
+            TextRun.CharBox box = get(0).firstCharBox;
 
-            CharBox prevCharBox = null;
+            TextRun.CharBox prevCharBox = null;
 
             while (box != getLast().lastCharBox) {
                 processBoxOnComplete(prevCharBox, box);
@@ -908,8 +930,8 @@ public class SoftPar extends StructuralBlock {
                 }
 
                 width = 0;
-                CharBox box = get(0).firstCharBox;
-                CharBox lastBox = getLast().lastCharBox;
+                TextRun.CharBox box = get(0).firstCharBox;
+                TextRun.CharBox lastBox = getLast().lastCharBox;
                 while (box != null) {
                     width += box.width;
                     if (box == lastBox) break;
