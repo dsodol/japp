@@ -69,7 +69,7 @@ public class TextRun extends TextBlock {
     }
 
     public int getBackgroundColor() {
-        return getLogicalFontData() != null ? getLogicalFontData().getBackgroundColor() : -1;
+        return getLogicalFontData() != null ? getLogicalFontData().backgroundColor() : -1;
     }
 
     /**

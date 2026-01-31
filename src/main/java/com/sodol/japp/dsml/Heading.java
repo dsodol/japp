@@ -22,7 +22,7 @@ public class Heading extends HardPar {
             case 3 -> 14;
             default -> 12;
         };
-        softPar.setLogicalFontData(new FontStyle("Segoe UI", fontSize).setBold(true));
+        softPar.setLogicalFontData(new FontStyle("Segoe UI", fontSize, true));
     }
 
     public SoftPar getSoftPar() {

@@ -168,7 +168,7 @@ public class Global_UI_Utils {
     }
 
     public static FontData fontDataFromLogicalFontData(FontStyle fontStyle) {
-        FontData fontData = new FontData(fontStyle.getName(), fontStyle.getSize(), 0);
+        FontData fontData = new FontData(fontStyle.name(), fontStyle.size(), 0);
         if (fontStyle.isBold()) {
             fontData.setStyle(fontData.getStyle() | SWT.BOLD);
         }
@@ -179,14 +179,9 @@ public class Global_UI_Utils {
     }
 
     public static FontStyle logicalFontDataFromFontData(FontData fd) {
-        FontStyle fontStyle = new FontStyle(fd.getName(), fd.getHeight());
-        if ((fd.getStyle() & SWT.BOLD) != 0) {
-            fontStyle.setBold(true);
-        }
-        if ((fd.getStyle() & SWT.ITALIC) != 0) {
-            fontStyle.setItalic(true);
-        }
-        return fontStyle;
+        boolean bold = (fd.getStyle() & SWT.BOLD) != 0;
+        boolean italic = (fd.getStyle() & SWT.ITALIC) != 0;
+        return new FontStyle(fd.getName(), fd.getHeight(), bold, italic, false, false, 0, -1);
     }
 
     protected static int calculateFontHeight(Font font) {

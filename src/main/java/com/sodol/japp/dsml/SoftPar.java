@@ -540,9 +540,9 @@ public class SoftPar extends StructuralBlock {
             }
         } else if (node instanceof Element el) {
             FontStyle newFontData = switch (el.tagName()) {
-                case "em", "i" -> new FontStyle(fontData).setItalic(true);
-                case "strong", "b" -> new FontStyle(fontData).setBold(true);
-                case "code" -> new FontStyle(fontData).setName("Consolas");
+                case "em", "i" -> new FontStyle(fontData.name(), fontData.size(), fontData.isBold(), true, fontData.isUnderline(), fontData.isStrikethrough(), fontData.color(), fontData.backgroundColor());
+                case "strong", "b" -> new FontStyle(fontData.name(), fontData.size(), true, fontData.isItalic(), fontData.isUnderline(), fontData.isStrikethrough(), fontData.color(), fontData.backgroundColor());
+                case "code" -> new FontStyle("Consolas", fontData.size(), fontData.isBold(), fontData.isItalic(), fontData.isUnderline(), fontData.isStrikethrough(), fontData.color(), fontData.backgroundColor());
                 case "span" -> fontData;  // span → TextRun with inherited font
                 default -> fontData;      // unknown inline → extract text with inherited font
             };

@@ -101,24 +101,24 @@ public class GdiDrawingSurface implements IDrawingSurface {
             int pixelHeight;
             if (dpiAware) {
                 // Size is in points, convert: points * 96 DPI * scale / 72 points-per-inch
-                pixelHeight = (int) (fontStyle.getSize() * 96.0 * dpiScaleY / 72.0);
+                pixelHeight = (int) (fontStyle.size() * 96.0 * dpiScaleY / 72.0);
             } else {
                 // Size is raw pixels
-                pixelHeight = fontStyle.getSize();
+                pixelHeight = fontStyle.size();
             }
 
             // Create font with negative height (character body height = em height)
             int weight = fontStyle.isBold() ? GDI32.FW_BOLD : GDI32.FW_NORMAL;
             this.hFont = GDI32.CreateFontW(
                     -pixelHeight,
-                    fontStyle.getName(),
+                    fontStyle.name(),
                     weight,
                     fontStyle.isItalic(),
                     fontStyle.isUnderline(),
                     fontStyle.isStrikethrough(),
                     arena
             );
-            this.color = fontStyle.getColor();
+            this.color = fontStyle.color();
 
             // Create measurement DC and select font
             this.measurementHdc = GDI32.CreateCompatibleDC();
@@ -197,7 +197,7 @@ public class GdiDrawingSurface implements IDrawingSurface {
 
         @Override
         public String getName() {
-            return fontStyle.getName();
+            return fontStyle.name();
         }
 
         @Override

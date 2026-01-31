@@ -267,7 +267,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         private static final int LINE_NUMBER_COLOR = GDI32.RGB(128, 128, 128);
 
         public LineNumberGutter(Composite parent, int style, FontStyle font) {
-            super(parent, style, new FontStyle("Segoe UI", 14).setBold(true));
+            super(parent, style, new FontStyle("Segoe UI", 14, true));
         }
 
         @Override
