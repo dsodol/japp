@@ -298,7 +298,7 @@ public class SoftPar extends StructuralBlock {
         pullParentTextStyle();
 
         for (int i = 0; i < textRuns.size(); i++) {
-            textRuns.get(0).pullParentTextStyle();
+            textRuns.get(i).pullParentTextStyle();
         }
 
         lines.clear();
