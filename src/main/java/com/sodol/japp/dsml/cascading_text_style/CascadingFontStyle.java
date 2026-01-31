@@ -22,6 +22,23 @@ public class CascadingFontStyle {
             CTS_Field_Enum.ITALIC
     );
 
+    public CascadingFontStyle() {
+    }
+
+    public CascadingFontStyle(CascadingFontStyle src) {
+        for (CTS_Field_Enum field : src.fields.keySet()) {
+            Object value = src.fields.get(field);
+            fields.put(field, value);
+        }
+    }
+
+    public void copyFrom(CascadingFontStyle src) {
+        fields.clear();
+        for (CTS_Field_Enum field : src.fields.keySet()) {
+            Object value = src.fields.get(field);
+            fields.put(field, value);
+        }
+    }
     // --- Getters ---
 
     public CTS_FontTypeEnum getFontType() {

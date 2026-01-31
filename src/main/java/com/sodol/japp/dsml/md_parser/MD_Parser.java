@@ -1,6 +1,7 @@
 package com.sodol.japp.dsml.md_parser;
 
 import com.sodol.japp.dsml.*;
+import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.dsml.flexmark.HighlightExtension;
 import com.vladsch.flexmark.ast.Paragraph;
 import com.vladsch.flexmark.ext.attributes.AttributesExtension;
@@ -29,6 +30,8 @@ public class MD_Parser {
     protected final MD_Parser parent;
     protected final TextBlock textBlock;
     protected final Node node;
+
+    protected CascadingTextStyle cascadingTextStyle = new CascadingTextStyle();
 
     public MD_Parser(MD_Parser parent, TextBlock textBlock, Node node) {
         this.parent = parent;

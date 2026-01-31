@@ -21,6 +21,14 @@ public class CascadingTextStyle {
     public CascadingTextStyle() {
     }
 
+    public CascadingTextStyle(CascadingTextStyle src) {
+        fontStyle.copyFrom(src.fontStyle);
+        for (CTS_Field_Enum field : src.fields.keySet()) {
+            Object value = src.fields.get(field);
+            fields.put(field, value);
+        }
+    }
+
     // --- Getters ---
 
     public CascadingFontStyle getFontStyle() {
@@ -62,7 +70,7 @@ public class CascadingTextStyle {
     // --- Utility ---
 
     public boolean isEmpty() {
-        return fields.isEmpty() & fontStyle.isEmpty();
+        return fields.isEmpty() && fontStyle.isEmpty();
     }
 
     public boolean isComplete() {

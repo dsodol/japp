@@ -353,4 +353,11 @@ public class TextBlock {
         lastParentTextStyle = parent.textStyle;
     }
 
+    public CascadingTextStyle getCascadingTextStyle() {
+        return cascadingTextStyle;
+    }
+
+    public void setCascadingTextStyle(CascadingTextStyle cascadingTextStyle) {
+        this.cascadingTextStyle = cascadingTextStyle;
+    }
 }
