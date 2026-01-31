@@ -122,6 +122,11 @@ public class CascadingFontStyle {
     }
 
     public FontStyle buildFromParent(FontStyle parent) {
+
+        if (isEmpty()) {
+            return parent;
+        }
+
         return new FontStyle(
                 getFontName() != null ? getFontName() : parent.name(),
                 getSize() != null ? getSize() : parent.size(),

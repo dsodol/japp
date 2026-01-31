@@ -27,8 +27,4 @@ public class EmptyCascadingTextStyle extends CascadingTextStyle {
         throw new UnsupportedOperationException("Empty cascading text style is immutable");
     }
 
-    @Override
-    public TextStyle buildFromParent(TextStyle parent) {
-        return parent;
-    }
 }

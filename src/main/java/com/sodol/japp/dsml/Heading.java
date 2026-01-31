@@ -1,5 +1,6 @@
 package com.sodol.japp.dsml;
 
+import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.ui.FontStyle;
 import org.jsoup.nodes.Element;
 
@@ -22,6 +23,7 @@ public class Heading extends HardPar {
             case 3 -> 14;
             default -> 12;
         };
+        softPar.cascadingTextStyle = new CascadingTextStyle();
         softPar.cascadingTextStyle.getFontStyle().setSize(fontSize).setBold(true);
 
     }

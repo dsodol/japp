@@ -18,6 +18,9 @@ public class CascadingTextStyle {
             CTS_Field_Enum.SUB_SUPER_SCRIPT
     );
 
+    public CascadingTextStyle() {
+    }
+
     // --- Getters ---
 
     public CascadingFontStyle getFontStyle() {
@@ -83,6 +86,9 @@ public class CascadingTextStyle {
     }
 
     public TextStyle buildFromParent(TextStyle parent) {
+        if (isEmpty()) {
+            return parent;
+        }
         return new TextStyle(
                 fontStyle.buildFromParent(parent.fontStyle()),
                 getColor() != null ? getColor() : parent.color()

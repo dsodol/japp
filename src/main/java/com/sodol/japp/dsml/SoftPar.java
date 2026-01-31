@@ -295,6 +295,11 @@ public class SoftPar extends StructuralBlock {
 
     @Override
     protected void calcMinWidth(RenderContext rc) {
+        pullParentTextStyle();
+
+        for (int i = 0; i < textRuns.size(); i++) {
+            textRuns.get(0).pullParentTextStyle();
+        }
 
         lines.clear();
 

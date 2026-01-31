@@ -1,5 +1,6 @@
 package com.sodol.japp.dsml;
 
+import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.dsml.cascading_text_style.TextStyle;
 import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
@@ -100,6 +101,9 @@ public class Document extends StructuredSemanticBlock {
 
         this.borderTitleFontRef = drawingSurface.getOrCreateFontRef("Segoe UI", 10);
         this.wordWrapEnabled = false;
+
+        this.cascadingTextStyle = new CascadingTextStyle();
+        pullParentTextStyle();
     }
 
     public void init() {
@@ -410,5 +414,6 @@ public class Document extends StructuredSemanticBlock {
     @Override
     public void pullParentTextStyle() {
         textStyle = cascadingTextStyle.buildTextStyle();
+        fontRef = getDrawingSurface().getOrCreateFontRef(textStyle.fontStyle());
     }
 }

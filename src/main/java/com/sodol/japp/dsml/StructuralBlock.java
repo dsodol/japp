@@ -80,6 +80,7 @@ public class StructuralBlock extends TextBlock {
 
     @Override
     protected void calcMinWidth(RenderContext rc) {
+        pullParentTextStyle();
 
         minWidth = getEffectiveLeftIndent() + getEffectiveRightIndent() + contentIndents.left + contentIndents.right;
 
@@ -194,7 +195,7 @@ public class StructuralBlock extends TextBlock {
         String label = this.getClass().getSimpleName();
         //int labelHeight = getDocument().getDrawingSurface().getOrCreateFontRef(this.getLogicalFontData()).getCellHeight();
         int labelHeight = getDocument().getBorderTitleFontRef().getCellHeight();
-        
+
         // Light gray border (draw 4 lines)
         //int borderColor = GDI32.RGB(200, 200, 200);
         int borderColor = GDI32.RGB(0, 0, 255);

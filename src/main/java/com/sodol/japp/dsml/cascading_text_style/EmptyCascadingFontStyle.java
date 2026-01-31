@@ -44,8 +44,4 @@ public class EmptyCascadingFontStyle extends CascadingFontStyle {
         throw new UnsupportedOperationException("Empty cascading font style is immutable");
     }
 
-    @Override
-    public FontStyle buildFromParent(FontStyle parent) {
-        return parent;
-    }
 }

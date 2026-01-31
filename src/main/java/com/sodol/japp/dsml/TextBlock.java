@@ -57,6 +57,7 @@ public class TextBlock {
         if (parent != null) {
             parent.add(this);
             document = parent.getDocument();
+            pullParentTextStyle();
         } else {
             document = (Document) this;
         }
@@ -256,6 +257,7 @@ public class TextBlock {
     }
 
     protected void calcMinWidth(RenderContext rc) {
+        pullParentTextStyle();
     }
 
     public RenderContext doCalcDimensions(RenderContext rc) {
@@ -347,6 +349,8 @@ public class TextBlock {
 
         textStyle = cascadingTextStyle.buildFromParent(parent.textStyle);
         fontRef = getDocument().getDrawingSurface().getOrCreateFontRef(textStyle.fontStyle());
+
+        lastParentTextStyle = parent.textStyle;
     }
 
 }
