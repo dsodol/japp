@@ -181,7 +181,7 @@ public class Global_UI_Utils {
     public static FontStyle logicalFontDataFromFontData(FontData fd) {
         boolean bold = (fd.getStyle() & SWT.BOLD) != 0;
         boolean italic = (fd.getStyle() & SWT.ITALIC) != 0;
-        return new FontStyle(fd.getName(), fd.getHeight(), bold, italic, false, false, 0, -1);
+        return new FontStyle(fd.getName(), fd.getHeight(), bold, italic, false, false);
     }
 
     protected static int calculateFontHeight(Font font) {

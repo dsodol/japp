@@ -531,6 +531,7 @@ public class SoftPar extends StructuralBlock {
     }
 
     public void parseNode(Node node, FontStyle fontData) {
+/*
         if (node instanceof TextNode tn) {
             String text = tn.text();  // Already normalized by HtmlWhitespaceNormalizer
             if (!text.isEmpty()) {
@@ -550,6 +551,7 @@ public class SoftPar extends StructuralBlock {
                 parseNode(child, newFontData);
             }
         }
+*/
     }
 
     @Override

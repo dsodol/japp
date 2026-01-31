@@ -82,7 +82,7 @@ public class GdiDrawingSurface implements IDrawingSurface {
         private final int lineGap;
         private final int characterBodyHeight;
         private final int cellHeight;
-        private final int color;
+        //private final int color;
 
         // Measurement resources (owned by this FontRef)
         private final MemorySegment measurementHdc;
@@ -118,7 +118,7 @@ public class GdiDrawingSurface implements IDrawingSurface {
                     fontStyle.isStrikethrough(),
                     arena
             );
-            this.color = fontStyle.color();
+            //this.color = fontStyle.color();
 
             // Create measurement DC and select font
             this.measurementHdc = GDI32.CreateCompatibleDC();
@@ -208,11 +208,6 @@ public class GdiDrawingSurface implements IDrawingSurface {
         @Override
         public boolean isItalic() {
             return metrics.italic();
-        }
-
-        @Override
-        public int getColor() {
-            return color;
         }
 
         @Override

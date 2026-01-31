@@ -69,7 +69,7 @@ public class TextRun extends TextBlock {
     }
 
     public int getBackgroundColor() {
-        return getLogicalFontData() != null ? getLogicalFontData().backgroundColor() : -1;
+        return -1;
     }
 
     /**
@@ -79,7 +79,7 @@ public class TextRun extends TextBlock {
         return new CharBox(owner, ch, getFontRef());
     }
 
-    public static class CharBox {
+    public class CharBox {
 
         final SoftPar.SubTextRun subTextRun;
 
@@ -123,7 +123,7 @@ public class TextRun extends TextBlock {
             if (backgroundColor >= 0) {
                 canvas.fillRect(x, drawY, width, fontRef.getCellHeight(), backgroundColor);
             }
-            canvas.drawChar(x, drawY, ch, fontRef.getColor(), fontRef);
+            canvas.drawChar(x, drawY, ch, textStyle.color(), fontRef);
         }
 
         public IFontRef getFontRef() {

@@ -1,5 +1,6 @@
 package com.sodol.japp.dsml;
 
+import com.sodol.japp.dsml.cascading_text_style.TextStyle;
 import com.sodol.japp.ui.IFontRef;
 import com.sodol.japp.ui.FontStyle;
 import org.slf4j.Logger;
@@ -22,6 +23,8 @@ public class TextBlock {
     protected final TextBlock parent;
 
     protected FontStyle fontStyle;
+
+    protected TextStyle textStyle;
 
     protected IFontRef fontRef;
 

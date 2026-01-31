@@ -55,8 +55,6 @@ public interface IFontRef extends IFontStyle {
 
     boolean isItalic();
 
-    int getColor();
-
     FontStyle getTargetLogicalFontData();
 
 }

@@ -55,49 +55,49 @@ public class ParsingContext {
 
     public void pushItalic() {
         FontStyle f = getFontData();
-        push(new FontStyle(f.name(), f.size(), f.isBold(), true, f.isUnderline(), f.isStrikethrough(), f.color(), f.backgroundColor()));
+        push(new FontStyle(f.name(), f.size(), f.isBold(), true, f.isUnderline(), f.isStrikethrough()));
     }
 
     public void pushBold() {
         FontStyle f = getFontData();
-        push(new FontStyle(f.name(), f.size(), true, f.isItalic(), f.isUnderline(), f.isStrikethrough(), f.color(), f.backgroundColor()));
+        push(new FontStyle(f.name(), f.size(), true, f.isItalic(), f.isUnderline(), f.isStrikethrough()));
     }
 
     public void pushStrikethrough() {
         FontStyle f = getFontData();
-        push(new FontStyle(f.name(), f.size(), f.isBold(), f.isItalic(), f.isUnderline(), true, f.color(), f.backgroundColor()));
+        push(new FontStyle(f.name(), f.size(), f.isBold(), f.isItalic(), f.isUnderline(), true));
     }
 
     public void pushUnderline() {
         FontStyle f = getFontData();
-        push(new FontStyle(f.name(), f.size(), f.isBold(), f.isItalic(), true, f.isStrikethrough(), f.color(), f.backgroundColor()));
+        push(new FontStyle(f.name(), f.size(), f.isBold(), f.isItalic(), true, f.isStrikethrough()));
     }
 
     public void pushCode() {
         FontStyle f = getFontData();
         stack.push(new Data(
-                new FontStyle("Consolas", f.size(), f.isBold(), f.isItalic(), f.isUnderline(), f.isStrikethrough(), f.color(), GDI32.RGB(240, 240, 240)),
+                new FontStyle("Consolas", f.size(), f.isBold(), f.isItalic(), f.isUnderline(), f.isStrikethrough()),
                 getVerticalPosition()));
     }
 
     public void pushHighlight() {
         FontStyle f = getFontData();
         stack.push(new Data(
-                new FontStyle(f.name(), f.size(), f.isBold(), f.isItalic(), f.isUnderline(), f.isStrikethrough(), f.color(), GDI32.RGB(255, 255, 0)),
+                new FontStyle(f.name(), f.size(), f.isBold(), f.isItalic(), f.isUnderline(), f.isStrikethrough()),
                 getVerticalPosition()));
     }
 
     public void pushSuperscript() {
         FontStyle f = getFontData();
         stack.push(new Data(
-                new FontStyle(f.name(), (int) (f.size() * 0.7), f.isBold(), f.isItalic(), f.isUnderline(), f.isStrikethrough(), f.color(), f.backgroundColor()),
+                new FontStyle(f.name(), (int) (f.size() * 0.7), f.isBold(), f.isItalic(), f.isUnderline(), f.isStrikethrough()),
                 VerticalPosition.SUPERSCRIPT));
     }
 
     public void pushSubscript() {
         FontStyle f = getFontData();
         stack.push(new Data(
-                new FontStyle(f.name(), (int) (f.size() * 0.7), f.isBold(), f.isItalic(), f.isUnderline(), f.isStrikethrough(), f.color(), f.backgroundColor()),
+                new FontStyle(f.name(), (int) (f.size() * 0.7), f.isBold(), f.isItalic(), f.isUnderline(), f.isStrikethrough()),
                 VerticalPosition.SUBSCRIPT));
     }
 
@@ -110,8 +110,8 @@ public class ParsingContext {
      */
     public TextRun createTextRun(SoftPar parent) {
         TextRun run = switch (getVerticalPosition()) {
-            case SUPERSCRIPT -> new SuperscriptTextRun(parent);
-            case SUBSCRIPT -> new SubscriptTextRun(parent);
+            //case SUPERSCRIPT -> new SuperscriptTextRun(parent);
+            //case SUBSCRIPT -> new SubscriptTextRun(parent);
             default -> new TextRun(parent);
         };
         run.setLogicalFontData(getFontData());
