@@ -8,7 +8,7 @@ import com.vladsch.flexmark.util.ast.Node;
 public class MD_TableCellParser extends MD_StructuralBlockParser {
 
     public static void parse(TableCell cell, Node node, ParsingContext ctx) {
-        if (cell.isHeader()) ctx.pushBold();
+        // if (cell.isHeader()) ctx.pushBold();
 
         SoftPar softPar = new SoftPar(cell);
 
@@ -16,6 +16,6 @@ public class MD_TableCellParser extends MD_StructuralBlockParser {
             MD_SoftParParser.parse(softPar, child, ctx);
         }
 
-        if (cell.isHeader()) ctx.pop();
+        // if (cell.isHeader()) ctx.pop();
     }
 }

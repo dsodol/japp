@@ -31,6 +31,13 @@ public class ParsingContext {
         stack.push(new Data(fontData));
     }
 
+    /**
+     * No-arg constructor — used when font assignment is disabled in parsers.
+     * Push/pop/getFontData are not called; the context is just carried as a placeholder.
+     */
+    public ParsingContext() {
+    }
+
     public FontStyle getFontData() {
         return stack.peek().fontData();
     }

@@ -35,14 +35,14 @@ public class MD_FootnoteDefinitionParser extends MD_StructuredSemanticBlockParse
             } else {
                 String text = extractPlainText(child);
                 if (!text.isEmpty()) {
-                    HardPar.createWithText(def, text, ctx.getFontData());
+                    HardPar.createWithText(def, text);
                 }
             }
         }
 
         if (first) {
             // No Paragraph children — show label alone
-            HardPar.createWithText(def, label, ctx.getFontData());
+            HardPar.createWithText(def, label);
         }
     }
 }

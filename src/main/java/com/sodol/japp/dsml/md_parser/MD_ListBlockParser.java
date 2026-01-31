@@ -86,7 +86,7 @@ public abstract class MD_ListBlockParser extends MD_StructuralBlockParser {
                 String text = extractPlainText(child);
                 if (!text.isEmpty()) {
                     TextRun textRun = new TextRun(item.getSoftPar());
-                    textRun.setLogicalFontData(ctx.getFontData());
+                    // textRun.setLogicalFontData(ctx.getFontData());
                     textRun.append(text);
                 }
             }

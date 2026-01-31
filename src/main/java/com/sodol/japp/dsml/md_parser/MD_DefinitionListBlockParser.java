@@ -27,7 +27,7 @@ public class MD_DefinitionListBlockParser extends MD_StructuredSemanticBlockPars
     private static void parseTerm(DefinitionListBlock defList, Node termNode, ParsingContext ctx) {
         HardPar hardPar = new HardPar(defList);
         SoftPar softPar = new SoftPar(hardPar);
-        ctx.pushBold();
+        // ctx.pushBold();
         for (Node child = termNode.getFirstChild(); child != null; child = child.getNext()) {
             if (child instanceof Paragraph) {
                 for (Node inline = child.getFirstChild(); inline != null; inline = inline.getNext()) {
@@ -37,7 +37,7 @@ public class MD_DefinitionListBlockParser extends MD_StructuredSemanticBlockPars
                 MD_SoftParParser.parse(softPar, child, ctx);
             }
         }
-        ctx.pop();
+        // ctx.pop();
     }
 
     private static void parseItem(DefinitionListBlock defList, Node itemNode, ParsingContext ctx) {
@@ -49,7 +49,7 @@ public class MD_DefinitionListBlockParser extends MD_StructuredSemanticBlockPars
             } else {
                 String text = extractPlainText(child);
                 if (!text.isEmpty()) {
-                    HardPar.createWithText(content, text, ctx.getFontData());
+                    HardPar.createWithText(content, text);
                 }
             }
         }

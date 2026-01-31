@@ -43,7 +43,8 @@ public class MD_Parser {
                 .build();
         com.vladsch.flexmark.util.ast.Document doc = parser.parse(markdown);
 
-        ParsingContext ctx = new ParsingContext(document.getLogicalFontData());
+        ParsingContext ctx = new ParsingContext();
+        // ParsingContext ctx = new ParsingContext(document.getLogicalFontData());
         MD_DocumentParser.parse(document, doc, ctx);
     }
 

@@ -20,6 +20,13 @@ public class HardPar extends ContinuousSemanticBlock {
         return hardPar;
     }
 
+    public static HardPar createWithText(StructuralBlock parent, String text) {
+        HardPar hardPar = new HardPar(parent);
+        SoftPar softPar = new SoftPar(hardPar);
+        new TextRun(softPar).append(text);
+        return hardPar;
+    }
+
     @Override
     protected String getHtmlTag() {
         return "p";

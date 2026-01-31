@@ -40,7 +40,7 @@ public class MD_StructuredSemanticBlockParser extends MD_SemanticBlockParser {
         } else {
             String text = extractPlainText(node);
             if (!text.isEmpty()) {
-                HardPar.createWithText(parent, text, ctx.getFontData());
+                HardPar.createWithText(parent, text);
             }
         }
     }
