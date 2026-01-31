@@ -6,9 +6,8 @@ import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
 
 import com.sodol.japp.ui.FontStyle;
-import com.sodol.japp.dsml.md_parser.MD_Parser;
+import com.sodol.japp.dsml.md_parser_old_do_not_use.MD_Parser;
 import org.eclipse.swt.widgets.Event;
-import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

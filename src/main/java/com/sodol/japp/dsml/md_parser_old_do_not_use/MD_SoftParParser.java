@@ -1,10 +1,8 @@
-package com.sodol.japp.dsml.md_parser;
+package com.sodol.japp.dsml.md_parser_old_do_not_use;
 
-import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.dsml.ParsingContext;
 import com.sodol.japp.dsml.SoftPar;
 import com.sodol.japp.dsml.TextRun;
-import com.sodol.japp.ui.FontStyle;
 import com.vladsch.flexmark.ast.*;
 import com.vladsch.flexmark.util.ast.Node;
 
