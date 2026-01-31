@@ -1,7 +1,6 @@
 package com.sodol.japp.dsml;
 
 
-import com.vladsch.flexmark.util.ast.Node;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,19 +36,6 @@ public class TableCell extends StructuralBlock {
         this.contentIndents.right = CELL_PADDING;
         this.contentIndents.top = CELL_PADDING;
         this.contentIndents.bottom = CELL_PADDING;
-    }
-
-    @Override
-    public void parseMarkdown(Node node, ParsingContext ctx) {
-        if (isHeader) ctx.pushBold();
-
-        softPar = new SoftPar(this);
-
-        for (Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-            softPar.parseMarkdownNode(child, ctx);
-        }
-
-        if (isHeader) ctx.pop();
     }
 
     @Override

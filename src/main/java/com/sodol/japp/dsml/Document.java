@@ -4,20 +4,7 @@ import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
 
 import com.sodol.japp.ui.FontStyle;
-import com.vladsch.flexmark.ast.*;
-import com.vladsch.flexmark.ext.footnotes.FootnoteExtension;
-import com.sodol.japp.dsml.flexmark.HighlightExtension;
-import com.vladsch.flexmark.ext.autolink.AutolinkExtension;
-import com.vladsch.flexmark.ext.attributes.AttributesExtension;
-import com.vladsch.flexmark.ext.definition.DefinitionExtension;
-import com.vladsch.flexmark.ext.definition.DefinitionList;
-import com.vladsch.flexmark.ext.gfm.strikethrough.StrikethroughSubscriptExtension;
-import com.vladsch.flexmark.ext.gfm.tasklist.TaskListExtension;
-import com.vladsch.flexmark.ext.superscript.SuperscriptExtension;
-import com.vladsch.flexmark.ext.tables.TableBlock;
-import com.vladsch.flexmark.ext.tables.TablesExtension;
-import com.vladsch.flexmark.parser.Parser;
-import com.vladsch.flexmark.util.ast.Node;
+import com.sodol.japp.dsml.md_parser.MD_Parser;
 import org.eclipse.swt.widgets.Event;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
@@ -201,75 +188,11 @@ public class Document extends StructuredSemanticBlock {
     }
 
     public void parseMarkdown(String markdown) {
-        Parser parser = Parser.builder()
-                .extensions(List.of(
-                        FootnoteExtension.create(),
-                        TablesExtension.create(),
-                        StrikethroughSubscriptExtension.create(),
-                        SuperscriptExtension.create(),
-                        TaskListExtension.create(),
-                        DefinitionExtension.create(),
-                        AutolinkExtension.create(),
-                        AttributesExtension.create(),
-                        HighlightExtension.create()
-                ))
-                .build();
-        com.vladsch.flexmark.util.ast.Document doc = parser.parse(markdown);
-
-        //log.info(doc.getChars().unescape());
-
-        ParsingContext ctx = new ParsingContext(fontStyle);
-        for (Node child = doc.getFirstChild(); child != null; child = child.getNext()) {
-            parseMarkdownBlock(child, ctx);
-        }
-    }
-
-    protected void parseMarkdownBlock(Node node, ParsingContext ctx) {
-        if (node instanceof Paragraph) {
-            HardPar hardPar = new HardPar(this);
-            hardPar.parseMarkdown(node, ctx);
-        } else if (node instanceof com.vladsch.flexmark.ast.Heading h) {
-            Heading heading = new Heading(this, h.getLevel());
-            heading.parseMarkdown(node, ctx);
-        } else if (node instanceof BlockQuote) {
-            Blockquote blockquote = new Blockquote(this);
-            blockquote.parseMarkdown(node, ctx);
-        } else if (node instanceof BulletList) {
-            BulletedList list = new BulletedList(this);
-            list.parseMarkdown(node, ctx);
-        } else if (node instanceof OrderedList) {
-            NumberedList list = new NumberedList(this);
-            list.parseMarkdown(node, ctx);
-        } else if (node instanceof FencedCodeBlock) {
-            CodeBlock codeBlock = new CodeBlock(this);
-            codeBlock.parseMarkdown(node, ctx);
-        } else if (node instanceof IndentedCodeBlock) {
-            CodeBlock codeBlock = new CodeBlock(this);
-            codeBlock.parseMarkdown(node, ctx);
-        } else if (node instanceof com.vladsch.flexmark.ext.footnotes.FootnoteBlock fb) {
-            FootnoteDefinition def = new FootnoteDefinition(this, fb);
-            def.parseMarkdown(node, ctx);
-        } else if (node instanceof TableBlock) {
-            Table table = new Table(this);
-            table.parseMarkdown(node, ctx);
-        } else if (node instanceof DefinitionList) {
-            DefinitionListBlock defList = new DefinitionListBlock(this);
-            defList.parseMarkdown(node, ctx);
-        } else if (node instanceof ThematicBreak) {
-            new HorizontalRule(this);
-        } else if (node instanceof Reference) {
-            // Link reference definition — metadata, no visible output
-        } else {
-            String text = extractPlainText(node);
-            if (!text.isEmpty()) {
-                HardPar.createWithText(this, text, ctx.getFontData());
-            }
-        }
+        MD_Parser.parse(markdown, this);
     }
 
     public void loadFromMarkdownFile(Path path) throws IOException {
-        String markdown = Files.readString(path);
-        parseMarkdown(markdown);
+        MD_Parser.parseFile(path, this);
     }
 
 /*

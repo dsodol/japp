@@ -2,9 +2,6 @@ package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.FontStyle;
-import com.vladsch.flexmark.ast.*;
-import com.vladsch.flexmark.ext.definition.DefinitionList;
-import com.vladsch.flexmark.ext.tables.TableBlock;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 
@@ -52,44 +49,6 @@ public class Blockquote extends StructuredSemanticBlock {
             }
 
 
-        }
-    }
-
-    @Override
-    public void parseMarkdown(com.vladsch.flexmark.util.ast.Node node, ParsingContext ctx) {
-        for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-            if (child instanceof Paragraph) {
-                HardPar hardPar = new HardPar(this);
-                hardPar.parseMarkdown(child, ctx);
-            } else if (child instanceof com.vladsch.flexmark.ast.Heading h) {
-                Heading heading = new Heading(this, h.getLevel());
-                heading.parseMarkdown(child, ctx);
-            } else if (child instanceof BlockQuote) {
-                Blockquote nested = new Blockquote(this);
-                nested.parseMarkdown(child, ctx);
-            } else if (child instanceof BulletList) {
-                BulletedList list = new BulletedList(this);
-                list.parseMarkdown(child, ctx);
-            } else if (child instanceof OrderedList) {
-                NumberedList list = new NumberedList(this);
-                list.parseMarkdown(child, ctx);
-            } else if (child instanceof FencedCodeBlock || child instanceof IndentedCodeBlock) {
-                CodeBlock codeBlock = new CodeBlock(this);
-                codeBlock.parseMarkdown(child, ctx);
-            } else if (child instanceof TableBlock) {
-                Table table = new Table(this);
-                table.parseMarkdown(child, ctx);
-            } else if (child instanceof DefinitionList) {
-                DefinitionListBlock defList = new DefinitionListBlock(this);
-                defList.parseMarkdown(child, ctx);
-            } else if (child instanceof ThematicBreak) {
-                new HorizontalRule(this);
-            } else {
-                String text = extractPlainText(child);
-                if (!text.isEmpty()) {
-                    HardPar.createWithText(this, text, ctx.getFontData());
-                }
-            }
         }
     }
 

@@ -3,11 +3,6 @@ package com.sodol.japp.dsml;
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.IDrawingSurface;
 
-import com.vladsch.flexmark.ext.tables.TableBlock;
-import com.vladsch.flexmark.ext.tables.TableBody;
-import com.vladsch.flexmark.ext.tables.TableHead;
-import com.vladsch.flexmark.ext.tables.TableSeparator;
-import com.vladsch.flexmark.util.ast.Node;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,97 +36,6 @@ public class Table extends StructuralBlock {
         super(parent);
         this.indents.top = getFontRef().getCharacterBodyHeight() / 2;
         this.indents.bottom = getFontRef().getCharacterBodyHeight() / 2;
-    }
-
-    @Override
-    public void parseMarkdown(Node node, ParsingContext ctx) {
-        if (!(node instanceof TableBlock)) {
-            log.warn("Expected TableBlock, got {}", node.getClass().getSimpleName());
-            return;
-        }
-
-        // First pass: find column count and alignment from TableSeparator
-        for (Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-            if (child instanceof TableSeparator) {
-                parseColumnAlignments(child);
-                break;
-            }
-            // TableHead also contains the separator info, check inside
-            if (child instanceof TableHead) {
-                for (Node headChild = child.getFirstChild(); headChild != null; headChild = headChild.getNext()) {
-                    if (headChild instanceof TableSeparator) {
-                        parseColumnAlignments(headChild);
-                        break;
-                    }
-                }
-            }
-        }
-
-        // If no separator found, try to determine column count from first row
-        if (columns.isEmpty()) {
-            int colCount = countColumnsFromFirstRow(node);
-            for (int i = 0; i < colCount; i++) {
-                columns.add(new TableColumn());
-            }
-        }
-
-        // Second pass: parse rows
-        for (Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-            if (child instanceof TableHead) {
-                parseRowsFrom(child, ctx, true);
-            } else if (child instanceof TableBody) {
-                parseRowsFrom(child, ctx, false);
-            }
-        }
-    }
-
-    private void parseColumnAlignments(Node separatorNode) {
-        // The separator node's children are TableCell nodes with alignment info
-        for (Node cell = separatorNode.getFirstChild(); cell != null; cell = cell.getNext()) {
-            if (cell instanceof com.vladsch.flexmark.ext.tables.TableCell flexCell) {
-                TableColumn col = new TableColumn();
-                col.setAlignment(convertAlignment(flexCell.getAlignment()));
-                columns.add(col);
-            }
-        }
-    }
-
-    private void parseRowsFrom(Node sectionNode, ParsingContext ctx, boolean isHeader) {
-        for (Node child = sectionNode.getFirstChild(); child != null; child = child.getNext()) {
-            if (child instanceof com.vladsch.flexmark.ext.tables.TableRow) {
-                TableRow row = new TableRow(this, isHeader);
-                row.parseMarkdown(child, ctx, columns);
-                rows.add(row);
-            }
-        }
-    }
-
-    private int countColumnsFromFirstRow(Node tableNode) {
-        for (Node child = tableNode.getFirstChild(); child != null; child = child.getNext()) {
-            if (child instanceof TableHead || child instanceof TableBody) {
-                for (Node rowNode = child.getFirstChild(); rowNode != null; rowNode = rowNode.getNext()) {
-                    if (rowNode instanceof com.vladsch.flexmark.ext.tables.TableRow) {
-                        int count = 0;
-                        for (Node cell = rowNode.getFirstChild(); cell != null; cell = cell.getNext()) {
-                            if (cell instanceof com.vladsch.flexmark.ext.tables.TableCell) {
-                                count++;
-                            }
-                        }
-                        if (count > 0) return count;
-                    }
-                }
-            }
-        }
-        return 0;
-    }
-
-    private static TableColumn.Alignment convertAlignment(com.vladsch.flexmark.ext.tables.TableCell.Alignment flexAlignment) {
-        if (flexAlignment == null) return TableColumn.Alignment.LEFT;
-        return switch (flexAlignment) {
-            case LEFT -> TableColumn.Alignment.LEFT;
-            case CENTER -> TableColumn.Alignment.CENTER;
-            case RIGHT -> TableColumn.Alignment.RIGHT;
-        };
     }
 
     // --- Layout ---

@@ -22,7 +22,7 @@ public class BulletedList extends ListBlock {
     }
 
     @Override
-    protected ListItem createItem() {
+    public ListItem createItem() {
         return new Item(this);
     }
 

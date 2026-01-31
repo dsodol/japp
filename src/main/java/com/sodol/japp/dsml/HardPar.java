@@ -1,7 +1,6 @@
 package com.sodol.japp.dsml;
 
 import com.sodol.japp.ui.FontStyle;
-import com.vladsch.flexmark.ast.HardLineBreak;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 
@@ -39,16 +38,4 @@ public class HardPar extends ContinuousSemanticBlock {
         }
     }
 
-    @Override
-    public void parseMarkdown(com.vladsch.flexmark.util.ast.Node node, ParsingContext ctx) {
-        SoftPar currentSoftPar = new SoftPar(this);
-
-        for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-            if (child instanceof HardLineBreak) {
-                currentSoftPar = new SoftPar(this);
-            } else {
-                currentSoftPar.parseMarkdownNode(child, ctx);
-            }
-        }
-    }
 }

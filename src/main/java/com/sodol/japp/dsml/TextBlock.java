@@ -2,7 +2,6 @@ package com.sodol.japp.dsml;
 
 import com.sodol.japp.ui.IFontRef;
 import com.sodol.japp.ui.FontStyle;
-import com.vladsch.flexmark.util.ast.Node;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -269,19 +268,6 @@ public class TextBlock {
             return parent.getFontRef();
         }
         return fontRef;
-    }
-
-    public void parseMarkdown(Node node, ParsingContext ctx) {
-    }
-
-    protected static String extractPlainText(Node node) {
-/*
-        String html = HtmlRenderer.builder().build().render(node);
-        String s = Jsoup.parse(html).outerHtml();
-*/
-        String s = node.getChars().unescape();
-        log.info("{} -> {}", node, s);
-        return s;
     }
 
     public SoftPar getFirstSoftPar() {

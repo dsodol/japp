@@ -62,4 +62,13 @@ public class CascadingTextStyle {
     public boolean isComplete() {
         return fields.size() == allTextStyleFields.size() & fontStyle.isComplete();
     }
+
+    void set(CTS_Field field) {
+        if (field.isFontStyleField()) {
+            fontStyle.set(field);
+        } else {
+            fields.put(field.fieldType(), field.value());
+        }
+
+    }
 }

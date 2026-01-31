@@ -27,6 +27,10 @@ public class CodeBlock extends ContinuousSemanticBlock {
         return language;
     }
 
+    public void setLanguage(String language) {
+        this.language = language;
+    }
+
     @Override
     public RenderContext doCalcDimensions(RenderContext rc) {
         super.doCalcDimensions(rc);
@@ -51,25 +55,4 @@ public class CodeBlock extends ContinuousSemanticBlock {
 
     }
 
-    @Override
-    public void parseMarkdown(com.vladsch.flexmark.util.ast.Node node, ParsingContext ctx) {
-        String content;
-        if (node instanceof com.vladsch.flexmark.ast.FencedCodeBlock fcb) {
-            content = fcb.getContentChars().toString();
-            this.language = fcb.getInfo().toString();  // language hint
-        } else if (node instanceof com.vladsch.flexmark.ast.IndentedCodeBlock icb) {
-            content = icb.getContentChars().toString();
-        } else {
-            content = extractPlainText(node);
-        }
-
-        // Split by lines, create SoftPar per line
-        String[] lines = content.split("\n");
-        for (String line : lines) {
-            SoftPar softPar = new SoftPar(this);
-            if (!line.isEmpty()) {
-                new TextRun(softPar).append(line);
-            }
-        }
-    }
 }

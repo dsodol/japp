@@ -36,6 +36,10 @@ public class ListItem extends StructuralBlock {
         softPar = new SoftPar(ownContent);
     }
 
+    public SoftPar getSoftPar() {
+        return softPar;
+    }
+
     public void setText(String text) {
         new TextRun(softPar).append(text);
     }

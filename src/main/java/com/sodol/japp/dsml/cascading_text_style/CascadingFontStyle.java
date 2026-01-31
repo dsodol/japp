@@ -8,7 +8,7 @@ public class CascadingFontStyle {
 
     protected final Map<CTS_Field_Enum, Object> fields = new HashMap<>();
 
-    public final EnumSet<CTS_Field_Enum> allFontStyleFields = EnumSet.of(
+    public final static EnumSet<CTS_Field_Enum> allFontStyleFields = EnumSet.of(
             CTS_Field_Enum.FONT_TYPE,
             CTS_Field_Enum.FONT_NAME,
             CTS_Field_Enum.SIZE,
@@ -100,5 +100,9 @@ public class CascadingFontStyle {
 
     public boolean isComplete() {
         return fields.size() == allFontStyleFields.size();
+    }
+
+    void set(CTS_Field field) {
+        fields.put(field.fieldType(), field.value());
     }
 }

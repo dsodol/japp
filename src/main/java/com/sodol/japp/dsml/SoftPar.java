@@ -6,7 +6,6 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Event;
 
 import com.sodol.japp.ui.FontStyle;
-import com.vladsch.flexmark.ast.*;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 import org.jsoup.nodes.TextNode;
@@ -549,128 +548,6 @@ public class SoftPar extends StructuralBlock {
             };
             for (Node child : el.childNodes()) {
                 parseNode(child, newFontData);
-            }
-        }
-    }
-
-    /**
-     * Backward compatibility wrapper — wraps fontData in a fresh ParsingContext.
-     */
-    public void parseMarkdownNode(com.vladsch.flexmark.util.ast.Node node, FontStyle fontData) {
-        parseMarkdownNode(node, new ParsingContext(fontData));
-    }
-
-    public void parseMarkdownNode(com.vladsch.flexmark.util.ast.Node node, ParsingContext ctx) {
-        if (node instanceof Text text) {
-            String chars = text.getChars().unescape();
-            if (!chars.isEmpty()) {
-                ctx.createTextRun(this).append(chars);
-            }
-        } else if (node instanceof Code code) {
-            String literal = code.getText().toString();
-            if (!literal.isEmpty()) {
-                ctx.pushCode();
-                ctx.createTextRun(this).append(literal);
-                ctx.pop();
-            }
-        } else if (node instanceof Emphasis) {
-            ctx.pushItalic();
-            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, ctx);
-            }
-            ctx.pop();
-        } else if (node instanceof StrongEmphasis) {
-            ctx.pushBold();
-            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, ctx);
-            }
-            ctx.pop();
-        } else if (node instanceof com.vladsch.flexmark.ext.gfm.strikethrough.Strikethrough) {
-            ctx.pushStrikethrough();
-            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, ctx);
-            }
-            ctx.pop();
-        } else if (node instanceof Link) {
-            ctx.push(new FontStyle(ctx.getFontData())
-                    .setColor(GDI32.RGB(0, 0, 238))
-                    .setUnderline(true));
-            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, ctx);
-            }
-            ctx.pop();
-        } else if (node instanceof com.vladsch.flexmark.ext.footnotes.Footnote fn) {
-            com.vladsch.flexmark.ext.footnotes.FootnoteBlock fb = fn.getFootnoteBlock();
-            String label = String.valueOf(fb != null ? fb.getFootnoteOrdinal() + 1 : 0);
-            ctx.pushSuperscript();
-            ctx.push(new FontStyle(ctx.getFontData()).setColor(GDI32.RGB(0, 0, 238)));
-            ctx.createTextRun(this).append(label);
-            ctx.pop();
-            ctx.pop();
-        } else if (node instanceof AutoLink al) {
-            ctx.push(new FontStyle(ctx.getFontData())
-                    .setColor(GDI32.RGB(0, 0, 238))
-                    .setUnderline(true));
-            ctx.createTextRun(this).append(al.getText().unescape());
-            ctx.pop();
-        } else if (node instanceof MailLink ml) {
-            ctx.push(new FontStyle(ctx.getFontData())
-                    .setColor(GDI32.RGB(0, 0, 238))
-                    .setUnderline(true));
-            ctx.createTextRun(this).append(ml.getText().unescape());
-            ctx.pop();
-        } else if (node instanceof LinkRef) {
-            ctx.push(new FontStyle(ctx.getFontData())
-                    .setColor(GDI32.RGB(0, 0, 238))
-                    .setUnderline(true));
-            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, ctx);
-            }
-            ctx.pop();
-        } else if (node instanceof Image img) {
-            ctx.push(new FontStyle(ctx.getFontData())
-                    .setColor(GDI32.RGB(128, 128, 128))
-                    .setItalic(true));
-            String alt = img.getText().toString();
-            ctx.createTextRun(this).append("[Image: " + alt + "]");
-            ctx.pop();
-        } else if (node instanceof ImageRef ir) {
-            ctx.push(new FontStyle(ctx.getFontData())
-                    .setColor(GDI32.RGB(128, 128, 128))
-                    .setItalic(true));
-            String alt = ir.getText().toString();
-            ctx.createTextRun(this).append("[Image: " + alt + "]");
-            ctx.pop();
-        } else if (node instanceof com.vladsch.flexmark.ext.gfm.strikethrough.Subscript) {
-            ctx.pushSubscript();
-            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, ctx);
-            }
-            ctx.pop();
-        } else if (node instanceof com.vladsch.flexmark.ext.superscript.Superscript) {
-            ctx.pushSuperscript();
-            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, ctx);
-            }
-            ctx.pop();
-        } else if (node instanceof com.sodol.japp.dsml.flexmark.Highlight) {
-            ctx.pushHighlight();
-            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, ctx);
-            }
-            ctx.pop();
-        } else if (node instanceof TextBase) {
-            for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
-                parseMarkdownNode(child, ctx);
-            }
-        } else if (node instanceof com.vladsch.flexmark.ext.attributes.AttributesNode) {
-            // Metadata node ({#id .class}) — produces no visible output
-        } else if (node instanceof SoftLineBreak) {
-            ctx.createTextRun(this).append(" ");
-        } else {
-            String text = extractPlainText(node);
-            if (!text.isEmpty()) {
-                ctx.createTextRun(this).append(text);
             }
         }
     }
