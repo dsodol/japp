@@ -7,6 +7,7 @@ import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.dsml.*;
+import com.sodol.japp.dsml.md_parser.MD_Parser;
 import com.sodol.japp.ui.FontStyle;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Button;
@@ -75,16 +76,23 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         //    log.error("Failed to load sample file: {}", sampleFile, e);
         //}
 
-        Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_ref.md");
+        Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_sample_01.md");
 
         //Path sampleFile = getApp().getWorkingDirectory().resolve("data_runtime\\md_examples\\Orion_Book_md_example.md");
 
+/*
         try {
             document.loadFromMarkdownFile(sampleFile);
         } catch (IOException e) {
             log.error("Failed to load sample file: {}", sampleFile, e);
         }
+*/
 
+        try {
+            MD_Parser.parseFile(sampleFile, document);
+        } catch (IOException e) {
+            log.error("Failed to load sample file: {}", sampleFile, e);
+        }
 
 /*
         TextRun textRun = new TextRun(new SoftPar(new HardPar(document)));

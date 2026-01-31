@@ -42,4 +42,7 @@ public class Heading extends HardPar {
         new TextRun(softPar).append(text);
     }
 
+    public void setText(String s) {
+        softPar.setText(s);
+    }
 }

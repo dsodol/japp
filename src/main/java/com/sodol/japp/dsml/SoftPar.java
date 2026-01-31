@@ -567,6 +567,12 @@ public class SoftPar extends StructuralBlock {
         return child;
     }
 
+    public void setText(String s) {
+        textRuns.clear();
+        TextRun textRun = new TextRun(this);
+        textRun.append(s);
+    }
+
     public class SubTextRun {
         TextRun textRun;
         int textRunOffset;
