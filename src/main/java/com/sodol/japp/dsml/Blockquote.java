@@ -1,7 +1,7 @@
 package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
-import com.sodol.japp.ui.LogicalFontData;
+import com.sodol.japp.ui.FontStyle;
 import com.vladsch.flexmark.ast.*;
 import com.vladsch.flexmark.ext.definition.DefinitionList;
 import com.vladsch.flexmark.ext.tables.TableBlock;
@@ -29,7 +29,7 @@ public class Blockquote extends StructuredSemanticBlock {
 
     }
 
-    public void parse(Element bqElem, LogicalFontData fontData) {
+    public void parse(Element bqElem, FontStyle fontData) {
 
         for (Node node : bqElem.childNodes()) {
 

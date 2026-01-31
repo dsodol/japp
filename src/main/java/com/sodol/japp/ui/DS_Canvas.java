@@ -26,15 +26,15 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
     /**
      * Create a DS_Canvas with a default font. Size in LogicalFontData is raw pixels.
      */
-    public DS_Canvas(Composite parent, int style, LogicalFontData logicalFontDataDefault) {
-        this(parent, style, logicalFontDataDefault, 1.0, 1.0);
+    public DS_Canvas(Composite parent, int style, FontStyle fontStyleDefault) {
+        this(parent, style, fontStyleDefault, 1.0, 1.0);
     }
 
     /**
      * Create a DS_Canvas with DPI scaling. Size in LogicalFontData is in points,
      * converted to pixels using: {@code pixelHeight = pointSize * 96 * dpiScaleY / 72}.
      */
-    public DS_Canvas(Composite parent, int style, LogicalFontData logicalFontDataDefault,
+    public DS_Canvas(Composite parent, int style, FontStyle fontStyleDefault,
                      double dpiScaleX, double dpiScaleY) {
         super(parent, style | SWT.DOUBLE_BUFFERED);
 
@@ -49,7 +49,7 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
 
         addListener(SWT.Resize, e -> updatePhysicalDimensions());
 
-        log.trace("DS_Canvas created with font: {}, dpiScale: {}x{}", logicalFontDataDefault, dpiScaleX, dpiScaleY);
+        log.trace("DS_Canvas created with font: {}, dpiScale: {}x{}", fontStyleDefault, dpiScaleX, dpiScaleY);
     }
 
     // =========================================================================
@@ -92,8 +92,8 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
     // =========================================================================
 
     @Override
-    public IFontRef getOrCreateFontRef(LogicalFontData logicalFontData) {
-        return gdiDrawingSurface.getOrCreateFontRef(logicalFontData);
+    public IFontRef getOrCreateFontRef(FontStyle fontStyle) {
+        return gdiDrawingSurface.getOrCreateFontRef(fontStyle);
     }
 
     @Override

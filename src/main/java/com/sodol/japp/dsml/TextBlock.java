@@ -1,10 +1,8 @@
 package com.sodol.japp.dsml;
 
 import com.sodol.japp.ui.IFontRef;
-import com.sodol.japp.ui.LogicalFontData;
-import com.vladsch.flexmark.html.HtmlRenderer;
+import com.sodol.japp.ui.FontStyle;
 import com.vladsch.flexmark.util.ast.Node;
-import org.jsoup.Jsoup;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,7 +22,7 @@ public class TextBlock {
 
     protected final TextBlock parent;
 
-    protected LogicalFontData logicalFontData;
+    protected FontStyle fontStyle;
 
     protected IFontRef fontRef;
 
@@ -174,16 +172,16 @@ public class TextBlock {
     }
 */
 
-    public LogicalFontData getLogicalFontData() {
-        if (logicalFontData != null) {
-            return logicalFontData;
+    public FontStyle getLogicalFontData() {
+        if (fontStyle != null) {
+            return fontStyle;
         }
         return parent.getLogicalFontData();
     }
 
-    public void setLogicalFontData(LogicalFontData logicalFontData) {
-        this.logicalFontData = logicalFontData;
-        this.fontRef = document.getDrawingSurface().getOrCreateFontRef(logicalFontData);
+    public void setLogicalFontData(FontStyle fontStyle) {
+        this.fontStyle = fontStyle;
+        this.fontRef = document.getDrawingSurface().getOrCreateFontRef(fontStyle);
     }
 
     public void renderCharGrid() {

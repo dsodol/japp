@@ -1,9 +1,7 @@
 package com.sodol.japp.dsml;
 
-import com.sodol.infra.windows.GDI32;
-import com.sodol.infra.windows.User32;
 import com.sodol.japp.ui.DS_Canvas;
-import com.sodol.japp.ui.LogicalFontData;
+import com.sodol.japp.ui.FontStyle;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Event;
@@ -12,7 +10,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
-import java.util.List;
 
 /**
  * DSML Editor component.
@@ -69,13 +66,13 @@ public class DsmlEditorBase extends DS_Canvas {
 
     protected boolean invalid = false;
 
-    public DsmlEditorBase(Composite parent, int style, LogicalFontData defaultFont) {
+    public DsmlEditorBase(Composite parent, int style, FontStyle defaultFont) {
         super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);
         init();
     }
 
-    public DsmlEditorBase(Composite parent, int style, LogicalFontData defaultFont,
-                           double dpiScaleX, double dpiScaleY) {
+    public DsmlEditorBase(Composite parent, int style, FontStyle defaultFont,
+                          double dpiScaleX, double dpiScaleY) {
         super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, defaultFont, dpiScaleX, dpiScaleY);
         init();
     }

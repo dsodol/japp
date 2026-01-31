@@ -2,7 +2,7 @@ package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.IDrawingSurface;
-import com.sodol.japp.ui.LogicalFontData;
+import com.sodol.japp.ui.FontStyle;
 
 public class CodeBlock extends ContinuousSemanticBlock {
 
@@ -10,7 +10,7 @@ public class CodeBlock extends ContinuousSemanticBlock {
 
     public CodeBlock(StructuralBlock parent) {
         super(parent);
-        this.logicalFontData = new LogicalFontData("Consolas", 12);
+        this.fontStyle = new FontStyle("Consolas", 12);
         this.wordWrapEnabled = false;
         this.indents.left = getFontRef().getTextWidth("WW");
         this.indents.top = 4;

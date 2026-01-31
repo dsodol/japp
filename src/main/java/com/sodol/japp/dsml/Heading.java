@@ -1,6 +1,6 @@
 package com.sodol.japp.dsml;
 
-import com.sodol.japp.ui.LogicalFontData;
+import com.sodol.japp.ui.FontStyle;
 import com.vladsch.flexmark.util.ast.Node;
 import org.jsoup.nodes.Element;
 
@@ -23,7 +23,7 @@ public class Heading extends HardPar {
             case 3 -> 14;
             default -> 12;
         };
-        softPar.setLogicalFontData(new LogicalFontData("Segoe UI", fontSize).setBold(true));
+        softPar.setLogicalFontData(new FontStyle("Segoe UI", fontSize).setBold(true));
     }
 
     @Override
@@ -31,7 +31,7 @@ public class Heading extends HardPar {
         return "h" + level;
     }
 
-    public void parse(Element el, LogicalFontData logicalFontData) {
+    public void parse(Element el, FontStyle fontStyle) {
         String text = el.text();
         new TextRun(softPar).append(text);
     }

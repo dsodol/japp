@@ -72,7 +72,7 @@ public class GdiDrawingSurface implements IDrawingSurface {
      * Handle to a registered font. Direct Win32 HFONT, no SWT.
      */
     public class FontRef implements IFontRef {
-        private final LogicalFontData logicalFontData;
+        private final FontStyle fontStyle;
         private final MemorySegment hFont;
         private final GDI32.TextMetrics metrics;
 
@@ -93,32 +93,32 @@ public class GdiDrawingSurface implements IDrawingSurface {
         private final MemorySegment gcpResults;
         private final HashMap<Integer, Integer> charPairWidthCache = new HashMap<>();
 
-        private FontRef(LogicalFontData logicalFontData) {
-            this.logicalFontData = logicalFontData;
+        private FontRef(FontStyle fontStyle) {
+            this.fontStyle = fontStyle;
             this.arena = Arena.ofAuto();
 
             // Calculate pixel height from logical size
             int pixelHeight;
             if (dpiAware) {
                 // Size is in points, convert: points * 96 DPI * scale / 72 points-per-inch
-                pixelHeight = (int) (logicalFontData.getSize() * 96.0 * dpiScaleY / 72.0);
+                pixelHeight = (int) (fontStyle.getSize() * 96.0 * dpiScaleY / 72.0);
             } else {
                 // Size is raw pixels
-                pixelHeight = logicalFontData.getSize();
+                pixelHeight = fontStyle.getSize();
             }
 
             // Create font with negative height (character body height = em height)
-            int weight = logicalFontData.isBold() ? GDI32.FW_BOLD : GDI32.FW_NORMAL;
+            int weight = fontStyle.isBold() ? GDI32.FW_BOLD : GDI32.FW_NORMAL;
             this.hFont = GDI32.CreateFontW(
                     -pixelHeight,
-                    logicalFontData.getName(),
+                    fontStyle.getName(),
                     weight,
-                    logicalFontData.isItalic(),
-                    logicalFontData.isUnderline(),
-                    logicalFontData.isStrikethrough(),
+                    fontStyle.isItalic(),
+                    fontStyle.isUnderline(),
+                    fontStyle.isStrikethrough(),
                     arena
             );
-            this.color = logicalFontData.getColor();
+            this.color = fontStyle.getColor();
 
             // Create measurement DC and select font
             this.measurementHdc = GDI32.CreateCompatibleDC();
@@ -197,7 +197,7 @@ public class GdiDrawingSurface implements IDrawingSurface {
 
         @Override
         public String getName() {
-            return logicalFontData.getName();
+            return fontStyle.getName();
         }
 
         @Override
@@ -238,12 +238,12 @@ public class GdiDrawingSurface implements IDrawingSurface {
         }
 
         @Override
-        public LogicalFontData getTargetLogicalFontData() {
-            return logicalFontData;
+        public FontStyle getTargetLogicalFontData() {
+            return fontStyle;
         }
     } // FontRef
 
-    private final Map<LogicalFontData, FontRef> fontIndex = new HashMap<>();
+    private final Map<FontStyle, FontRef> fontIndex = new HashMap<>();
 
 
     /**
@@ -252,7 +252,7 @@ public class GdiDrawingSurface implements IDrawingSurface {
      *
      * @param fd Font data describing the font
      */
-    public FontRef registerFont(LogicalFontData fd) {
+    public FontRef registerFont(FontStyle fd) {
         return fontIndex.computeIfAbsent(fd, FontRef::new);
     }
 
@@ -389,12 +389,12 @@ public class GdiDrawingSurface implements IDrawingSurface {
 
     @Override
     public IFontRef getOrCreateFontRef(String fontName, int height) {
-        return registerFont(new LogicalFontData(fontName, height));
+        return registerFont(new FontStyle(fontName, height));
     }
 
     @Override
-    public IFontRef getOrCreateFontRef(LogicalFontData logicalFontData) {
-        return registerFont(logicalFontData);
+    public IFontRef getOrCreateFontRef(FontStyle fontStyle) {
+        return registerFont(fontStyle);
     }
 
     public void setPhysicalHeight(int physicalHeight) {

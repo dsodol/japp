@@ -5,7 +5,7 @@ import com.sodol.infra.windows.User32;
 import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.ui.DS_Canvas;
 import com.sodol.japp.core.Global_UI_Utils;
-import com.sodol.japp.ui.LogicalFontData;
+import com.sodol.japp.ui.FontStyle;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
@@ -15,7 +15,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
-import java.util.List;
 
 /**
  * Reusable editor component combining toolbar, line number gutter, and DshtmlEditorBase.
@@ -63,7 +62,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
     /**
      * Font for the editor and gutter
      */
-    protected final LogicalFontData defaultFont;
+    protected final FontStyle defaultFont;
 
     /**
      * DPI scaling factors
@@ -71,11 +70,11 @@ public class DsmlEditorBaseWithToolbar extends Composite {
     protected final double dpiScaleX;
     protected final double dpiScaleY;
 
-    public DsmlEditorBaseWithToolbar(Composite parent, int style, LogicalFontData defaultFont) {
+    public DsmlEditorBaseWithToolbar(Composite parent, int style, FontStyle defaultFont) {
         this(parent, style, defaultFont, 1.0, 1.0);
     }
 
-    public DsmlEditorBaseWithToolbar(Composite parent, int style, LogicalFontData defaultFont,
+    public DsmlEditorBaseWithToolbar(Composite parent, int style, FontStyle defaultFont,
                                      double dpiScaleX, double dpiScaleY) {
         super(parent, style);
         this.defaultFont = defaultFont;
@@ -267,8 +266,8 @@ public class DsmlEditorBaseWithToolbar extends Composite {
          */
         private static final int LINE_NUMBER_COLOR = GDI32.RGB(128, 128, 128);
 
-        public LineNumberGutter(Composite parent, int style, LogicalFontData font) {
-            super(parent, style, new LogicalFontData("Segoe UI", 14).setBold(true));
+        public LineNumberGutter(Composite parent, int style, FontStyle font) {
+            super(parent, style, new FontStyle("Segoe UI", 14).setBold(true));
         }
 
         @Override

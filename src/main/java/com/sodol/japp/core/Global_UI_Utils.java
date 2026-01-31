@@ -1,6 +1,6 @@
 package com.sodol.japp.core;
 
-import com.sodol.japp.ui.LogicalFontData;
+import com.sodol.japp.ui.FontStyle;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.*;
 import org.eclipse.swt.widgets.*;
@@ -37,6 +37,7 @@ public class Global_UI_Utils {
 
     /**
      * Setup system tray.
+     *
      * @return TrayItem or null if tray not available
      */
     public static TrayItem createSystemTray(Display display, Shell shell, Image icon,
@@ -85,6 +86,7 @@ public class Global_UI_Utils {
 
     /**
      * Find which monitor contains the center of the given bounds.
+     *
      * @return Monitor containing the bounds center, or null if none
      */
     public static Monitor findMonitorForBounds(Display display, Rectangle bounds) {
@@ -112,6 +114,7 @@ public class Global_UI_Utils {
 
     /**
      * Get the index of a monitor in the display's monitor array.
+     *
      * @return Monitor index, or 0 (primary) if not found
      */
     public static int getMonitorIndex(Display display, Monitor monitor) {
@@ -127,7 +130,8 @@ public class Global_UI_Utils {
     /**
      * Validate and adjust window bounds for restoration.
      * Ensures window fits within the target monitor's client area.
-     * @param bounds Window bounds to validate
+     *
+     * @param bounds               Window bounds to validate
      * @param fallbackMonitorIndex Monitor index to use if bounds center is not on any monitor
      * @return Valid bounds constrained to fit on screen
      */
@@ -136,8 +140,8 @@ public class Global_UI_Utils {
 
         // Use found monitor or fallback
         Monitor targetMonitor = (boundsMonitor != null)
-            ? boundsMonitor
-            : getMonitorByIndex(display, fallbackMonitorIndex);
+                ? boundsMonitor
+                : getMonitorByIndex(display, fallbackMonitorIndex);
         Rectangle monitorArea = targetMonitor.getClientArea();
 
         Rectangle result = new Rectangle(bounds.x, bounds.y, bounds.width, bounds.height);
@@ -163,32 +167,33 @@ public class Global_UI_Utils {
         return result;
     }
 
-    public static FontData fontDataFromLogicalFontData(LogicalFontData logicalFontData) {
-        FontData fontData = new FontData(logicalFontData.getName(), logicalFontData.getSize(), 0);
-        if (logicalFontData.isBold()) {
+    public static FontData fontDataFromLogicalFontData(FontStyle fontStyle) {
+        FontData fontData = new FontData(fontStyle.getName(), fontStyle.getSize(), 0);
+        if (fontStyle.isBold()) {
             fontData.setStyle(fontData.getStyle() | SWT.BOLD);
         }
-        if (logicalFontData.isItalic()) {
+        if (fontStyle.isItalic()) {
             fontData.setStyle(fontData.getStyle() | SWT.ITALIC);
         }
         return fontData;
     }
 
-    public static LogicalFontData logicalFontDataFromFontData(FontData fd) {
-        LogicalFontData logicalFontData = new LogicalFontData(fd.getName(), fd.getHeight());
+    public static FontStyle logicalFontDataFromFontData(FontData fd) {
+        FontStyle fontStyle = new FontStyle(fd.getName(), fd.getHeight());
         if ((fd.getStyle() & SWT.BOLD) != 0) {
-            logicalFontData.setBold(true);
+            fontStyle.setBold(true);
         }
         if ((fd.getStyle() & SWT.ITALIC) != 0) {
-            logicalFontData.setItalic(true);
+            fontStyle.setItalic(true);
         }
-        return logicalFontData;
+        return fontStyle;
     }
 
     protected static int calculateFontHeight(Font font) {
 
         GC gc = new GC(getDISPLAY());  // or new GC(display)                                                                                            gc.setFont(font);
-        FontMetrics fm = gc.getFontMetrics();                                                                                                      int height = fm.getHeight();  // total line height
+        FontMetrics fm = gc.getFontMetrics();
+        int height = fm.getHeight();  // total line height
         gc.dispose();
 
         return fm.getHeight();

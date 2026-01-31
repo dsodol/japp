@@ -3,7 +3,7 @@ package com.sodol.japp.dsml;
 import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
 
-import com.sodol.japp.ui.LogicalFontData;
+import com.sodol.japp.ui.FontStyle;
 import com.vladsch.flexmark.ast.*;
 import com.vladsch.flexmark.ext.footnotes.FootnoteExtension;
 import com.sodol.japp.dsml.flexmark.HighlightExtension;
@@ -108,7 +108,7 @@ public class Document extends StructuredSemanticBlock {
         super(null);
         this.drawingSurface = drawingSurface;
 
-        this.setLogicalFontData(new LogicalFontData("Segoe UI", 12));
+        this.setLogicalFontData(new FontStyle("Segoe UI", 12));
 
         this.borderTitleFontRef = drawingSurface.getOrCreateFontRef("Segoe UI", 10);
         this.wordWrapEnabled = false;
@@ -123,11 +123,11 @@ public class Document extends StructuredSemanticBlock {
         Element body = doc.body();
 
         for (Element child : body.children()) {
-            parseBlockElement(child, logicalFontData);
+            parseBlockElement(child, fontStyle);
         }
     }
 
-    protected void parseBlockElement(Element el, LogicalFontData fontData) {
+    protected void parseBlockElement(Element el, FontStyle fontData) {
         switch (el.tagName()) {
             case "p" -> {
                 HtmlWhitespaceNormalizer.normalizeBlock(el);
@@ -218,7 +218,7 @@ public class Document extends StructuredSemanticBlock {
 
         //log.info(doc.getChars().unescape());
 
-        ParsingContext ctx = new ParsingContext(logicalFontData);
+        ParsingContext ctx = new ParsingContext(fontStyle);
         for (Node child = doc.getFirstChild(); child != null; child = child.getNext()) {
             parseMarkdownBlock(child, ctx);
         }

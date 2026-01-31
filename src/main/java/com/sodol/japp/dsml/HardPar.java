@@ -1,10 +1,7 @@
 package com.sodol.japp.dsml;
 
-import com.sodol.japp.ui.IFontRef;
-import com.sodol.japp.ui.LogicalFontData;
+import com.sodol.japp.ui.FontStyle;
 import com.vladsch.flexmark.ast.HardLineBreak;
-import com.vladsch.flexmark.ast.SoftLineBreak;
-import org.eclipse.swt.graphics.FontData;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 
@@ -15,7 +12,7 @@ public class HardPar extends ContinuousSemanticBlock {
         this.indents.bottom = getFontRef().getCharacterBodyHeight() / 2;
     }
 
-    public static HardPar createWithText(StructuralBlock parent, String text, LogicalFontData fontData) {
+    public static HardPar createWithText(StructuralBlock parent, String text, FontStyle fontData) {
         HardPar hardPar = new HardPar(parent);
         SoftPar softPar = new SoftPar(hardPar);
         TextRun textRun = new TextRun(softPar);
@@ -29,7 +26,7 @@ public class HardPar extends ContinuousSemanticBlock {
         return "p";
     }
 
-    public void parse(Element el, LogicalFontData logicalFontData) {
+    public void parse(Element el, FontStyle fontStyle) {
         SoftPar currentSoftPar = new SoftPar(this);
 
         for (Node node : el.childNodes()) {
@@ -37,7 +34,7 @@ public class HardPar extends ContinuousSemanticBlock {
                 // br starts a new SoftPar
                 currentSoftPar = new SoftPar(this);
             } else {
-                currentSoftPar.parseNode(node, logicalFontData);
+                currentSoftPar.parseNode(node, fontStyle);
             }
         }
     }

@@ -5,7 +5,7 @@ import com.sodol.japp.ui.IDrawingSurface;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Event;
 
-import com.sodol.japp.ui.LogicalFontData;
+import com.sodol.japp.ui.FontStyle;
 import com.vladsch.flexmark.ast.*;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
@@ -300,7 +300,7 @@ public class SoftPar extends StructuralBlock {
 
         lines.clear();
 
-        if (this.logicalFontData == null) {
+        if (this.fontStyle == null) {
             this.fontRef = parent.getFontRef();
         }
 
@@ -531,7 +531,7 @@ public class SoftPar extends StructuralBlock {
         return subTextRunToLine.get(caretCharBox.subTextRun) == line;
     }
 
-    public void parseNode(Node node, LogicalFontData fontData) {
+    public void parseNode(Node node, FontStyle fontData) {
         if (node instanceof TextNode tn) {
             String text = tn.text();  // Already normalized by HtmlWhitespaceNormalizer
             if (!text.isEmpty()) {
@@ -540,10 +540,10 @@ public class SoftPar extends StructuralBlock {
                 textRun.append(text);
             }
         } else if (node instanceof Element el) {
-            LogicalFontData newFontData = switch (el.tagName()) {
-                case "em", "i" -> new LogicalFontData(fontData).setItalic(true);
-                case "strong", "b" -> new LogicalFontData(fontData).setBold(true);
-                case "code" -> new LogicalFontData(fontData).setName("Consolas");
+            FontStyle newFontData = switch (el.tagName()) {
+                case "em", "i" -> new FontStyle(fontData).setItalic(true);
+                case "strong", "b" -> new FontStyle(fontData).setBold(true);
+                case "code" -> new FontStyle(fontData).setName("Consolas");
                 case "span" -> fontData;  // span → TextRun with inherited font
                 default -> fontData;      // unknown inline → extract text with inherited font
             };
@@ -556,7 +556,7 @@ public class SoftPar extends StructuralBlock {
     /**
      * Backward compatibility wrapper — wraps fontData in a fresh ParsingContext.
      */
-    public void parseMarkdownNode(com.vladsch.flexmark.util.ast.Node node, LogicalFontData fontData) {
+    public void parseMarkdownNode(com.vladsch.flexmark.util.ast.Node node, FontStyle fontData) {
         parseMarkdownNode(node, new ParsingContext(fontData));
     }
 
@@ -592,7 +592,7 @@ public class SoftPar extends StructuralBlock {
             }
             ctx.pop();
         } else if (node instanceof Link) {
-            ctx.push(new LogicalFontData(ctx.getFontData())
+            ctx.push(new FontStyle(ctx.getFontData())
                     .setColor(GDI32.RGB(0, 0, 238))
                     .setUnderline(true));
             for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
@@ -603,24 +603,24 @@ public class SoftPar extends StructuralBlock {
             com.vladsch.flexmark.ext.footnotes.FootnoteBlock fb = fn.getFootnoteBlock();
             String label = String.valueOf(fb != null ? fb.getFootnoteOrdinal() + 1 : 0);
             ctx.pushSuperscript();
-            ctx.push(new LogicalFontData(ctx.getFontData()).setColor(GDI32.RGB(0, 0, 238)));
+            ctx.push(new FontStyle(ctx.getFontData()).setColor(GDI32.RGB(0, 0, 238)));
             ctx.createTextRun(this).append(label);
             ctx.pop();
             ctx.pop();
         } else if (node instanceof AutoLink al) {
-            ctx.push(new LogicalFontData(ctx.getFontData())
+            ctx.push(new FontStyle(ctx.getFontData())
                     .setColor(GDI32.RGB(0, 0, 238))
                     .setUnderline(true));
             ctx.createTextRun(this).append(al.getText().unescape());
             ctx.pop();
         } else if (node instanceof MailLink ml) {
-            ctx.push(new LogicalFontData(ctx.getFontData())
+            ctx.push(new FontStyle(ctx.getFontData())
                     .setColor(GDI32.RGB(0, 0, 238))
                     .setUnderline(true));
             ctx.createTextRun(this).append(ml.getText().unescape());
             ctx.pop();
         } else if (node instanceof LinkRef) {
-            ctx.push(new LogicalFontData(ctx.getFontData())
+            ctx.push(new FontStyle(ctx.getFontData())
                     .setColor(GDI32.RGB(0, 0, 238))
                     .setUnderline(true));
             for (com.vladsch.flexmark.util.ast.Node child = node.getFirstChild(); child != null; child = child.getNext()) {
@@ -628,14 +628,14 @@ public class SoftPar extends StructuralBlock {
             }
             ctx.pop();
         } else if (node instanceof Image img) {
-            ctx.push(new LogicalFontData(ctx.getFontData())
+            ctx.push(new FontStyle(ctx.getFontData())
                     .setColor(GDI32.RGB(128, 128, 128))
                     .setItalic(true));
             String alt = img.getText().toString();
             ctx.createTextRun(this).append("[Image: " + alt + "]");
             ctx.pop();
         } else if (node instanceof ImageRef ir) {
-            ctx.push(new LogicalFontData(ctx.getFontData())
+            ctx.push(new FontStyle(ctx.getFontData())
                     .setColor(GDI32.RGB(128, 128, 128))
                     .setItalic(true));
             String alt = ir.getText().toString();

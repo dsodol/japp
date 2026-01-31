@@ -1,7 +1,5 @@
 package com.sodol.japp.ui;
 
-import org.eclipse.swt.graphics.GC;
-
 /**
  * Abstraction for a 2D drawing surface.
  * Implementations may use GDI, Direct2D, or other backends.
@@ -12,7 +10,7 @@ public interface IDrawingSurface {
     // Font management
     // ========================================================================
 
-    IFontRef getOrCreateFontRef(LogicalFontData logicalFontData);
+    IFontRef getOrCreateFontRef(FontStyle fontStyle);
 
     IFontRef getOrCreateFontRef(String fontName, int height);
 

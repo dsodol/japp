@@ -4,7 +4,7 @@ import ch.qos.logback.classic.Level;
 import com.sodol.infra.AppLogger;
 import com.sodol.japp.ui.GdiOffscreenDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
-import com.sodol.japp.ui.LogicalFontData;
+import com.sodol.japp.ui.FontStyle;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -31,10 +31,10 @@ public class TestMonospaceLineHeight {
 
         GdiOffscreenDrawingSurface surface = GdiOffscreenDrawingSurface.create(100, 100);
 
-        LogicalFontData logicalFontData = new LogicalFontData("Segoe UI", 12);
-        LogicalFontData ldfMono = new LogicalFontData("Consolas", 12);
+        FontStyle fontStyle = new FontStyle("Segoe UI", 12);
+        FontStyle ldfMono = new FontStyle("Consolas", 12);
 
-        IFontRef frSegoe = surface.getOrCreateFontRef(logicalFontData);
+        IFontRef frSegoe = surface.getOrCreateFontRef(fontStyle);
         IFontRef frMono = surface.getOrCreateFontRef(ldfMono);
 
 

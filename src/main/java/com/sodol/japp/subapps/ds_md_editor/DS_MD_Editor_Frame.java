@@ -7,7 +7,7 @@ import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.dsml.*;
-import com.sodol.japp.ui.LogicalFontData;
+import com.sodol.japp.ui.FontStyle;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.layout.GridData;
@@ -58,7 +58,7 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         toolBar.requestLayout();
 
         FontDataCfg fontCfg = getApp().getAppFontDataCfg();
-        LogicalFontData editorFont = new LogicalFontData(fontCfg.getName(), fontCfg.getHeight());
+        FontStyle editorFont = new FontStyle(fontCfg.getName(), fontCfg.getHeight());
         dsmlEditorBaseWithToolbar = new DsmlEditorBaseWithToolbar(this, SWT.NONE, editorFont,
                 getApp().getDpiScaleX(), getApp().getDpiScaleY());
         dsmlEditorBaseWithToolbar.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));

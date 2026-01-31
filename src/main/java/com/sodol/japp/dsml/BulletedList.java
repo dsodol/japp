@@ -1,6 +1,6 @@
 package com.sodol.japp.dsml;
 
-import com.sodol.japp.ui.LogicalFontData;
+import com.sodol.japp.ui.FontStyle;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 
@@ -10,7 +10,7 @@ public class BulletedList extends ListBlock {
         super(parent);
     }
 
-    protected void parse(Element el, LogicalFontData fontData) {
+    protected void parse(Element el, FontStyle fontData) {
         for (Node node : el.childNodes()) {
             HtmlWhitespaceNormalizer.normalizeBlock(el);
             Item item = new Item(this);

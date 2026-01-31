@@ -57,6 +57,6 @@ public interface IFontRef extends IFontStyle {
 
     int getColor();
 
-    LogicalFontData getTargetLogicalFontData();
+    FontStyle getTargetLogicalFontData();
 
 }

@@ -52,25 +52,25 @@ public class DS_Canvas_OldDoNotUse extends Canvas implements IDrawingSurface {
     /**
      * Create a DS_Canvas with a default font. Size in LogicalFontData is raw pixels.
      *
-     * @param parent                 Parent composite
-     * @param style                  SWT style flags
-     * @param logicalFontDataDefault Font to use by default (required)
+     * @param parent           Parent composite
+     * @param style            SWT style flags
+     * @param fontStyleDefault Font to use by default (required)
      */
-    public DS_Canvas_OldDoNotUse(Composite parent, int style, LogicalFontData logicalFontDataDefault) {
-        this(parent, style, logicalFontDataDefault, 1.0, 1.0);
+    public DS_Canvas_OldDoNotUse(Composite parent, int style, FontStyle fontStyleDefault) {
+        this(parent, style, fontStyleDefault, 1.0, 1.0);
     }
 
     /**
      * Create a DS_Canvas with DPI scaling. Size in LogicalFontData is in points,
      * converted to pixels using: {@code pixelHeight = pointSize * 96 * dpiScaleY / 72}.
      *
-     * @param parent                 Parent composite
-     * @param style                  SWT style flags
-     * @param logicalFontDataDefault Font to use by default (required)
-     * @param dpiScaleX              Horizontal DPI scale factor (1.0 = 96 DPI)
-     * @param dpiScaleY              Vertical DPI scale factor (1.0 = 96 DPI)
+     * @param parent           Parent composite
+     * @param style            SWT style flags
+     * @param fontStyleDefault Font to use by default (required)
+     * @param dpiScaleX        Horizontal DPI scale factor (1.0 = 96 DPI)
+     * @param dpiScaleY        Vertical DPI scale factor (1.0 = 96 DPI)
      */
-    public DS_Canvas_OldDoNotUse(Composite parent, int style, LogicalFontData logicalFontDataDefault,
+    public DS_Canvas_OldDoNotUse(Composite parent, int style, FontStyle fontStyleDefault,
                                  double dpiScaleX, double dpiScaleY) {
         super(parent, style | SWT.DOUBLE_BUFFERED);
 
@@ -93,30 +93,30 @@ public class DS_Canvas_OldDoNotUse extends Canvas implements IDrawingSurface {
 
         addListener(SWT.Resize, e -> updatePhysicalDimensions());
 
-        log.trace("DS_Canvas created with font: {}, dpiScale: {}x{}", logicalFontDataDefault, dpiScaleX, dpiScaleY);
+        log.trace("DS_Canvas created with font: {}, dpiScale: {}x{}", fontStyleDefault, dpiScaleX, dpiScaleY);
     }
 
 
-    public static FontData fontDataFromLogicalFontData(LogicalFontData logicalFontData) {
-        FontData fontData = new FontData(logicalFontData.getName(), logicalFontData.getSize(), 0);
-        if (logicalFontData.isBold) {
+    public static FontData fontDataFromLogicalFontData(FontStyle fontStyle) {
+        FontData fontData = new FontData(fontStyle.getName(), fontStyle.getSize(), 0);
+        if (fontStyle.isBold) {
             fontData.setStyle(fontData.getStyle() | SWT.BOLD);
         }
-        if (logicalFontData.isItalic) {
+        if (fontStyle.isItalic) {
             fontData.setStyle(fontData.getStyle() | SWT.ITALIC);
         }
         return fontData;
     }
 
-    public static LogicalFontData logicalFontDataFromFontData(FontData fd) {
-        LogicalFontData logicalFontData = new LogicalFontData(fd.getName(), fd.getHeight());
+    public static FontStyle logicalFontDataFromFontData(FontData fd) {
+        FontStyle fontStyle = new FontStyle(fd.getName(), fd.getHeight());
         if ((fd.getStyle() & SWT.BOLD) == 1) {
-            logicalFontData.setBold(true);
+            fontStyle.setBold(true);
         }
         if ((fd.getStyle() & SWT.ITALIC) == 1) {
-            logicalFontData.setBold(true);
+            fontStyle.setBold(true);
         }
-        return logicalFontData;
+        return fontStyle;
     }
 
     // =========================================================================
@@ -128,7 +128,7 @@ public class DS_Canvas_OldDoNotUse extends Canvas implements IDrawingSurface {
      * Handle to a registered font. Direct Win32 HFONT, no SWT.
      */
     public class FontRef implements IFontRef {
-        private final LogicalFontData logicalFontData;
+        private final FontStyle fontStyle;
         private final MemorySegment hFont;
         private final GDI32.TextMetrics metrics;
 
@@ -148,27 +148,27 @@ public class DS_Canvas_OldDoNotUse extends Canvas implements IDrawingSurface {
         private final MemorySegment gcpResults;
         private final HashMap<Integer, Integer> charPairWidthCache = new HashMap<>();
 
-        private FontRef(LogicalFontData logicalFontData) {
-            this.logicalFontData = logicalFontData;
+        private FontRef(FontStyle fontStyle) {
+            this.fontStyle = fontStyle;
             this.arena = Arena.ofAuto();
 
             // Calculate pixel height from logical size
             int pixelHeight;
             if (dpiAware) {
                 // Size is in points, convert: points * 96 DPI * scale / 72 points-per-inch
-                pixelHeight = (int) (logicalFontData.getSize() * 96.0 * dpiScaleY / 72.0);
+                pixelHeight = (int) (fontStyle.getSize() * 96.0 * dpiScaleY / 72.0);
             } else {
                 // Size is raw pixels
-                pixelHeight = logicalFontData.getSize();
+                pixelHeight = fontStyle.getSize();
             }
 
             // Create font with negative height (character body height = em height)
-            int weight = logicalFontData.isBold() ? GDI32.FW_BOLD : GDI32.FW_NORMAL;
+            int weight = fontStyle.isBold() ? GDI32.FW_BOLD : GDI32.FW_NORMAL;
             this.hFont = GDI32.CreateFontW(
                     -pixelHeight,
-                    logicalFontData.getName(),
+                    fontStyle.getName(),
                     weight,
-                    logicalFontData.isItalic(),
+                    fontStyle.isItalic(),
                     arena
             );
 
@@ -253,7 +253,7 @@ public class DS_Canvas_OldDoNotUse extends Canvas implements IDrawingSurface {
 
         @Override
         public String getName() {
-            return logicalFontData.getName();
+            return fontStyle.getName();
         }
 
         @Override
@@ -268,7 +268,7 @@ public class DS_Canvas_OldDoNotUse extends Canvas implements IDrawingSurface {
 
         @Override
         public int getColor() {
-            return logicalFontData.getColor();
+            return fontStyle.getColor();
         }
 
         @Override
@@ -294,12 +294,12 @@ public class DS_Canvas_OldDoNotUse extends Canvas implements IDrawingSurface {
         }
 
         @Override
-        public LogicalFontData getTargetLogicalFontData() {
-            return logicalFontData;
+        public FontStyle getTargetLogicalFontData() {
+            return fontStyle;
         }
     } // FontRef
 
-    private final Map<LogicalFontData, FontRef> fontIndex = new HashMap<>();
+    private final Map<FontStyle, FontRef> fontIndex = new HashMap<>();
 
     // =========================================================================
     // DPI Scaling
@@ -344,7 +344,7 @@ public class DS_Canvas_OldDoNotUse extends Canvas implements IDrawingSurface {
      *
      * @param fd Font data describing the font
      */
-    public FontRef registerFont(LogicalFontData fd) {
+    public FontRef registerFont(FontStyle fd) {
         return fontIndex.computeIfAbsent(fd, FontRef::new);
     }
 
@@ -503,12 +503,12 @@ public class DS_Canvas_OldDoNotUse extends Canvas implements IDrawingSurface {
 
     @Override
     public IFontRef getOrCreateFontRef(String fontName, int height) {
-        return registerFont(new LogicalFontData(fontName, height));
+        return registerFont(new FontStyle(fontName, height));
     }
 
     @Override
-    public IFontRef getOrCreateFontRef(LogicalFontData logicalFontData) {
-        return registerFont(logicalFontData);
+    public IFontRef getOrCreateFontRef(FontStyle fontStyle) {
+        return registerFont(fontStyle);
     }
 
     @Override

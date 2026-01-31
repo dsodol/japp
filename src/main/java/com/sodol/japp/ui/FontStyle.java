@@ -2,7 +2,7 @@ package com.sodol.japp.ui;
 
 import java.util.Objects;
 
-public class LogicalFontData {
+public class FontStyle {
 
     protected String name;
 
@@ -15,7 +15,7 @@ public class LogicalFontData {
     protected int color;
     protected int backgroundColor = -1;
 
-    public LogicalFontData(LogicalFontData src) {
+    public FontStyle(FontStyle src) {
         this.name = src.getName();
         this.size = src.getSize();
         this.isBold = src.isBold();
@@ -26,12 +26,12 @@ public class LogicalFontData {
         this.backgroundColor = src.getBackgroundColor();
     }
 
-    public LogicalFontData(String name, int size) {
+    public FontStyle(String name, int size) {
         this.name = name;
         this.size = size;
     }
 
-    public LogicalFontData setName(String name) {
+    public FontStyle setName(String name) {
         this.name = name;
         return this;
     }
@@ -40,7 +40,7 @@ public class LogicalFontData {
         return isBold;
     }
 
-    public LogicalFontData setBold(boolean bold) {
+    public FontStyle setBold(boolean bold) {
         isBold = bold;
         return this;
     }
@@ -49,7 +49,7 @@ public class LogicalFontData {
         return isItalic;
     }
 
-    public LogicalFontData setItalic(boolean italic) {
+    public FontStyle setItalic(boolean italic) {
         isItalic = italic;
         return this;
     }
@@ -58,7 +58,7 @@ public class LogicalFontData {
         return isUnderline;
     }
 
-    public LogicalFontData setUnderline(boolean underline) {
+    public FontStyle setUnderline(boolean underline) {
         isUnderline = underline;
         return this;
     }
@@ -67,7 +67,7 @@ public class LogicalFontData {
         return isStrikethrough;
     }
 
-    public LogicalFontData setStrikethrough(boolean strikethrough) {
+    public FontStyle setStrikethrough(boolean strikethrough) {
         isStrikethrough = strikethrough;
         return this;
     }
@@ -76,7 +76,7 @@ public class LogicalFontData {
         return color;
     }
 
-    public LogicalFontData setColor(int color) {
+    public FontStyle setColor(int color) {
         this.color = color;
         return this;
     }
@@ -85,12 +85,12 @@ public class LogicalFontData {
         return backgroundColor;
     }
 
-    public LogicalFontData setBackgroundColor(int backgroundColor) {
+    public FontStyle setBackgroundColor(int backgroundColor) {
         this.backgroundColor = backgroundColor;
         return this;
     }
 
-    public LogicalFontData setSize(int size) {
+    public FontStyle setSize(int size) {
         this.size = size;
         return this;
     }
@@ -106,7 +106,7 @@ public class LogicalFontData {
     @Override
     public boolean equals(Object o) {
         if (o == null || getClass() != o.getClass()) return false;
-        LogicalFontData that = (LogicalFontData) o;
+        FontStyle that = (FontStyle) o;
         return isBold == that.isBold && isItalic == that.isItalic && isUnderline == that.isUnderline
                 && isStrikethrough == that.isStrikethrough
                 && size == that.size && color == that.color && backgroundColor == that.backgroundColor
