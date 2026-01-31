@@ -39,6 +39,15 @@ public class CascadingFontStyle {
             fields.put(field, value);
         }
     }
+
+    public void absorb(CascadingFontStyle src) {
+        for (CTS_Field_Enum field : src.fields.keySet()) {
+            Object value = src.fields.get(field);
+            fields.put(field, value);
+        }
+    }
+
+
     // --- Getters ---
 
     public CTS_FontTypeEnum getFontType() {
@@ -153,4 +162,5 @@ public class CascadingFontStyle {
                 getStrike() != null ? getStrike() : parent.isStrikethrough()
         );
     }
+
 }

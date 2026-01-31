@@ -84,4 +84,17 @@ public class MD_Parser {
         parse(markdown, document);
     }
 
+    protected void buildTextStyle(CascadingTextStyle newStyle) {
+        newStyle.absorb(cascadingTextStyle);
+        if (parent != null) {
+            parent.buildTextStyle(newStyle);
+        }
+    }
+
+    protected CascadingTextStyle buildTextStyle() {
+        CascadingTextStyle newStyle = new CascadingTextStyle();
+        buildTextStyle(newStyle);
+        return newStyle;
+    }
+
 }

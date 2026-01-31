@@ -29,6 +29,14 @@ public class CascadingTextStyle {
         }
     }
 
+    public void absorb(CascadingTextStyle src) {
+        fontStyle.absorb(src.fontStyle);
+        for (CTS_Field_Enum field : src.fields.keySet()) {
+            Object value = src.fields.get(field);
+            fields.put(field, value);
+        }
+    }
+
     // --- Getters ---
 
     public CascadingFontStyle getFontStyle() {

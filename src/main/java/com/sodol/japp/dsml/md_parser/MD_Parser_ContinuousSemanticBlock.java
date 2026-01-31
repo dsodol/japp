@@ -1,9 +1,11 @@
 package com.sodol.japp.dsml.md_parser;
 
 import com.sodol.japp.dsml.*;
+import com.sodol.japp.dsml.cascading_text_style.CTS_Field_Enum;
 import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
 import com.vladsch.flexmark.ast.Emphasis;
 import com.vladsch.flexmark.ast.Paragraph;
+import com.vladsch.flexmark.ast.StrongEmphasis;
 import com.vladsch.flexmark.ast.Text;
 import com.vladsch.flexmark.util.ast.Node;
 
@@ -36,13 +38,15 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
         super.parse();
     }
 
+
     protected TextBlock createTextRun(Node childNode) {
         String s = extractPlainText(childNode);
         //SoftPar softPar = new SoftPar(csb);
         SoftPar softPar = currentSoftPar;
         TextRun textRun = new TextRun(softPar);
         if (!cascadingTextStyle.isEmpty()) {
-            textRun.setCascadingTextStyle(new CascadingTextStyle(cascadingTextStyle));
+            CascadingTextStyle newStyle = buildTextStyle();
+            textRun.setCascadingTextStyle(newStyle);
         }
         textRun.append(s);
         return textRun;
@@ -59,6 +63,10 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
         } else if (childNode instanceof Emphasis) {
             MD_Parser_ContinuousSemanticBlock p = new MD_Parser_ContinuousSemanticBlock(this, textBlock, childNode, currentSoftPar);
             p.cascadingTextStyle.getFontStyle().setItalic(true);
+            p.parse();
+        } else if (childNode instanceof StrongEmphasis) {
+            MD_Parser_ContinuousSemanticBlock p = new MD_Parser_ContinuousSemanticBlock(this, textBlock, childNode, currentSoftPar);
+            p.cascadingTextStyle.getFontStyle().setBold(true);
             p.parse();
         } else {
             createTextRun(childNode);
