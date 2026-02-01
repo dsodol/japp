@@ -25,7 +25,7 @@ public class Heading extends HardPar {
         };
         softPar.cascadingTextStyle = new CascadingTextStyle();
         softPar.cascadingTextStyle.getFontStyle().setSize(fontSize).setBold(true);
-
+        softPar.pullParentTextStyleForced();
     }
 
     public SoftPar getSoftPar() {

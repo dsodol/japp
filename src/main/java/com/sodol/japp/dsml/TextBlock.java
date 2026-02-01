@@ -220,6 +220,11 @@ public class TextBlock {
         return null;
     }
 
+    public void pullParentTextStyleForced() {
+        lastParentTextStyle = null;
+        pullParentTextStyle();
+    }
+
     public boolean pullParentTextStyle() {
         if (parent.textStyle == this.lastParentTextStyle) {
             return false;

@@ -205,11 +205,14 @@ public class SoftPar extends BlockWithOwnHeight {
     protected void pullTextStyles() {
         // pull parent text style for this softpar and all children. If there is any change in
         // text style, recalc the width of the charboxes
-        forceCalcCharBoxWidth = forceCalcCharBoxWidth || pullParentTextStyle();
+        boolean flag;
+        flag = pullParentTextStyle();
+        forceCalcCharBoxWidth = forceCalcCharBoxWidth || flag;
 
         TextRun textRun = textRuns.first;
         while (textRun != eol) {
-            forceCalcCharBoxWidth = forceCalcCharBoxWidth || textRun.pullParentTextStyle();
+            flag = textRun.pullParentTextStyle();
+            forceCalcCharBoxWidth = forceCalcCharBoxWidth || flag;
             textRun = textRun.next;
         }
     }

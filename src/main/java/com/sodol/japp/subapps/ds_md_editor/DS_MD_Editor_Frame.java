@@ -75,14 +75,13 @@ public class DS_MD_Editor_Frame extends ContentFrame {
                 //"data_runtime\\\\md_examples\\\\Orion_Book_md_example.md\"
         );
 
-/*
         try {
             MD_Parser.parseFile(sampleFile, document);
         } catch (IOException e) {
             log.error("Failed to load sample file: {}", sampleFile, e);
         }
-*/
 
+/*
         HardPar hardPar = new HardPar(document);
         SoftPar softPar = new SoftPar(hardPar);
         {
@@ -93,7 +92,8 @@ public class DS_MD_Editor_Frame extends ContentFrame {
             TextRun textRun = new TextRun(softPar);
             textRun.append("Headings");
         }
-        
+*/
+
         document.setShowBorder(false);
 
         dsmlEditorBaseWithToolbar.setDocument(document);
