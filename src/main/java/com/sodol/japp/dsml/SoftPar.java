@@ -48,10 +48,14 @@ public class SoftPar extends BlockWithOwnHeight {
     // for debugging only
     protected String text;
 
+    protected TextRun.CharBox caretBox;
+
     record UnbreakableSegment(int length, int width, TextRun.CharBox firstCharBox, TextRun.CharBox lastCharBox) {
     }
 
     class PhysicalLine extends ArrayList<TextRun.CharBox> {
+
+        protected int y;
 
         protected int height;
 
@@ -330,8 +334,11 @@ public class SoftPar extends BlockWithOwnHeight {
 
         /////////
 
+        int lineY = absoluteY + getEffectiveTopIndent();
         for (PhysicalLine line : physicalLines) {
+            line.y = lineY;
             line.complete();
+            lineY += line.height;
             height += line.height;
         }
 
@@ -371,6 +378,58 @@ public class SoftPar extends BlockWithOwnHeight {
         }
 
         rc.y += this.height;
+    }
+
+    @Override
+    public TextBlockFromScreenPoint screenPointToCharBox(RenderContext rc, int screenPointX, int screenPointY) {
+
+        // Level 1: binary search for physical line by Y
+        int lo = 0;
+        int hi = physicalLines.size() - 1;
+        PhysicalLine hitLine = null;
+
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            PhysicalLine line = physicalLines.get(mid);
+
+            if (screenPointY < line.y) {
+                hi = mid - 1;
+            } else if (screenPointY >= line.y + line.height) {
+                lo = mid + 1;
+            } else {
+                hitLine = line;
+                break;
+            }
+        }
+
+        if (hitLine == null) {
+            return new TextBlockFromScreenPoint(this, null);
+        }
+
+        // Level 2: binary search for CharBox by X within the line
+        int startX = rc.x + getEffectiveLeftIndent();
+        if (!rc.leftIndent.isEmpty()) {
+            startX += rc.leftIndent.peek();
+        }
+
+        lo = 0;
+        hi = hitLine.size() - 1;
+
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            TextRun.CharBox charBox = hitLine.get(mid);
+            int boxScreenX = startX + charBox.x;
+
+            if (screenPointX < boxScreenX) {
+                hi = mid - 1;
+            } else if (screenPointX >= boxScreenX + charBox.width) {
+                lo = mid + 1;
+            } else {
+                return new TextBlockFromScreenPoint(this, charBox);
+            }
+        }
+
+        return new TextBlockFromScreenPoint(this, null);
     }
 
 }

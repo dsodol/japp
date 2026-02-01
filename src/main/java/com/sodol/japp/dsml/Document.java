@@ -386,4 +386,14 @@ public class Document extends StructuredSemanticBlock {
         }
         return false;
     }
+
+    public TextBlockFromScreenPoint screenPointToCharBox(int screenPointX, int screenPointY) {
+        RenderContext rc = new RenderContext();
+
+        rc.y = -drawingSurface.getScrollY();
+        rc.x = -drawingSurface.getScrollX();
+
+        return screenPointToCharBox(rc, screenPointX, screenPointY);
+    }
+
 }

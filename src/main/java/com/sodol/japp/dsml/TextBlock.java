@@ -216,6 +216,10 @@ public class TextBlock {
 
     }
 
+    public TextBlockFromScreenPoint screenPointToCharBox(RenderContext rc, int screenPointX, int screenPointY) {
+        return null;
+    }
+
     public TextBlock onFocusReceived() {
         return null;
     }

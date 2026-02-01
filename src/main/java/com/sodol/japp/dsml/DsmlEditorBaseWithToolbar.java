@@ -153,6 +153,10 @@ public class DsmlEditorBaseWithToolbar extends Composite {
 
         // Mouse move: when highlight is on, recalc with mouse coords and repaint
         // Use WinAPI for physical pixel coords matching GDI rendering.
+
+        // IT MUST BE IN THE EDITOR BASE
+
+/*
         editor.addListener(SWT.MouseMove, e -> {
             Document doc = editor.getDocument();
             if (doc != null && doc.highlightMousePosition) {
@@ -169,6 +173,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
                 }
             }
         });
+*/
 
         // Wire scroll sync: when editor scrolls, redraw gutter
 /*

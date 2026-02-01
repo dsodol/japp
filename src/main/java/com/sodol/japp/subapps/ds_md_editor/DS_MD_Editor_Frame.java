@@ -98,7 +98,8 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
         dsmlEditorBaseWithToolbar.setDocument(document);
 
-        dsmlEditorBaseWithToolbar.setShowBorders(true);
+        document.setShowBorder(false);
+        dsmlEditorBaseWithToolbar.setShowBorders(false);
 
         //log.info("\n" + document.toHtml());
 

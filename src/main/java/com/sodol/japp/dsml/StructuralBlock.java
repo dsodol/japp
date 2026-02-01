@@ -169,5 +169,45 @@ public class StructuralBlock extends BlockWithOwnHeight {
         }
     }
 
+    @Override
+    public TextBlockFromScreenPoint screenPointToCharBox(RenderContext rc, int screenPointX, int screenPointY) {
+        if (screenPointY < absoluteY + rc.y) {
+            return null;
+        }
 
+        if (screenPointY > absoluteY + rc.y + height) {
+            return null;
+        }
+
+        BlockWithOwnHeight child = findChildAtY(rc.y + screenPointY);
+
+        if (child != null) {
+            TextBlockFromScreenPoint result = child.screenPointToCharBox(rc, screenPointX, screenPointY);
+            if (result != null) {
+                return result;
+            }
+        }
+
+        return new TextBlockFromScreenPoint(this, null);
+    }
+
+    public BlockWithOwnHeight findChildAtY(int y) {
+        int lo = 0;
+        int hi = children.size() - 1;
+
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            BlockWithOwnHeight child = (BlockWithOwnHeight) children.get(mid);
+
+            if (y < child.absoluteY) {
+                hi = mid - 1;
+            } else if (y >= child.absoluteY + child.height) {
+                lo = mid + 1;
+            } else {
+                return child;
+            }
+        }
+
+        return null;
+    }
 }
