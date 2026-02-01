@@ -76,7 +76,9 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         //    log.error("Failed to load sample file: {}", sampleFile, e);
         //}
 
-        Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_sample_01.md");
+        Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_ref.md");
+
+        //Path sampleFile = getApp().getWorkingDirectory().resolve("docs/md_doc_sample_01.md");
 
         //Path sampleFile = getApp().getWorkingDirectory().resolve("data_runtime\\md_examples\\Orion_Book_md_example.md");
 
