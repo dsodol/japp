@@ -351,9 +351,15 @@ public class SoftPar extends BlockWithOwnHeight {
 
         IDrawingSurface surface = getDocument().drawingSurface;
 
+        int startX = rc.x + getEffectiveLeftIndent();
+        if (!rc.leftIndent.isEmpty()) {
+            startX += rc.leftIndent.peek();
+        }
+
+
         for (PhysicalLine line : physicalLines) {
 
-            int x = rc.x + getEffectiveLeftIndent();
+            int x = startX;
 
             for (int i = 0; i < line.size(); i++) {
                 TextRun.CharBox charBox = line.get(i);

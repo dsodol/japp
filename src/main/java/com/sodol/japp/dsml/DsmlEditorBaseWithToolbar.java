@@ -44,6 +44,8 @@ public class DsmlEditorBaseWithToolbar extends Composite {
 
     protected DsmlEditorBase editor;
 
+    Button borderCheckbox;
+
     /**
      * Padding on each side of line numbers
      */
@@ -104,9 +106,9 @@ public class DsmlEditorBaseWithToolbar extends Composite {
 */
 
         // Add checkbox to toggle block borders
-        Button borderCheckbox = new Button(toolbar.getSectionLeft().getComposite(), SWT.CHECK);
+        borderCheckbox = new Button(toolbar.getSectionLeft().getComposite(), SWT.CHECK);
         borderCheckbox.setText("Borders");
-        borderCheckbox.setSelection(false);  // Default: borders shown
+        borderCheckbox.setSelection(false);
         borderCheckbox.addListener(SWT.Selection, e -> {
             Document doc = editor.getDocument();
             if (doc != null) {
@@ -344,5 +346,9 @@ public class DsmlEditorBaseWithToolbar extends Composite {
 
     public DsmlEditorBase getEditor() {
         return editor;
+    }
+
+    public void setShowBorders(boolean flag) {
+        borderCheckbox.setSelection(flag);
     }
 }
