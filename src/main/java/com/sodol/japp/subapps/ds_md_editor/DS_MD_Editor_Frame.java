@@ -75,15 +75,25 @@ public class DS_MD_Editor_Frame extends ContentFrame {
                 //"data_runtime\\\\md_examples\\\\Orion_Book_md_example.md\"
         );
 
+/*
         try {
             MD_Parser.parseFile(sampleFile, document);
         } catch (IOException e) {
             log.error("Failed to load sample file: {}", sampleFile, e);
         }
+*/
 
-        //TextRun textRun = new TextRun(new SoftPar(new HardPar(document)));
-        //textRun.append("Haha");
-
+        HardPar hardPar = new HardPar(document);
+        SoftPar softPar = new SoftPar(hardPar);
+        {
+            TextRun textRun = new TextRun(softPar);
+            textRun.append("1. ");
+        }
+        {
+            TextRun textRun = new TextRun(softPar);
+            textRun.append("Headings");
+        }
+        
         document.setShowBorder(false);
 
         dsmlEditorBaseWithToolbar.setDocument(document);

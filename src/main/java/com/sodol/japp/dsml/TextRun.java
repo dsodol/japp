@@ -12,6 +12,9 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
 
     protected DoubleLinkedList<CharBox> charBoxes = new DoubleLinkedList<>();
 
+    // for debugging only
+    protected String text;
+
     public TextRun(SoftPar parent) {
         this(parent, true);
     }
@@ -86,7 +89,7 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         CharBox charBox = createCharBox(ch);
         charBoxes.append(charBox);
 
-        reconnectLast();
+        reconnectBounds();
     }
 
     @Override
@@ -140,6 +143,18 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         } else {
             this.charBoxes.first.prev = null;
         }
+    }
+
+    public void getText(StringBuilder sb) {
+        StringBuilder sb2 = new StringBuilder();
+        CharBox box = charBoxes.first;
+        while (box != charBoxes.last) {
+            sb2.append(box.ch);
+            box = box.next;
+        }
+        sb2.append(box.ch);
+        text = sb2.toString();
+        sb.append(sb2);
     }
 
     public class CharBox implements DoubleLinkedListItem<CharBox> {
@@ -207,11 +222,17 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
             return TextRun.this;
         }
 
+        @Override
+        public String toString() {
+            return "CB{" +
+                    ch +
+                    '}';
+        }
     }
 
     public class NullCharBox extends CharBox {
         public NullCharBox() {
-            super(' ');
+            super('°');
         }
 
         @Override
@@ -223,5 +244,12 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         public void render(IDrawingSurface canvas, int x, int y) {
 
         }
+    }
+
+    @Override
+    public String toString() {
+        return "TextRun{" +
+                "text='" + text + '\'' +
+                '}';
     }
 }

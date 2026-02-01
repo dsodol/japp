@@ -45,6 +45,9 @@ public class SoftPar extends BlockWithOwnHeight {
 
     protected int lastWidth = -1;
 
+    // for debugging only
+    protected String text;
+
     record UnbreakableSegment(int length, int width, TextRun.CharBox firstCharBox, TextRun.CharBox lastCharBox) {
     }
 
@@ -161,16 +164,45 @@ public class SoftPar extends BlockWithOwnHeight {
         unbreakableSegments.add(new UnbreakableSegment(len, width, firstCharBox, charBox.prev));
     }
 
+    protected void calcDebugText() {
+        StringBuilder sb = new StringBuilder();
 
-    @Override
-    protected void calcMinWidth(RenderContext rc) {
+        StringBuilder sb2 = new StringBuilder();
 
-        if (!forceCalcMinWidth) {
-            return;
+        int textRunCount = 0;
+
+        TextRun textRun = textRuns.first;
+        while (textRun != eol) {
+            textRun.getText(sb);
+            sb2.append(textRun.toString() + ", ");
+
+            textRunCount++;
+
+            textRun = textRun.next;
         }
 
-        forceCalcMinWidth = false;
+        textRunCount++;
+        sb2.append("eol");
 
+        text = sb.toString();
+
+        sb2.insert(0, "Text run count: " + textRunCount + " | ");
+        log.trace(sb2.toString());
+    }
+
+    protected void calcCharBoxesWidths() {
+        //if (forceCalcCharBoxWidth) {
+        TextRun.CharBox charBox = textRuns.first.charBoxes.first;
+        while (charBox != lastCharBox) {
+            charBox.calcWidth();
+            charBox = charBox.next;
+        }
+        forceCalcCharBoxWidth = false;
+        //}
+
+    }
+
+    protected void pullTextStyles() {
         // pull parent text style for this softpar and all children. If there is any change in
         // text style, recalc the width of the charboxes
         forceCalcCharBoxWidth = forceCalcCharBoxWidth || pullParentTextStyle();
@@ -180,17 +212,18 @@ public class SoftPar extends BlockWithOwnHeight {
             forceCalcCharBoxWidth = forceCalcCharBoxWidth || textRun.pullParentTextStyle();
             textRun = textRun.next;
         }
+    }
+
+    @Override
+    protected void calcMinWidth(RenderContext rc) {
+
+        calcDebugText();
+
+        pullTextStyles();
+
+        calcCharBoxesWidths();
 
         minWidth = 0;
-
-        if (forceCalcCharBoxWidth) {
-            TextRun.CharBox charBox = textRuns.first.charBoxes.first;
-            while (charBox != lastCharBox) {
-                charBox.calcWidth();
-                charBox = charBox.next;
-            }
-            forceCalcCharBoxWidth = false;
-        }
 
         ///////////////
 
