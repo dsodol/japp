@@ -3,14 +3,47 @@ package com.sodol.japp.dsml;
 import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
 
-public class TextRun extends TextBlock {
-    private final StringBuilder stringBuilder = new StringBuilder();
+public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> {
+
+    //private final StringBuilder stringBuilder = new StringBuilder();
 
     protected TextRun next;
     protected TextRun prev;
 
+    protected DoubleLinkedList<CharBox, CharBox> charBoxes = new DoubleLinkedList<>();
+
     public TextRun(SoftPar parent) {
+        this(parent, true);
+    }
+
+    public TextRun(SoftPar parent, boolean autoAdd) {
         super(parent);
+
+        charBoxes.append(new NullCharBox());
+
+        if (autoAdd) {
+            parent.addTextRun(this);
+        }
+    }
+
+    @Override
+    public TextRun getNext() {
+        return next;
+    }
+
+    @Override
+    public TextRun getPrev() {
+        return next;
+    }
+
+    @Override
+    public void setPrev(TextRun prev) {
+        this.prev = prev;
+    }
+
+    @Override
+    public void setNext(TextRun next) {
+        this.next = next;
     }
 
     @Override
@@ -44,8 +77,16 @@ public class TextRun extends TextBlock {
     }
 
     public void append(char ch) {
-        stringBuilder.append(ch);
-        getParent().onChildTextRunAddedCharBox(this, stringBuilder.length() - 1, ch);
+
+        if (charBoxes.first instanceof NullCharBox) {
+            charBoxes.first = null;
+            charBoxes.last = null;
+        }
+
+        CharBox charBox = createCharBox(ch);
+        charBoxes.append(charBox);
+
+        reconnectLast();
     }
 
     @Override
@@ -53,6 +94,7 @@ public class TextRun extends TextBlock {
         return (SoftPar) parent;
     }
 
+/*
     public int getLength() {
         return stringBuilder.length();
     }
@@ -60,6 +102,7 @@ public class TextRun extends TextBlock {
     public StringBuilder getStringBuilder() {
         return stringBuilder;
     }
+*/
 
     public int getBackgroundColor() {
         return -1;
@@ -68,8 +111,8 @@ public class TextRun extends TextBlock {
     /**
      * Factory for CharBox creation. Overridden by SuperscriptTextRun and SubscriptTextRun.
      */
-    public CharBox createCharBox(SoftPar.SubTextRun owner, char ch) {
-        return new CharBox(owner, ch, getFontRef());
+    public CharBox createCharBox(char ch) {
+        return new CharBox(ch);
     }
 
 /*
@@ -79,43 +122,49 @@ public class TextRun extends TextBlock {
     }
 */
 
-    public class CharBox {
+    public void reconnectLast() {
+        if (this.next != null) {
+            this.charBoxes.last.next = this.next.charBoxes.first;
+            this.next.charBoxes.first.prev = this.charBoxes.last;
+        } else {
+            this.charBoxes.last.next = null;
+        }
+    }
 
-        final SoftPar.SubTextRun subTextRun;
+    public void reconnectBounds() {
+        reconnectLast();
 
-        final char ch;
-        int x;           // X position within line
+        if (this.prev != null) {
+            this.charBoxes.first.prev = this.prev.charBoxes.last;
+            this.prev.charBoxes.last.next = this.charBoxes.first;
+        } else {
+            this.charBoxes.first.prev = null;
+        }
+    }
+
+    public class CharBox implements DoubleLinkedListItem<CharBox> {
+
+        //final SoftPar_OldDoNotUse.SubTextRun subTextRun;
+
+        protected final char ch;
+        protected int x;           // X position within line
         // note it is mutable: depends on the next char due to kerning
-        int width;
+        protected int width;
 
-        int charIndex;
+        protected int charIndex;
 
-        CharBox prev;
-        CharBox next;
+        protected CharBox prev;
+        protected CharBox next;
 
-        int yOffset;
-        int backgroundColor = -1;
+        protected int yOffset;
+        protected int backgroundColor = -1;
 
-        final IFontRef fontRef;
+        //final IFontRef fontRef;
 
-        public CharBox(SoftPar.SubTextRun subTextRun, char ch, IFontRef fontRef) {
-            this.subTextRun = subTextRun;
+        public CharBox(char ch) {
+            //this.subTextRun = subTextRun;
             this.ch = ch;
-            this.fontRef = fontRef;
-        }
-
-        public int getBaselineShift() {
-            return 0;
-        }
-
-        public void setNext(CharBox nextBox) {
-            this.next = nextBox;
-            nextBox.prev = this;
-            calcWidthFromPair(nextBox.ch);
-        }
-
-        protected void calcWidthFromPair(char secondChar) {
-            this.width = fontRef.getCharPairWidth(this.ch, secondChar);
+            //this.fontRef = fontRef;
         }
 
         public void render(IDrawingSurface canvas, int x, int y) {
@@ -126,8 +175,53 @@ public class TextRun extends TextBlock {
             canvas.drawChar(x, drawY, ch, textStyle.color(), fontRef);
         }
 
-        public IFontRef getFontRef() {
-            return fontRef;
+        @Override
+        public CharBox getNext() {
+            return next;
+        }
+
+        @Override
+        public CharBox getPrev() {
+            return prev;
+        }
+
+        @Override
+        public void setPrev(CharBox prev) {
+            this.prev = prev;
+        }
+
+        @Override
+        public void setNext(CharBox next) {
+            this.next = next;
+        }
+
+        public void calcWidth() {
+            if (this.next != null) {
+                this.width = fontRef.getCharPairWidth(ch, next.ch);
+            } else {
+                this.width = fontRef.getCharPairWidth(ch, ',');
+            }
+        }
+
+        public TextRun getTextRun() {
+            return TextRun.this;
+        }
+
+    }
+
+    public class NullCharBox extends CharBox {
+        public NullCharBox() {
+            super(' ');
+        }
+
+        @Override
+        public void calcWidth() {
+            width = 0;
+        }
+
+        @Override
+        public void render(IDrawingSurface canvas, int x, int y) {
+
         }
     }
 }

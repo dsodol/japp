@@ -90,16 +90,17 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         }
 */
 
+/*
         try {
             MD_Parser.parseFile(sampleFile, document);
         } catch (IOException e) {
             log.error("Failed to load sample file: {}", sampleFile, e);
         }
+*/
 
-/*
         TextRun textRun = new TextRun(new SoftPar(new HardPar(document)));
         textRun.append("Haha");
-*/
+
         document.setShowBorder(false);
 
         dsmlEditorBaseWithToolbar.setDocument(document);

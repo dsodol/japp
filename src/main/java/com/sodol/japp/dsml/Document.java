@@ -247,12 +247,6 @@ public class Document extends StructuredSemanticBlock {
         return this.borderTitleFontRef.getCellHeight() + 4;
     }
 
-    public void setShowBorder(boolean show) {
-        showBorder = show;
-        for (TextBlock child : children) {
-            setShowBorder(show);
-        }
-    }
 
     public RenderContext calcDimensions() {
 
@@ -383,8 +377,13 @@ public class Document extends StructuredSemanticBlock {
     }
 
     @Override
-    public void pullParentTextStyle() {
-        textStyle = cascadingTextStyle.buildTextStyle();
-        fontRef = getDrawingSurface().getOrCreateFontRef(textStyle.fontStyle());
+    public boolean pullParentTextStyle() {
+        TextStyle newTextStyle = cascadingTextStyle.buildTextStyle();
+        if (textStyle == null || !textStyle.equals(newTextStyle)) {
+            textStyle = cascadingTextStyle.buildTextStyle();
+            fontRef = getDrawingSurface().getOrCreateFontRef(textStyle.fontStyle());
+            return true;
+        }
+        return false;
     }
 }

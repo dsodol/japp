@@ -7,9 +7,6 @@ public class BlockWithOwnHeight extends TextBlock {
 
     protected int absoluteY;
 
-    // the border is functional and not just for debugging.
-    protected boolean showBorder = true;
-
     protected int backgroundColor = GDI32.CLR_INVALID;
 
     //protected int indent;

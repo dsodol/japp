@@ -32,6 +32,7 @@ public class HardPar extends ContinuousSemanticBlock {
     }
 
     public void parse(Element el, FontStyle fontStyle) {
+/*
         SoftPar currentSoftPar = new SoftPar(this);
 
         for (Node node : el.childNodes()) {
@@ -42,6 +43,7 @@ public class HardPar extends ContinuousSemanticBlock {
                 currentSoftPar.parseNode(node, fontStyle);
             }
         }
+*/
     }
 
 }

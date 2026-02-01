@@ -40,6 +40,10 @@ public class TextBlock {
 
     protected final Document document;
 
+    // the border is functional and not just for debugging.
+    protected boolean showBorder = true;
+
+
     public TextBlock(TextBlock parent) {
         this(parent, parent == null ? "__document" : parent.generateId());
     }
@@ -216,15 +220,17 @@ public class TextBlock {
         return null;
     }
 
-    public void pullParentTextStyle() {
+    public boolean pullParentTextStyle() {
         if (parent.textStyle == this.lastParentTextStyle) {
-            return;
+            return false;
         }
 
         textStyle = cascadingTextStyle.buildFromParent(parent.textStyle);
         fontRef = getDocument().getDrawingSurface().getOrCreateFontRef(textStyle.fontStyle());
 
         lastParentTextStyle = parent.textStyle;
+
+        return true;
     }
 
     public CascadingTextStyle getCascadingTextStyle() {
@@ -233,5 +239,13 @@ public class TextBlock {
 
     public void setCascadingTextStyle(CascadingTextStyle cascadingTextStyle) {
         this.cascadingTextStyle = cascadingTextStyle;
+    }
+
+    public boolean isShowBorder() {
+        return showBorder;
+    }
+
+    public void setShowBorder(boolean showBorder) {
+        this.showBorder = showBorder;
     }
 }

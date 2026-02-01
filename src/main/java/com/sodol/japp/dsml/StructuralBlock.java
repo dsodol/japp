@@ -162,5 +162,12 @@ public class StructuralBlock extends BlockWithOwnHeight {
         return null;
     }
 
+    public void setShowBorder(boolean show) {
+        showBorder = show;
+        for (TextBlock child : children) {
+            child.setShowBorder(show);
+        }
+    }
+
 
 }
