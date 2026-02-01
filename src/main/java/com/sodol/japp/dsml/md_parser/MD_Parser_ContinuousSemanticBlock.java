@@ -1,6 +1,10 @@
 package com.sodol.japp.dsml.md_parser;
 
+import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.dsml.*;
+import com.sodol.japp.dsml.cascading_text_style.CTS_BgStyleEnum;
+import com.sodol.japp.dsml.cascading_text_style.CTS_FontTypeEnum;
+import com.sodol.japp.dsml.cascading_text_style.CTS_SubSuperScriptEnum;
 import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.dsml.flexmark.Highlight;
 import com.vladsch.flexmark.ast.*;
@@ -78,42 +82,87 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
             p.cascadingTextStyle.getFontStyle().setBold(true);
             p.parse();
         } else if (childNode instanceof Strikethrough) {
-            parseChildrenInline(childNode);
+            MD_Parser_ContinuousSemanticBlock p = new MD_Parser_ContinuousSemanticBlock(this, textBlock, childNode, currentSoftPar);
+            p.cascadingTextStyle.getFontStyle().setStrike(true);
+            p.parse();
         } else if (childNode instanceof Subscript) {
-            parseChildrenInline(childNode);
+            MD_Parser_ContinuousSemanticBlock p = new MD_Parser_ContinuousSemanticBlock(this, textBlock, childNode, currentSoftPar);
+            p.cascadingTextStyle.setSubSuperScript(CTS_SubSuperScriptEnum.SUBSCRIPT);
+            p.parse();
         } else if (childNode instanceof Superscript) {
-            parseChildrenInline(childNode);
+            MD_Parser_ContinuousSemanticBlock p = new MD_Parser_ContinuousSemanticBlock(this, textBlock, childNode, currentSoftPar);
+            p.cascadingTextStyle.setSubSuperScript(CTS_SubSuperScriptEnum.SUPERSCRIPT);
+            p.parse();
         } else if (childNode instanceof Highlight) {
-            parseChildrenInline(childNode);
+            MD_Parser_ContinuousSemanticBlock p = new MD_Parser_ContinuousSemanticBlock(this, textBlock, childNode, currentSoftPar);
+            p.cascadingTextStyle.setBgStyle(CTS_BgStyleEnum.HIGHLIGHT);
+            p.parse();
 
         // --- Links (recurse into link text) ---
         } else if (childNode instanceof Link) {
-            parseChildrenInline(childNode);
+            MD_Parser_ContinuousSemanticBlock p = new MD_Parser_ContinuousSemanticBlock(this, textBlock, childNode, currentSoftPar);
+            p.cascadingTextStyle.getFontStyle().setUnderline(true);
+            p.cascadingTextStyle.setColor(GDI32.RGB(0, 0, 238));
+            p.parse();
         } else if (childNode instanceof LinkRef) {
-            parseChildrenInline(childNode);
+            MD_Parser_ContinuousSemanticBlock p = new MD_Parser_ContinuousSemanticBlock(this, textBlock, childNode, currentSoftPar);
+            p.cascadingTextStyle.getFontStyle().setUnderline(true);
+            p.cascadingTextStyle.setColor(GDI32.RGB(0, 0, 238));
+            p.parse();
         } else if (childNode instanceof AutoLink al) {
-            new TextRun(currentSoftPar).append(al.getText().unescape());
+            TextRun textRun = new TextRun(currentSoftPar);
+            CascadingTextStyle style = buildTextStyle();
+            style.getFontStyle().setUnderline(true);
+            style.setColor(GDI32.RGB(0, 0, 238));
+            textRun.setCascadingTextStyle(style);
+            textRun.append(al.getText().unescape());
         } else if (childNode instanceof MailLink ml) {
-            new TextRun(currentSoftPar).append(ml.getText().unescape());
+            TextRun textRun = new TextRun(currentSoftPar);
+            CascadingTextStyle style = buildTextStyle();
+            style.getFontStyle().setUnderline(true);
+            style.setColor(GDI32.RGB(0, 0, 238));
+            textRun.setCascadingTextStyle(style);
+            textRun.append(ml.getText().unescape());
 
         // --- Images (placeholder text) ---
         } else if (childNode instanceof Image img) {
-            new TextRun(currentSoftPar).append("[Image: " + img.getText().toString() + "]");
+            TextRun textRun = new TextRun(currentSoftPar);
+            CascadingTextStyle style = buildTextStyle();
+            style.getFontStyle().setItalic(true);
+            style.setColor(GDI32.RGB(128, 128, 128));
+            textRun.setCascadingTextStyle(style);
+            textRun.append("[Image: " + img.getText().toString() + "]");
         } else if (childNode instanceof ImageRef ir) {
-            new TextRun(currentSoftPar).append("[Image: " + ir.getText().toString() + "]");
+            TextRun textRun = new TextRun(currentSoftPar);
+            CascadingTextStyle style = buildTextStyle();
+            style.getFontStyle().setItalic(true);
+            style.setColor(GDI32.RGB(128, 128, 128));
+            textRun.setCascadingTextStyle(style);
+            textRun.append("[Image: " + ir.getText().toString() + "]");
 
         // --- Code (leaf, literal text) ---
         } else if (childNode instanceof Code code) {
             String literal = code.getText().toString();
             if (!literal.isEmpty()) {
-                new TextRun(currentSoftPar).append(literal);
+                TextRun textRun = new TextRun(currentSoftPar);
+                CascadingTextStyle style = buildTextStyle();
+                style.getFontStyle().setFontType(CTS_FontTypeEnum.MONO);
+                style.setBgStyle(CTS_BgStyleEnum.CODE_BG);
+                textRun.setCascadingTextStyle(style);
+                textRun.append(literal);
             }
 
         // --- Footnote reference ---
         } else if (childNode instanceof Footnote fn) {
             FootnoteBlock fb = fn.getFootnoteBlock();
             String label = String.valueOf(fb != null ? fb.getFootnoteOrdinal() + 1 : 0);
-            new TextRun(currentSoftPar).append(label);
+            TextRun textRun = new TextRun(currentSoftPar);
+            CascadingTextStyle style = buildTextStyle();
+            style.setSubSuperScript(CTS_SubSuperScriptEnum.SUPERSCRIPT);
+            style.getFontStyle().setUnderline(true);
+            style.setColor(GDI32.RGB(0, 0, 238));
+            textRun.setCascadingTextStyle(style);
+            textRun.append(label);
 
         // --- Structure / whitespace ---
         } else if (childNode instanceof HardLineBreak) {
