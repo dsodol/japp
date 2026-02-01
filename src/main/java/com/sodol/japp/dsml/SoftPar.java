@@ -35,7 +35,7 @@ import java.util.Map;
 public class SoftPar extends BlockWithOwnHeight {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    protected DoubleLinkedList<TextRun, TextRun> textRuns = new DoubleLinkedList<>();
+    protected DoubleLinkedList<TextRun> textRuns = new DoubleLinkedList<>();
 
     protected EOL eol;
     protected TextRun.CharBox lastCharBox;
@@ -150,9 +150,10 @@ public class SoftPar extends BlockWithOwnHeight {
                 unbreakableSegments.add(new UnbreakableSegment(len, width, firstCharBox, charBox.prev));
                 firstCharBox = charBox;
                 len = 0;
-                width = charBox.width;
+                width = 0;
             }
 
+            width += charBox.width;
             len++;
             charBox = charBox.next;
         }
@@ -216,18 +217,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
     }
 
-    @Override
-    public RenderContext doCalcDimensions(RenderContext rc) {
-        this.absoluteY = rc.y;
-
-        width = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
-
-        if (width < minWidth) {
-            width = minWidth;
-        }
-
-        physicalLines.clear();
-
+    protected void doCalcDimensionsIfNotEmpty() {
 
         if (getWordWrapEnabled()) {
 
@@ -270,14 +260,43 @@ public class SoftPar extends BlockWithOwnHeight {
             physicalLines.add(line);
         }
 
-        height = 0;
-        for (PhysicalLine line : physicalLines) {
-            line.complete();
-            height += line.height;
+    }
+
+    @Override
+    public RenderContext doCalcDimensions(RenderContext rc) {
+
+        this.absoluteY = rc.y;
+
+        width = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
+
+        if (width < minWidth) {
+            width = minWidth;
         }
+
+        ///// min height
+
+        height = 0;
 
         if (showBorder) {
             height += getBorderH();
+        }
+
+        ////////////////////////////
+
+        physicalLines.clear();
+
+        if (!isEmpty()) {
+            doCalcDimensionsIfNotEmpty();
+        } else {
+            PhysicalLine line = new PhysicalLine(eol.charBoxes.first, eol.charBoxes.last, 10);
+            physicalLines.add(line);
+        }
+
+        /////////
+
+        for (PhysicalLine line : physicalLines) {
+            line.complete();
+            height += line.height;
         }
 
         rc.y += this.height;

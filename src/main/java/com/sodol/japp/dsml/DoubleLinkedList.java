@@ -1,35 +1,35 @@
 package com.sodol.japp.dsml;
 
-// T, U are the same and both implement DoubleLinkedListItem
 // in general, you cannot rely on last.next being null, same as first.prev being null:
 // this list can be part of another list
 
-public class DoubleLinkedList<T, U extends DoubleLinkedListItem<T>> {
+public class DoubleLinkedList<T extends DoubleLinkedListItem<T>> {
     protected T first;
     protected T last;
 
-    public void insertBefore(DoubleLinkedListItem<T> before, DoubleLinkedListItem<T> item) {
+    public void insertBefore(T before, T item) {
         if (before == first) {
-            first = (T) item;
+            first = item;
         }
         T oldPrev = before.getPrev();
-        before.setPrev((T) item);
+        before.setPrev(item);
         if (oldPrev != null) {
-            ((U) oldPrev).setNext((T) item);
+            oldPrev.setNext(item);
         }
         item.setPrev(oldPrev);
-        item.setNext((T) before);
+        item.setNext(before);
     }
 
-    public void append(DoubleLinkedListItem<T> item) {
+    public void append(T item) {
         if (last == null) {
-            first = (T) item;
-            last = (T) item;
+            first = item;
+            last = item;
             return;
         }
-        ((U) last).setNext((T) item);
+        last.setNext(item);
         item.setPrev(last);
-        last = (T) item;
+        item.setNext(null);
+        last = item;
     }
 
     public void setFirst(T newFirst) {
@@ -44,7 +44,7 @@ public class DoubleLinkedList<T, U extends DoubleLinkedListItem<T>> {
         if (item == last) {
             return null;
         } else {
-            return ((U) item).getNext();
+            return item.getNext();
         }
     }
 }

@@ -10,7 +10,7 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
     protected TextRun next;
     protected TextRun prev;
 
-    protected DoubleLinkedList<CharBox, CharBox> charBoxes = new DoubleLinkedList<>();
+    protected DoubleLinkedList<CharBox> charBoxes = new DoubleLinkedList<>();
 
     public TextRun(SoftPar parent) {
         this(parent, true);
@@ -33,7 +33,7 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
 
     @Override
     public TextRun getPrev() {
-        return next;
+        return prev;
     }
 
     @Override
