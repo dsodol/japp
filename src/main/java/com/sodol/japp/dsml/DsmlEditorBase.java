@@ -267,30 +267,6 @@ public class DsmlEditorBase extends DS_Canvas {
         try {
             document.render();
 
-            /*
-            int x = 0;
-            int y = 0;
-
-            int i=0;
-
-            CharGrid.CharGridLine line = document.charGrid.firstLine;
-
-            while (line!=null) {
-                int j=0;
-                CharGrid.CharGridBox box = line.firstBox;
-                while (box!=null) {
-                    setFont(box.fontRef);
-                    setTextColor(GDI32.RGB(0, 0, 0));
-                    drawChar(x, y, box.ch);
-                    x += box.getWidth();
-                    box = box.getNext();
-                }
-
-                y+=line.firstBox.getHeight();
-
-                line = line.next;
-            }
-*/
 
         } catch (Exception e) {
             log.error("Cannot paint", e);

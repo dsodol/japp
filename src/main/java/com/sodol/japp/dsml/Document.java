@@ -342,6 +342,12 @@ public class Document extends StructuredSemanticBlock {
                 rc.leftIndent.pop();
                 rc.rightIndent.pop();
             }
+
+            if (caretVisible) {
+                rc.y = y - drawingSurface.getScrollY();
+                focusedSoftPar.drawCaret(rc);
+            }
+
         } catch (Exception e) {
             log.error("Cannot render", e);
         } finally {

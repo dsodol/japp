@@ -55,7 +55,10 @@ public class SoftPar extends BlockWithOwnHeight {
 
     class PhysicalLine extends ArrayList<TextRun.CharBox> {
 
+        protected int index;
+
         protected int y;
+
 
         protected int height;
 
@@ -96,6 +99,7 @@ public class SoftPar extends BlockWithOwnHeight {
                 charBox = get(i);
                 TextRun.CharBox prevCharBox = charBox.prev;
                 processBoxOnComplete(prevCharBox, charBox);
+                charBox.physicalLineIndex = index;
             }
 
         }
@@ -124,10 +128,6 @@ public class SoftPar extends BlockWithOwnHeight {
         TextRun textRun = new TextRun(this, false);
         textRun.append(s);
         addTextRun(textRun);
-    }
-
-    public boolean handleKeyEvent(Event event) {
-        return false;
     }
 
     public boolean isEmpty() {
@@ -335,9 +335,13 @@ public class SoftPar extends BlockWithOwnHeight {
         /////////
 
         int lineY = absoluteY + getEffectiveTopIndent();
-        for (PhysicalLine line : physicalLines) {
+        for (int i = 0; i < physicalLines.size(); i++) {
+            PhysicalLine line = physicalLines.get(i);
             line.y = lineY;
+            line.index = i;
+
             line.complete();
+
             lineY += line.height;
             height += line.height;
         }
@@ -431,5 +435,87 @@ public class SoftPar extends BlockWithOwnHeight {
 
         return new TextBlockFromScreenPoint(this, null);
     }
+
+    void drawCaret(RenderContext rc) {
+        if (caretBox == null) {
+            return;
+        }
+
+        int startX = rc.x + getEffectiveLeftIndent();
+        if (!rc.leftIndent.isEmpty()) {
+            startX += rc.leftIndent.peek();
+        }
+
+        PhysicalLine line = physicalLines.get(caretBox.physicalLineIndex);
+        int x = startX + caretBox.x;
+
+        int y = line.y;
+
+        Document doc = getDocument();
+        doc.drawingSurface.fillRect(x, y, doc.caretThickness, line.height, 0);
+
+    }
+
+    @Override
+    public TextBlock onFocusReceived() {
+        caretBox = this.textRuns.first.charBoxes.first;
+        return this;
+    }
+
+    public boolean handleKeyEvent(Event event) {
+        return switch (event.keyCode) {
+            case SWT.ARROW_RIGHT -> {
+                handleArrowRight();
+                yield false;
+            }
+            case SWT.ARROW_LEFT -> {
+                handleArrowLeft();
+                yield false;
+            }
+            case SWT.ARROW_DOWN -> {
+                handleArrowDown();
+                yield false;
+            }
+            case SWT.ARROW_UP -> {
+                handleArrowUp();
+                yield false;
+            }
+            //case SWT.BS -> handleBackspace();
+            //case SWT.DEL -> handleDelete();
+            default -> {
+                //if (event.character >= 0x20 && event.character != 0x7F) {
+                //    yield handleCharacterInput(event.character);
+                //}
+                yield false;
+            }
+        };
+    }
+
+    private void handleArrowRight() {
+        if (caretBox == null) {
+            return;
+        }
+
+        if (caretBox != lastCharBox) {
+            caretBox = caretBox.next;
+        }
+    }
+
+    private void handleArrowLeft() {
+        if (caretBox == null) {
+            return;
+        }
+        if (caretBox != textRuns.first.charBoxes.first) {
+            caretBox = caretBox.prev;
+        }
+
+    }
+
+    private void handleArrowDown() {
+    }
+
+    private void handleArrowUp() {
+    }
+
 
 }
