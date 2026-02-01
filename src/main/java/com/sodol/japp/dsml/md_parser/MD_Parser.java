@@ -48,7 +48,7 @@ public class MD_Parser {
     }
 
     protected static String extractPlainText(Node node) {
-        String s = node.getChars().unescape();
+        String s = node.getChars().toString();
         log.info("{} -> {}", node, s);
         return s;
     }

@@ -51,7 +51,7 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
     }
 
     protected TextBlock createTextRun(Node childNode) {
-        String s = extractPlainText(childNode);
+        String s = childNode.getChars().unescape();
         if (s.isEmpty()) return currentSoftPar;
         SoftPar softPar = currentSoftPar;
         TextRun textRun = new TextRun(softPar);
@@ -72,7 +72,7 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
         if (childNode instanceof Text) {
             createTextRun(childNode);
 
-        // --- Inline formatting (recurse with style) ---
+            // --- Inline formatting (recurse with style) ---
         } else if (childNode instanceof Emphasis) {
             MD_Parser_ContinuousSemanticBlock p = new MD_Parser_ContinuousSemanticBlock(this, textBlock, childNode, currentSoftPar);
             p.cascadingTextStyle.getFontStyle().setItalic(true);
@@ -98,7 +98,7 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
             p.cascadingTextStyle.setBgStyle(CTS_BgStyleEnum.HIGHLIGHT);
             p.parse();
 
-        // --- Links (recurse into link text) ---
+            // --- Links (recurse into link text) ---
         } else if (childNode instanceof Link) {
             MD_Parser_ContinuousSemanticBlock p = new MD_Parser_ContinuousSemanticBlock(this, textBlock, childNode, currentSoftPar);
             p.cascadingTextStyle.getFontStyle().setUnderline(true);
@@ -124,7 +124,7 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
             textRun.setCascadingTextStyle(style);
             textRun.append(ml.getText().unescape());
 
-        // --- Images (placeholder text) ---
+            // --- Images (placeholder text) ---
         } else if (childNode instanceof Image img) {
             TextRun textRun = new TextRun(currentSoftPar);
             CascadingTextStyle style = buildTextStyle();
@@ -140,7 +140,7 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
             textRun.setCascadingTextStyle(style);
             textRun.append("[Image: " + ir.getText().toString() + "]");
 
-        // --- Code (leaf, literal text) ---
+            // --- Code (leaf, literal text) ---
         } else if (childNode instanceof Code code) {
             String literal = code.getText().toString();
             if (!literal.isEmpty()) {
@@ -152,7 +152,7 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
                 textRun.append(literal);
             }
 
-        // --- Footnote reference ---
+            // --- Footnote reference ---
         } else if (childNode instanceof Footnote fn) {
             FootnoteBlock fb = fn.getFootnoteBlock();
             String label = String.valueOf(fb != null ? fb.getFootnoteOrdinal() + 1 : 0);
@@ -164,7 +164,7 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
             textRun.setCascadingTextStyle(style);
             textRun.append(label);
 
-        // --- Structure / whitespace ---
+            // --- Structure / whitespace ---
         } else if (childNode instanceof HardLineBreak) {
             currentSoftPar = new SoftPar((ContinuousSemanticBlock) textBlock);
         } else if (childNode instanceof SoftLineBreak) {
@@ -174,7 +174,7 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
         } else if (childNode instanceof com.vladsch.flexmark.ext.attributes.AttributesNode) {
             // Metadata node ({#id .class}) — no visible output
 
-        // --- Fallback ---
+            // --- Fallback ---
         } else {
             createTextRun(childNode);
         }
