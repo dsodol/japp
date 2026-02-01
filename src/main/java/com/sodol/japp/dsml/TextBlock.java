@@ -244,6 +244,7 @@ public class TextBlock {
 
     public void setCascadingTextStyle(CascadingTextStyle cascadingTextStyle) {
         this.cascadingTextStyle = cascadingTextStyle;
+        pullParentTextStyleForced();
     }
 
     public boolean isShowBorder() {

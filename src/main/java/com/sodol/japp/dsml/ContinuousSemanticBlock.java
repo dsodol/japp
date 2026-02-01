@@ -2,14 +2,14 @@ package com.sodol.japp.dsml;
 
 /**
  * A semantic block that contains continuous content without paragraph breaks.
- *
+ * <p>
  * Examples:
  * - HardPar (a paragraph - contains SoftPars)
  * - CodeBlock (code - contains SoftPars)
  * - ListItem's ownContent (item text - may contain SoftPar, CodeBlock, Blockquote)
- *
+ * <p>
  * Key constraint: cannot contain HardPar (no paragraph nesting).
- *
+ * <p>
  * By default allows SoftPar. Subclasses may override isAllowedChild() for
  * stricter or looser rules.
  */
@@ -24,5 +24,10 @@ public class ContinuousSemanticBlock extends SemanticBlock {
         // Default: allow SoftPar only
         // Subclasses override for different rules
         return child instanceof SoftPar;
+    }
+
+    @Override
+    void render(RenderContext rc) {
+        super.render(rc);
     }
 }

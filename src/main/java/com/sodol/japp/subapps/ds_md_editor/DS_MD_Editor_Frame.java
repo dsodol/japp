@@ -70,8 +70,8 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
 
         Path sampleFile = getApp().getWorkingDirectory().resolve(
-                //"docs/md_doc_ref.md"
-                "docs/md_doc_sample_01.md"
+                "docs/md_doc_ref.md"
+                //"docs/md_doc_sample_01.md"
                 //"data_runtime\\\\md_examples\\\\Orion_Book_md_example.md\"
         );
 

@@ -6,7 +6,7 @@ import com.vladsch.flexmark.util.ast.Node;
 
 /**
  * Parses Flexmark BulletList / OrderedList nodes into DSML ListBlock trees.
- *
+ * <p>
  * Iterates ListItem children, creates DSML ListItems (including TaskItems),
  * and delegates each item's interior parsing to MD_Parser_ListItemContent.
  */
@@ -28,7 +28,10 @@ public class MD_Parser_ListBlock extends MD_Parser_StructuralBlock {
                 } else {
                     item = listBlock.createItem();
                 }
-                new MD_Parser_ListItemContent(this, item, child).parse();
+
+                MD_Parser_ListItemContent p = new MD_Parser_ListItemContent(this, item, child);
+
+                p.parse();
             }
         }
     }
