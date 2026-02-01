@@ -31,7 +31,7 @@ import java.util.Map;
 
  */
 
-public class SoftPar extends StructuralBlock {
+public class SoftPar extends BlockWithOwnHeight {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     //protected List<CharGridLine> lines = new ArrayList<>();
@@ -42,6 +42,9 @@ public class SoftPar extends StructuralBlock {
 
     protected SubTextRun firstSubTextRun;
     protected SubTextRun lastSubTextRun;
+
+    protected BOL bol;
+    protected EOL eol;
 
     /**
      * Maps each SubTextRun to the PhysicalTextLine it belongs to. Rebuilt after layout.
@@ -66,7 +69,8 @@ public class SoftPar extends StructuralBlock {
 
     public SoftPar(StructuralBlock parent) {
         super(parent);
-        add(new EOL(this));
+        new BOL(this);
+        new EOL(this);
     }
 
     @Override
@@ -554,8 +558,30 @@ public class SoftPar extends StructuralBlock {
 */
     }
 
+    protected void insertTextRunBefore(TextRun before, TextRun newTextRun) {
+        TextRun oldPrev = before.prev;
+
+    }
+
+/*
     @Override
     protected TextBlock add(TextBlock child) {
+        if (child instanceof BOL) {
+            if (bol != null) {
+                throw new RuntimeException();
+            }
+            bol = (BOL) child;
+            return bol;
+        }
+
+        if (child instanceof EOL) {
+            if (eol != null) {
+                throw new RuntimeException();
+            }
+            eol = (EOL) child;
+            return eol;
+        }
+
         if (child instanceof TextRun textRun) {
             if (textRuns.size() == 1 && textRuns.get(0) instanceof EOL) {
                 textRuns.remove(0);
@@ -566,6 +592,7 @@ public class SoftPar extends StructuralBlock {
         }
         return child;
     }
+*/
 
     public void setText(String s) {
         textRuns.clear();
@@ -579,8 +606,6 @@ public class SoftPar extends StructuralBlock {
         int softParOffset;
         int length;
         int lastPositionInSoftPar;
-
-        CharGridLine line;
 
         TextRun.CharBox firstCharBox;
         TextRun.CharBox lastCharBox;

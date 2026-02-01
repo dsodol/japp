@@ -17,8 +17,6 @@ public class TextBlock {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    protected final List<TextBlock> children = new ArrayList<>();
-
     protected final String id;
 
     protected final TextBlock parent;
@@ -55,21 +53,14 @@ public class TextBlock {
 */
         this.id = id;
         if (parent != null) {
-            parent.add(this);
+            if (parent instanceof StructuralBlock structuralBlock) {
+                structuralBlock.add(this);
+            }
             document = parent.getDocument();
             pullParentTextStyle();
         } else {
             document = (Document) this;
         }
-    }
-
-    public List<TextBlock> getChildren() {
-        return children;
-    }
-
-    protected TextBlock add(TextBlock child) {
-        children.add(child);
-        return child;
     }
 
     public Document getDocument() {
@@ -107,9 +98,11 @@ public class TextBlock {
      * @param indentSize number of spaces per indent level
      */
     protected void toHtml(StringBuilder sb, int depth, int indentSize) {
+/*
         generateHtmlOpenTag(sb, depth, indentSize);
         generateHtmlBody(sb, depth, indentSize);
         generateHtmlCloseTag(sb, depth, indentSize);
+*/
     }
 
     /**
@@ -131,11 +124,13 @@ public class TextBlock {
      * Generates body content. Default: renders children.
      * Subclasses override for custom content (e.g., Span outputs text).
      */
+/*
     protected void generateHtmlBody(StringBuilder sb, int depth, int indentSize) {
         for (TextBlock child : children) {
             child.toHtml(sb, depth + 1, indentSize);
         }
     }
+*/
 
     /**
      * Generates closing tag.
@@ -164,62 +159,6 @@ public class TextBlock {
                 .replace("\"", "&quot;");
     }
 
-    public TextRun getFirstTextRun() {
-        for (TextBlock child : children) {
-            TextRun textRun = child.getFirstTextRun();
-            if (textRun != null) {
-                return textRun;
-            }
-        }
-        return null;
-    }
-
-/*
-    public DS_Canvas getDsCanvas() {
-        return getDocument().getDsCanvas();
-    }
-*/
-
-/*
-    public FontStyle getLogicalFontData() {
-        if (fontStyle != null) {
-            return fontStyle;
-        }
-        return parent.getLogicalFontData();
-    }
-
-    public void setLogicalFontData(FontStyle fontStyle) {
-        this.fontStyle = fontStyle;
-        this.fontRef = document.getDrawingSurface().getOrCreateFontRef(fontStyle);
-    }
-*/
-
-    public void renderCharGrid() {
-
-    }
-
-/*
-    public CharGrid getCharGrid() {
-        return getDocument().getCharGrid();
-    }
-*/
-
-    public CharGridLine getPreviousCharGridLine(TextBlock targetChild) {
-        if (targetChild == children.get(0)) {
-            return parent.getPreviousCharGridLine(this);
-        }
-        for (int i = 1; i < children.size(); i++) {
-            TextBlock child = children.get(i);
-            if (child == targetChild) {
-                return children.get(i - 1).getLastCharGridLine();
-            }
-        }
-        throw new RuntimeException();
-    }
-
-    protected CharGridLine getLastCharGridLine() {
-        return null;
-    }
 
     public String getId() {
         return id;
@@ -228,25 +167,6 @@ public class TextBlock {
     public TextBlock getParent() {
         return parent;
     }
-
-/*
-    protected void calcMinDimensions() {
-        minWidth = 0;
-        minHeight = 0;
-        minChildWidth = 0;
-        for (TextBlock child:children) {
-            child.calcMinDimensions();
-            int w = child.minWidth;
-            if (w>minChildWidth) {
-                minChildWidth = w;
-            }
-            int h = child.minHeight;
-            minHeight += child.minHeight;
-        }
-        minWidth = minChildWidth;
-    }
-*/
-
 
     void render(RenderContext rc) {
 
@@ -282,52 +202,10 @@ public class TextBlock {
         return fontRef;
     }
 
-    public SoftPar getFirstSoftPar() {
-        if (this instanceof SoftPar sp) return sp;
-        for (TextBlock child : children) {
-            SoftPar sp = child.getFirstSoftPar();
-            if (sp != null) return sp;
-        }
-        return null;
-    }
-
-    public SoftPar getLastSoftPar() {
-        if (this instanceof SoftPar sp) return sp;
-        for (int i = children.size() - 1; i >= 0; i--) {
-            SoftPar sp = children.get(i).getLastSoftPar();
-            if (sp != null) return sp;
-        }
-        return null;
-    }
-
     public void moveCaretDown(TextBlock requestingChild, int targetX) {
-        int index = children.indexOf(requestingChild);
-        for (int i = index + 1; i < children.size(); i++) {
-            SoftPar sp = children.get(i).getFirstSoftPar();
-            if (sp != null) {
-                document.focusedSoftPar = sp;
-                sp.acceptFocusAtFirstLine(targetX);
-                return;
-            }
-        }
-        if (parent != null) {
-            parent.moveCaretDown(this, targetX);
-        }
     }
 
     public void moveCaretUp(TextBlock requestingChild, int targetX) {
-        int index = children.indexOf(requestingChild);
-        for (int i = index - 1; i >= 0; i--) {
-            SoftPar sp = children.get(i).getLastSoftPar();
-            if (sp != null) {
-                document.focusedSoftPar = sp;
-                sp.acceptFocusAtLastLine(targetX);
-                return;
-            }
-        }
-        if (parent != null) {
-            parent.moveCaretUp(this, targetX);
-        }
     }
 
     public void processMouseInput(MouseInputData inputData) {
@@ -335,10 +213,6 @@ public class TextBlock {
     }
 
     public TextBlock onFocusReceived() {
-        for (TextBlock child : children) {
-            TextBlock focused = child.onFocusReceived();
-            if (focused != null) return focused;
-        }
         return null;
     }
 

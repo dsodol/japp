@@ -201,28 +201,6 @@ public class Document extends StructuredSemanticBlock {
         MD_Parser.parseFile(path, this);
     }
 
-/*
-    @Override
-    public DS_Canvas getDsCanvas() {
-        return dsCanvas;
-    }
-*/
-
-/*
-    @Override
-    public CharGrid getCharGrid() {
-        return charGrid;
-    }
-*/
-
-    @Override
-    public CharGridLine getPreviousCharGridLine(TextBlock targetChild) {
-        if (targetChild == children.get(0)) {
-            return null;
-        }
-        return super.getPreviousCharGridLine(targetChild);
-    }
-
     @Override
     public void processMouseInput(MouseInputData inputData) {
         mouseHitCharBox = null;
@@ -269,16 +247,10 @@ public class Document extends StructuredSemanticBlock {
         return this.borderTitleFontRef.getCellHeight() + 4;
     }
 
-    public void setShowBordersRecursive(boolean show) {
-        setShowBordersRecursive(this, show);
-    }
-
-    private void setShowBordersRecursive(TextBlock block, boolean show) {
-        if (block instanceof StructuralBlock sb) {
-            sb.showBorder = show;
-        }
-        for (TextBlock child : block.getChildren()) {
-            setShowBordersRecursive(child, show);
+    public void setShowBorder(boolean show) {
+        showBorder = show;
+        for (TextBlock child : children) {
+            setShowBorder(show);
         }
     }
 

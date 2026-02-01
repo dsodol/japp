@@ -100,7 +100,7 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         TextRun textRun = new TextRun(new SoftPar(new HardPar(document)));
         textRun.append("Haha");
 */
-        document.setShowBordersRecursive(false);
+        document.setShowBorder(false);
 
         dsmlEditorBaseWithToolbar.setDocument(document);
 

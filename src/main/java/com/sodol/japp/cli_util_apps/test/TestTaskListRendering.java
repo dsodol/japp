@@ -29,31 +29,31 @@ public class TestTaskListRendering {
 
     private static final String MARKDOWN = """
             # Task List Test
-
+            
             ## Basic task list
-
+            
             - [x] Completed task
             - [ ] Pending task
             - [x] Another done item
-
+            
             ## Mixed list (regular + task items)
-
+            
             - Regular bullet item
             - [x] Task item mixed in
             - Another regular item
             - [ ] Another task item
-
+            
             ## Nested task list
-
+            
             - [x] Parent task done
                 - [x] Child task done
                 - [ ] Child task pending
             - [ ] Parent task pending
                 - [ ] All children pending
                 - [ ] This one too
-
+            
             ## Task list with formatting
-
+            
             - [x] Task with **bold** text
             - [ ] Task with *italic* text
             - [x] Task with `inline code`
@@ -71,7 +71,7 @@ public class TestTaskListRendering {
         GdiOffscreenDrawingSurface surface = GdiOffscreenDrawingSurface.create(WIDTH, 1);
         Document doc = new Document(surface);
         doc.parseMarkdown(MARKDOWN);
-        doc.setShowBordersRecursive(false);
+        doc.setShowBorder(false);
         doc.calcDimensions();
 
         int docHeight = doc.getHeight();

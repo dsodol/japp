@@ -110,7 +110,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         borderCheckbox.addListener(SWT.Selection, e -> {
             Document doc = editor.getDocument();
             if (doc != null) {
-                doc.setShowBordersRecursive(borderCheckbox.getSelection());
+                doc.setShowBorder(borderCheckbox.getSelection());
                 editor.calcDimensions();
                 editor.redraw();
             }

@@ -70,7 +70,7 @@ public class TestMarkdownRendering {
 
         Document doc = new Document(surface);
         doc.parseMarkdown(markdown);
-        doc.setShowBordersRecursive(false);
+        doc.setShowBorder(false);
         doc.calcDimensions();
 
         int docHeight = doc.getHeight();

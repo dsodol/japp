@@ -6,6 +6,9 @@ import com.sodol.japp.ui.IFontRef;
 public class TextRun extends TextBlock {
     private final StringBuilder stringBuilder = new StringBuilder();
 
+    protected TextRun next;
+    protected TextRun prev;
+
     public TextRun(SoftPar parent) {
         super(parent);
     }
@@ -21,19 +24,16 @@ public class TextRun extends TextBlock {
         sb.setLength(sb.length() - 1);  // remove trailing newline
     }
 
-    @Override
-    protected void generateHtmlBody(StringBuilder sb, int depth, int indentSize) {
-        sb.append(escapeHtml(stringBuilder.toString()));
-    }
+    /*
+        @Override
+        protected void generateHtmlBody(StringBuilder sb, int depth, int indentSize) {
+            sb.append(escapeHtml(stringBuilder.toString()));
+        }
 
+    */
     @Override
     protected void generateHtmlCloseTag(StringBuilder sb, int depth, int indentSize) {
         sb.append("</span>\n");
-    }
-
-    @Override
-    public TextRun getFirstTextRun() {
-        return this;
     }
 
     public TextRun append(String s) {
@@ -51,13 +51,6 @@ public class TextRun extends TextBlock {
     @Override
     public SoftPar getParent() {
         return (SoftPar) parent;
-    }
-
-    public void createCharBoxes(CharGridLine line) {
-        for (int i = 0; i < stringBuilder.length(); i++) {
-            char ch = stringBuilder.charAt(i);
-            CharGridBox box = line.addBox(ch, fontRef);
-        }
     }
 
     public int getLength() {
@@ -78,6 +71,13 @@ public class TextRun extends TextBlock {
     public CharBox createCharBox(SoftPar.SubTextRun owner, char ch) {
         return new CharBox(owner, ch, getFontRef());
     }
+
+/*
+    @Override
+    public TextRun getFirstTextRun() {
+        return this;
+    }
+*/
 
     public class CharBox {
 
