@@ -13,7 +13,7 @@ public class NumberedList extends ListBlock {
     }
 
     @Override
-    protected TextBlock add(TextBlock child) {
+    protected BlockWithOwnHeight add(BlockWithOwnHeight child) {
         if (child instanceof NumberedList.Item item) {
             if (children.size() > 0) {
                 item.previous = (ListItem) children.getLast();

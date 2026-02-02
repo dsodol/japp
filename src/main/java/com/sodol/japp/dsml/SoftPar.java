@@ -402,9 +402,11 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     @Override
-    public TextBlockFromScreenPoint screenPointToCharBox(RenderContext rc, int screenPointX, int screenPointY) {
+    public TextBlockFromScreenPoint pointToCharBox(int docX, int docY) {
+        log.trace("SoftPar.pointToCharBox: docX={} docY={} absoluteY={} height={} lines={}",
+                docX, docY, absoluteY, height, physicalLines.size());
 
-        // Level 1: binary search for physical line by Y
+        // Level 1: binary search for physical line by Y (line.y is document-space)
         int lo = 0;
         int hi = physicalLines.size() - 1;
         PhysicalLine hitLine = null;
@@ -412,10 +414,9 @@ public class SoftPar extends BlockWithOwnHeight {
         while (lo <= hi) {
             int mid = (lo + hi) >>> 1;
             PhysicalLine line = physicalLines.get(mid);
-
-            if (screenPointY < line.y) {
+            if (docY < line.y) {
                 hi = mid - 1;
-            } else if (screenPointY >= line.y + line.height) {
+            } else if (docY >= line.y + line.height) {
                 lo = mid + 1;
             } else {
                 hitLine = line;
@@ -424,30 +425,39 @@ public class SoftPar extends BlockWithOwnHeight {
         }
 
         if (hitLine == null) {
+            if (!physicalLines.isEmpty()) {
+                PhysicalLine first = physicalLines.get(0);
+                PhysicalLine last = physicalLines.get(physicalLines.size() - 1);
+                log.trace("SoftPar.pointToCharBox: NO LINE HIT. firstLine.y={} lastLine.y={} lastLine.bottom={}",
+                        first.y, last.y, last.y + last.height);
+            }
             return new TextBlockFromScreenPoint(this, null);
         }
 
-        // Level 2: binary search for CharBox by X within the line
-        int startX = rc.x + getEffectiveLeftIndent();
-        if (!rc.leftIndent.isEmpty()) {
-            startX += rc.leftIndent.peek();
-        }
+        log.trace("SoftPar.pointToCharBox: hitLine index={} y={} height={} size={}", hitLine.index, hitLine.y, hitLine.height, hitLine.size());
 
+        // Level 2: binary search for CharBox by X (charBox.absoluteX is document-space)
         lo = 0;
         hi = hitLine.size() - 1;
 
         while (lo <= hi) {
             int mid = (lo + hi) >>> 1;
             TextRun.CharBox charBox = hitLine.get(mid);
-            int boxScreenX = startX + charBox.x;
-
-            if (screenPointX < boxScreenX) {
+            if (docX < charBox.absoluteX) {
                 hi = mid - 1;
-            } else if (screenPointX >= boxScreenX + charBox.width) {
+            } else if (docX >= charBox.absoluteX + charBox.width) {
                 lo = mid + 1;
             } else {
+                log.trace("SoftPar.pointToCharBox: HIT charBox ch='{}' absoluteX={}", charBox.ch, charBox.absoluteX);
                 return new TextBlockFromScreenPoint(this, charBox);
             }
+        }
+
+        if (hitLine.size() > 0) {
+            TextRun.CharBox first = hitLine.get(0);
+            TextRun.CharBox last = hitLine.get(hitLine.size() - 1);
+            log.trace("SoftPar.pointToCharBox: NO CHARBOX HIT. docX={} firstBox.absoluteX={} lastBox.absoluteX={} lastBox.right={}",
+                    docX, first.absoluteX, last.absoluteX, last.absoluteX + last.width);
         }
 
         return new TextBlockFromScreenPoint(this, null);
@@ -459,7 +469,9 @@ public class SoftPar extends BlockWithOwnHeight {
         }
 
         Document doc = getDocument();
-        doc.drawingSurface.fillRect(caretBox.absoluteX, caretBox.absoluteY, doc.caretThickness, physicalLines.get(caretBox.physicalLineIndex).height, 0);
+        int screenX = caretBox.absoluteX + rc.x;
+        int screenY = caretBox.absoluteY + rc.y;
+        doc.drawingSurface.fillRect(screenX, screenY, doc.caretThickness, physicalLines.get(caretBox.physicalLineIndex).height, 0);
 
     }
 

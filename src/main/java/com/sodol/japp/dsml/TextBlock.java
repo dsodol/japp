@@ -57,8 +57,8 @@ public class TextBlock {
 */
         this.id = id;
         if (parent != null) {
-            if (parent instanceof StructuralBlock structuralBlock) {
-                structuralBlock.add(this);
+            if (parent instanceof StructuralBlock structuralBlock && this instanceof BlockWithOwnHeight blockWithOwnHeight) {
+                structuralBlock.add(blockWithOwnHeight);
             }
             document = parent.getDocument();
             pullParentTextStyle();
@@ -216,7 +216,7 @@ public class TextBlock {
 
     }
 
-    public TextBlockFromScreenPoint screenPointToCharBox(RenderContext rc, int screenPointX, int screenPointY) {
+    public TextBlockFromScreenPoint pointToCharBox(int docX, int docY) {
         return null;
     }
 

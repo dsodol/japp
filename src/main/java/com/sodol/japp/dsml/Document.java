@@ -303,7 +303,7 @@ public class Document extends StructuredSemanticBlock {
             // Find first visible block (accounting for document border)
             int y = docBorderHeight;
             int startIndex = 0;
-            List<TextBlock> childList = getChildren();
+            List<BlockWithOwnHeight> childList = getChildren();
 
             for (int i = 0; i < childList.size(); i++) {
                 int h = childList.get(i).getHeight();
@@ -394,12 +394,9 @@ public class Document extends StructuredSemanticBlock {
     }
 
     public TextBlockFromScreenPoint screenPointToCharBox(int screenPointX, int screenPointY) {
-        RenderContext rc = new RenderContext();
-
-        rc.y = -drawingSurface.getScrollY();
-        rc.x = -drawingSurface.getScrollX();
-
-        return screenPointToCharBox(rc, screenPointX, screenPointY);
+        int docX = screenPointX + drawingSurface.getScrollX();
+        int docY = screenPointY + drawingSurface.getScrollY();
+        return pointToCharBox(docX, docY);
     }
 
 }

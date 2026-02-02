@@ -157,12 +157,70 @@ public class DsmlEditorBase extends DS_Canvas {
 
     private void onKeyDown(Event e) {
         if (document != null) {
-            boolean contentChanged = document.handleKeyEvent(e);
-            if (contentChanged) {
-                calcDimensions();
+            if (e.keyCode == SWT.PAGE_DOWN) {
+                handlePageDown();
+            } else if (e.keyCode == SWT.PAGE_UP) {
+                handlePageUp();
+            } else {
+                boolean contentChanged = document.handleKeyEvent(e);
+                if (contentChanged) {
+                    calcDimensions();
+                }
             }
             ensureCaretVisible();
             resetCaretBlink();
+        }
+    }
+
+    private void handlePageDown() {
+        int viewportH = getPhysicalHeight();
+        int caretX = 0;
+        SoftPar sp = document.focusedSoftPar;
+        if (sp != null && sp.caretBox != null) {
+            caretX = sp.caretBox.absoluteX;
+        }
+
+        setScrollY(getScrollY() + viewportH);
+
+        // Place caret on new page
+        int targetY = getScrollY();
+        log.trace("handlePageDown: caretX={} targetY={} viewportH={}", caretX, targetY, viewportH);
+        TextBlockFromScreenPoint hit = document.pointToCharBox(caretX, targetY);
+        log.trace("handlePageDown: hit block={} charBox={}", hit != null ? hit.textBlock() : "null", hit != null ? hit.charBox() : "null");
+        if (hit != null) {
+            if (hit.charBox() != null) {
+                SoftPar targetSp = (SoftPar) hit.textBlock();
+                targetSp.caretBox = hit.charBox();
+                document.focusedSoftPar = targetSp;
+            } else {
+                hit.textBlock().onFocusReceived(caretX);
+            }
+        }
+    }
+
+    private void handlePageUp() {
+        int viewportH = getPhysicalHeight();
+        int caretX = 0;
+        SoftPar sp = document.focusedSoftPar;
+        if (sp != null && sp.caretBox != null) {
+            caretX = sp.caretBox.absoluteX;
+        }
+
+        setScrollY(getScrollY() - viewportH);
+
+        // Place caret on new page
+        int targetY = getScrollY();
+        log.trace("handlePageUp: caretX={} targetY={} viewportH={}", caretX, targetY, viewportH);
+        TextBlockFromScreenPoint hit = document.pointToCharBox(caretX, targetY);
+        log.trace("handlePageUp: hit block={} charBox={}", hit != null ? hit.textBlock() : "null", hit != null ? hit.charBox() : "null");
+        if (hit != null) {
+            if (hit.charBox() != null) {
+                SoftPar targetSp = (SoftPar) hit.textBlock();
+                targetSp.caretBox = hit.charBox();
+                document.focusedSoftPar = targetSp;
+            } else {
+                hit.textBlock().onFocusReceived(caretX);
+            }
         }
     }
 

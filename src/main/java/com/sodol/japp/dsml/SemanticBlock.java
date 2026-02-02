@@ -7,10 +7,10 @@ import java.lang.invoke.MethodHandles;
 
 /**
  * Base class for semantic content blocks.
- *
+ * <p>
  * Semantic blocks represent meaningful content containers (as opposed to
  * structural organizing blocks like ListBlock or ListItem).
- *
+ * <p>
  * Subclasses define what children they allow via isAllowedChild().
  */
 public abstract class SemanticBlock extends StructuralBlock {
@@ -27,11 +27,11 @@ public abstract class SemanticBlock extends StructuralBlock {
     protected abstract boolean isAllowedChild(TextBlock child);
 
     @Override
-    protected TextBlock add(TextBlock child) {
+    protected BlockWithOwnHeight add(BlockWithOwnHeight child) {
         if (!isAllowedChild(child)) {
             log.warn("Cannot add {} to {}",
-                child.getClass().getSimpleName(),
-                this.getClass().getSimpleName());
+                    child.getClass().getSimpleName(),
+                    this.getClass().getSimpleName());
             return null;
         }
         return super.add(child);

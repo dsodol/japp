@@ -2,24 +2,29 @@ package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.IDrawingSurface;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 import java.util.List;
 
 public class StructuralBlock extends BlockWithOwnHeight {
 
-    protected final List<TextBlock> children = new ArrayList<>();
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    protected final List<BlockWithOwnHeight> children = new ArrayList<>();
 
     public StructuralBlock(StructuralBlock parent) {
         super(parent);
         //calcMinDimensions();
     }
 
-    public List<TextBlock> getChildren() {
+    public List<BlockWithOwnHeight> getChildren() {
         return children;
     }
 
-    protected TextBlock add(TextBlock child) {
+    protected BlockWithOwnHeight add(BlockWithOwnHeight child) {
         children.add(child);
         return child;
     }
@@ -210,24 +215,23 @@ public class StructuralBlock extends BlockWithOwnHeight {
     }
 
     @Override
-    public TextBlockFromScreenPoint screenPointToCharBox(RenderContext rc, int screenPointX, int screenPointY) {
-        if (screenPointY < absoluteY + rc.y) {
+    public TextBlockFromScreenPoint pointToCharBox(int docX, int docY) {
+        log.trace("pointToCharBox: {} docX={} docY={} absoluteY={} height={}", getClass().getSimpleName(), docX, docY, absoluteY, height);
+        if (docY < absoluteY || docY >= absoluteY + height) {
+            log.trace("pointToCharBox: {} OUT OF BOUNDS", getClass().getSimpleName());
             return null;
         }
 
-        if (screenPointY > absoluteY + rc.y + height) {
-            return null;
-        }
-
-        BlockWithOwnHeight child = findChildAtY(rc.y + screenPointY);
-
+        BlockWithOwnHeight child = findChildAtY(docY);
+        log.trace("pointToCharBox: {} findChildAtY -> {}", getClass().getSimpleName(), child != null ? child.getClass().getSimpleName() : "null");
         if (child != null) {
-            TextBlockFromScreenPoint result = child.screenPointToCharBox(rc, screenPointX, screenPointY);
+            TextBlockFromScreenPoint result = child.pointToCharBox(docX, docY);
             if (result != null) {
                 return result;
             }
         }
 
+        log.trace("pointToCharBox: {} returning (this, null)", getClass().getSimpleName());
         return new TextBlockFromScreenPoint(this, null);
     }
 
