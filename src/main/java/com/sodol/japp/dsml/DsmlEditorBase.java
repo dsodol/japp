@@ -69,7 +69,7 @@ public class DsmlEditorBase extends DS_Canvas {
 
     protected boolean doHighlightCharBox = false;
 
-    protected boolean useCaret = false;
+    protected boolean useCaret = true;
 
     public DsmlEditorBase(Composite parent, int style, FontStyle defaultFont) {
         super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);

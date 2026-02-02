@@ -395,11 +395,7 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     public void highlightMouseCharBox(TextRun.CharBox charBox) {
-        IDrawingSurface surface = getDocument().getDrawingSurface();
-        int x = renderClientArea.getLeft() + charBox.x;
-        int y = renderClientArea.getTop() + charBox.getPhysicalLine().y;
-
-        charBox.render(surface, x, y, true, GDI32.RGB(255, 255, 0));
+        charBox.render(true, GDI32.RGB(255, 255, 0));
     }
 
 
@@ -442,13 +438,7 @@ public class SoftPar extends BlockWithOwnHeight {
             return;
         }
 
-        Document doc = getDocument();
-/*
-        int screenX = caretBox.absoluteX + rc.x;
-        int screenY = caretBox.absoluteY + rc.y;
-        doc.drawingSurface.fillRect(screenX, screenY, doc.caretThickness, physicalLines.get(caretBox.physicalLineIndex).height, 0);
-*/
-
+        document.drawingSurface.fillRect(caretBox.getDrawX(), caretBox.getDrawY(), document.caretThickness, caretBox.getPhysicalLine().height, 0);
     }
 
     @Override

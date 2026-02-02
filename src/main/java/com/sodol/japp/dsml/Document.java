@@ -307,6 +307,10 @@ public class Document extends StructuredSemanticBlock {
 
         super.render();
 
+        if (caretVisible && focusedSoftPar != null) {
+            focusedSoftPar.drawCaret(rc);
+        }
+
 /*
         if (rc == null) {
             return;
