@@ -458,18 +458,8 @@ public class SoftPar extends BlockWithOwnHeight {
             return;
         }
 
-        int startX = rc.x + getEffectiveLeftIndent();
-        if (!rc.leftIndent.isEmpty()) {
-            startX += rc.leftIndent.peek();
-        }
-
-        PhysicalLine line = physicalLines.get(caretBox.physicalLineIndex);
-        int x = startX + caretBox.x;
-
-        int y = line.y;
-
         Document doc = getDocument();
-        doc.drawingSurface.fillRect(x, y, doc.caretThickness, line.height, 0);
+        doc.drawingSurface.fillRect(caretBox.absoluteX, caretBox.absoluteY, doc.caretThickness, physicalLines.get(caretBox.physicalLineIndex).height, 0);
 
     }
 
@@ -546,6 +536,8 @@ public class SoftPar extends BlockWithOwnHeight {
         if (index > 0) {
             index--;
             caretBox = findClosestCharBoxByX(index, caretBox.absoluteX);
+        } else {
+            parent.moveCaretUp(this, caretBox.absoluteX);
         }
 
 
@@ -587,4 +579,10 @@ public class SoftPar extends BlockWithOwnHeight {
         document.focusedSoftPar = this;
         return this;
     }
+
+    @Override
+    protected TextBlock onFocusReceivedFromDown(int targetX) {
+        return super.onFocusReceivedFromDown(targetX);
+    }
+
 }

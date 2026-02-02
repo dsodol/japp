@@ -262,4 +262,9 @@ public class TextBlock {
     protected TextBlock onFocusReceived(int targetX) {
         return null;
     }
+
+    protected TextBlock onFocusReceivedFromDown(int targetX) {
+        return null;
+    }
+
 }

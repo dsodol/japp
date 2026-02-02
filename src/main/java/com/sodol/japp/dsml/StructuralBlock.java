@@ -258,4 +258,9 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
         return null;
     }
+
+    @Override
+    protected TextBlock onFocusReceivedFromDown(int targetX) {
+        return super.onFocusReceivedFromDown(targetX);
+    }
 }
