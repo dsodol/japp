@@ -178,14 +178,14 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
     @Override
     public TextBlockFromScreenPoint pointToCharBox(int docX, int docY) {
-        log.trace("pointToCharBox: {} docX={} docY={} absoluteY={} height={}", getClass().getSimpleName(), docX, docY, outerArea.getTop(), outerArea.getHeight());
-        if (docY < outerArea.top || docY >= outerArea.getBottom()) {
-            log.trace("pointToCharBox: {} OUT OF BOUNDS", getClass().getSimpleName());
+        //log.trace("pointToCharBox: {} docX={} docY={} absoluteY={} height={}", getClass().getSimpleName(), docX, docY, outerArea.getTop(), outerArea.getHeight());
+        if (docY < outerArea.top || docY > outerArea.getBottom()) {
+            //log.trace("pointToCharBox: {} OUT OF BOUNDS", getClass().getSimpleName());
             return null;
         }
 
         BlockWithOwnHeight child = findChildAtY(docY);
-        log.trace("pointToCharBox: {} findChildAtY -> {}", getClass().getSimpleName(), child != null ? child.getClass().getSimpleName() : "null");
+        //log.trace("pointToCharBox: {} findChildAtY -> {}", getClass().getSimpleName(), child != null ? child.getClass().getSimpleName() : "null");
         if (child != null) {
             TextBlockFromScreenPoint result = child.pointToCharBox(docX, docY);
             if (result != null) {
@@ -193,7 +193,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
             }
         }
 
-        log.trace("pointToCharBox: {} returning (this, null)", getClass().getSimpleName());
+        //log.trace("pointToCharBox: {} returning (this, null)", getClass().getSimpleName());
         return new TextBlockFromScreenPoint(this, null);
     }
 

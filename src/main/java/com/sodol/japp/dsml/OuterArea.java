@@ -45,7 +45,7 @@ public class OuterArea {
     }
 
     public int getBottom() {
-        return top + height;
+        return top + height - 1;
     }
 
     @Override

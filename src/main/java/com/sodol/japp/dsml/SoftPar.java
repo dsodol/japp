@@ -1,5 +1,6 @@
 package com.sodol.japp.dsml;
 
+import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.IDrawingSurface;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Event;
@@ -67,6 +68,9 @@ public class SoftPar extends BlockWithOwnHeight {
         }
 
         public void processBoxOnComplete(TextRun.CharBox prevCharBox, TextRun.CharBox box) {
+
+            box.physicalLine = this;
+
             TextRun textRun = box.getTextRun();
             int shift = 0;
             int effectiveAscent = textRun.fontRef.getAscent() + Math.max(0, -shift);
@@ -86,18 +90,48 @@ public class SoftPar extends BlockWithOwnHeight {
 
             TextRun.CharBox charBox = get(0);
             processBoxOnComplete(null, charBox);
-            charBox.absoluteX = absoluteX + charBox.x;
-            charBox.absoluteY = y;
 
             for (int i = 1; i < size(); i++) {
                 charBox = get(i);
                 TextRun.CharBox prevCharBox = charBox.prev;
                 processBoxOnComplete(prevCharBox, charBox);
-                charBox.physicalLineIndex = index;
-                charBox.absoluteX = absoluteX + charBox.x;
-                charBox.absoluteY = y;
             }
 
+        }
+
+        public TextRun.CharBox findCharBoxByDocX(int docX) {
+            if (docX < clientArea.getLeft()) {
+                return null;
+            }
+
+            int x = clientArea.getLeft();
+
+            for (int i = 1; i < size(); i++) {
+                TextRun.CharBox charBox = get(i);
+                if (docX < x + charBox.width) {
+                    return charBox;
+                }
+                x += charBox.width;
+            }
+
+            return null;
+        }
+
+        public TextRun.CharBox findClosestCharBoxByDocX(int docX) {
+            if (docX < clientArea.getLeft()) {
+                return get(0);
+            }
+
+            TextRun.CharBox box = findCharBoxByDocX(docX);
+
+            if (box == null) {
+                box = getLast();
+                if (box.getNext() == eol.charBoxes.first) {
+                    box = eol.charBoxes.first;
+                }
+            }
+
+            return box;
         }
     }
 
@@ -332,9 +366,8 @@ public class SoftPar extends BlockWithOwnHeight {
             lastCharBox.x = 0;
         }
 
-        lastCharBox.absoluteX = lineAbsoluteX + lastCharBox.x;
         PhysicalLine lastLine = physicalLines.get(physicalLines.size() - 1);
-        lastCharBox.absoluteY = lastLine.y;
+        lastCharBox.physicalLine = lastLine;
 
     }
 
@@ -351,7 +384,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
             for (int i = 0; i < line.size(); i++) {
                 TextRun.CharBox charBox = line.get(i);
-                charBox.render(surface, x, y);
+                charBox.render(surface, x, y, false, 0);
                 x += charBox.width;
             }
 
@@ -360,65 +393,44 @@ public class SoftPar extends BlockWithOwnHeight {
 
     }
 
+    public void highlightMouseCharBox(TextRun.CharBox charBox) {
+        IDrawingSurface surface = getDocument().getDrawingSurface();
+        int x = renderClientArea.getLeft() + charBox.x;
+        int y = renderClientArea.getTop() + charBox.getPhysicalLine().y;
+
+        charBox.render(surface, x, y, true, GDI32.RGB(255, 255, 0));
+    }
+
+
+    public PhysicalLine findPhysicalLineByY(int docY) {
+
+        int y = clientArea.getTop();
+
+        for (int i = 0; i < physicalLines.size(); i++) {
+            PhysicalLine line = physicalLines.get(i);
+            if (docY > y && docY < y + line.height) {
+                return line;
+            }
+
+        }
+
+        return null;
+    }
+
     @Override
     public TextBlockFromScreenPoint pointToCharBox(int docX, int docY) {
-/*
-        log.trace("SoftPar.pointToCharBox: docX={} docY={} absoluteY={} height={} lines={}",
-                docX, docY, absoluteY, height, physicalLines.size());
-*/
 
-        // Level 1: binary search for physical line by Y (line.y is document-space)
-        int lo = 0;
-        int hi = physicalLines.size() - 1;
-        PhysicalLine hitLine = null;
-
-        while (lo <= hi) {
-            int mid = (lo + hi) >>> 1;
-            PhysicalLine line = physicalLines.get(mid);
-            if (docY < line.y) {
-                hi = mid - 1;
-            } else if (docY >= line.y + line.height) {
-                lo = mid + 1;
-            } else {
-                hitLine = line;
-                break;
-            }
+        if (docY < outerArea.top || docY > outerArea.getBottom()) {
+            //log.trace("pointToCharBox: {} OUT OF BOUNDS", getClass().getSimpleName());
+            return null;
         }
 
-        if (hitLine == null) {
-            if (!physicalLines.isEmpty()) {
-                PhysicalLine first = physicalLines.get(0);
-                PhysicalLine last = physicalLines.get(physicalLines.size() - 1);
-                log.trace("SoftPar.pointToCharBox: NO LINE HIT. firstLine.y={} lastLine.y={} lastLine.bottom={}",
-                        first.y, last.y, last.y + last.height);
+        PhysicalLine line = findPhysicalLineByY(docY);
+        if (line != null) {
+            TextRun.CharBox box = line.findCharBoxByDocX(docX);
+            if (box != null) {
+                new TextBlockFromScreenPoint(this, box);
             }
-            return new TextBlockFromScreenPoint(this, null);
-        }
-
-        log.trace("SoftPar.pointToCharBox: hitLine index={} y={} height={} size={}", hitLine.index, hitLine.y, hitLine.height, hitLine.size());
-
-        // Level 2: binary search for CharBox by X (charBox.absoluteX is document-space)
-        lo = 0;
-        hi = hitLine.size() - 1;
-
-        while (lo <= hi) {
-            int mid = (lo + hi) >>> 1;
-            TextRun.CharBox charBox = hitLine.get(mid);
-            if (docX < charBox.absoluteX) {
-                hi = mid - 1;
-            } else if (docX >= charBox.absoluteX + charBox.width) {
-                lo = mid + 1;
-            } else {
-                log.trace("SoftPar.pointToCharBox: HIT charBox ch='{}' absoluteX={}", charBox.ch, charBox.absoluteX);
-                return new TextBlockFromScreenPoint(this, charBox);
-            }
-        }
-
-        if (hitLine.size() > 0) {
-            TextRun.CharBox first = hitLine.get(0);
-            TextRun.CharBox last = hitLine.get(hitLine.size() - 1);
-            log.trace("SoftPar.pointToCharBox: NO CHARBOX HIT. docX={} firstBox.absoluteX={} lastBox.absoluteX={} lastBox.right={}",
-                    docX, first.absoluteX, last.absoluteX, last.absoluteX + last.width);
         }
 
         return new TextBlockFromScreenPoint(this, null);
@@ -430,9 +442,11 @@ public class SoftPar extends BlockWithOwnHeight {
         }
 
         Document doc = getDocument();
+/*
         int screenX = caretBox.absoluteX + rc.x;
         int screenY = caretBox.absoluteY + rc.y;
         doc.drawingSurface.fillRect(screenX, screenY, doc.caretThickness, physicalLines.get(caretBox.physicalLineIndex).height, 0);
+*/
 
     }
 
@@ -493,6 +507,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
     private void handleArrowDown() {
 
+/*
         int index = caretBox.physicalLineIndex;
         if (index < physicalLines.size() - 1) {
             index++;
@@ -500,11 +515,13 @@ public class SoftPar extends BlockWithOwnHeight {
         } else {
             parent.moveCaretDown(this, caretBox.absoluteX);
         }
+*/
 
     }
 
     private void handleArrowUp() {
 
+/*
         int index = caretBox.physicalLineIndex;
         if (index > 0) {
             index--;
@@ -512,10 +529,12 @@ public class SoftPar extends BlockWithOwnHeight {
         } else {
             parent.moveCaretUp(this, caretBox.absoluteX);
         }
+*/
 
 
     }
 
+/*
     TextRun.CharBox findClosestCharBoxByX(int physicalLineIndex, int targetAbsoluteX) {
         PhysicalLine line = physicalLines.get(physicalLineIndex);
 
@@ -545,18 +564,23 @@ public class SoftPar extends BlockWithOwnHeight {
 
         return line.get(line.size() - 1);
     }
+*/
 
     @Override
     protected TextBlock onFocusReceived(int targetX) {
+/*
         caretBox = findClosestCharBoxByX(0, targetX);
         document.focusedSoftPar = this;
+*/
         return this;
     }
 
     @Override
     protected TextBlock onFocusReceivedFromDown(int targetX) {
-        caretBox = findClosestCharBoxByX(physicalLines.size() - 1, targetX);
+/*
         document.focusedSoftPar = this;
+        caretBox = findClosestCharBoxByX(physicalLines.size() - 1, targetX);
+*/
         return this;
     }
 

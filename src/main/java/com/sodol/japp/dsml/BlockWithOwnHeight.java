@@ -91,9 +91,9 @@ public class BlockWithOwnHeight extends TextBlock {
         int w = renderOuterArea.getWidth();
         int h = renderOuterArea.getHeight();
 
-        //String label = this.getClass().getSimpleName() + "  #" + getId() + " " + outerArea + " " + clientArea;
+        String label = this.getClass().getSimpleName() + "  #" + getId() + " " + outerArea + " " + clientArea;
 
-        String label = this.getClass().getSimpleName() + "  #" + getId();
+        //String label = this.getClass().getSimpleName() + "  #" + getId();
 
         //int labelHeight = getDocument().getDrawingSurface().getOrCreateFontRef(this.getLogicalFontData()).getCellHeight();
         int labelHeight = getDocument().getBorderTitleFontRef().getCellHeight();
@@ -199,5 +199,14 @@ public class BlockWithOwnHeight extends TextBlock {
 
     public OuterArea getOuterArea() {
         return outerArea;
+    }
+
+    @Override
+    public TextBlockFromScreenPoint pointToCharBox(int docX, int docY) {
+        // the point is in document space
+        if (docY >= outerArea.top && docY <= outerArea.getBottom()) {
+            return new TextBlockFromScreenPoint(this, null);
+        }
+        return null;
     }
 }

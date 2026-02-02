@@ -203,6 +203,7 @@ public class TextBlock {
 
     }
 
+    // the point is in document space
     public TextBlockFromScreenPoint pointToCharBox(int docX, int docY) {
         return null;
     }

@@ -166,16 +166,17 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         // note it is mutable: depends on the next char due to kerning
         protected int width;
 
-        protected int charIndex;
+        //protected int charIndex;
 
         protected CharBox prev;
         protected CharBox next;
 
-        protected int physicalLineIndex;
-        protected int absoluteX;
-        protected int absoluteY;
+        //protected int physicalLineIndex;
+        //protected int absoluteX;
+        //protected int absoluteY;
+        protected SoftPar.PhysicalLine physicalLine;
         protected int yOffset;
-        protected int backgroundColor = -1;
+        //protected int backgroundColor = -1;
 
         //final IFontRef fontRef;
 
@@ -185,10 +186,10 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
             //this.fontRef = fontRef;
         }
 
-        public void render(IDrawingSurface canvas, int x, int y) {
+        public void render(IDrawingSurface canvas, int x, int y, boolean drawBackground, int bgColor) {
             int drawY = y + yOffset;
-            if (backgroundColor >= 0) {
-                canvas.fillRect(x, drawY, width, fontRef.getCellHeight(), backgroundColor);
+            if (drawBackground) {
+                canvas.fillRect(x, drawY, width, fontRef.getCellHeight(), bgColor);
             }
             canvas.drawChar(x, drawY, ch, textStyle.color(), fontRef);
         }
@@ -231,6 +232,14 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
                     ch +
                     '}';
         }
+
+        public SoftPar.PhysicalLine getPhysicalLine() {
+            return physicalLine;
+        }
+
+        public SoftPar getSoftPar() {
+            return getTextRun().getParent();
+        }
     }
 
     public class NullCharBox extends CharBox {
@@ -244,8 +253,8 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         }
 
         @Override
-        public void render(IDrawingSurface canvas, int x, int y) {
-
+        public void render(IDrawingSurface canvas, int x, int y, boolean drawBackground, int bgColor) {
+            
         }
     }
 

@@ -25,12 +25,6 @@ public class EOL extends TextRun {
             super(ch);
         }
 
-        @Override
-        public void render(IDrawingSurface canvas, int x, int y) {
-            //if (subTextRun.getTextRun().getParent().getDocument().showEols) {
-            //    super.render(canvas, x, y);
-            //}
-        }
     }
 
 }

@@ -74,6 +74,12 @@ public class Document extends StructuredSemanticBlock {
     private long totalRenderNanos;
     private int renderCount;
 
+    public void highlightMouseCharBox(TextRun.CharBox charBox) {
+        TextRun textRun = charBox.getTextRun();
+        SoftPar softPar = (SoftPar) textRun.parent;
+        softPar.highlightMouseCharBox(charBox);
+    }
+
     public record DocumentPerfStats(
             long calcMinWidthNanos, int calcMinWidthCount,
             long doCalcDimensionsNanos, int doCalcDimensionsCount,

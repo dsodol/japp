@@ -1,5 +1,6 @@
 package com.sodol.japp.dsml;
 
+import com.sodol.infra.windows.User32;
 import com.sodol.japp.ui.DS_Canvas;
 import com.sodol.japp.ui.FontStyle;
 import org.eclipse.swt.SWT;
@@ -65,6 +66,8 @@ public class DsmlEditorBase extends DS_Canvas {
     private static final int SCROLL_INCREMENT = 40;
 
     protected boolean invalid = false;
+
+    protected boolean doHighlightCharBox = false;
 
     public DsmlEditorBase(Composite parent, int style, FontStyle defaultFont) {
         super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);
@@ -157,6 +160,11 @@ public class DsmlEditorBase extends DS_Canvas {
 
     private void onKeyDown(Event e) {
         if (document != null) {
+
+            if (e.keyCode == 32) {
+                doHighlightCharBox = true;
+            }
+
             if (e.keyCode == SWT.PAGE_DOWN) {
                 handlePageDown();
             } else if (e.keyCode == SWT.PAGE_UP) {
@@ -173,6 +181,7 @@ public class DsmlEditorBase extends DS_Canvas {
     }
 
     private void handlePageDown() {
+/*
         int viewportH = getPhysicalHeight();
         int caretX = 0;
         SoftPar sp = document.focusedSoftPar;
@@ -196,9 +205,11 @@ public class DsmlEditorBase extends DS_Canvas {
                 hit.textBlock().onFocusReceived(caretX);
             }
         }
+*/
     }
 
     private void handlePageUp() {
+/*
         int viewportH = getPhysicalHeight();
         int caretX = 0;
         SoftPar sp = document.focusedSoftPar;
@@ -222,9 +233,11 @@ public class DsmlEditorBase extends DS_Canvas {
                 hit.textBlock().onFocusReceived(caretX);
             }
         }
+*/
     }
 
     private void ensureCaretVisible() {
+/*
         if (document == null || document.focusedSoftPar == null) {
             return;
         }
@@ -245,6 +258,7 @@ public class DsmlEditorBase extends DS_Canvas {
         } else if (caretBottom > scrollY + viewportHeight) {
             setScrollY(caretBottom - viewportHeight);
         }
+*/
     }
 
     private void onFocusIn() {
@@ -348,6 +362,30 @@ public class DsmlEditorBase extends DS_Canvas {
 
         try {
             document.render();
+
+            if (doHighlightCharBox) {
+                doHighlightCharBox = false;
+                int[] screenPos = User32.GetPhysicalCursorPos();
+                if (screenPos != null) {
+                    int[] clientPos = User32.ScreenToClient(handle, screenPos[0], screenPos[1]);
+                    if (clientPos != null) {
+                        int mouseX = clientPos[0];
+                        int mouseY = clientPos[1];
+
+                        int docX = mouseX + getScrollX();
+                        int docY = mouseY + getScrollY();
+
+                        TextBlockFromScreenPoint tb = document.pointToCharBox(docX, docY);
+                        if (tb != null && tb.charBox() != null) {
+                            document.highlightMouseCharBox(tb.charBox());
+                        }
+                    }
+                }
+
+            }
+
+
+            //
 
 
         } catch (Exception e) {
