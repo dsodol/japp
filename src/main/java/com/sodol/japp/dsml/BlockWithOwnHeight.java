@@ -179,6 +179,7 @@ public class BlockWithOwnHeight extends TextBlock {
         renderClientArea.right = clientArea.right - scrollX;
         renderClientArea.top = clientArea.top - scrollY;
         renderClientArea.actualHeight = clientArea.actualHeight;
+        renderClientArea.actualWidth = clientArea.actualWidth;
 
         if (renderClientArea.getBottom() < 0) {
             return true;

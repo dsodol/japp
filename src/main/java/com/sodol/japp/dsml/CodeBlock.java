@@ -19,7 +19,7 @@ public class CodeBlock extends ContinuousSemanticBlock {
         this.contentIndents.left = getFontRef().getTextWidth("W");
         this.contentIndents.right = getFontRef().getTextWidth("W");
 
-        this.backgroundColor = GDI32.RGB(245, 245, 245);
+        //this.backgroundColor = GDI32.RGB(245, 245, 245);
     }
 
     public String getLanguage() {
@@ -38,13 +38,18 @@ public class CodeBlock extends ContinuousSemanticBlock {
 
     @Override
     public boolean renderClientArea() {
-        boolean result = super.renderClientArea();
+
+        int x = renderClientArea.getLeft();
+        int y = renderClientArea.getTop();
+        int w = clientArea.getActualWidth();
+        int h = renderClientArea.getActualHeight();
 
         IDrawingSurface canvas = getDocument().getDrawingSurface();
-        canvas.drawRect(
-                renderClientArea.getLeft(), renderClientArea.getTop(),
-                clientArea.getActualWidth(), renderClientArea.getActualHeight(),
-                1, GDI32.RGB(100, 100, 100));
+        canvas.drawRect(x, y, w, h, 1, GDI32.RGB(100, 100, 100));
+
+        canvas.fillRect(x + 1, y + 1, w - 2, h - 2, GDI32.RGB(245, 245, 245));
+
+        boolean result = super.renderClientArea();
 
         return result;
     }

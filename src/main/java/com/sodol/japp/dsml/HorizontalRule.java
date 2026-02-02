@@ -13,7 +13,7 @@ import com.sodol.japp.ui.IDrawingSurface;
  */
 public class HorizontalRule extends StructuralBlock {
 
-    protected static final int LINE_THICKNESS = 2;
+    protected static final int LINE_THICKNESS = 4;
     protected static final int LINE_COLOR = GDI32.RGB(180, 180, 180);
 
     public HorizontalRule(StructuralBlock parent) {
@@ -37,14 +37,15 @@ public class HorizontalRule extends StructuralBlock {
     }
 
     @Override
-    public boolean render() {
+    public boolean renderClientArea() {
         IDrawingSurface canvas = getDocument().getDrawingSurface();
 
-        int x = clientArea.getLeft();
+        int x = renderClientArea.getLeft();
 
-        int lineY = clientArea.getTop();
-        canvas.fillRect(x, lineY, clientArea.getActualWidth(), LINE_THICKNESS, LINE_COLOR);
+        int lineY = renderClientArea.getTop();
+        canvas.fillRect(x, lineY, renderClientArea.getActualWidth(), LINE_THICKNESS, LINE_COLOR);
         return true;
+
     }
 
     @Override
