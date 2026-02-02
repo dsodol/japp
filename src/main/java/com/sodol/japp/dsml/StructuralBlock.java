@@ -70,11 +70,14 @@ public class StructuralBlock extends BlockWithOwnHeight {
     }
 
     @Override
-    public void renderClientArea() {
-
+    public boolean renderClientArea() {
         for (BlockWithOwnHeight child : children) {
-            child.render();
+            boolean shouldContinue = child.render();
+            if (!shouldContinue) {
+                return false;
+            }
         }
+        return true;
     }
 
     @Override

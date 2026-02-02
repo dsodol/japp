@@ -373,7 +373,7 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     @Override
-    public void renderClientArea() {
+    public boolean renderClientArea() {
 
         IDrawingSurface surface = getDocument().getDrawingSurface();
 
@@ -392,6 +392,7 @@ public class SoftPar extends BlockWithOwnHeight {
             //y += line.height;
         }
 
+        return true;
     }
 
     public void highlightMouseCharBox(TextRun.CharBox charBox) {

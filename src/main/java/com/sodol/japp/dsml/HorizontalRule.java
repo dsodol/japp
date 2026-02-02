@@ -37,13 +37,14 @@ public class HorizontalRule extends StructuralBlock {
     }
 
     @Override
-    void render() {
+    public boolean render() {
         IDrawingSurface canvas = getDocument().getDrawingSurface();
 
         int x = clientArea.getLeft();
 
         int lineY = clientArea.getTop();
         canvas.fillRect(x, lineY, clientArea.getActualWidth(), LINE_THICKNESS, LINE_COLOR);
+        return true;
     }
 
     @Override

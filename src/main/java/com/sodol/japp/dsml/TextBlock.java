@@ -164,8 +164,8 @@ public class TextBlock {
         return parent;
     }
 
-    void render() {
-
+    public boolean render() {
+        return false;
     }
 
     protected void calcMinWidth() {

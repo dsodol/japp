@@ -13,7 +13,7 @@ public class Blockquote extends StructuredSemanticBlock {
     }
 
     @Override
-    void render() {
+    public boolean render() {
 
         int x = clientArea.getLeft();
         int y = clientArea.getTop();
@@ -24,6 +24,7 @@ public class Blockquote extends StructuredSemanticBlock {
 
         super.render();
 
+        return true;
     }
 
     public void parse(Element bqElem, FontStyle fontData) {

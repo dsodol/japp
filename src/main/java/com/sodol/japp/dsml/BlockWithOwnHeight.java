@@ -159,11 +159,12 @@ public class BlockWithOwnHeight extends TextBlock {
 
     }
 
-    public void renderClientArea() {
+    public boolean renderClientArea() {
+        return true;
     }
 
     @Override
-    void render() {
+    public boolean render() {
 
         int scrollX = document.drawingSurface.getScrollX();
         int scrollY = document.drawingSurface.getScrollY();
@@ -179,11 +180,11 @@ public class BlockWithOwnHeight extends TextBlock {
         renderClientArea.actualHeight = clientArea.actualHeight;
 
         if (renderClientArea.getBottom() < 0) {
-            return;
+            return true;
         }
 
         if (renderClientArea.getTop() > document.drawingSurface.getPhysicalHeight()) {
-            return;
+            return false;
         }
 
         if (backgroundColor != GDI32.CLR_INVALID) {
@@ -194,7 +195,7 @@ public class BlockWithOwnHeight extends TextBlock {
             drawBlockBorder();
         }
 
-        renderClientArea();
+        return renderClientArea();
     }
 
     public ClientArea getClientArea() {

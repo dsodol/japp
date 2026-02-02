@@ -98,7 +98,8 @@ public class Table extends StructuralBlock {
     // --- Rendering ---
 
     @Override
-    void render() {
+    public boolean render() {
+        return true;
 /*
         IDrawingSurface canvas = getDocument().getDrawingSurface();
 

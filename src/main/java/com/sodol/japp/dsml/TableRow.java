@@ -96,7 +96,8 @@ public class TableRow extends StructuralBlock {
     }
 
     @Override
-    void render() {
+    public boolean render() {
+        return true;
 /*
         Table table = (Table) parent;
         List<TableColumn> columns = table.getColumns();

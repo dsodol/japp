@@ -37,7 +37,8 @@ public class CodeBlock extends ContinuousSemanticBlock {
     }
 
     @Override
-    void render() {
+    public boolean render() {
+        return true;
 
 /*
         int y = rc.y + getEffectiveTopIndent();

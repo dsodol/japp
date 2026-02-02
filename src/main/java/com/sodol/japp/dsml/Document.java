@@ -303,7 +303,7 @@ public class Document extends StructuredSemanticBlock {
         return rc;
     }
 
-    public void render() {
+    public boolean render() {
 
         super.render();
 
@@ -311,6 +311,7 @@ public class Document extends StructuredSemanticBlock {
             focusedSoftPar.drawCaret(rc);
         }
 
+        return true;
 /*
         if (rc == null) {
             return;

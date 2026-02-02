@@ -26,8 +26,4 @@ public class ContinuousSemanticBlock extends SemanticBlock {
         return child instanceof SoftPar;
     }
 
-    @Override
-    void render() {
-        super.render();
-    }
 }
