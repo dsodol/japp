@@ -72,7 +72,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
         rc.y += getEffectiveTopIndent();
         this.height += getEffectiveTopIndent();
 
-        for (TextBlock child : children) {
+        for (BlockWithOwnHeight child : children) {
             child.doCalcDimensions(rc);
             height += child.getHeight();
         }
