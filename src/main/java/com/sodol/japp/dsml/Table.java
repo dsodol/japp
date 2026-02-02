@@ -64,6 +64,8 @@ public class Table extends StructuralBlock {
 
     @Override
     public RenderContext doCalcDimensions(RenderContext rc) {
+        this.absoluteY = rc.y;
+
         int availableWidth = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
         if (availableWidth < minWidth) {
             availableWidth = minWidth;

@@ -258,4 +258,8 @@ public class TextBlock {
     public void setShowBorder(boolean showBorder) {
         this.showBorder = showBorder;
     }
+
+    protected TextBlock onFocusReceived(int targetX) {
+        return null;
+    }
 }

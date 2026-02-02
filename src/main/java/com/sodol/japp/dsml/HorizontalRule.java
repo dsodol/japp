@@ -30,6 +30,8 @@ public class HorizontalRule extends StructuralBlock {
 
     @Override
     public RenderContext doCalcDimensions(RenderContext rc) {
+        this.absoluteY = rc.y;
+
         width = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
         height = indents.top + LINE_THICKNESS + indents.bottom;
         rc.y += height;

@@ -154,12 +154,37 @@ public class StructuralBlock extends BlockWithOwnHeight {
     }
 */
 
+    @Override
     public TextBlock onFocusReceived() {
         for (TextBlock child : children) {
             TextBlock focused = child.onFocusReceived();
             if (focused != null) return focused;
         }
         return null;
+    }
+
+    @Override
+    public TextBlock onFocusReceived(int targetX) {
+        for (TextBlock child : children) {
+            TextBlock focused = child.onFocusReceived(targetX);
+            if (focused != null) return focused;
+        }
+        return null;
+    }
+
+    @Override
+    public void moveCaretDown(TextBlock requestingChild, int targetX) {
+        int index = findChildIndex((BlockWithOwnHeight) requestingChild);
+
+        for (int i = index + 1; i < children.size(); i++) {
+            TextBlock child = children.get(i);
+            TextBlock focused = child.onFocusReceived(targetX);
+            if (focused != null) return;
+        }
+
+        if (parent != null) {
+            parent.moveCaretDown(requestingChild, targetX);
+        }
     }
 
     public void setShowBorder(boolean show) {
@@ -189,6 +214,29 @@ public class StructuralBlock extends BlockWithOwnHeight {
         }
 
         return new TextBlockFromScreenPoint(this, null);
+    }
+
+    public int findChildIndex(BlockWithOwnHeight targetChild) {
+
+        int y = targetChild.absoluteY + 1;
+
+        int lo = 0;
+        int hi = children.size() - 1;
+
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            BlockWithOwnHeight child = (BlockWithOwnHeight) children.get(mid);
+
+            if (y < child.absoluteY) {
+                hi = mid - 1;
+            } else if (y >= child.absoluteY + child.height) {
+                lo = mid + 1;
+            } else {
+                return mid;
+            }
+        }
+
+        return -1;
     }
 
     public BlockWithOwnHeight findChildAtY(int y) {

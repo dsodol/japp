@@ -56,6 +56,8 @@ public class TableRow extends StructuralBlock {
 
     @Override
     public RenderContext doCalcDimensions(RenderContext rc) {
+        this.absoluteY = rc.y;
+
         Table table = (Table) parent;
         List<TableColumn> columns = table.getColumns();
 
@@ -76,7 +78,7 @@ public class TableRow extends StructuralBlock {
             RenderContext cellRc = new RenderContext();
             cellRc.width = columnWidth;
             cellRc.height = rc.height;
-            cellRc.y = 0;
+            cellRc.y = rc.y;
 
             cell.doCalcDimensions(cellRc);
 
