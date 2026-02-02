@@ -211,21 +211,20 @@ public class DsmlEditorBase extends DS_Canvas {
     }
 
     private void handlePageDown() {
-/*
         int viewportH = getPhysicalHeight();
         int caretX = 0;
         SoftPar sp = document.focusedSoftPar;
         if (sp != null && sp.caretBox != null) {
-            caretX = sp.caretBox.absoluteX;
+            caretX = sp.caretBox.getDocX();
         }
 
         setScrollY(getScrollY() + viewportH);
 
         // Place caret on new page
         int targetY = getScrollY();
-        log.trace("handlePageDown: caretX={} targetY={} viewportH={}", caretX, targetY, viewportH);
+        //log.trace("handlePageDown: caretX={} targetY={} viewportH={}", caretX, targetY, viewportH);
         TextBlockFromScreenPoint hit = document.pointToCharBox(caretX, targetY);
-        log.trace("handlePageDown: hit block={} charBox={}", hit != null ? hit.textBlock() : "null", hit != null ? hit.charBox() : "null");
+        //log.trace("handlePageDown: hit block={} charBox={}", hit != null ? hit.textBlock() : "null", hit != null ? hit.charBox() : "null");
         if (hit != null) {
             if (hit.charBox() != null) {
                 SoftPar targetSp = (SoftPar) hit.textBlock();
@@ -235,25 +234,23 @@ public class DsmlEditorBase extends DS_Canvas {
                 hit.textBlock().onFocusReceived(caretX);
             }
         }
-*/
     }
 
     private void handlePageUp() {
-/*
         int viewportH = getPhysicalHeight();
         int caretX = 0;
         SoftPar sp = document.focusedSoftPar;
         if (sp != null && sp.caretBox != null) {
-            caretX = sp.caretBox.absoluteX;
+            caretX = sp.caretBox.getDocX();
         }
 
         setScrollY(getScrollY() - viewportH);
 
         // Place caret on new page
         int targetY = getScrollY();
-        log.trace("handlePageUp: caretX={} targetY={} viewportH={}", caretX, targetY, viewportH);
+        //log.trace("handlePageUp: caretX={} targetY={} viewportH={}", caretX, targetY, viewportH);
         TextBlockFromScreenPoint hit = document.pointToCharBox(caretX, targetY);
-        log.trace("handlePageUp: hit block={} charBox={}", hit != null ? hit.textBlock() : "null", hit != null ? hit.charBox() : "null");
+        //log.trace("handlePageUp: hit block={} charBox={}", hit != null ? hit.textBlock() : "null", hit != null ? hit.charBox() : "null");
         if (hit != null) {
             if (hit.charBox() != null) {
                 SoftPar targetSp = (SoftPar) hit.textBlock();
@@ -263,7 +260,6 @@ public class DsmlEditorBase extends DS_Canvas {
                 hit.textBlock().onFocusReceived(caretX);
             }
         }
-*/
     }
 
     private void ensureCaretVisible() {

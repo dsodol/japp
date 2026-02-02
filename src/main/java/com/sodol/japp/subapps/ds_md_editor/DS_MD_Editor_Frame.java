@@ -70,8 +70,8 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
 
         Path sampleFile = getApp().getWorkingDirectory().resolve(
-                //"docs/md_doc_ref.md"
-                "docs/md_doc_sample_01.md"
+                "docs/md_doc_ref.md"
+                //"docs/md_doc_sample_01.md"
                 //"data_runtime\\\\md_examples\\\\Orion_Book_md_example.md\"
         );
 
@@ -80,7 +80,6 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         } catch (IOException e) {
             log.error("Failed to load sample file: {}", sampleFile, e);
         }
-
 
 /*
         HardPar hardPar = new HardPar(document);
@@ -95,13 +94,12 @@ public class DS_MD_Editor_Frame extends ContentFrame {
         }
 */
 
-
         //document.setShowBorder(true);
 
         dsmlEditorBaseWithToolbar.setDocument(document);
 
-        document.setShowBorder(true);
-        dsmlEditorBaseWithToolbar.setShowBorders(true);
+        document.setShowBorder(false);
+        dsmlEditorBaseWithToolbar.setShowBorders(false);
 
         //log.info("\n" + document.toHtml());
 
