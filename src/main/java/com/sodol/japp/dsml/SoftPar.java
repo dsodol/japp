@@ -499,15 +499,13 @@ public class SoftPar extends BlockWithOwnHeight {
 
     private void handleArrowDown() {
 
-/*
-        int index = caretBox.physicalLineIndex;
+        int index = caretBox.physicalLine.index;
         if (index < physicalLines.size() - 1) {
-            index++;
-            caretBox = findClosestCharBoxByX(index, caretBox.absoluteX);
+            PhysicalLine line = physicalLines.get(index + 1);
+            caretBox = line.findClosestCharBoxByDocX(caretBox.getDocX());
         } else {
-            parent.moveCaretDown(this, caretBox.absoluteX);
+            parent.moveCaretDown(this, caretBox.getDocX());
         }
-*/
 
     }
 
@@ -560,19 +558,21 @@ public class SoftPar extends BlockWithOwnHeight {
 
     @Override
     protected TextBlock onFocusReceived(int targetX) {
-/*
-        caretBox = findClosestCharBoxByX(0, targetX);
+
+        PhysicalLine line = physicalLines.get(0);
+        caretBox = line.findClosestCharBoxByDocX(targetX);
         document.focusedSoftPar = this;
-*/
+
         return this;
     }
 
     @Override
     protected TextBlock onFocusReceivedFromDown(int targetX) {
-/*
+
+        PhysicalLine line = physicalLines.getLast();
+        caretBox = line.findClosestCharBoxByDocX(targetX);
         document.focusedSoftPar = this;
-        caretBox = findClosestCharBoxByX(physicalLines.size() - 1, targetX);
-*/
+
         return this;
     }
 

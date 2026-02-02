@@ -186,6 +186,10 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
             //this.fontRef = fontRef;
         }
 
+        public int getDocX() {
+            return getSoftPar().clientArea.getLeft() + x;
+        }
+
         public int getDrawX() {
             return getSoftPar().renderClientArea.getLeft() + x;
         }
