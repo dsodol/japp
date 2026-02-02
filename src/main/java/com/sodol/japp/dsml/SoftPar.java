@@ -529,9 +529,26 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     private void handleArrowDown() {
+
+        int index = caretBox.physicalLineIndex;
+        if (index < physicalLines.size()) {
+            index--;
+            caretBox = findClosestCharBoxByX(index, caretBox.absoluteX);
+        } else {
+            parent.moveCaretDown(this, caretBox.absoluteX);
+        }
+
     }
 
     private void handleArrowUp() {
+
+        int index = caretBox.physicalLineIndex;
+        if (index > 0) {
+            index--;
+            caretBox = findClosestCharBoxByX(index, caretBox.absoluteX);
+        }
+
+
     }
 
     TextRun.CharBox findClosestCharBoxByX(int physicalLineIndex, int targetAbsoluteX) {
