@@ -209,15 +209,15 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
             IDrawingSurface surface = getTextRun().getDocument().getDrawingSurface();
             int drawX = getDrawX();
             int drawY = getDrawY();
-            render(surface, drawX, drawY, drawBackground, bgColor);
+            render(surface, drawX, drawY, textStyle.color(), drawBackground, bgColor);
         }
 
-        public void render(IDrawingSurface canvas, int x, int y, boolean drawBackground, int bgColor) {
+        public void render(IDrawingSurface canvas, int x, int y, int color, boolean drawBackground, int bgColor) {
             int drawY = y + yOffset;
             if (drawBackground) {
                 canvas.fillRect(x, drawY, width, fontRef.getCellHeight(), bgColor);
             }
-            canvas.drawChar(x, drawY, ch, textStyle.color(), fontRef);
+            canvas.drawChar(x, drawY, ch, color, fontRef);
         }
 
         @Override
@@ -279,7 +279,7 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         }
 
         @Override
-        public void render(IDrawingSurface canvas, int x, int y, boolean drawBackground, int bgColor) {
+        public void render(IDrawingSurface canvas, int x, int y, int color, boolean drawBackground, int bgColor) {
 
         }
     }

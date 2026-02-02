@@ -186,6 +186,15 @@ public class DsmlEditorBase extends DS_Canvas {
     private void onKeyDown(Event e) {
         if (document != null) {
 
+            if (e.keyCode == SWT.F1) {
+                document.selectionStart = document.focusedSoftPar.caretBox;
+                return;
+            }
+            if (e.keyCode == SWT.F2) {
+                document.selectionEnd = document.focusedSoftPar.caretBox;
+                return;
+            }
+
             if (e.keyCode == 32) {
                 doHighlightCharBox = true;
                 redraw();

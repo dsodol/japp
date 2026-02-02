@@ -58,6 +58,8 @@ public class SoftPar extends BlockWithOwnHeight {
 
         protected int ascent;
 
+        boolean inSelection;
+
         public PhysicalLine(TextRun.CharBox first, TextRun.CharBox last, int len) {
             super(len);
             TextRun.CharBox charBox = first;
@@ -383,9 +385,38 @@ public class SoftPar extends BlockWithOwnHeight {
 
             int x = renderClientArea.getLeft();
 
+            boolean isBoxInSelection = false;
+
+            if (line.inSelection) {
+                isBoxInSelection = true;
+            }
+
+            if (this.inSelection) {
+                isBoxInSelection = true;
+            }
+
             for (int i = 0; i < line.size(); i++) {
                 TextRun.CharBox charBox = line.get(i);
-                charBox.render(surface, x, y + line.y, false, 0);
+                if (charBox == document.selectionStart && document.selectionEnd != null) {
+                    isBoxInSelection = true;
+                }
+                if (charBox == document.selectionEnd) {
+                    isBoxInSelection = false;
+                }
+
+                boolean drawBackground = false;
+                int bgColor = 0;
+                int color = textStyle.color();
+
+                if (isBoxInSelection) {
+                    drawBackground = true;
+                    bgColor = GDI32.RGB(230, 230, 230);
+                    //color = GDI32.RGB(255, 255, 255);
+                }
+
+
+                charBox.render(surface, x, y + line.y, color, drawBackground, bgColor);
+
                 x += charBox.width;
             }
 
