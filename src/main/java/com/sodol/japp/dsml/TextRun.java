@@ -191,11 +191,14 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         }
 
         public int getDrawX() {
-            return getSoftPar().renderClientArea.getLeft() + x;
+            // cannot rely on render client area since it's possible this box is off screen
+            int x = getDocX() - getTextRun().document.drawingSurface.getScrollX();
+            return x;
         }
 
         public int getDrawY() {
-            return getSoftPar().renderClientArea.getTop() + physicalLine.y;
+            int y = getDocY() - getTextRun().document.drawingSurface.getScrollY();
+            return y;
         }
 
         public int getDocY() {
@@ -206,7 +209,7 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
             IDrawingSurface surface = getTextRun().getDocument().getDrawingSurface();
             int drawX = getDrawX();
             int drawY = getDrawY();
-            render(surface, drawX, drawY, showBorder, bgColor);
+            render(surface, drawX, drawY, drawBackground, bgColor);
         }
 
         public void render(IDrawingSurface canvas, int x, int y, boolean drawBackground, int bgColor) {

@@ -16,7 +16,6 @@ import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 
 /*
 
@@ -421,10 +420,50 @@ public class Document extends StructuredSemanticBlock {
         return false;
     }
 
-    public TextBlockFromScreenPoint screenPointToCharBox(int screenPointX, int screenPointY) {
+    public TextBlockFromDocumentPoint screenPointToCharBox(int screenPointX, int screenPointY) {
         int docX = screenPointX + drawingSurface.getScrollX();
         int docY = screenPointY + drawingSurface.getScrollY();
         return pointToCharBox(docX, docY);
     }
 
+    @Override
+    public TextBlockFromDocumentPoint pointToCharBox(int docX, int docY) {
+        return super.pointToCharBox(docX, docY);
+    }
+
+    public void moveCaretToNearestCharBox(int docX, int docY) {
+        TextBlockFromDocumentPoint hit = pointToNearestCharBox(docX, docY);
+        if (hit != null && hit.charBox() != null) {
+            SoftPar targetSp = (SoftPar) hit.textBlock();
+            targetSp.caretBox = hit.charBox();
+            document.focusedSoftPar = targetSp;
+        }
+    }
+
+
+    public TextBlockFromDocumentPoint pointToNearestCharBox(int docX, int docY) {
+        TextBlockFromDocumentPoint tb = pointToCharBox(docX, docY);
+        if (tb == null) {
+            return null;
+        }
+        if (tb.textBlock() == null) {
+            return null;
+        }
+
+        if (tb.charBox() != null) {
+            return tb;
+        }
+
+        TextBlock newFocusedTextBlock = tb.textBlock().onFocusReceived(docX);
+
+        if (newFocusedTextBlock == null) {
+            return null;
+        }
+
+        if (newFocusedTextBlock instanceof SoftPar softPar) {
+            return new TextBlockFromDocumentPoint(softPar, softPar.caretBox);
+        }
+
+        return new TextBlockFromDocumentPoint(newFocusedTextBlock, null);
+    }
 }

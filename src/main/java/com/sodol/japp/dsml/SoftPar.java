@@ -416,7 +416,7 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     @Override
-    public TextBlockFromScreenPoint pointToCharBox(int docX, int docY) {
+    public TextBlockFromDocumentPoint pointToCharBox(int docX, int docY) {
 
         if (docY < outerArea.top || docY > outerArea.getBottom()) {
             //log.trace("pointToCharBox: {} OUT OF BOUNDS", getClass().getSimpleName());
@@ -427,11 +427,11 @@ public class SoftPar extends BlockWithOwnHeight {
         if (line != null) {
             TextRun.CharBox box = line.findCharBoxByDocX(docX);
             if (box != null) {
-                return new TextBlockFromScreenPoint(this, box);
+                return new TextBlockFromDocumentPoint(this, box);
             }
         }
 
-        return new TextBlockFromScreenPoint(this, null);
+        return new TextBlockFromDocumentPoint(this, null);
     }
 
     void drawCaret(RenderContext rc) {
@@ -518,7 +518,7 @@ public class SoftPar extends BlockWithOwnHeight {
         } else {
             parent.moveCaretUp(this, caretBox.getDocX());
         }
-        
+
     }
 
 /*

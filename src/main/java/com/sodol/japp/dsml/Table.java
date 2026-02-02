@@ -64,94 +64,81 @@ public class Table extends StructuralBlock {
 
     @Override
     public void calcContentAreaDimensions() {
-/*
-        this.absoluteY = rc.y;
-
-        int availableWidth = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
-        if (availableWidth < minWidth) {
-            availableWidth = minWidth;
-        }
-        this.width = availableWidth;
-
-        rc.y += indents.top;
-
-        this.height = indents.top + indents.bottom;
+        int y = clientArea.getTop();
 
         // Top border line
-        this.height += BORDER_LINE_WIDTH;
-        rc.y += BORDER_LINE_WIDTH;
+        y += BORDER_LINE_WIDTH;
+        clientArea.actualHeight += BORDER_LINE_WIDTH;
 
         for (TableRow row : rows) {
-            row.doCalcDimensions(rc);
-            this.height += row.getHeight();
+            row.outerArea.top = y;
+            row.outerArea.left = clientArea.left;
+            row.outerArea.right = clientArea.right;
+
+            row.doCalcDimensions();
+
+            clientArea.actualHeight += row.outerArea.getHeight();
+            y += row.outerArea.getHeight();
+
             // Border line after each row
-            this.height += BORDER_LINE_WIDTH;
-            rc.y += BORDER_LINE_WIDTH;
+            y += BORDER_LINE_WIDTH;
+            clientArea.actualHeight += BORDER_LINE_WIDTH;
         }
-
-        rc.y += indents.bottom;
-
-        return rc;
-*/
     }
 
     // --- Rendering ---
 
     @Override
-    public boolean render() {
-        return true;
-/*
+    public boolean renderClientArea() {
         IDrawingSurface canvas = getDocument().getDrawingSurface();
 
-        int startX = rc.x;
-        if (!rc.leftIndent.isEmpty()) {
-            startX += rc.leftIndent.peek();
-        }
+        int startX = renderClientArea.getLeft();
+        int startY = renderClientArea.getTop();
 
-        rc.y += indents.top;
-
-        int tableTop = rc.y;
-
-        // Compute total table width from columns
+        // Total table width from columns + border lines
         int tableWidth = (columns.size() + 1) * BORDER_LINE_WIDTH;
         for (TableColumn col : columns) {
             tableWidth += col.getActualWidth();
         }
 
+        int y = startY;
+
         // Top border
-        canvas.drawLine(startX, rc.y, startX + tableWidth, rc.y, BORDER_COLOR);
-        rc.y += BORDER_LINE_WIDTH;
+        canvas.drawLine(startX, y, startX + tableWidth, y, BORDER_COLOR);
+        y += BORDER_LINE_WIDTH;
 
         for (TableRow row : rows) {
             // Header background
             if (row.isHeaderRow()) {
-                canvas.fillRect(startX + BORDER_LINE_WIDTH, rc.y,
+                canvas.fillRect(startX + BORDER_LINE_WIDTH, y,
                         tableWidth - 2 * BORDER_LINE_WIDTH, row.getOuterArea().getHeight(),
                         HEADER_BG_COLOR);
             }
 
             row.render();
 
+            y += row.getOuterArea().getHeight();
+
             // Horizontal line after row
-            canvas.drawLine(startX, rc.y, startX + tableWidth, rc.y, BORDER_COLOR);
-            rc.y += BORDER_LINE_WIDTH;
+            canvas.drawLine(startX, y, startX + tableWidth, y, BORDER_COLOR);
+            y += BORDER_LINE_WIDTH;
         }
 
         // Vertical lines at column boundaries
-        int tableBottom = rc.y;
+        int tableBottom = y;
         int colX = startX;
+
         // Left border
-        canvas.drawLine(colX, tableTop, colX, tableBottom, BORDER_COLOR);
+        canvas.drawLine(colX, startY, colX, tableBottom, BORDER_COLOR);
         colX += BORDER_LINE_WIDTH;
 
         for (TableColumn col : columns) {
             colX += col.getActualWidth();
-            canvas.drawLine(colX, tableTop, colX, tableBottom, BORDER_COLOR);
+            canvas.drawLine(colX, startY, colX, tableBottom, BORDER_COLOR);
             colX += BORDER_LINE_WIDTH;
         }
 
-        rc.y += indents.bottom;
-*/
+        return true;
     }
 
     @Override

@@ -11,8 +11,7 @@ import java.util.List;
  * A row in a table. Contains TableCell children laid out horizontally.
  * <p>
  * This is the first block type in DSML that positions children along the X axis
- * rather than stacking vertically. Each cell gets its own RenderContext copy
- * so cells don't interfere with each other's Y tracking.
+ * rather than stacking vertically.
  * <p>
  * Extends StructuralBlock directly (not SemanticBlock).
  */
@@ -36,9 +35,6 @@ public class TableRow extends StructuralBlock {
 
         for (int i = 0; i < cells.size(); i++) {
             TableCell cell = cells.get(i);
-
-            RenderContext cellRc = new RenderContext();
-            cellRc.width = 10000;
             cell.calcMinWidth();
 
             minWidth += cell.minWidth;
@@ -54,80 +50,44 @@ public class TableRow extends StructuralBlock {
 
     @Override
     public void calcContentAreaDimensions() {
-/*
-        super.calcClientAreaDimensions(rc);
-
-        Table table = (Table) parent;
-        List<TableColumn> columns = table.getColumns();
-
-        int totalWidth = 0;
-        for (TableColumn col : columns) {
-            totalWidth += col.getActualWidth();
-        }
-        totalWidth += (columns.size() + 1) * table.getBorderLineWidth();
-
-        this.width = totalWidth;
-        this.height = 0;
-
-        // Layout each cell independently — copy rc per cell
-        for (int i = 0; i < cells.size(); i++) {
-            TableCell cell = cells.get(i);
-            int columnWidth = (i < columns.size()) ? columns.get(i).getActualWidth() : 100;
-
-            RenderContext cellRc = new RenderContext();
-            cellRc.width = columnWidth;
-            cellRc.height = rc.height;
-            cellRc.y = rc.y;
-
-            cell.doCalcDimensions(cellRc);
-
-            if (cell.getHeight() > this.height) {
-                this.height = cell.getHeight();
-            }
-        }
-
-        // Equalize: all cells get the row height
-        for (TableCell cell : cells) {
-            cell.height = this.height;
-        }
-
-*/
-
-    }
-
-    @Override
-    public boolean render() {
-        return true;
-/*
         Table table = (Table) parent;
         List<TableColumn> columns = table.getColumns();
         int borderW = table.getBorderLineWidth();
 
-        int startX = rc.x;
-        if (!rc.leftIndent.isEmpty()) {
-            startX += rc.leftIndent.peek();
-        }
-
-        int cellX = startX + borderW;
-        int rowY = rc.y;
+        int cellX = clientArea.getLeft() + borderW;
+        int maxCellHeight = 0;
 
         for (int i = 0; i < cells.size(); i++) {
             TableCell cell = cells.get(i);
             int columnWidth = (i < columns.size()) ? columns.get(i).getActualWidth() : 100;
 
-            RenderContext cellRc = new RenderContext();
-            cellRc.width = columnWidth;
-            cellRc.height = rc.height;
-            cellRc.x = cellX;
-            cellRc.y = rowY;
+            cell.outerArea.top = clientArea.getTop();
+            cell.outerArea.left = cellX;
+            cell.outerArea.setRight(cellX + columnWidth);
 
-            cell.render(cellRc);
+            cell.doCalcDimensions();
+
+            if (cell.outerArea.getHeight() > maxCellHeight) {
+                maxCellHeight = cell.outerArea.getHeight();
+            }
 
             cellX += columnWidth + borderW;
         }
 
-        rc.y += this.height;
-*/
+        // Equalize: all cells get the maximum height
+        for (TableCell cell : cells) {
+            cell.outerArea.setHeight(maxCellHeight);
+        }
+
+        clientArea.setActualHeight(maxCellHeight);
+    }
+
+    @Override
+    public boolean renderClientArea() {
+        for (TableCell cell : cells) {
+            cell.render();
+        }
+        return true;
     }
 
     @Override

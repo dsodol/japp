@@ -165,25 +165,22 @@ public class DsmlEditorBase extends DS_Canvas {
         redraw();
     }
 
+    public void moveCaretToNearestCharBox(int docX, int docY) {
+        document.moveCaretToNearestCharBox(docX, docY);
+        ensureCaretVisible();
+        resetCaretBlink();
+    }
+
     private void onMouseDown(Event e) {
         if (document == null) return;
 
-        int[] screenPos = User32.GetPhysicalCursorPos();
-        if (screenPos == null) return;
+        MouseInputData data = getDocMouseCoords();
 
-        int[] clientPos = User32.ScreenToClient(handle, screenPos[0], screenPos[1]);
-        if (clientPos == null) return;
-
-        int docX = clientPos[0] + getScrollX();
-        int docY = clientPos[1] + getScrollY();
-
-        TextBlockFromScreenPoint hit = document.pointToCharBox(docX, docY);
-        if (hit != null && hit.charBox() != null) {
-            SoftPar targetSp = (SoftPar) hit.textBlock();
-            targetSp.caretBox = hit.charBox();
-            document.focusedSoftPar = targetSp;
-            resetCaretBlink();
+        if (data == null) {
+            return;
         }
+
+        moveCaretToNearestCharBox(data.mouseX, data.mouseY);
     }
 
     private void onKeyDown(Event e) {
@@ -203,63 +200,70 @@ public class DsmlEditorBase extends DS_Canvas {
                 boolean contentChanged = document.handleKeyEvent(e);
                 if (contentChanged) {
                     calcDimensions();
+
                 }
+                ensureCaretVisible();
             }
-            ensureCaretVisible();
+
             resetCaretBlink();
         }
     }
 
     private void handlePageDown() {
-        int viewportH = getPhysicalHeight();
-        int caretX = 0;
+
+        int oldDocX = 0;
+        int oldScreenY = 0;
+
         SoftPar sp = document.focusedSoftPar;
-        if (sp != null && sp.caretBox != null) {
-            caretX = sp.caretBox.getDocX();
+        if (sp != null) {
+            oldDocX = sp.caretBox.getDocX();
+            oldScreenY = sp.caretBox.getDrawY();
         }
 
-        setScrollY(getScrollY() + viewportH);
+        setScrollY(getScrollY() + getPhysicalHeight());
 
-        // Place caret on new page
-        int targetY = getScrollY();
-        //log.trace("handlePageDown: caretX={} targetY={} viewportH={}", caretX, targetY, viewportH);
-        TextBlockFromScreenPoint hit = document.pointToCharBox(caretX, targetY);
-        //log.trace("handlePageDown: hit block={} charBox={}", hit != null ? hit.textBlock() : "null", hit != null ? hit.charBox() : "null");
-        if (hit != null) {
-            if (hit.charBox() != null) {
-                SoftPar targetSp = (SoftPar) hit.textBlock();
-                targetSp.caretBox = hit.charBox();
-                document.focusedSoftPar = targetSp;
-            } else {
-                hit.textBlock().onFocusReceived(caretX);
-            }
+        if (sp == null) {
+            return;
         }
+
+        int newY = sp.caretBox.getDrawY();
+
+        if (newY > 0 && newY < getPhysicalHeight()) {
+            return;
+        }
+
+        int newDocY = oldScreenY + getScrollY();
+
+        moveCaretToNearestCharBox(oldDocX, newDocY);
+
     }
 
     private void handlePageUp() {
-        int viewportH = getPhysicalHeight();
-        int caretX = 0;
+        int oldDocX = 0;
+        int oldScreenY = 0;
+
         SoftPar sp = document.focusedSoftPar;
-        if (sp != null && sp.caretBox != null) {
-            caretX = sp.caretBox.getDocX();
+        if (sp != null) {
+            oldDocX = sp.caretBox.getDocX();
+            oldScreenY = sp.caretBox.getDrawY();
         }
 
-        setScrollY(getScrollY() - viewportH);
+        setScrollY(getScrollY() - getPhysicalHeight());
 
-        // Place caret on new page
-        int targetY = getScrollY();
-        //log.trace("handlePageUp: caretX={} targetY={} viewportH={}", caretX, targetY, viewportH);
-        TextBlockFromScreenPoint hit = document.pointToCharBox(caretX, targetY);
-        //log.trace("handlePageUp: hit block={} charBox={}", hit != null ? hit.textBlock() : "null", hit != null ? hit.charBox() : "null");
-        if (hit != null) {
-            if (hit.charBox() != null) {
-                SoftPar targetSp = (SoftPar) hit.textBlock();
-                targetSp.caretBox = hit.charBox();
-                document.focusedSoftPar = targetSp;
-            } else {
-                hit.textBlock().onFocusReceived(caretX);
-            }
+        if (sp == null) {
+            return;
         }
+
+        int newY = sp.caretBox.getDrawY();
+
+        if (newY > 0 && newY < getPhysicalHeight()) {
+            return;
+        }
+
+        int newDocY = oldScreenY + getScrollY();
+
+        moveCaretToNearestCharBox(oldDocX, newDocY);
+
     }
 
     private void ensureCaretVisible() {
@@ -424,7 +428,7 @@ public class DsmlEditorBase extends DS_Canvas {
                 MouseInputData mouseInputData = getDocMouseCoords();
 
                 if (mouseInputData != null) {
-                    TextBlockFromScreenPoint tb = document.pointToCharBox(mouseInputData.mouseX, mouseInputData.mouseY);
+                    TextBlockFromDocumentPoint tb = document.pointToCharBox(mouseInputData.mouseX, mouseInputData.mouseY);
                     if (tb != null && tb.charBox() != null) {
                         document.highlightMouseCharBox(tb.charBox());
                     }

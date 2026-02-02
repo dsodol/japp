@@ -211,10 +211,10 @@ public class BlockWithOwnHeight extends TextBlock {
     }
 
     @Override
-    public TextBlockFromScreenPoint pointToCharBox(int docX, int docY) {
+    public TextBlockFromDocumentPoint pointToCharBox(int docX, int docY) {
         // the point is in document space
         if (docY >= outerArea.top && docY <= outerArea.getBottom()) {
-            return new TextBlockFromScreenPoint(this, null);
+            return new TextBlockFromDocumentPoint(this, null);
         }
         return null;
     }
