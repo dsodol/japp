@@ -582,7 +582,9 @@ public class SoftPar extends BlockWithOwnHeight {
 
     @Override
     protected TextBlock onFocusReceivedFromDown(int targetX) {
-        return super.onFocusReceivedFromDown(targetX);
+        caretBox = findClosestCharBoxByX(physicalLines.size() - 1, targetX);
+        document.focusedSoftPar = this;
+        return this;
     }
 
 }

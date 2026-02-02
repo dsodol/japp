@@ -187,6 +187,21 @@ public class StructuralBlock extends BlockWithOwnHeight {
         }
     }
 
+    @Override
+    public void moveCaretUp(TextBlock requestingChild, int targetX) {
+        int index = findChildIndex((BlockWithOwnHeight) requestingChild);
+
+        for (int i = index - 1; i >= 0; i--) {
+            TextBlock child = children.get(i);
+            TextBlock focused = child.onFocusReceivedFromDown(targetX);
+            if (focused != null) return;
+        }
+
+        if (parent != null) {
+            parent.moveCaretUp(requestingChild, targetX);
+        }
+    }
+
     public void setShowBorder(boolean show) {
         showBorder = show;
         for (TextBlock child : children) {
@@ -261,6 +276,11 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
     @Override
     protected TextBlock onFocusReceivedFromDown(int targetX) {
-        return super.onFocusReceivedFromDown(targetX);
+        for (int i = children.size() - 1; i >= 0; i--) {
+            TextBlock child = children.get(i);
+            TextBlock focused = child.onFocusReceivedFromDown(targetX);
+            if (focused != null) return focused;
+        }
+        return null;
     }
 }
