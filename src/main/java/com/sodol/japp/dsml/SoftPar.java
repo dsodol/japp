@@ -511,17 +511,14 @@ public class SoftPar extends BlockWithOwnHeight {
 
     private void handleArrowUp() {
 
-/*
-        int index = caretBox.physicalLineIndex;
+        int index = caretBox.physicalLine.index;
         if (index > 0) {
-            index--;
-            caretBox = findClosestCharBoxByX(index, caretBox.absoluteX);
+            PhysicalLine line = physicalLines.get(index - 1);
+            caretBox = line.findClosestCharBoxByDocX(caretBox.getDocX());
         } else {
-            parent.moveCaretUp(this, caretBox.absoluteX);
+            parent.moveCaretUp(this, caretBox.getDocX());
         }
-*/
-
-
+        
     }
 
 /*

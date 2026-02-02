@@ -167,6 +167,8 @@ public class DsmlEditorBase extends DS_Canvas {
 
             if (e.keyCode == 32) {
                 doHighlightCharBox = true;
+                redraw();
+                return;
             }
 
             if (e.keyCode == SWT.PAGE_DOWN) {
@@ -352,6 +354,35 @@ public class DsmlEditorBase extends DS_Canvas {
         redraw();
     }
 
+    public MouseInputData getMouseCoords() {
+        MouseInputData result = new MouseInputData();
+        int[] screenPos = User32.GetPhysicalCursorPos();
+        if (screenPos != null) {
+            int[] clientPos = User32.ScreenToClient(handle, screenPos[0], screenPos[1]);
+            if (clientPos != null) {
+                int mouseX = clientPos[0];
+                int mouseY = clientPos[1];
+                result.mouseX = mouseX;
+                result.mouseY = mouseY;
+            }
+        }
+
+        return result;
+    }
+
+    public MouseInputData getDocMouseCoords() {
+        MouseInputData mouseInputData = getMouseCoords();
+        if (mouseInputData.mouseY < 0 || mouseInputData.mouseY > getPhysicalHeight()) {
+            return null;
+        }
+        if (mouseInputData.mouseX < 0 || mouseInputData.mouseX > getPhysicalWidth()) {
+            return null;
+        }
+        mouseInputData.mouseX += getScrollX();
+        mouseInputData.mouseY += getScrollY();
+        return mouseInputData;
+    }
+
     @Override
     public void paint() {
         super.paint();  // Fill background
@@ -369,27 +400,17 @@ public class DsmlEditorBase extends DS_Canvas {
 
             if (doHighlightCharBox) {
                 doHighlightCharBox = false;
-                int[] screenPos = User32.GetPhysicalCursorPos();
-                if (screenPos != null) {
-                    int[] clientPos = User32.ScreenToClient(handle, screenPos[0], screenPos[1]);
-                    if (clientPos != null) {
-                        int mouseX = clientPos[0];
-                        int mouseY = clientPos[1];
 
-                        int docX = mouseX + getScrollX();
-                        int docY = mouseY + getScrollY();
+                MouseInputData mouseInputData = getDocMouseCoords();
 
-                        TextBlockFromScreenPoint tb = document.pointToCharBox(docX, docY);
-                        if (tb != null && tb.charBox() != null) {
-                            document.highlightMouseCharBox(tb.charBox());
-                        }
+                if (mouseInputData != null) {
+                    TextBlockFromScreenPoint tb = document.pointToCharBox(mouseInputData.mouseX, mouseInputData.mouseY);
+                    if (tb != null && tb.charBox() != null) {
+                        document.highlightMouseCharBox(tb.charBox());
                     }
                 }
 
             }
-
-
-            //
 
 
         } catch (Exception e) {
