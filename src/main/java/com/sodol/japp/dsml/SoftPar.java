@@ -196,7 +196,7 @@ public class SoftPar extends BlockWithOwnHeight {
         text = sb.toString();
 
         sb2.insert(0, "Text run count: " + textRunCount + " | ");
-        log.trace(sb2.toString());
+        //log.trace(sb2.toString());
     }
 
     protected void calcCharBoxesWidths() {
@@ -308,8 +308,7 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     @Override
-    public RenderContext doCalcDimensions(RenderContext rc) {
-
+    public void calcClientAreaDimensions(RenderContext rc) {
         this.absoluteY = rc.y;
 
         width = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
@@ -366,7 +365,7 @@ public class SoftPar extends BlockWithOwnHeight {
         rc.y += this.height;
 
         return rc;
-    } // doCalcDimensions
+    }
 
     @Override
     void render(RenderContext rc) {

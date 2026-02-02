@@ -32,10 +32,9 @@ public class CodeBlock extends ContinuousSemanticBlock {
     }
 
     @Override
-    public RenderContext doCalcDimensions(RenderContext rc) {
-        super.doCalcDimensions(rc);
+    public void calcClientAreaDimensions(RenderContext rc) {
+        super.calcClientAreaDimensions(rc);
         width = minWidth;
-        return rc;
     }
 
     @Override

@@ -34,7 +34,6 @@ public class TextBlock {
     protected int minWidth;
 
     protected int width;
-    protected int height;
 
     protected Boolean wordWrapEnabled;
 

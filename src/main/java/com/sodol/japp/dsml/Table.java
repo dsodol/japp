@@ -12,14 +12,14 @@ import java.util.List;
 
 /**
  * A table block parsed from markdown.
- *
+ * <p>
  * Owns a list of TableColumn objects (column metadata) and TableRow children.
  * Coordinates a two-pass layout:
- *   1. calcMinWidth — determine per-column minimum widths from cell content
- *   2. doCalcDimensions — compute actual column widths, layout rows
- *
+ * 1. calcMinWidth — determine per-column minimum widths from cell content
+ * 2. doCalcDimensions — compute actual column widths, layout rows
+ * <p>
  * Draws grid lines (thin gray borders around all cells).
- *
+ * <p>
  * Extends StructuralBlock directly (not SemanticBlock).
  */
 public class Table extends StructuralBlock {
@@ -63,7 +63,8 @@ public class Table extends StructuralBlock {
     }
 
     @Override
-    public RenderContext doCalcDimensions(RenderContext rc) {
+    public void calcClientAreaDimensions(RenderContext rc) {
+/*
         this.absoluteY = rc.y;
 
         int availableWidth = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
@@ -91,6 +92,7 @@ public class Table extends StructuralBlock {
         rc.y += indents.bottom;
 
         return rc;
+*/
     }
 
     // --- Rendering ---

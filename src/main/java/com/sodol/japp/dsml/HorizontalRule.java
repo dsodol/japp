@@ -5,10 +5,10 @@ import com.sodol.japp.ui.IDrawingSurface;
 
 /**
  * A horizontal rule parsed from markdown (---, ***, ___).
- *
+ * <p>
  * Renders as a 1px gray line across the available width
  * with paragraph-equivalent vertical spacing.
- *
+ * <p>
  * No children, no text content.
  */
 public class HorizontalRule extends StructuralBlock {
@@ -29,28 +29,21 @@ public class HorizontalRule extends StructuralBlock {
     }
 
     @Override
-    public RenderContext doCalcDimensions(RenderContext rc) {
-        this.absoluteY = rc.y;
+    public void calcClientAreaDimensions(RenderContext rc) {
 
-        width = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
-        height = indents.top + LINE_THICKNESS + indents.bottom;
-        rc.y += height;
-        return rc;
+        width = rc.clientArea.getWidth();
+        rc.clientArea.setHeight(LINE_THICKNESS);
+
     }
 
     @Override
     void render(RenderContext rc) {
         IDrawingSurface canvas = getDocument().getDrawingSurface();
 
-        int x = rc.x;
-        if (!rc.leftIndent.isEmpty()) {
-            x += rc.leftIndent.peek();
-        }
+        int x = rc.clientArea.getLeft();
 
-        int lineY = rc.y + indents.top;
+        int lineY = rc.clientArea.top;
         canvas.fillRect(x, lineY, width, LINE_THICKNESS, LINE_COLOR);
-
-        rc.y += height;
     }
 
     @Override

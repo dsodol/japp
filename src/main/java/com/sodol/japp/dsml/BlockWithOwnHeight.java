@@ -5,7 +5,10 @@ import com.sodol.japp.ui.IDrawingSurface;
 
 public class BlockWithOwnHeight extends TextBlock {
 
-    protected int absoluteY;
+    private int absoluteY;
+    private int height;
+
+    protected ClientArea clientArea = new ClientArea();
 
     protected int backgroundColor = GDI32.CLR_INVALID;
 
@@ -133,5 +136,51 @@ public class BlockWithOwnHeight extends TextBlock {
         canvas.fillRect(x, y, w, h, backgroundColor);
     }
 
+    public void calcClientAreaDimensions(RenderContext rc) {
 
+    }
+
+    @Override
+    public RenderContext doCalcDimensions(RenderContext rc) {
+        //this.absoluteY = rc.y;
+
+        // that's the available width as specified by the parent
+        int w = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
+
+        if (w < minWidth) {
+            w = minWidth;
+        }
+
+        this.width = w;
+
+        //this.height = 0;
+
+        int leftIndent = getEffectiveLeftIndent();
+        int rightIndent = getEffectiveRightIndent();
+
+        rc.pushLeft(leftIndent + contentIndents.left);
+        rc.pushRight(rightIndent + contentIndents.right);
+
+        rc.y += getEffectiveTopIndent();
+        this.height += getEffectiveTopIndent();
+
+        clientArea.setLeft(rc.leftIndent.peek());
+        clientArea.setRight(rc.rightIndent.peek());
+        clientArea.setTop(rc.y);
+        clientArea.setActualHeight(0);
+        clientArea.setActualWidth(0);
+
+        calcClientAreaDimensions(rc);
+
+        this.height += clientArea.getActualHeight();
+        rc.y += clientArea.getActualHeight();
+
+        this.height += getEffectiveBottomIndent();
+        rc.y += getEffectiveBottomIndent();
+
+        rc.leftIndent.pop();
+        rc.rightIndent.pop();
+
+        return rc;
+    }
 }

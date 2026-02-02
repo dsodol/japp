@@ -11,11 +11,11 @@ import java.util.List;
 
 /**
  * A row in a table. Contains TableCell children laid out horizontally.
- *
+ * <p>
  * This is the first block type in DSML that positions children along the X axis
  * rather than stacking vertically. Each cell gets its own RenderContext copy
  * so cells don't interfere with each other's Y tracking.
- *
+ * <p>
  * Extends StructuralBlock directly (not SemanticBlock).
  */
 public class TableRow extends StructuralBlock {
@@ -55,8 +55,9 @@ public class TableRow extends StructuralBlock {
     }
 
     @Override
-    public RenderContext doCalcDimensions(RenderContext rc) {
-        this.absoluteY = rc.y;
+    public void calcClientAreaDimensions(RenderContext rc) {
+/*
+        super.calcClientAreaDimensions(rc);
 
         Table table = (Table) parent;
         List<TableColumn> columns = table.getColumns();
@@ -92,12 +93,13 @@ public class TableRow extends StructuralBlock {
             cell.height = this.height;
         }
 
-        rc.y += this.height;
-        return rc;
+*/
+
     }
 
     @Override
     void render(RenderContext rc) {
+/*
         Table table = (Table) parent;
         List<TableColumn> columns = table.getColumns();
         int borderW = table.getBorderLineWidth();
@@ -126,6 +128,7 @@ public class TableRow extends StructuralBlock {
         }
 
         rc.y += this.height;
+*/
     }
 
     @Override

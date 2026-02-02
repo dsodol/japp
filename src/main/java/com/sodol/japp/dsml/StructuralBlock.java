@@ -49,41 +49,11 @@ public class StructuralBlock extends BlockWithOwnHeight {
     }
 
     @Override
-    public RenderContext doCalcDimensions(RenderContext rc) {
-        this.absoluteY = rc.y;
-
-        // that's the available width as specified by the parent
-        int w = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
-
-        if (w < minWidth) {
-            w = minWidth;
-        }
-
-        this.width = w;
-
-        this.height = 0;
-
-        int leftIndent = getEffectiveLeftIndent();
-        int rightIndent = getEffectiveRightIndent();
-
-        rc.pushLeft(leftIndent + contentIndents.left);
-        rc.pushRight(rightIndent + contentIndents.right);
-
-        rc.y += getEffectiveTopIndent();
-        this.height += getEffectiveTopIndent();
-
+    public void calcClientAreaDimensions(RenderContext rc) {
         for (BlockWithOwnHeight child : children) {
             child.doCalcDimensions(rc);
             height += child.getHeight();
         }
-
-        this.height += getEffectiveBottomIndent();
-        rc.y += getEffectiveBottomIndent();
-
-        rc.leftIndent.pop();
-        rc.rightIndent.pop();
-
-        return rc;
     }
 
     @Override
