@@ -161,7 +161,31 @@ public class DsmlEditorBase extends DS_Canvas {
             if (contentChanged) {
                 calcDimensions();
             }
+            ensureCaretVisible();
             resetCaretBlink();
+        }
+    }
+
+    private void ensureCaretVisible() {
+        if (document == null || document.focusedSoftPar == null) {
+            return;
+        }
+
+        SoftPar sp = document.focusedSoftPar;
+        if (sp.caretBox == null) {
+            return;
+        }
+
+        int caretTop = sp.caretBox.absoluteY;
+        int caretBottom = caretTop + sp.physicalLines.get(sp.caretBox.physicalLineIndex).height;
+
+        int scrollY = getScrollY();
+        int viewportHeight = getPhysicalHeight();
+
+        if (caretTop < scrollY) {
+            setScrollY(caretTop);
+        } else if (caretBottom > scrollY + viewportHeight) {
+            setScrollY(caretBottom - viewportHeight);
         }
     }
 
