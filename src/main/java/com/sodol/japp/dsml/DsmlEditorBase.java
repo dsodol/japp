@@ -241,7 +241,7 @@ public class DsmlEditorBase extends DS_Canvas {
     }
 
     private void ensureCaretVisible() {
-/*
+
         if (document == null || document.focusedSoftPar == null) {
             return;
         }
@@ -251,8 +251,8 @@ public class DsmlEditorBase extends DS_Canvas {
             return;
         }
 
-        int caretTop = sp.caretBox.absoluteY;
-        int caretBottom = caretTop + sp.physicalLines.get(sp.caretBox.physicalLineIndex).height;
+        int caretTop = sp.caretBox.getDocY();
+        int caretBottom = caretTop + sp.caretBox.getPhysicalLine().height;
 
         int scrollY = getScrollY();
         int viewportHeight = getPhysicalHeight();
@@ -262,7 +262,7 @@ public class DsmlEditorBase extends DS_Canvas {
         } else if (caretBottom > scrollY + viewportHeight) {
             setScrollY(caretBottom - viewportHeight);
         }
-*/
+
     }
 
     private void onFocusIn() {

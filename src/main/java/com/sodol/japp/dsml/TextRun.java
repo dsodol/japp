@@ -198,6 +198,10 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
             return getSoftPar().renderClientArea.getTop() + physicalLine.y;
         }
 
+        public int getDocY() {
+            return getSoftPar().clientArea.getTop() + physicalLine.y;
+        }
+
         public void render(boolean drawBackground, int bgColor) {
             IDrawingSurface surface = getTextRun().getDocument().getDrawingSurface();
             int drawX = getDrawX();
