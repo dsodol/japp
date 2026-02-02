@@ -66,4 +66,8 @@ public class ClientArea {
                 ", actualHeight=" + actualHeight +
                 '}';
     }
+
+    public int getBottom() {
+        return top + actualHeight - 1;
+    }
 }

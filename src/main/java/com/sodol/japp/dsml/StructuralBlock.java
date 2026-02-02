@@ -71,6 +71,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
     @Override
     public void renderClientArea() {
+
         for (BlockWithOwnHeight child : children) {
             child.render();
         }

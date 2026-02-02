@@ -178,6 +178,14 @@ public class BlockWithOwnHeight extends TextBlock {
         renderClientArea.top = clientArea.top - scrollY;
         renderClientArea.actualHeight = clientArea.actualHeight;
 
+        if (renderClientArea.getBottom() < 0) {
+            return;
+        }
+
+        if (renderClientArea.getTop() > document.drawingSurface.getPhysicalHeight()) {
+            return;
+        }
+
         if (backgroundColor != GDI32.CLR_INVALID) {
             fillBlockBackground();
         }
