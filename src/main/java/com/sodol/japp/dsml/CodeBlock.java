@@ -37,23 +37,16 @@ public class CodeBlock extends ContinuousSemanticBlock {
     }
 
     @Override
-    public boolean render() {
-        return true;
-
-/*
-        int y = rc.y + getEffectiveTopIndent();
-
-        super.render();
-
-        int x = rc.leftIndent.peek() + getEffectiveLeftIndent();
-        int w = this.clientArea.getActualWidth();
-        int h = this.clientArea.getActualHeight();
+    public boolean renderClientArea() {
+        boolean result = super.renderClientArea();
 
         IDrawingSurface canvas = getDocument().getDrawingSurface();
-        //canvas.fillRect(x, y, w, h, );
-        canvas.drawRect(x, y, w + 1, h + 5, 1, GDI32.RGB(100, 100, 100));
-*/
+        canvas.drawRect(
+                renderClientArea.getLeft(), renderClientArea.getTop(),
+                clientArea.getActualWidth(), renderClientArea.getActualHeight(),
+                1, GDI32.RGB(100, 100, 100));
 
+        return result;
     }
 
 }

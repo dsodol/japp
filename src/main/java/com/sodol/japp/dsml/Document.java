@@ -40,6 +40,10 @@ public class Document extends StructuredSemanticBlock {
     protected boolean highlightMousePosition;
     protected boolean showEols;
 
+    
+    protected TextRun.CharBox selectionStart;
+    protected TextRun.CharBox selectionEnd;
+
     /**
      * Single highlight result — the CharBox under the mouse. Cleared before each processMouseInput traversal.
      */

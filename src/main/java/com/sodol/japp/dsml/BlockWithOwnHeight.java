@@ -21,6 +21,7 @@ public class BlockWithOwnHeight extends TextBlock {
     protected Indents indents = new Indents();
     protected Indents contentIndents = new Indents();
 
+    protected boolean inSelection;
 
     public BlockWithOwnHeight(TextBlock parent) {
         super(parent);
