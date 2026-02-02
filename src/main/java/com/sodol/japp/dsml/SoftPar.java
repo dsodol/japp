@@ -49,6 +49,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
         protected int index;
 
+        // relative to the client area top
         protected int y;
 
         protected int absoluteX;
@@ -106,7 +107,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
             int x = clientArea.getLeft();
 
-            for (int i = 1; i < size(); i++) {
+            for (int i = 0; i < size(); i++) {
                 TextRun.CharBox charBox = get(i);
                 if (docX < x + charBox.width) {
                     return charBox;
@@ -347,7 +348,7 @@ public class SoftPar extends BlockWithOwnHeight {
         /////////
 
         int lineAbsoluteX = clientArea.getLeft();
-        int lineY = clientArea.top;
+        int lineY = 0;
         for (int i = 0; i < physicalLines.size(); i++) {
             PhysicalLine line = physicalLines.get(i);
             line.y = lineY;
@@ -384,11 +385,11 @@ public class SoftPar extends BlockWithOwnHeight {
 
             for (int i = 0; i < line.size(); i++) {
                 TextRun.CharBox charBox = line.get(i);
-                charBox.render(surface, x, y, false, 0);
+                charBox.render(surface, x, y + line.y, false, 0);
                 x += charBox.width;
             }
 
-            y += line.height;
+            //y += line.height;
         }
 
     }
@@ -429,7 +430,7 @@ public class SoftPar extends BlockWithOwnHeight {
         if (line != null) {
             TextRun.CharBox box = line.findCharBoxByDocX(docX);
             if (box != null) {
-                new TextBlockFromScreenPoint(this, box);
+                return new TextBlockFromScreenPoint(this, box);
             }
         }
 

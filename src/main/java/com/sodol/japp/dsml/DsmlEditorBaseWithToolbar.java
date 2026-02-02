@@ -11,6 +11,7 @@ import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Label;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,6 +46,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
     protected DsmlEditorBase editor;
 
     Button borderCheckbox;
+    Label coordsLabel;
 
     /**
      * Padding on each side of line numbers
@@ -129,6 +131,10 @@ public class DsmlEditorBaseWithToolbar extends Composite {
             }
         });
 
+        // Mouse screen coordinates display
+        coordsLabel = new Label(toolbar.getSectionRight().getComposite(), SWT.NONE);
+        coordsLabel.setText("");
+
         toolbar.requestLayout();
 
         // 2. Content area (gutter + editor side by side)
@@ -151,10 +157,17 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         editor = new DsmlEditorBase(contentArea, SWT.BORDER, defaultFont, dpiScaleX, dpiScaleY);
         editor.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        // Mouse move: when highlight is on, recalc with mouse coords and repaint
-        // Use WinAPI for physical pixel coords matching GDI rendering.
-
-        // IT MUST BE IN THE EDITOR BASE
+        // Mouse move: update editor-relative coords in toolbar
+        editor.addListener(SWT.MouseMove, e -> {
+            int[] screenPos = User32.GetPhysicalCursorPos();
+            if (screenPos != null) {
+                int[] clientPos = User32.ScreenToClient(editor.handle, screenPos[0], screenPos[1]);
+                if (clientPos != null) {
+                    coordsLabel.setText("X: " + clientPos[0] + "  Y: " + clientPos[1]);
+                    toolbar.layout(true, true);
+                }
+            }
+        });
 
 /*
         editor.addListener(SWT.MouseMove, e -> {

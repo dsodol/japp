@@ -69,6 +69,8 @@ public class DsmlEditorBase extends DS_Canvas {
 
     protected boolean doHighlightCharBox = false;
 
+    protected boolean useCaret = false;
+
     public DsmlEditorBase(Composite parent, int style, FontStyle defaultFont) {
         super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);
         init();
@@ -128,7 +130,9 @@ public class DsmlEditorBase extends DS_Canvas {
                     if (document != null) {
                         document.caretVisible = !document.caretVisible;
                     }
-                    redraw();
+                    if (useCaret) {
+                        redraw();
+                    }
                     getDisplay().timerExec(CARET_BLINK_MS, this);
                 }
             }
