@@ -306,7 +306,7 @@ public class Document extends StructuredSemanticBlock {
             List<BlockWithOwnHeight> childList = getChildren();
 
             for (int i = 0; i < childList.size(); i++) {
-                int h = childList.get(i).getHeight();
+                int h = childList.get(i).outerArea.getHeight();
                 if (y + h > drawingSurface.getScrollY()) {
                     startIndex = i;
                     break;

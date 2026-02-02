@@ -34,7 +34,7 @@ public class CodeBlock extends ContinuousSemanticBlock {
     @Override
     public void calcClientAreaDimensions(RenderContext rc) {
         super.calcClientAreaDimensions(rc);
-        width = minWidth;
+        clientArea.setActualWidth(minWidth);
     }
 
     @Override
@@ -45,8 +45,8 @@ public class CodeBlock extends ContinuousSemanticBlock {
         super.render(rc);
 
         int x = rc.leftIndent.peek() + getEffectiveLeftIndent();
-        int w = this.width;
-        int h = this.getHeight() - getEffectiveTopIndent() - getEffectiveBottomIndent();
+        int w = this.clientArea.getActualWidth();
+        int h = this.clientArea.getActualHeight();
 
         IDrawingSurface canvas = getDocument().getDrawingSurface();
         //canvas.fillRect(x, y, w, h, );

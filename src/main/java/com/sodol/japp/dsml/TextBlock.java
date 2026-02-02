@@ -33,7 +33,7 @@ public class TextBlock {
 
     protected int minWidth;
 
-    protected int width;
+    //protected int width;
 
     protected Boolean wordWrapEnabled;
 
@@ -72,10 +72,6 @@ public class TextBlock {
 
     public String generateId() {
         return getDocument().generateId();
-    }
-
-    public int getHeight() {
-        return height;
     }
 
     public Map<String, String> getAttributes() {
@@ -173,10 +169,6 @@ public class TextBlock {
 
     void render(RenderContext rc) {
 
-    }
-
-    public int getWidth() {
-        return width;
     }
 
     protected void calcMinWidth(RenderContext rc) {

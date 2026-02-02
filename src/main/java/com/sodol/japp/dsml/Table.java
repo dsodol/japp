@@ -124,7 +124,7 @@ public class Table extends StructuralBlock {
             // Header background
             if (row.isHeaderRow()) {
                 canvas.fillRect(startX + BORDER_LINE_WIDTH, rc.y,
-                        tableWidth - 2 * BORDER_LINE_WIDTH, row.getHeight(),
+                        tableWidth - 2 * BORDER_LINE_WIDTH, row.getOuterArea().getHeight(),
                         HEADER_BG_COLOR);
             }
 

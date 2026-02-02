@@ -31,8 +31,8 @@ public class HorizontalRule extends StructuralBlock {
     @Override
     public void calcClientAreaDimensions(RenderContext rc) {
 
-        width = rc.clientArea.getWidth();
-        rc.clientArea.setHeight(LINE_THICKNESS);
+        clientArea.setActualWidth(clientArea.getAvailableWidth());
+        clientArea.setActualHeight(LINE_THICKNESS);
 
     }
 
@@ -40,10 +40,10 @@ public class HorizontalRule extends StructuralBlock {
     void render(RenderContext rc) {
         IDrawingSurface canvas = getDocument().getDrawingSurface();
 
-        int x = rc.clientArea.getLeft();
+        int x = clientArea.getLeft();
 
-        int lineY = rc.clientArea.top;
-        canvas.fillRect(x, lineY, width, LINE_THICKNESS, LINE_COLOR);
+        int lineY = clientArea.getTop();
+        canvas.fillRect(x, lineY, clientArea.getActualWidth(), LINE_THICKNESS, LINE_COLOR);
     }
 
     @Override

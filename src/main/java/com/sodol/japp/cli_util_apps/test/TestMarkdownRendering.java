@@ -73,7 +73,7 @@ public class TestMarkdownRendering {
         doc.setShowBorder(false);
         doc.calcDimensions();
 
-        int docHeight = doc.getHeight();
+        int docHeight = doc.getOuterArea().getHeight();
         log.info("Document height: {} px", docHeight);
 
         if (docHeight <= 0) {

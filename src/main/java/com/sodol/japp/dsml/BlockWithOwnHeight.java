@@ -5,10 +5,12 @@ import com.sodol.japp.ui.IDrawingSurface;
 
 public class BlockWithOwnHeight extends TextBlock {
 
-    private int absoluteY;
-    private int height;
+    //private int absoluteY;
+    //private int height;
 
-    protected ClientArea clientArea = new ClientArea();
+    protected final OuterArea outerArea = new OuterArea();
+
+    protected final ClientArea clientArea = new ClientArea();
 
     protected int backgroundColor = GDI32.CLR_INVALID;
 
@@ -79,22 +81,13 @@ public class BlockWithOwnHeight extends TextBlock {
     }
 
     public void drawBlockBorder(RenderContext rc) {
-        //int x = offsetX - scrollX;
-        //int y = offsetY - scrollY;
-
-
-        int x = rc.x;
-
-        if (!rc.leftIndent.isEmpty()) {
-            x += rc.leftIndent.peek();
-        }
-
-        int y = rc.y;
-
-        int w = this.getWidth();
-        int h = this.getHeight();
 
         IDrawingSurface canvas = this.getDocument().getDrawingSurface();
+
+        int x = outerArea.left;
+        int y = outerArea.top;
+        int w = outerArea.getWidth();
+        int h = outerArea.getHeight();
 
         String label = this.getClass().getSimpleName();
         //int labelHeight = getDocument().getDrawingSurface().getOrCreateFontRef(this.getLogicalFontData()).getCellHeight();
@@ -126,11 +119,11 @@ public class BlockWithOwnHeight extends TextBlock {
 
 
     public void fillBlockBackground(RenderContext rc) {
-        int x = rc.x + getEffectiveLeftIndent();
+        int x = clientArea.getLeft();
 
-        int y = rc.y + getEffectiveTopIndent();
-        int w = this.getWidth();
-        int h = this.getHeight();
+        int y = clientArea.getTop();
+        int w = this.clientArea.getAvailableWidth();
+        int h = this.clientArea.getActualHeight();
 
         IDrawingSurface canvas = this.getDocument().getDrawingSurface();
         canvas.fillRect(x, y, w, h, backgroundColor);
@@ -142,7 +135,7 @@ public class BlockWithOwnHeight extends TextBlock {
 
     @Override
     public RenderContext doCalcDimensions(RenderContext rc) {
-        //this.absoluteY = rc.y;
+        outerArea.top = rc.y;
 
         // that's the available width as specified by the parent
         int w = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
@@ -151,7 +144,7 @@ public class BlockWithOwnHeight extends TextBlock {
             w = minWidth;
         }
 
-        this.width = w;
+        outerArea.setWidth(w);
 
         //this.height = 0;
 
@@ -162,7 +155,7 @@ public class BlockWithOwnHeight extends TextBlock {
         rc.pushRight(rightIndent + contentIndents.right);
 
         rc.y += getEffectiveTopIndent();
-        this.height += getEffectiveTopIndent();
+        this.outerArea.height += getEffectiveTopIndent();
 
         clientArea.setLeft(rc.leftIndent.peek());
         clientArea.setRight(rc.rightIndent.peek());
@@ -172,15 +165,43 @@ public class BlockWithOwnHeight extends TextBlock {
 
         calcClientAreaDimensions(rc);
 
-        this.height += clientArea.getActualHeight();
+        this.outerArea.height += clientArea.getActualHeight();
         rc.y += clientArea.getActualHeight();
 
-        this.height += getEffectiveBottomIndent();
+        this.outerArea.height += getEffectiveBottomIndent();
         rc.y += getEffectiveBottomIndent();
 
         rc.leftIndent.pop();
         rc.rightIndent.pop();
 
         return rc;
+    }
+
+    public void renderClientArea(RenderContext rc) {
+    }
+
+    @Override
+    void render(RenderContext rc) {
+        if (backgroundColor != GDI32.CLR_INVALID) {
+            fillBlockBackground(rc);
+        }
+
+        if (showBorder) {
+            drawBlockBorder(rc);
+        }
+
+        renderClientArea(rc);
+    }
+
+    public ClientArea getClientArea() {
+        return clientArea;
+    }
+
+    public int getBackgroundColor() {
+        return backgroundColor;
+    }
+
+    public OuterArea getOuterArea() {
+        return outerArea;
     }
 }

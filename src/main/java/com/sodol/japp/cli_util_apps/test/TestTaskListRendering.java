@@ -74,7 +74,7 @@ public class TestTaskListRendering {
         doc.setShowBorder(false);
         doc.calcDimensions();
 
-        int docHeight = doc.getHeight();
+        int docHeight = doc.getOuterArea().getHeight();
         log.info("Document height: {} px", docHeight);
 
         // Pass 2: render

@@ -52,48 +52,27 @@ public class StructuralBlock extends BlockWithOwnHeight {
     public void calcClientAreaDimensions(RenderContext rc) {
         for (BlockWithOwnHeight child : children) {
             child.doCalcDimensions(rc);
-            height += child.getHeight();
+            clientArea.actualHeight += child.outerArea.getHeight();
+        }
+    }
+
+    @Override
+    public void renderClientArea(RenderContext rc) {
+        for (BlockWithOwnHeight child : children) {
+            child.render(rc);
         }
     }
 
     @Override
     public void processMouseInput(MouseInputData inputData) {
+/*
         if (inputData.mouseY < absoluteY || inputData.mouseY >= absoluteY + height) {
             return;
         }
         for (TextBlock child : children) {
             child.processMouseInput(inputData);
         }
-    }
-
-    @Override
-    void render(RenderContext rc) {
-
-        if (backgroundColor != GDI32.CLR_INVALID) {
-            fillBlockBackground(rc);
-        }
-
-        if (showBorder) {
-            drawBlockBorder(rc);
-        }
-
-        int leftIndent = getEffectiveLeftIndent();
-        int rightIndent = getEffectiveRightIndent();
-
-        rc.pushLeft(leftIndent + contentIndents.left);
-        rc.pushRight(rightIndent + contentIndents.right);
-
-        rc.y += getEffectiveTopIndent();
-
-        for (TextBlock child : children) {
-            child.render(rc);
-        }
-
-        rc.y += getEffectiveBottomIndent();
-
-        rc.leftIndent.pop();
-        rc.rightIndent.pop();
-
+*/
     }
 
 
@@ -186,8 +165,8 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
     @Override
     public TextBlockFromScreenPoint pointToCharBox(int docX, int docY) {
-        log.trace("pointToCharBox: {} docX={} docY={} absoluteY={} height={}", getClass().getSimpleName(), docX, docY, absoluteY, height);
-        if (docY < absoluteY || docY >= absoluteY + height) {
+        log.trace("pointToCharBox: {} docX={} docY={} absoluteY={} height={}", getClass().getSimpleName(), docX, docY, outerArea.getTop(), outerArea.getHeight());
+        if (docY < outerArea.top || docY >= outerArea.getBottom()) {
             log.trace("pointToCharBox: {} OUT OF BOUNDS", getClass().getSimpleName());
             return null;
         }
@@ -207,7 +186,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
     public int findChildIndex(BlockWithOwnHeight targetChild) {
 
-        int y = targetChild.absoluteY + 1;
+        int y = targetChild.outerArea.getTop() + 1;
 
         int lo = 0;
         int hi = children.size() - 1;
@@ -216,9 +195,9 @@ public class StructuralBlock extends BlockWithOwnHeight {
             int mid = (lo + hi) >>> 1;
             BlockWithOwnHeight child = (BlockWithOwnHeight) children.get(mid);
 
-            if (y < child.absoluteY) {
+            if (y < child.outerArea.getTop()) {
                 hi = mid - 1;
-            } else if (y >= child.absoluteY + child.height) {
+            } else if (y >= child.outerArea.getBottom()) {
                 lo = mid + 1;
             } else {
                 return mid;
@@ -236,9 +215,9 @@ public class StructuralBlock extends BlockWithOwnHeight {
             int mid = (lo + hi) >>> 1;
             BlockWithOwnHeight child = (BlockWithOwnHeight) children.get(mid);
 
-            if (y < child.absoluteY) {
+            if (y < child.outerArea.getTop()) {
                 hi = mid - 1;
-            } else if (y >= child.absoluteY + child.height) {
+            } else if (y >= child.outerArea.getBottom()) {
                 lo = mid + 1;
             } else {
                 return child;

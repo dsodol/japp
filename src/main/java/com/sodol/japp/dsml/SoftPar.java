@@ -266,10 +266,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
         if (getWordWrapEnabled()) {
 
-            int availableWidth = width;
-            if (showBorder) {
-                availableWidth -= getBorderW();
-            }
+            int availableWidth = clientArea.getAvailableWidth();
 
             UnbreakableSegment segment = unbreakableSegments.get(0);
             TextRun.CharBox firstCharBoxInLine = segment.firstCharBox;
@@ -309,22 +306,6 @@ public class SoftPar extends BlockWithOwnHeight {
 
     @Override
     public void calcClientAreaDimensions(RenderContext rc) {
-        this.absoluteY = rc.y;
-
-        width = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
-
-        if (width < minWidth) {
-            width = minWidth;
-        }
-
-        ///// min height
-
-        height = 0;
-
-        if (showBorder) {
-            height += getBorderH();
-        }
-
         ////////////////////////////
 
         physicalLines.clear();
@@ -338,8 +319,8 @@ public class SoftPar extends BlockWithOwnHeight {
 
         /////////
 
-        int lineAbsoluteX = rc.leftIndent.peek() + getEffectiveLeftIndent();
-        int lineY = absoluteY + getEffectiveTopIndent();
+        int lineAbsoluteX = clientArea.getLeft();
+        int lineY = clientArea.top;
         for (int i = 0; i < physicalLines.size(); i++) {
             PhysicalLine line = physicalLines.get(i);
             line.y = lineY;
@@ -349,7 +330,7 @@ public class SoftPar extends BlockWithOwnHeight {
             line.complete();
 
             lineY += line.height;
-            height += line.height;
+            clientArea.actualHeight += line.height;
         }
 
         if (lastCharBox.prev != null) {
@@ -362,31 +343,18 @@ public class SoftPar extends BlockWithOwnHeight {
         PhysicalLine lastLine = physicalLines.get(physicalLines.size() - 1);
         lastCharBox.absoluteY = lastLine.y;
 
-        rc.y += this.height;
-
-        return rc;
     }
 
     @Override
-    void render(RenderContext rc) {
+    public void renderClientArea(RenderContext rc) {
 
-        if (showBorder) {
-            drawBlockBorder(rc);
-        }
+        IDrawingSurface surface = getDocument().getDrawingSurface();
 
-        int y = rc.y + getEffectiveTopIndent();
-
-        IDrawingSurface surface = getDocument().drawingSurface;
-
-        int startX = rc.x + getEffectiveLeftIndent();
-        if (!rc.leftIndent.isEmpty()) {
-            startX += rc.leftIndent.peek();
-        }
-
+        int y = clientArea.getTop();
 
         for (PhysicalLine line : physicalLines) {
 
-            int x = startX;
+            int x = clientArea.getLeft();
 
             for (int i = 0; i < line.size(); i++) {
                 TextRun.CharBox charBox = line.get(i);
@@ -397,13 +365,14 @@ public class SoftPar extends BlockWithOwnHeight {
             y += line.height;
         }
 
-        rc.y += this.height;
     }
 
     @Override
     public TextBlockFromScreenPoint pointToCharBox(int docX, int docY) {
+/*
         log.trace("SoftPar.pointToCharBox: docX={} docY={} absoluteY={} height={} lines={}",
                 docX, docY, absoluteY, height, physicalLines.size());
+*/
 
         // Level 1: binary search for physical line by Y (line.y is document-space)
         int lo = 0;

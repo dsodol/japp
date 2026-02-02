@@ -15,10 +15,10 @@ public class Blockquote extends StructuredSemanticBlock {
     @Override
     void render(RenderContext rc) {
 
-        int x = rc.leftIndent.peek();
-        int y = rc.y;
+        int x = clientArea.getLeft();
+        int y = clientArea.getTop();
         int w = getFontRef().getTextWidth("a");
-        int h = height;
+        int h = clientArea.getActualHeight();
 
         getDocument().getDrawingSurface().fillRect(x, y, w, h, GDI32.RGB(200, 200, 200));
 
