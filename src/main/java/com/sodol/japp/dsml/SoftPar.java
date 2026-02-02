@@ -59,6 +59,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
         protected int y;
 
+        protected int absoluteX;
 
         protected int height;
 
@@ -94,12 +95,16 @@ public class SoftPar extends BlockWithOwnHeight {
 
             TextRun.CharBox charBox = get(0);
             processBoxOnComplete(null, charBox);
+            charBox.absoluteX = absoluteX + charBox.x;
+            charBox.absoluteY = y;
 
             for (int i = 1; i < size(); i++) {
                 charBox = get(i);
                 TextRun.CharBox prevCharBox = charBox.prev;
                 processBoxOnComplete(prevCharBox, charBox);
                 charBox.physicalLineIndex = index;
+                charBox.absoluteX = absoluteX + charBox.x;
+                charBox.absoluteY = y;
             }
 
         }
@@ -334,10 +339,12 @@ public class SoftPar extends BlockWithOwnHeight {
 
         /////////
 
+        int lineAbsoluteX = rc.leftIndent.peek() + getEffectiveLeftIndent();
         int lineY = absoluteY + getEffectiveTopIndent();
         for (int i = 0; i < physicalLines.size(); i++) {
             PhysicalLine line = physicalLines.get(i);
             line.y = lineY;
+            line.absoluteX = lineAbsoluteX;
             line.index = i;
 
             line.complete();
@@ -345,6 +352,16 @@ public class SoftPar extends BlockWithOwnHeight {
             lineY += line.height;
             height += line.height;
         }
+
+        if (lastCharBox.prev != null) {
+            lastCharBox.x = lastCharBox.prev.x + lastCharBox.prev.width;
+        } else {
+            lastCharBox.x = 0;
+        }
+
+        lastCharBox.absoluteX = lineAbsoluteX + lastCharBox.x;
+        PhysicalLine lastLine = physicalLines.get(physicalLines.size() - 1);
+        lastCharBox.absoluteY = lastLine.y;
 
         rc.y += this.height;
 
@@ -517,5 +534,34 @@ public class SoftPar extends BlockWithOwnHeight {
     private void handleArrowUp() {
     }
 
+    TextRun.CharBox findClosestCharBoxByX(int physicalLineIndex, int targetAbsoluteX) {
+        PhysicalLine line = physicalLines.get(physicalLineIndex);
+
+        int lo = 0;
+        int hi = line.size() - 1;
+
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            TextRun.CharBox box = line.get(mid);
+
+            if (targetAbsoluteX < box.absoluteX) {
+                hi = mid - 1;
+            } else if (targetAbsoluteX >= box.absoluteX + box.width) {
+                lo = mid + 1;
+            } else {
+                return box;
+            }
+        }
+
+        if (targetAbsoluteX < line.get(0).absoluteX) {
+            return line.get(0);
+        }
+
+        if (physicalLineIndex == physicalLines.size() - 1) {
+            return lastCharBox;
+        }
+
+        return line.get(line.size() - 1);
+    }
 
 }

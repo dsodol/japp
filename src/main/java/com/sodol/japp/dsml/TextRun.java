@@ -172,6 +172,8 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         protected CharBox next;
 
         protected int physicalLineIndex;
+        protected int absoluteX;
+        protected int absoluteY;
         protected int yOffset;
         protected int backgroundColor = -1;
 
