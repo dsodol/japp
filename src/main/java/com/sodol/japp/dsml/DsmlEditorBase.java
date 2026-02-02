@@ -111,6 +111,9 @@ public class DsmlEditorBase extends DS_Canvas {
         // Setup caret blink timer
         setupCaretBlink();
 
+        // Mouse click: place caret at clicked position
+        addListener(SWT.MouseDown, e -> onMouseDown(e));
+
         // Resize listener - recalculate dimensions when viewport changes
         addListener(SWT.Resize, e -> {
             calcDimensions();
@@ -160,6 +163,27 @@ public class DsmlEditorBase extends DS_Canvas {
         calcDimensions();
         document.onFocusReceived();
         redraw();
+    }
+
+    private void onMouseDown(Event e) {
+        if (document == null) return;
+
+        int[] screenPos = User32.GetPhysicalCursorPos();
+        if (screenPos == null) return;
+
+        int[] clientPos = User32.ScreenToClient(handle, screenPos[0], screenPos[1]);
+        if (clientPos == null) return;
+
+        int docX = clientPos[0] + getScrollX();
+        int docY = clientPos[1] + getScrollY();
+
+        TextBlockFromScreenPoint hit = document.pointToCharBox(docX, docY);
+        if (hit != null && hit.charBox() != null) {
+            SoftPar targetSp = (SoftPar) hit.textBlock();
+            targetSp.caretBox = hit.charBox();
+            document.focusedSoftPar = targetSp;
+            resetCaretBlink();
+        }
     }
 
     private void onKeyDown(Event e) {
