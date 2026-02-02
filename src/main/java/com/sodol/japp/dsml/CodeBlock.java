@@ -2,7 +2,6 @@ package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.IDrawingSurface;
-import com.sodol.japp.ui.FontStyle;
 
 public class CodeBlock extends ContinuousSemanticBlock {
 
@@ -32,17 +31,18 @@ public class CodeBlock extends ContinuousSemanticBlock {
     }
 
     @Override
-    public void calcClientAreaDimensions(RenderContext rc) {
-        super.calcClientAreaDimensions(rc);
+    public void calcContentAreaDimensions() {
+        super.calcContentAreaDimensions();
         clientArea.setActualWidth(minWidth);
     }
 
     @Override
-    void render(RenderContext rc) {
+    void render() {
 
+/*
         int y = rc.y + getEffectiveTopIndent();
 
-        super.render(rc);
+        super.render();
 
         int x = rc.leftIndent.peek() + getEffectiveLeftIndent();
         int w = this.clientArea.getActualWidth();
@@ -51,6 +51,7 @@ public class CodeBlock extends ContinuousSemanticBlock {
         IDrawingSurface canvas = getDocument().getDrawingSurface();
         //canvas.fillRect(x, y, w, h, );
         canvas.drawRect(x, y, w + 1, h + 5, 1, GDI32.RGB(100, 100, 100));
+*/
 
     }
 

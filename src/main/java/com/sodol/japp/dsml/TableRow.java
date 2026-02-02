@@ -1,7 +1,5 @@
 package com.sodol.japp.dsml;
 
-import com.sodol.japp.ui.IDrawingSurface;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,7 +28,7 @@ public class TableRow extends StructuralBlock {
     }
 
     @Override
-    protected void calcMinWidth(RenderContext rc) {
+    protected void calcMinWidth() {
         Table table = (Table) parent;
         List<TableColumn> columns = table.getColumns();
 
@@ -41,7 +39,7 @@ public class TableRow extends StructuralBlock {
 
             RenderContext cellRc = new RenderContext();
             cellRc.width = 10000;
-            cell.calcMinWidth(cellRc);
+            cell.calcMinWidth();
 
             minWidth += cell.minWidth;
 
@@ -55,7 +53,7 @@ public class TableRow extends StructuralBlock {
     }
 
     @Override
-    public void calcClientAreaDimensions(RenderContext rc) {
+    public void calcContentAreaDimensions() {
 /*
         super.calcClientAreaDimensions(rc);
 
@@ -98,7 +96,7 @@ public class TableRow extends StructuralBlock {
     }
 
     @Override
-    void render(RenderContext rc) {
+    void render() {
 /*
         Table table = (Table) parent;
         List<TableColumn> columns = table.getColumns();

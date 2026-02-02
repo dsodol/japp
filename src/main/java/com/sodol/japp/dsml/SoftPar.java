@@ -1,23 +1,14 @@
 package com.sodol.japp.dsml;
 
-import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.IDrawingSurface;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Event;
 
-import com.sodol.japp.ui.FontStyle;
-import org.jsoup.nodes.Element;
-import org.jsoup.nodes.Node;
-import org.jsoup.nodes.TextNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
-import java.text.BreakIterator;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 /*
 
@@ -227,7 +218,7 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     @Override
-    protected void calcMinWidth(RenderContext rc) {
+    protected void calcMinWidth() {
 
         calcDebugText();
 
@@ -305,8 +296,10 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     @Override
-    public void calcClientAreaDimensions(RenderContext rc) {
+    public void calcContentAreaDimensions() {
         ////////////////////////////
+
+        clientArea.setActualWidth(clientArea.getAvailableWidth());
 
         physicalLines.clear();
 
@@ -346,15 +339,15 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     @Override
-    public void renderClientArea(RenderContext rc) {
+    public void renderClientArea() {
 
         IDrawingSurface surface = getDocument().getDrawingSurface();
 
-        int y = clientArea.getTop();
+        int y = renderClientArea.getTop();
 
         for (PhysicalLine line : physicalLines) {
 
-            int x = clientArea.getLeft();
+            int x = renderClientArea.getLeft();
 
             for (int i = 0; i < line.size(); i++) {
                 TextRun.CharBox charBox = line.get(i);

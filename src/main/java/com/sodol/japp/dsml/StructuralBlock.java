@@ -1,7 +1,5 @@
 package com.sodol.japp.dsml;
 
-import com.sodol.infra.windows.GDI32;
-import com.sodol.japp.ui.IDrawingSurface;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -31,35 +29,50 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
 
     @Override
-    protected void calcMinWidth(RenderContext rc) {
+    protected void calcMinWidth() {
         pullParentTextStyle();
 
-        minWidth = getEffectiveLeftIndent() + getEffectiveRightIndent() + contentIndents.left + contentIndents.right;
+        int maxChildMinWidth = 0;
 
         for (TextBlock child : children) {
-            child.calcMinWidth(rc);
+            child.calcMinWidth();
 
-            int w = child.minWidth + contentIndents.left + contentIndents.right;
-
-            if (w > minWidth) {
-                minWidth = w;
+            if (child.minWidth > maxChildMinWidth) {
+                maxChildMinWidth = child.minWidth;
             }
+
         }
+
+        minWidth = getEffectiveLeftIndent() + getEffectiveRightIndent()
+                + contentIndents.left + contentIndents.right
+                + maxChildMinWidth;
 
     }
 
     @Override
-    public void calcClientAreaDimensions(RenderContext rc) {
+    public void calcContentAreaDimensions() {
+
+        int y = clientArea.getTop();
+
         for (BlockWithOwnHeight child : children) {
-            child.doCalcDimensions(rc);
+
+            child.outerArea.top = y;
+            child.outerArea.left = clientArea.left;
+            child.outerArea.right = clientArea.right;
+            //child.outerArea.setHeight(getEffectiveTopIndent());
+
+            child.doCalcDimensions();
+
             clientArea.actualHeight += child.outerArea.getHeight();
+
+            y += child.outerArea.getHeight();
         }
     }
 
     @Override
-    public void renderClientArea(RenderContext rc) {
+    public void renderClientArea() {
         for (BlockWithOwnHeight child : children) {
-            child.render(rc);
+            child.render();
         }
     }
 

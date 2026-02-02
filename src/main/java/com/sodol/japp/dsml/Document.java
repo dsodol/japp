@@ -250,31 +250,44 @@ public class Document extends StructuredSemanticBlock {
 
     public RenderContext calcDimensions() {
 
-        int w = getDocument().getDrawingSurface().getPhysicalWidth();
-        int h = getDocument().getDrawingSurface().getPhysicalHeight();
-        if (w == 0 || h == 0) {
-            return null;
-        }
+        int availableWidth = drawingSurface.getPhysicalWidth();
+        int h = drawingSurface.getPhysicalHeight();
 
+/*
         rc = new RenderContext();
         rc.width = w;
         rc.height = h;
         rc.y = 0;
+*/
 
         //rc.charGrid = new CharGrid();
 
         try {
             long start = System.nanoTime();
-            calcMinWidth(rc);
+
+            calcMinWidth();
+
             totalCalcMinWidthNanos += System.nanoTime() - start;
             calcMinWidthCount++;
 
+            if (availableWidth < minWidth) {
+                availableWidth = minWidth;
+            }
+
+/*
             if (rc.width < minWidth) {
                 rc.width = minWidth;
             }
+*/
 
             start = System.nanoTime();
-            doCalcDimensions(rc);
+
+            outerArea.left = 0;
+            outerArea.setWidth(availableWidth);
+            outerArea.top = 0;
+
+            doCalcDimensions();
+
             totalDoCalcDimensionsNanos += System.nanoTime() - start;
             doCalcDimensionsCount++;
         } catch (Exception e) {
@@ -286,6 +299,9 @@ public class Document extends StructuredSemanticBlock {
 
     public void render() {
 
+        super.render();
+
+/*
         if (rc == null) {
             return;
         }
@@ -322,7 +338,7 @@ public class Document extends StructuredSemanticBlock {
             // Draw Document's border and apply margins
             if (showBorder) {
                 rc.y = -drawingSurface.getScrollY();
-                drawBlockBorder(rc);
+                drawBlockBorder();
                 rc.pushLeft(getBorderLineThickness() + getLeftBorderMargin());
                 rc.pushRight(getBorderLineThickness() + getRightBorderMargin());
             }
@@ -332,7 +348,7 @@ public class Document extends StructuredSemanticBlock {
 
             // Render from first visible block, stop when below viewport
             for (int i = startIndex; i < childList.size(); i++) {
-                childList.get(i).render(rc);
+                childList.get(i).render();
                 if (rc.y > drawingSurface.getPhysicalHeight()) {
                     break;
                 }
@@ -345,7 +361,7 @@ public class Document extends StructuredSemanticBlock {
 
             if (caretVisible) {
                 rc.y = y - drawingSurface.getScrollY();
-                focusedSoftPar.drawCaret(rc);
+                //focusedSoftPar.drawCaret(rc);
             }
 
         } catch (Exception e) {
@@ -354,6 +370,7 @@ public class Document extends StructuredSemanticBlock {
             totalRenderNanos += System.nanoTime() - start;
             renderCount++;
         }
+*/
     }
 
     public IFontRef getBorderTitleFontRef() {

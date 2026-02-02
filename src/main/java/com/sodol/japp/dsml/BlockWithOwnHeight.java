@@ -9,8 +9,10 @@ public class BlockWithOwnHeight extends TextBlock {
     //private int height;
 
     protected final OuterArea outerArea = new OuterArea();
-
     protected final ClientArea clientArea = new ClientArea();
+
+    protected final OuterArea renderOuterArea = new OuterArea();
+    protected final ClientArea renderClientArea = new ClientArea();
 
     protected int backgroundColor = GDI32.CLR_INVALID;
 
@@ -80,117 +82,111 @@ public class BlockWithOwnHeight extends TextBlock {
         return getBorderTopH() + getBorderBottomH();
     }
 
-    public void drawBlockBorder(RenderContext rc) {
+    public void drawBlockBorder() {
 
         IDrawingSurface canvas = this.getDocument().getDrawingSurface();
 
-        int x = outerArea.left;
-        int y = outerArea.top;
-        int w = outerArea.getWidth();
-        int h = outerArea.getHeight();
+        int x = renderOuterArea.left;
+        int y = renderOuterArea.top;
+        int w = renderOuterArea.getWidth();
+        int h = renderOuterArea.getHeight();
 
-        String label = this.getClass().getSimpleName();
+        //String label = this.getClass().getSimpleName() + "  #" + getId() + " " + outerArea + " " + clientArea;
+
+        String label = this.getClass().getSimpleName() + "  #" + getId();
+
         //int labelHeight = getDocument().getDrawingSurface().getOrCreateFontRef(this.getLogicalFontData()).getCellHeight();
         int labelHeight = getDocument().getBorderTitleFontRef().getCellHeight();
 
         // Light gray border (draw 4 lines)
         //int borderColor = GDI32.RGB(200, 200, 200);
         int borderColor = GDI32.RGB(0, 0, 255);
-        canvas.drawLine(x, y, x + w, y, borderColor);           // top
-        canvas.drawLine(x, y + h, x + w, y + h, borderColor);   // bottom
-        canvas.drawLine(x, y, x, y + h, borderColor);           // left
-        canvas.drawLine(x + w, y, x + w, y + h, borderColor);   // right
+
+        canvas.drawRect(x, y, w - 1, h, 1, borderColor);
 
         // Title bar: full width, light yellow background
         if (label != null && !label.isEmpty()) {
             int titleBarColor = GDI32.RGB(255, 255, 224);  // Light yellow
             // Fill full width of block, height = labelHeight (inside border)
-            canvas.fillRect(x + 1, y + 1, w - 1, labelHeight - 10, titleBarColor);
+            canvas.fillRect(x + 1, y + 1, w - 2, labelHeight - 10, titleBarColor);
 
             // Label text (left-aligned in title bar)
-/*
-            canvas.setFont(getDocument().borderTitleFontRef);
-            canvas.setTextColor(GDI32.RGB(100, 100, 100));  // Dark gray text
-            */
-            canvas.drawText(x + 4, y + 2, label + "  #" + getId(), GDI32.RGB(100, 100, 100), getDocument().borderTitleFontRef);
+            canvas.drawText(x + 4, y + 2, label, GDI32.RGB(100, 100, 100), getDocument().borderTitleFontRef);
 
         }
     }
 
 
-    public void fillBlockBackground(RenderContext rc) {
-        int x = clientArea.getLeft();
+    public void fillBlockBackground() {
+        int x = renderClientArea.getLeft();
 
-        int y = clientArea.getTop();
-        int w = this.clientArea.getAvailableWidth();
-        int h = this.clientArea.getActualHeight();
+        int y = renderClientArea.getTop();
+        int w = renderClientArea.getAvailableWidth();
+        int h = renderClientArea.getActualHeight();
 
         IDrawingSurface canvas = this.getDocument().getDrawingSurface();
         canvas.fillRect(x, y, w, h, backgroundColor);
     }
 
-    public void calcClientAreaDimensions(RenderContext rc) {
+    public void calcContentAreaDimensions() {
 
     }
 
+    /*
+        Before calling doCalcDimensions, the parent sets
+        outerArea left, top, and right (width).
+
+        The goal is to calc the outerArea height.
+
+     */
+
     @Override
-    public RenderContext doCalcDimensions(RenderContext rc) {
-        outerArea.top = rc.y;
+    public void doCalcDimensions() {
 
-        // that's the available width as specified by the parent
-        int w = rc.width - rc.leftIndent.peek() - rc.rightIndent.peek() - 1;
-
-        if (w < minWidth) {
-            w = minWidth;
-        }
-
-        outerArea.setWidth(w);
-
-        //this.height = 0;
-
-        int leftIndent = getEffectiveLeftIndent();
-        int rightIndent = getEffectiveRightIndent();
-
-        rc.pushLeft(leftIndent + contentIndents.left);
-        rc.pushRight(rightIndent + contentIndents.right);
-
-        rc.y += getEffectiveTopIndent();
-        this.outerArea.height += getEffectiveTopIndent();
-
-        clientArea.setLeft(rc.leftIndent.peek());
-        clientArea.setRight(rc.rightIndent.peek());
-        clientArea.setTop(rc.y);
+        clientArea.setLeft(outerArea.left + getEffectiveLeftIndent());
+        clientArea.setRight(outerArea.getRight() - getEffectiveRightIndent());
+        clientArea.setTop(outerArea.top + getEffectiveTopIndent());
         clientArea.setActualHeight(0);
         clientArea.setActualWidth(0);
 
-        calcClientAreaDimensions(rc);
+        calcContentAreaDimensions();
 
-        this.outerArea.height += clientArea.getActualHeight();
-        rc.y += clientArea.getActualHeight();
+        int h = getEffectiveTopIndent() +
+                clientArea.getActualHeight() +
+                getEffectiveBottomIndent();
 
-        this.outerArea.height += getEffectiveBottomIndent();
-        rc.y += getEffectiveBottomIndent();
+        this.outerArea.setHeight(h);
 
-        rc.leftIndent.pop();
-        rc.rightIndent.pop();
-
-        return rc;
     }
 
-    public void renderClientArea(RenderContext rc) {
+    public void renderClientArea() {
     }
 
     @Override
-    void render(RenderContext rc) {
+    void render() {
+
+        int scrollX = document.drawingSurface.getScrollX();
+        int scrollY = document.drawingSurface.getScrollY();
+
+        renderOuterArea.left = outerArea.left - scrollX;
+        renderOuterArea.right = outerArea.right - scrollX;
+        renderOuterArea.top = outerArea.top - scrollY;
+        renderOuterArea.height = outerArea.height;
+
+        renderClientArea.left = clientArea.left - scrollX;
+        renderClientArea.right = clientArea.right - scrollX;
+        renderClientArea.top = clientArea.top - scrollY;
+        renderClientArea.actualHeight = clientArea.actualHeight;
+
         if (backgroundColor != GDI32.CLR_INVALID) {
-            fillBlockBackground(rc);
+            fillBlockBackground();
         }
 
         if (showBorder) {
-            drawBlockBorder(rc);
+            drawBlockBorder();
         }
 
-        renderClientArea(rc);
+        renderClientArea();
     }
 
     public ClientArea getClientArea() {

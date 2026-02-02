@@ -3,13 +3,10 @@ package com.sodol.japp.dsml;
 import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.dsml.cascading_text_style.TextStyle;
 import com.sodol.japp.ui.IFontRef;
-import com.sodol.japp.ui.FontStyle;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -167,16 +164,15 @@ public class TextBlock {
         return parent;
     }
 
-    void render(RenderContext rc) {
+    void render() {
 
     }
 
-    protected void calcMinWidth(RenderContext rc) {
+    protected void calcMinWidth() {
         pullParentTextStyle();
     }
 
-    public RenderContext doCalcDimensions(RenderContext rc) {
-        return rc;
+    public void doCalcDimensions() {
     }
 
     public boolean getWordWrapEnabled() {

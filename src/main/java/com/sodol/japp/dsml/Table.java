@@ -41,7 +41,7 @@ public class Table extends StructuralBlock {
     // --- Layout ---
 
     @Override
-    protected void calcMinWidth(RenderContext rc) {
+    protected void calcMinWidth() {
         // Reset column min widths
         for (TableColumn col : columns) {
             col.setMinWidth(0);
@@ -49,7 +49,7 @@ public class Table extends StructuralBlock {
 
         // Each row's calcMinWidth updates the column minWidths
         for (TableRow row : rows) {
-            row.calcMinWidth(rc);
+            row.calcMinWidth();
         }
 
         // Compute column actual widths and table min width
@@ -63,7 +63,7 @@ public class Table extends StructuralBlock {
     }
 
     @Override
-    public void calcClientAreaDimensions(RenderContext rc) {
+    public void calcContentAreaDimensions() {
 /*
         this.absoluteY = rc.y;
 
@@ -98,7 +98,8 @@ public class Table extends StructuralBlock {
     // --- Rendering ---
 
     @Override
-    void render(RenderContext rc) {
+    void render() {
+/*
         IDrawingSurface canvas = getDocument().getDrawingSurface();
 
         int startX = rc.x;
@@ -128,7 +129,7 @@ public class Table extends StructuralBlock {
                         HEADER_BG_COLOR);
             }
 
-            row.render(rc);
+            row.render();
 
             // Horizontal line after row
             canvas.drawLine(startX, rc.y, startX + tableWidth, rc.y, BORDER_COLOR);
@@ -149,6 +150,7 @@ public class Table extends StructuralBlock {
         }
 
         rc.y += indents.bottom;
+*/
     }
 
     @Override

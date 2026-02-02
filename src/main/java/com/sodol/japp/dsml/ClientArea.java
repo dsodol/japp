@@ -51,4 +51,19 @@ public class ClientArea {
     public void setActualWidth(int actualWidth) {
         this.actualWidth = actualWidth;
     }
+
+    public void setAvailableWidth(int width) {
+        this.right = left + width;
+    }
+
+    @Override
+    public String toString() {
+        return "ClientArea{" +
+                "top=" + top +
+                ", left=" + left +
+                ", right=" + right +
+                ", actualWidth=" + actualWidth +
+                ", actualHeight=" + actualHeight +
+                '}';
+    }
 }

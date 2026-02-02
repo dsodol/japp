@@ -13,7 +13,7 @@ public class Blockquote extends StructuredSemanticBlock {
     }
 
     @Override
-    void render(RenderContext rc) {
+    void render() {
 
         int x = clientArea.getLeft();
         int y = clientArea.getTop();
@@ -22,7 +22,7 @@ public class Blockquote extends StructuredSemanticBlock {
 
         getDocument().getDrawingSurface().fillRect(x, y, w, h, GDI32.RGB(200, 200, 200));
 
-        super.render(rc);
+        super.render();
 
     }
 

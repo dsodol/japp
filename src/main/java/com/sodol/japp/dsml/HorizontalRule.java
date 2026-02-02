@@ -24,12 +24,12 @@ public class HorizontalRule extends StructuralBlock {
     }
 
     @Override
-    protected void calcMinWidth(RenderContext rc) {
+    protected void calcMinWidth() {
         minWidth = 0;
     }
 
     @Override
-    public void calcClientAreaDimensions(RenderContext rc) {
+    public void calcContentAreaDimensions() {
 
         clientArea.setActualWidth(clientArea.getAvailableWidth());
         clientArea.setActualHeight(LINE_THICKNESS);
@@ -37,7 +37,7 @@ public class HorizontalRule extends StructuralBlock {
     }
 
     @Override
-    void render(RenderContext rc) {
+    void render() {
         IDrawingSurface canvas = getDocument().getDrawingSurface();
 
         int x = clientArea.getLeft();

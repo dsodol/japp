@@ -27,7 +27,7 @@ public class ContinuousSemanticBlock extends SemanticBlock {
     }
 
     @Override
-    void render(RenderContext rc) {
-        super.render(rc);
+    void render() {
+        super.render();
     }
 }

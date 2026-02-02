@@ -47,4 +47,14 @@ public class OuterArea {
     public int getBottom() {
         return top + height;
     }
+
+    @Override
+    public String toString() {
+        return "OuterArea{" +
+                "top=" + top +
+                ", left=" + left +
+                ", right=" + right +
+                ", height=" + height +
+                '}';
+    }
 }
