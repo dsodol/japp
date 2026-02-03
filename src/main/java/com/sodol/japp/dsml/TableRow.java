@@ -129,4 +129,101 @@ public class TableRow extends StructuralBlock {
             }
         }
     }
+
+    // ── Nearest CharBox search ────────────────────────────────────
+
+    @Override
+    public TextBlockFromDocumentPoint searchForNearestCharBoxByDocPoint(int docX, int docY) {
+        if (docY < outerArea.top || docY > outerArea.getBottom()) return null;
+        if (docX < outerArea.left || docX > outerArea.getRight()) return null;
+        if (cells.isEmpty()) return null;
+
+        // Find cell containing docX (linear scan — rows have few cells)
+        int hitIndex = -1;
+        for (int i = 0; i < cells.size(); i++) {
+            TableCell cell = cells.get(i);
+            if (docX >= cell.outerArea.left && docX < cell.outerArea.getRight()) {
+                hitIndex = i;
+                break;
+            }
+        }
+
+        if (hitIndex == -1) {
+            // Gap (border line between cells)
+            int rightIndex = cells.size();
+            for (int i = 0; i < cells.size(); i++) {
+                if (cells.get(i).outerArea.left > docX) {
+                    rightIndex = i;
+                    break;
+                }
+            }
+            return searchCellSiblings(docX, docY, rightIndex - 1, rightIndex);
+        }
+
+        TextBlockFromDocumentPoint result = cells.get(hitIndex).searchForNearestCharBoxByDocPoint(docX, docY);
+        if (result != null && result.charBox() != null) {
+            return result;
+        }
+
+        return searchCellSiblings(docX, docY, hitIndex - 1, hitIndex + 1);
+    }
+
+    private TextBlockFromDocumentPoint searchCellSiblings(int docX, int docY, int startLeft, int startRight) {
+        TextBlockFromDocumentPoint leftResult = null;
+        TextBlockFromDocumentPoint rightResult = null;
+
+        for (int i = startLeft; i >= 0; i--) {
+            leftResult = cells.get(i).searchNearestCharBoxUp(docX, docY);
+            if (leftResult != null) break;
+        }
+
+        for (int i = startRight; i < cells.size(); i++) {
+            rightResult = cells.get(i).searchNearestCharBoxDown(docX, docY);
+            if (rightResult != null) break;
+        }
+
+        if (leftResult != null && rightResult != null) {
+            return closer(docX, docY, leftResult, rightResult);
+        }
+        if (leftResult != null) return leftResult;
+        if (rightResult != null) return rightResult;
+        return null;
+    }
+
+    @Override
+    public TextBlockFromDocumentPoint searchNearestCharBoxUp(int docX, int docY) {
+        if (cells.isEmpty()) return null;
+
+        // Find the cell closest to docX and delegate
+        int cellIndex = findCellIndexByDocX(docX);
+        TextBlockFromDocumentPoint result = cells.get(cellIndex).searchNearestCharBoxUp(docX, docY);
+        if (result != null) return result;
+
+        // Expand to neighboring cells
+        return searchCellSiblings(docX, docY, cellIndex - 1, cellIndex + 1);
+    }
+
+    @Override
+    public TextBlockFromDocumentPoint searchNearestCharBoxDown(int docX, int docY) {
+        if (cells.isEmpty()) return null;
+
+        // Find the cell closest to docX and delegate
+        int cellIndex = findCellIndexByDocX(docX);
+        TextBlockFromDocumentPoint result = cells.get(cellIndex).searchNearestCharBoxDown(docX, docY);
+        if (result != null) return result;
+
+        // Expand to neighboring cells
+        return searchCellSiblings(docX, docY, cellIndex - 1, cellIndex + 1);
+    }
+
+    private int findCellIndexByDocX(int docX) {
+        for (int i = 0; i < cells.size(); i++) {
+            TableCell cell = cells.get(i);
+            if (docX >= cell.outerArea.left && docX < cell.outerArea.getRight()) {
+                return i;
+            }
+        }
+        // Past the right edge — return last cell
+        return cells.size() - 1;
+    }
 }

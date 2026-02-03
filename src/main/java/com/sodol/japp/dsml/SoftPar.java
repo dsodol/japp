@@ -604,6 +604,63 @@ public class SoftPar extends BlockWithOwnHeight {
         return this;
     }
 
+    // ── Nearest CharBox search ────────────────────────────────────
+
+    @Override
+    public TextBlockFromDocumentPoint searchForNearestCharBoxByDocPoint(int docX, int docY) {
+        if (docY < outerArea.top || docY > outerArea.getBottom()) return null;
+        if (docX < outerArea.left || docX > outerArea.getRight()) return null;
+        if (physicalLines.isEmpty()) return null;
+
+        PhysicalLine line = findClosestPhysicalLineByDocY(docY);
+        if (line == null) return null;
+
+        TextRun.CharBox box = line.findClosestCharBoxByDocX(docX);
+        if (box == null) return null;
+        return new TextBlockFromDocumentPoint(this, box);
+    }
+
+    @Override
+    public TextBlockFromDocumentPoint searchNearestCharBoxUp(int docX, int docY) {
+        if (physicalLines.isEmpty()) return null;
+        PhysicalLine line = physicalLines.getLast();
+        TextRun.CharBox box = line.findClosestCharBoxByDocX(docX);
+        if (box == null) return null;
+        return new TextBlockFromDocumentPoint(this, box);
+    }
+
+    @Override
+    public TextBlockFromDocumentPoint searchNearestCharBoxDown(int docX, int docY) {
+        if (physicalLines.isEmpty()) return null;
+        PhysicalLine line = physicalLines.get(0);
+        TextRun.CharBox box = line.findClosestCharBoxByDocX(docX);
+        if (box == null) return null;
+        return new TextBlockFromDocumentPoint(this, box);
+    }
+
+    private PhysicalLine findClosestPhysicalLineByDocY(int docY) {
+        PhysicalLine closest = null;
+        int minDist = Integer.MAX_VALUE;
+
+        for (int i = 0; i < physicalLines.size(); i++) {
+            PhysicalLine line = physicalLines.get(i);
+            int lineTop = clientArea.getTop() + line.y;
+            int lineBottom = lineTop + line.height;
+
+            if (docY >= lineTop && docY < lineBottom) {
+                return line;
+            }
+
+            int dist = (docY < lineTop) ? lineTop - docY : docY - lineBottom;
+            if (dist < minDist) {
+                minDist = dist;
+                closest = line;
+            }
+        }
+
+        return closest;
+    }
+
     // ── Selection ──────────────────────────────────────────────────
 
     boolean isCharBoxBefore(TextRun.CharBox a, TextRun.CharBox b) {

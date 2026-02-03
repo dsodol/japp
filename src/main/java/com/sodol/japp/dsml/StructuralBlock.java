@@ -270,6 +270,82 @@ public class StructuralBlock extends BlockWithOwnHeight {
         return null;
     }
 
+    // ── Nearest CharBox search ────────────────────────────────────
+
+    @Override
+    public TextBlockFromDocumentPoint searchForNearestCharBoxByDocPoint(int docX, int docY) {
+        if (docY < outerArea.top || docY > outerArea.getBottom()) return null;
+        if (docX < outerArea.left || docX > outerArea.getRight()) return null;
+
+        if (children.isEmpty()) return null;
+
+        BlockWithOwnHeight child = findChildAtY(docY);
+
+        if (child == null) {
+            // docY fell in a gap (border/indent area between children).
+            // Find the insertion point: first child whose top is above docY.
+            int belowIndex = children.size();
+            for (int i = 0; i < children.size(); i++) {
+                if (children.get(i).outerArea.getTop() > docY) {
+                    belowIndex = i;
+                    break;
+                }
+            }
+            return searchSiblings(docX, docY, belowIndex - 1, belowIndex);
+        }
+
+        int hitIndex = findChildIndex(child);
+
+        // Recurse into the hit child
+        TextBlockFromDocumentPoint result = child.searchForNearestCharBoxByDocPoint(docX, docY);
+        if (result != null && result.charBox() != null) {
+            return result;
+        }
+
+        // Child had no CharBox — expand to siblings
+        return searchSiblings(docX, docY, hitIndex - 1, hitIndex + 1);
+    }
+
+    protected TextBlockFromDocumentPoint searchSiblings(int docX, int docY, int startUp, int startDown) {
+        TextBlockFromDocumentPoint upResult = null;
+        TextBlockFromDocumentPoint downResult = null;
+
+        for (int i = startUp; i >= 0; i--) {
+            upResult = children.get(i).searchNearestCharBoxUp(docX, docY);
+            if (upResult != null) break;
+        }
+
+        for (int i = startDown; i < children.size(); i++) {
+            downResult = children.get(i).searchNearestCharBoxDown(docX, docY);
+            if (downResult != null) break;
+        }
+
+        if (upResult != null && downResult != null) {
+            return closer(docX, docY, upResult, downResult);
+        }
+        if (upResult != null) return upResult;
+        if (downResult != null) return downResult;
+        return null;
+    }
+
+    @Override
+    public TextBlockFromDocumentPoint searchNearestCharBoxUp(int docX, int docY) {
+        for (int i = children.size() - 1; i >= 0; i--) {
+            TextBlockFromDocumentPoint result = children.get(i).searchNearestCharBoxUp(docX, docY);
+            if (result != null) return result;
+        }
+        return null;
+    }
+
+    @Override
+    public TextBlockFromDocumentPoint searchNearestCharBoxDown(int docX, int docY) {
+        for (int i = 0; i < children.size(); i++) {
+            TextBlockFromDocumentPoint result = children.get(i).searchNearestCharBoxDown(docX, docY);
+            if (result != null) return result;
+        }
+        return null;
+    }
+
     // ── Plain text extraction ───────────────────────────────────────
 
     @Override

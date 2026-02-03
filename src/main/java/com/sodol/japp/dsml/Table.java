@@ -159,4 +159,82 @@ public class Table extends StructuralBlock {
     public int getBorderLineWidth() {
         return BORDER_LINE_WIDTH;
     }
+
+    // ── Nearest CharBox search ────────────────────────────────────
+
+    @Override
+    public TextBlockFromDocumentPoint searchForNearestCharBoxByDocPoint(int docX, int docY) {
+        if (docY < outerArea.top || docY > outerArea.getBottom()) return null;
+        if (docX < outerArea.left || docX > outerArea.getRight()) return null;
+        if (rows.isEmpty()) return null;
+
+        // Find row containing docY (linear scan — tables have few rows)
+        int hitIndex = -1;
+        for (int i = 0; i < rows.size(); i++) {
+            TableRow row = rows.get(i);
+            if (docY >= row.outerArea.getTop() && docY < row.outerArea.getBottom()) {
+                hitIndex = i;
+                break;
+            }
+        }
+
+        if (hitIndex == -1) {
+            // Gap (border line between rows)
+            int belowIndex = rows.size();
+            for (int i = 0; i < rows.size(); i++) {
+                if (rows.get(i).outerArea.getTop() > docY) {
+                    belowIndex = i;
+                    break;
+                }
+            }
+            return searchRowSiblings(docX, docY, belowIndex - 1, belowIndex);
+        }
+
+        TextBlockFromDocumentPoint result = rows.get(hitIndex).searchForNearestCharBoxByDocPoint(docX, docY);
+        if (result != null && result.charBox() != null) {
+            return result;
+        }
+
+        return searchRowSiblings(docX, docY, hitIndex - 1, hitIndex + 1);
+    }
+
+    private TextBlockFromDocumentPoint searchRowSiblings(int docX, int docY, int startUp, int startDown) {
+        TextBlockFromDocumentPoint upResult = null;
+        TextBlockFromDocumentPoint downResult = null;
+
+        for (int i = startUp; i >= 0; i--) {
+            upResult = rows.get(i).searchNearestCharBoxUp(docX, docY);
+            if (upResult != null) break;
+        }
+
+        for (int i = startDown; i < rows.size(); i++) {
+            downResult = rows.get(i).searchNearestCharBoxDown(docX, docY);
+            if (downResult != null) break;
+        }
+
+        if (upResult != null && downResult != null) {
+            return closer(docX, docY, upResult, downResult);
+        }
+        if (upResult != null) return upResult;
+        if (downResult != null) return downResult;
+        return null;
+    }
+
+    @Override
+    public TextBlockFromDocumentPoint searchNearestCharBoxUp(int docX, int docY) {
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            TextBlockFromDocumentPoint result = rows.get(i).searchNearestCharBoxUp(docX, docY);
+            if (result != null) return result;
+        }
+        return null;
+    }
+
+    @Override
+    public TextBlockFromDocumentPoint searchNearestCharBoxDown(int docX, int docY) {
+        for (int i = 0; i < rows.size(); i++) {
+            TextBlockFromDocumentPoint result = rows.get(i).searchNearestCharBoxDown(docX, docY);
+            if (result != null) return result;
+        }
+        return null;
+    }
 }

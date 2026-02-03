@@ -224,4 +224,57 @@ public class BlockWithOwnHeight extends TextBlock {
         }
         return null;
     }
+
+    // ── Nearest CharBox search ────────────────────────────────────
+
+    /**
+     * Search for the nearest CharBox to the given document-space point.
+     * Bounds-checked: returns null if the point is outside this block's outerArea.
+     * Subclasses override to recurse into children and expand to siblings.
+     */
+    public TextBlockFromDocumentPoint searchForNearestCharBoxByDocPoint(int docX, int docY) {
+        if (docY < outerArea.top || docY > outerArea.getBottom()) {
+            return null;
+        }
+        if (docX < outerArea.left || docX > outerArea.getRight()) {
+            return null;
+        }
+        return null;
+    }
+
+    /**
+     * Search for the nearest CharBox entering from the bottom edge, searching upward.
+     * No bounds check — called on siblings that don't contain the original point.
+     */
+    public TextBlockFromDocumentPoint searchNearestCharBoxUp(int docX, int docY) {
+        return null;
+    }
+
+    /**
+     * Search for the nearest CharBox entering from the top edge, searching downward.
+     * No bounds check — called on siblings that don't contain the original point.
+     */
+    public TextBlockFromDocumentPoint searchNearestCharBoxDown(int docX, int docY) {
+        return null;
+    }
+
+    /**
+     * Squared geometric distance from a point to a CharBox position.
+     * No sqrt needed — only used for comparison.
+     */
+    protected static long distanceSquared(int docX, int docY, TextRun.CharBox charBox) {
+        int cbX = charBox.getDocX();
+        int cbY = charBox.getDocY();
+        return (long)(docX - cbX) * (docX - cbX) + (long)(docY - cbY) * (docY - cbY);
+    }
+
+    /**
+     * Compare two search results by geometric distance and return the closer one.
+     */
+    protected static TextBlockFromDocumentPoint closer(int docX, int docY,
+            TextBlockFromDocumentPoint a, TextBlockFromDocumentPoint b) {
+        long distA = distanceSquared(docX, docY, a.charBox());
+        long distB = distanceSquared(docX, docY, b.charBox());
+        return distA <= distB ? a : b;
+    }
 }

@@ -450,29 +450,7 @@ public class Document extends StructuredSemanticBlock {
 
 
     public TextBlockFromDocumentPoint pointToNearestCharBox(int docX, int docY) {
-        TextBlockFromDocumentPoint tb = pointToCharBox(docX, docY);
-        if (tb == null) {
-            return null;
-        }
-        if (tb.textBlock() == null) {
-            return null;
-        }
-
-        if (tb.charBox() != null) {
-            return tb;
-        }
-
-        TextBlock newFocusedTextBlock = tb.textBlock().onFocusReceived(docX);
-
-        if (newFocusedTextBlock == null) {
-            return null;
-        }
-
-        if (newFocusedTextBlock instanceof SoftPar softPar) {
-            return new TextBlockFromDocumentPoint(softPar, softPar.caretBox);
-        }
-
-        return new TextBlockFromDocumentPoint(newFocusedTextBlock, null);
+        return searchForNearestCharBoxByDocPoint(docX, docY);
     }
 
     // ── Selection ──────────────────────────────────────────────────
