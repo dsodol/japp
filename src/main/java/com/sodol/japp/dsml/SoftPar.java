@@ -210,7 +210,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
         TextRun textRun = textRuns.first;
         while (textRun != eol) {
-            textRun.getText(sb);
+            textRun.getDebugText(sb);
             sb2.append(textRun.toString() + ", ");
 
             textRunCount++;
@@ -488,10 +488,10 @@ public class SoftPar extends BlockWithOwnHeight {
         }
 
         boolean shift = (event.stateMask & SWT.SHIFT) != 0;
-        TextRun.CharBox anchor = shift ? getSelectionAnchor() : null;
+        TextRun.CharBox anchor = shift ? document.getSelectionAnchor() : null;
 
         if (!shift) {
-            clearSelection();
+            document.clearSelection();
         }
 
         switch (event.keyCode) {
@@ -502,7 +502,7 @@ public class SoftPar extends BlockWithOwnHeight {
         }
 
         if (shift) {
-            updateSelection(anchor);
+            document.updateSelection(anchor, document.focusedSoftPar.caretBox);
         }
 
         return false;
@@ -606,37 +606,51 @@ public class SoftPar extends BlockWithOwnHeight {
 
     // ── Selection ──────────────────────────────────────────────────
 
-    private TextRun.CharBox getSelectionAnchor() {
-        if (document.selectionStart == null) {
-            return caretBox;
-        }
-        return (caretBox == document.selectionEnd) ? document.selectionStart : document.selectionEnd;
-    }
-
-    public void updateSelection(TextRun.CharBox anchor) {
-        if (caretBox == anchor) {
-            document.selectionStart = null;
-            document.selectionEnd = null;
-        } else if (isCharBoxBefore(anchor, caretBox)) {
-            document.selectionStart = anchor;
-            document.selectionEnd = caretBox;
-        } else {
-            document.selectionStart = caretBox;
-            document.selectionEnd = anchor;
-        }
-    }
-
-    public void clearSelection() {
-        document.selectionStart = null;
-        document.selectionEnd = null;
-    }
-
-    private boolean isCharBoxBefore(TextRun.CharBox a, TextRun.CharBox b) {
+    boolean isCharBoxBefore(TextRun.CharBox a, TextRun.CharBox b) {
         if (a.physicalLine.index != b.physicalLine.index) {
             return a.physicalLine.index < b.physicalLine.index;
         }
         return a.x < b.x;
     }
 
+    // ── Plain text extraction ───────────────────────────────────────
+
+    @Override
+    public void getPlainText(StringBuilder sb) {
+        TextRun.CharBox current = textRuns.first.charBoxes.first;
+        while (current != null && current != lastCharBox) {
+            sb.append(current.ch);
+            current = current.next;
+        }
+    }
+
+    public void getPlainTextRange(StringBuilder sb, TextRun.CharBox from, TextRun.CharBox toExclusive) {
+        TextRun.CharBox current = from;
+        while (current != null && current != toExclusive) {
+            if (!(current instanceof EOL.EolCharBox)) {
+                sb.append(current.ch);
+            }
+            current = current.next;
+        }
+    }
+
+    @Override
+    public void getSelectionPlainText(StringBuilder sb) {
+        boolean hasStart = containsSelectionStart;
+        boolean hasEnd = containsSelectionEnd;
+
+        if (inSelection) {
+            getPlainText(sb);
+            return;
+        }
+
+        if (hasStart && hasEnd) {
+            getPlainTextRange(sb, document.selectionStart, document.selectionEnd);
+        } else if (hasStart) {
+            getPlainTextRange(sb, document.selectionStart, lastCharBox);
+        } else if (hasEnd) {
+            getPlainTextRange(sb, textRuns.first.charBoxes.first, document.selectionEnd);
+        }
+    }
 
 }

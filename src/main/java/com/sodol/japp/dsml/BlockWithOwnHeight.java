@@ -10,9 +10,11 @@ public class BlockWithOwnHeight extends TextBlock {
 
     protected final OuterArea outerArea = new OuterArea();
     protected final ClientArea clientArea = new ClientArea();
+    //protected final ClientArea contentArea = new ClientArea();
 
     protected final OuterArea renderOuterArea = new OuterArea();
     protected final ClientArea renderClientArea = new ClientArea();
+    //protected final ClientArea renderContentArea = new ClientArea();
 
     protected int backgroundColor = GDI32.CLR_INVALID;
 
@@ -22,6 +24,8 @@ public class BlockWithOwnHeight extends TextBlock {
     protected Indents contentIndents = new Indents();
 
     protected boolean inSelection;
+    protected boolean containsSelectionStart;
+    protected boolean containsSelectionEnd;
 
     public BlockWithOwnHeight(TextBlock parent) {
         super(parent);
@@ -135,7 +139,7 @@ public class BlockWithOwnHeight extends TextBlock {
 
     /*
         Before calling doCalcDimensions, the parent sets
-        outerArea left, top, and right (width).
+        outerArea left, top, and right (width). see StructuralBlock.
 
         The goal is to calc the outerArea height.
 

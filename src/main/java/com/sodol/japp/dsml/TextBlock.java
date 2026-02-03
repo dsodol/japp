@@ -255,4 +255,14 @@ public class TextBlock {
         return null;
     }
 
+    // ── Plain text extraction ───────────────────────────────────────
+
+    public void getPlainText(StringBuilder sb) {
+        // base: no text
+    }
+
+    public void getSelectionPlainText(StringBuilder sb) {
+        // base: no text
+    }
+
 }

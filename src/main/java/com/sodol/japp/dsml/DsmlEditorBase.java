@@ -4,8 +4,13 @@ import com.sodol.infra.windows.User32;
 import com.sodol.japp.ui.DS_Canvas;
 import com.sodol.japp.ui.FontStyle;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.dnd.Clipboard;
+import org.eclipse.swt.dnd.TextTransfer;
+import org.eclipse.swt.dnd.Transfer;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Event;
+import org.eclipse.swt.widgets.Menu;
+import org.eclipse.swt.widgets.MenuItem;
 import org.eclipse.swt.widgets.ScrollBar;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -70,6 +75,7 @@ public class DsmlEditorBase extends DS_Canvas {
     protected boolean doHighlightCharBox = false;
 
     protected boolean useCaret = true;
+    protected boolean isCaretBlinkEnabled = false;
 
     /**
      * Anchor CharBox for mouse drag selection. Set on mouseDown, cleared on mouseUp.
@@ -126,6 +132,19 @@ public class DsmlEditorBase extends DS_Canvas {
             calcDimensions();
         });
 
+        // Context menu
+        Menu contextMenu = new Menu(this);
+        this.setMenu(contextMenu);
+
+        MenuItem copyItem = new MenuItem(contextMenu, SWT.PUSH);
+        copyItem.setText("Copy\tCtrl+C");
+
+        contextMenu.addListener(SWT.Show, e -> {
+            copyItem.setEnabled(document != null && document.selectionStart != null);
+        });
+
+        copyItem.addListener(SWT.Selection, e -> copySelectionToClipboard());
+
         updatePhysicalDimensions();
     }
 
@@ -137,10 +156,8 @@ public class DsmlEditorBase extends DS_Canvas {
             @Override
             public void run() {
                 if (!isDisposed()) {
-                    if (document != null) {
+                    if (document != null && useCaret && isCaretBlinkEnabled) {
                         document.caretVisible = !document.caretVisible;
-                    }
-                    if (useCaret) {
                         redraw();
                     }
                     getDisplay().timerExec(CARET_BLINK_MS, this);
@@ -181,8 +198,10 @@ public class DsmlEditorBase extends DS_Canvas {
     private void onMouseDown(Event e) {
         if (document == null) return;
 
-        document.selectionStart = null;
-        document.selectionEnd = null;
+        // Right-click: preserve selection for context menu
+        if (e.button == 3) return;
+
+        document.clearSelection();
 
         MouseInputData data = getDocMouseCoords();
         if (data == null) {
@@ -203,17 +222,8 @@ public class DsmlEditorBase extends DS_Canvas {
         MouseInputData data = getDocMouseCoords();
         if (data == null) return;
 
-        SoftPar anchorSoftPar = (SoftPar) mouseSelectionAnchor.getTextRun().parent;
-
-        if (data.mouseY < anchorSoftPar.outerArea.top) {
-            anchorSoftPar.onFocusReceived(data.mouseX);
-        } else if (data.mouseY > anchorSoftPar.outerArea.getBottom()) {
-            anchorSoftPar.onFocusReceivedFromDown(data.mouseX);
-        } else {
-            moveCaretToNearestCharBox(data.mouseX, data.mouseY);
-        }
-
-        anchorSoftPar.updateSelection(mouseSelectionAnchor);
+        moveCaretToNearestCharBox(data.mouseX, data.mouseY);
+        document.updateSelection(mouseSelectionAnchor, document.focusedSoftPar.caretBox);
         resetCaretBlink();
     }
 
@@ -221,8 +231,25 @@ public class DsmlEditorBase extends DS_Canvas {
         mouseSelectionAnchor = null;
     }
 
+    private void copySelectionToClipboard() {
+        if (document == null) return;
+        String text = document.getSelectedText().replace("\n", "\r\n");
+        if (text.isEmpty()) return;
+        Clipboard clipboard = new Clipboard(getDisplay());
+        clipboard.setContents(
+                new Object[]{text},
+                new Transfer[]{TextTransfer.getInstance()}
+        );
+        clipboard.dispose();
+    }
+
     private void onKeyDown(Event e) {
         if (document != null) {
+
+            if ((e.stateMask & SWT.CTRL) != 0 && e.keyCode == 'c') {
+                copySelectionToClipboard();
+                return;
+            }
 
             if (e.keyCode == 32) {
                 doHighlightCharBox = true;

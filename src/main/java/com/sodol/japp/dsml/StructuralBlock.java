@@ -52,13 +52,13 @@ public class StructuralBlock extends BlockWithOwnHeight {
     @Override
     public void calcContentAreaDimensions() {
 
-        int y = clientArea.getTop();
+        int y = clientArea.getTop() + contentIndents.top;
 
         for (BlockWithOwnHeight child : children) {
 
             child.outerArea.top = y;
-            child.outerArea.left = clientArea.left;
-            child.outerArea.right = clientArea.right;
+            child.outerArea.left = clientArea.left + contentIndents.left;
+            child.outerArea.right = clientArea.right + contentIndents.right;
             //child.outerArea.setHeight(getEffectiveTopIndent());
 
             child.doCalcDimensions();
@@ -67,6 +67,8 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
             y += child.outerArea.getHeight();
         }
+
+        clientArea.actualHeight += contentIndents.bottom;
     }
 
     @Override
@@ -248,7 +250,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
      * Determines whether block A comes before block B in document order.
      * Both blocks must be descendants of this block — the common ancestor.
      * The chains object provides indexed access to the diverging tails below this ancestor.
-     *
+     * <p>
      * Default: compare by y position of the direct children leading to A and B.
      * Table-like blocks override with their own semantic ordering.
      */
@@ -266,5 +268,32 @@ public class StructuralBlock extends BlockWithOwnHeight {
             if (focused != null) return focused;
         }
         return null;
+    }
+
+    // ── Plain text extraction ───────────────────────────────────────
+
+    @Override
+    public void getPlainText(StringBuilder sb) {
+        for (int i = 0; i < children.size(); i++) {
+            if (i > 0) sb.append('\n');
+            children.get(i).getPlainText(sb);
+        }
+    }
+
+    @Override
+    public void getSelectionPlainText(StringBuilder sb) {
+        boolean first = true;
+        for (int i = 0; i < children.size(); i++) {
+            BlockWithOwnHeight child = children.get(i);
+            if (child.inSelection) {
+                if (!first) sb.append('\n');
+                child.getPlainText(sb);
+                first = false;
+            } else if (child.containsSelectionStart || child.containsSelectionEnd) {
+                if (!first) sb.append('\n');
+                child.getSelectionPlainText(sb);
+                first = false;
+            }
+        }
     }
 }

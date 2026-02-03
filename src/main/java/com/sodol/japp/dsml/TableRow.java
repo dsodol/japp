@@ -102,4 +102,31 @@ public class TableRow extends StructuralBlock {
     public List<TableCell> getCells() {
         return cells;
     }
+
+    // ── Plain text extraction ───────────────────────────────────────
+
+    @Override
+    public void getPlainText(StringBuilder sb) {
+        for (int i = 0; i < cells.size(); i++) {
+            if (i > 0) sb.append('\t');
+            cells.get(i).getPlainText(sb);
+        }
+    }
+
+    @Override
+    public void getSelectionPlainText(StringBuilder sb) {
+        boolean first = true;
+        for (int i = 0; i < cells.size(); i++) {
+            TableCell cell = cells.get(i);
+            if (cell.inSelection) {
+                if (!first) sb.append('\t');
+                cell.getPlainText(sb);
+                first = false;
+            } else if (cell.containsSelectionStart || cell.containsSelectionEnd) {
+                if (!first) sb.append('\t');
+                cell.getSelectionPlainText(sb);
+                first = false;
+            }
+        }
+    }
 }

@@ -54,4 +54,43 @@ public class CodeBlock extends ContinuousSemanticBlock {
         return result;
     }
 
+    // ── Plain text extraction ───────────────────────────────────────
+
+    @Override
+    public void getPlainText(StringBuilder sb) {
+        StringBuilder childText = new StringBuilder();
+        for (int i = 0; i < children.size(); i++) {
+            if (i > 0) childText.append('\n');
+            children.get(i).getPlainText(childText);
+        }
+        indentLines(sb, childText, "    ");
+    }
+
+    @Override
+    public void getSelectionPlainText(StringBuilder sb) {
+        StringBuilder childText = new StringBuilder();
+        boolean first = true;
+        for (int i = 0; i < children.size(); i++) {
+            BlockWithOwnHeight child = children.get(i);
+            if (child.inSelection) {
+                if (!first) childText.append('\n');
+                child.getPlainText(childText);
+                first = false;
+            } else if (child.containsSelectionStart || child.containsSelectionEnd) {
+                if (!first) childText.append('\n');
+                child.getSelectionPlainText(childText);
+                first = false;
+            }
+        }
+        indentLines(sb, childText, "    ");
+    }
+
+    private void indentLines(StringBuilder sb, StringBuilder source, String indent) {
+        String[] lines = source.toString().split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            if (i > 0) sb.append('\n');
+            sb.append(indent).append(lines[i]);
+        }
+    }
+
 }

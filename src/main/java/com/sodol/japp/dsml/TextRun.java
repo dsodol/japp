@@ -145,7 +145,7 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         }
     }
 
-    public void getText(StringBuilder sb) {
+    public void getDebugText(StringBuilder sb) {
         StringBuilder sb2 = new StringBuilder();
         CharBox box = charBoxes.first;
         while (box != charBoxes.last) {
