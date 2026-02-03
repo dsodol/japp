@@ -16,6 +16,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.util.EnumMap;
+import java.util.function.Consumer;
 
 /**
  * DSML Editor component.
@@ -92,6 +94,11 @@ public class DsmlEditorBase extends DS_Canvas {
      * Whether the auto-scroll timer is currently running.
      */
     private boolean autoScrollActive = false;
+
+    /**
+     * Change listeners for editor flags, keyed by flag.
+     */
+    private final EnumMap<EditorFlag, Consumer<Boolean>> flagListeners = new EnumMap<>(EditorFlag.class);
 
     public DsmlEditorBase(Composite parent, int style, FontStyle defaultFont) {
         super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);
@@ -198,6 +205,11 @@ public class DsmlEditorBase extends DS_Canvas {
         calcDimensions();
         document.onFocusReceived();
         redraw();
+
+        // Sync all flag listeners to the new document's state
+        for (var entry : flagListeners.entrySet()) {
+            entry.getValue().accept(entry.getKey().read(document));
+        }
     }
 
     public void moveCaretToNearestCharBox(int docX, int docY) {
@@ -492,6 +504,37 @@ public class DsmlEditorBase extends DS_Canvas {
      */
     public boolean isShowCharBoxes() {
         return showCharBoxes;
+    }
+
+    // ── Generic editor flags ─────────────────────────────────────
+
+    /**
+     * Set a flag value. Applies to the document, recalculates layout, and fires the change listener.
+     */
+    public void setFlag(EditorFlag flag, boolean value) {
+        if (document != null) {
+            flag.apply(document, value);
+            calcDimensions();
+            redraw();
+        }
+        Consumer<Boolean> listener = flagListeners.get(flag);
+        if (listener != null) {
+            listener.accept(value);
+        }
+    }
+
+    /**
+     * Read a flag's current value from the document.
+     */
+    public boolean getFlag(EditorFlag flag) {
+        return document != null && flag.read(document);
+    }
+
+    /**
+     * Register a listener that fires when a flag changes.
+     */
+    public void onFlagChanged(EditorFlag flag, Consumer<Boolean> listener) {
+        flagListeners.put(flag, listener);
     }
 
     /**

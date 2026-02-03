@@ -1,11 +1,14 @@
 package com.sodol.japp.subapps.ds_md_editor;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.FontDataCfg;
 import com.sodol.japp.core.FrameState;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.core.cfg.DS_Cfg;
+import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.dsml.*;
 import com.sodol.japp.dsml.md_parser.MD_Parser;
 import com.sodol.japp.ui.FontStyle;
@@ -20,8 +23,10 @@ import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Path;
 
-public class DS_MD_Editor_Frame extends ContentFrame {
+public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    @DS_ORM protected boolean showBorders = false;
 
     protected DsmlEditorBaseWithToolbar dsmlEditorBaseWithToolbar;
 
@@ -98,9 +103,6 @@ public class DS_MD_Editor_Frame extends ContentFrame {
 
         dsmlEditorBaseWithToolbar.setDocument(document);
 
-        document.setShowBorder(false);
-        dsmlEditorBaseWithToolbar.setShowBorders(false);
-
         //log.info("\n" + document.toHtml());
 
         this.layout(true);
@@ -117,6 +119,18 @@ public class DS_MD_Editor_Frame extends ContentFrame {
     @Override
     public PanelName getDefaultPanel() {
         return PanelName.CENTER_LEFT;
+    }
+
+    @Override
+    public ObjectNode getPersistenceSuffix() {
+        showBorders = dsmlEditorBaseWithToolbar.getEditor().getFlag(EditorFlag.SHOW_BORDERS);
+        return saveToNode();
+    }
+
+    @Override
+    public void loadPersistenceSuffix(ObjectNode suffix) {
+        super.loadPersistenceSuffix(suffix);
+        dsmlEditorBaseWithToolbar.getEditor().setFlag(EditorFlag.SHOW_BORDERS, showBorders);
     }
 
     private void checkPerf() {

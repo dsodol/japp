@@ -52,7 +52,11 @@ public class DS_MD_Editor_Subapp extends Subapp {
     @Override
     public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
         if (frameClassName.equals(DS_MD_Editor_Frame.class.getName())) {
-            return createNewFrame();
+            DS_MD_Editor_Frame frame = createNewFrame();
+            if (frame != null && suffix != null) {
+                frame.loadPersistenceSuffix(suffix);
+            }
+            return frame;
         }
 
         return super.getOrCreateFrame(frameClassName, suffix);

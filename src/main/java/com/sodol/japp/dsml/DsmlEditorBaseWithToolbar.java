@@ -112,12 +112,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         borderCheckbox.setText("Borders");
         borderCheckbox.setSelection(false);
         borderCheckbox.addListener(SWT.Selection, e -> {
-            Document doc = editor.getDocument();
-            if (doc != null) {
-                doc.setShowBorder(borderCheckbox.getSelection());
-                editor.calcDimensions();
-                editor.redraw();
-            }
+            editor.setFlag(EditorFlag.SHOW_BORDERS, borderCheckbox.getSelection());
         });
 
         // Add checkbox to highlight character under mouse cursor
@@ -156,6 +151,9 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         // 2b. Editor
         editor = new DsmlEditorBase(contentArea, SWT.BORDER, defaultFont, dpiScaleX, dpiScaleY);
         editor.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+
+        // Sync checkboxes when flags change (e.g. on document load or programmatic change)
+        editor.onFlagChanged(EditorFlag.SHOW_BORDERS, val -> borderCheckbox.setSelection(val));
 
         // Mouse move: update editor-relative coords in toolbar
         editor.addListener(SWT.MouseMove, e -> {
@@ -364,9 +362,5 @@ public class DsmlEditorBaseWithToolbar extends Composite {
 
     public DsmlEditorBase getEditor() {
         return editor;
-    }
-
-    public void setShowBorders(boolean flag) {
-        borderCheckbox.setSelection(flag);
     }
 }
