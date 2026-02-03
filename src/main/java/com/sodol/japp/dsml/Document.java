@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 
 /*
 
@@ -40,7 +41,7 @@ public class Document extends StructuredSemanticBlock {
     protected boolean highlightMousePosition;
     protected boolean showEols;
 
-    
+
     protected TextRun.CharBox selectionStart;
     protected TextRun.CharBox selectionEnd;
 
@@ -469,5 +470,32 @@ public class Document extends StructuredSemanticBlock {
         }
 
         return new TextBlockFromDocumentPoint(newFocusedTextBlock, null);
+    }
+
+    public ArrayList<TextBlock> getAncestorChain(TextBlock a) {
+        ArrayList<TextBlock> parentChain = new ArrayList<>();
+        TextBlock parent = a.parent;
+        while (parent != document) {
+            parentChain.add(parent);
+            parent = parent.parent;
+        }
+        return parentChain;
+    }
+
+    public BlockWithOwnHeight findCommonAncestor(TextBlock a, TextBlock b) {
+
+        ArrayList<TextBlock> chainA = getAncestorChain(a);
+        ArrayList<TextBlock> chainB = getAncestorChain(b);
+
+        int i = chainA.size() - 1;
+        int j = chainB.size() - 1;
+
+        BlockWithOwnHeight commonAncestor = this;
+        while (i >= 0 && j >= 0 && chainA.get(i) == chainB.get(j)) {
+            commonAncestor = (BlockWithOwnHeight) chainA.get(i);
+            i--;
+            j--;
+        }
+        return commonAncestor;
     }
 }
