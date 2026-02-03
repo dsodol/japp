@@ -480,32 +480,32 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     public boolean handleKeyEvent(Event event) {
-        return switch (event.keyCode) {
-            case SWT.ARROW_RIGHT -> {
-                handleArrowRight();
-                yield false;
-            }
-            case SWT.ARROW_LEFT -> {
-                handleArrowLeft();
-                yield false;
-            }
-            case SWT.ARROW_DOWN -> {
-                handleArrowDown();
-                yield false;
-            }
-            case SWT.ARROW_UP -> {
-                handleArrowUp();
-                yield false;
-            }
-            //case SWT.BS -> handleBackspace();
-            //case SWT.DEL -> handleDelete();
-            default -> {
-                //if (event.character >= 0x20 && event.character != 0x7F) {
-                //    yield handleCharacterInput(event.character);
-                //}
-                yield false;
-            }
-        };
+        boolean isArrow = event.keyCode == SWT.ARROW_RIGHT || event.keyCode == SWT.ARROW_LEFT
+                || event.keyCode == SWT.ARROW_DOWN || event.keyCode == SWT.ARROW_UP;
+
+        if (!isArrow) {
+            return false;
+        }
+
+        boolean shift = (event.stateMask & SWT.SHIFT) != 0;
+        TextRun.CharBox anchor = shift ? getSelectionAnchor() : null;
+
+        if (!shift) {
+            clearSelection();
+        }
+
+        switch (event.keyCode) {
+            case SWT.ARROW_RIGHT -> handleArrowRight();
+            case SWT.ARROW_LEFT -> handleArrowLeft();
+            case SWT.ARROW_DOWN -> handleArrowDown();
+            case SWT.ARROW_UP -> handleArrowUp();
+        }
+
+        if (shift) {
+            updateSelection(anchor);
+        }
+
+        return false;
     }
 
     private void handleArrowRight() {
@@ -603,5 +603,40 @@ public class SoftPar extends BlockWithOwnHeight {
 
         return this;
     }
+
+    // ── Selection ──────────────────────────────────────────────────
+
+    private TextRun.CharBox getSelectionAnchor() {
+        if (document.selectionStart == null) {
+            return caretBox;
+        }
+        return (caretBox == document.selectionEnd) ? document.selectionStart : document.selectionEnd;
+    }
+
+    public void updateSelection(TextRun.CharBox anchor) {
+        if (caretBox == anchor) {
+            document.selectionStart = null;
+            document.selectionEnd = null;
+        } else if (isCharBoxBefore(anchor, caretBox)) {
+            document.selectionStart = anchor;
+            document.selectionEnd = caretBox;
+        } else {
+            document.selectionStart = caretBox;
+            document.selectionEnd = anchor;
+        }
+    }
+
+    public void clearSelection() {
+        document.selectionStart = null;
+        document.selectionEnd = null;
+    }
+
+    private boolean isCharBoxBefore(TextRun.CharBox a, TextRun.CharBox b) {
+        if (a.physicalLine.index != b.physicalLine.index) {
+            return a.physicalLine.index < b.physicalLine.index;
+        }
+        return a.x < b.x;
+    }
+
 
 }

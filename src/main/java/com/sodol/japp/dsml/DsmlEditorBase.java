@@ -71,6 +71,11 @@ public class DsmlEditorBase extends DS_Canvas {
 
     protected boolean useCaret = true;
 
+    /**
+     * Anchor CharBox for mouse drag selection. Set on mouseDown, cleared on mouseUp.
+     */
+    private TextRun.CharBox mouseSelectionAnchor;
+
     public DsmlEditorBase(Composite parent, int style, FontStyle defaultFont) {
         super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);
         init();
@@ -111,8 +116,10 @@ public class DsmlEditorBase extends DS_Canvas {
         // Setup caret blink timer
         setupCaretBlink();
 
-        // Mouse click: place caret at clicked position
+        // Mouse: click places caret, drag selects
         addListener(SWT.MouseDown, e -> onMouseDown(e));
+        addListener(SWT.MouseMove, e -> onMouseMove(e));
+        addListener(SWT.MouseUp, e -> onMouseUp(e));
 
         // Resize listener - recalculate dimensions when viewport changes
         addListener(SWT.Resize, e -> {
@@ -174,26 +181,48 @@ public class DsmlEditorBase extends DS_Canvas {
     private void onMouseDown(Event e) {
         if (document == null) return;
 
-        MouseInputData data = getDocMouseCoords();
+        document.selectionStart = null;
+        document.selectionEnd = null;
 
+        MouseInputData data = getDocMouseCoords();
         if (data == null) {
+            mouseSelectionAnchor = null;
             return;
         }
 
         moveCaretToNearestCharBox(data.mouseX, data.mouseY);
+
+        if (document.focusedSoftPar != null) {
+            mouseSelectionAnchor = document.focusedSoftPar.caretBox;
+        }
+    }
+
+    private void onMouseMove(Event e) {
+        if (document == null || mouseSelectionAnchor == null) return;
+
+        MouseInputData data = getDocMouseCoords();
+        if (data == null) return;
+
+        SoftPar anchorSoftPar = (SoftPar) mouseSelectionAnchor.getTextRun().parent;
+
+        if (data.mouseY < anchorSoftPar.outerArea.top) {
+            anchorSoftPar.onFocusReceived(data.mouseX);
+        } else if (data.mouseY > anchorSoftPar.outerArea.getBottom()) {
+            anchorSoftPar.onFocusReceivedFromDown(data.mouseX);
+        } else {
+            moveCaretToNearestCharBox(data.mouseX, data.mouseY);
+        }
+
+        anchorSoftPar.updateSelection(mouseSelectionAnchor);
+        resetCaretBlink();
+    }
+
+    private void onMouseUp(Event e) {
+        mouseSelectionAnchor = null;
     }
 
     private void onKeyDown(Event e) {
         if (document != null) {
-
-            if (e.keyCode == SWT.F1) {
-                document.selectionStart = document.focusedSoftPar.caretBox;
-                return;
-            }
-            if (e.keyCode == SWT.F2) {
-                document.selectionEnd = document.focusedSoftPar.caretBox;
-                return;
-            }
 
             if (e.keyCode == 32) {
                 doHighlightCharBox = true;
