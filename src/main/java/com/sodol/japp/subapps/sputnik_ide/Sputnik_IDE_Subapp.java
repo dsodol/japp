@@ -3,7 +3,7 @@ package com.sodol.japp.subapps.sputnik_ide;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
-import org.eclipse.swt.widgets.Button;
+import com.sodol.japp.ui.ToolbarButton;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,7 +20,7 @@ public class Sputnik_IDE_Subapp extends Subapp implements DS_SingleRowCfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private LogWatcherFrame logWatcherFrame;
-    private Button toolbarButton;
+    private ToolbarButton toolbarButton;
 
     public Sputnik_IDE_Subapp(App app) {
         super(app);

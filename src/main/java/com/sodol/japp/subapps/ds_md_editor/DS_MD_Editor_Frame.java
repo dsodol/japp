@@ -66,7 +66,7 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
         FontDataCfg fontCfg = getApp().getAppFontDataCfg();
         FontStyle editorFont = new FontStyle(fontCfg.getName(), fontCfg.getHeight());
         dsmlEditorBaseWithToolbar = new DsmlEditorBaseWithToolbar(this, SWT.NONE, editorFont,
-                getApp().getDpiScaleX(), getApp().getDpiScaleY());
+                getApp().getIconCache(), getApp().getDpiScaleX(), getApp().getDpiScaleY());
         dsmlEditorBaseWithToolbar.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         Document document = new Document(dsmlEditorBaseWithToolbar.getEditor());

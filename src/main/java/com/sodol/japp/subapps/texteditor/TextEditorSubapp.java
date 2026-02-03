@@ -3,6 +3,7 @@ package com.sodol.japp.subapps.texteditor;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.*;
+import com.sodol.japp.ui.ToolbarButton;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.*;
@@ -30,7 +31,7 @@ public class TextEditorSubapp extends Subapp {
 
     private final Map<Path, TextEditorFrame> openFrames = new HashMap<>();
 
-    private Button toolbarButton;
+    private ToolbarButton toolbarButton;
     private MenuItem menuItem;
 
     public TextEditorSubapp(App app) {

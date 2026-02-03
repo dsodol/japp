@@ -122,6 +122,16 @@ public class CascadingFontStyle {
         return this;
     }
 
+    /**
+     * Sets a boolean font style field by enum key. Supports BOLD, ITALIC, UNDERLINE, STRIKE.
+     * Pass null to clear the override (inherit from parent).
+     */
+    public CascadingFontStyle setBooleanField(CTS_Field_Enum field, Boolean value) {
+        if (value == null) fields.remove(field);
+        else fields.put(field, value);
+        return this;
+    }
+
     // --- Utility ---
 
     public boolean isEmpty() {

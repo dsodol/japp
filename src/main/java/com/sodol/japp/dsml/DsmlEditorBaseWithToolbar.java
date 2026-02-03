@@ -2,7 +2,9 @@ package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
 import com.sodol.infra.windows.User32;
+import com.sodol.japp.core.IconCache;
 import com.sodol.japp.core.SectionedBar3;
+import com.sodol.japp.dsml.cascading_text_style.CTS_Field_Enum;
 import com.sodol.japp.ui.DS_Canvas;
 import com.sodol.japp.core.Global_UI_Utils;
 import com.sodol.japp.ui.FontStyle;
@@ -44,6 +46,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
     protected LineNumberGutter gutter;
 
     protected DsmlEditorBase editor;
+    protected final IconCache iconCache;
 
     Button borderCheckbox;
     Label coordsLabel;
@@ -74,14 +77,15 @@ public class DsmlEditorBaseWithToolbar extends Composite {
     protected final double dpiScaleX;
     protected final double dpiScaleY;
 
-    public DsmlEditorBaseWithToolbar(Composite parent, int style, FontStyle defaultFont) {
-        this(parent, style, defaultFont, 1.0, 1.0);
+    public DsmlEditorBaseWithToolbar(Composite parent, int style, FontStyle defaultFont, IconCache iconCache) {
+        this(parent, style, defaultFont, iconCache, 1.0, 1.0);
     }
 
     public DsmlEditorBaseWithToolbar(Composite parent, int style, FontStyle defaultFont,
-                                     double dpiScaleX, double dpiScaleY) {
+                                     IconCache iconCache, double dpiScaleX, double dpiScaleY) {
         super(parent, style);
         this.defaultFont = defaultFont;
+        this.iconCache = iconCache;
         this.dpiScaleX = dpiScaleX;
         this.dpiScaleY = dpiScaleY;
 
@@ -96,27 +100,30 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         toolbar = new SectionedBar3(this, Global_UI_Utils.fontDataFromLogicalFontData(defaultFont));
         toolbar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
 
-        // Add Bold button to editor toolbar
-        Button boldBtn = new Button(toolbar.getSectionLeft().getComposite(), SWT.PUSH);
-        boldBtn.setText("B");
-/*
-        boldBtn.addListener(SWT.Selection, e -> {
-            if (editor.getDocument() != null && editor.getDocument().toggleBoldOnSelection()) {
+        // Bold button (icon)
+        toolbar.getSectionLeft().addButton(iconCache.get(IconCache.TEXT_BOLD), "Bold", () -> {
+            if (editor.getDocument() != null && editor.getDocument().toggleStyleOnSelection(CTS_Field_Enum.BOLD)) {
                 editor.redraw();
             }
         });
-*/
 
-        // Add checkbox to toggle block borders
-        borderCheckbox = new Button(toolbar.getSectionLeft().getComposite(), SWT.CHECK);
+        // Italic button (icon)
+        toolbar.getSectionLeft().addButton(iconCache.get(IconCache.TEXT_ITALIC), "Italic", () -> {
+            if (editor.getDocument() != null && editor.getDocument().toggleStyleOnSelection(CTS_Field_Enum.ITALIC)) {
+                editor.redraw();
+            }
+        });
+
+        // Checkbox: toggle block borders (right section)
+        borderCheckbox = new Button(toolbar.getSectionRight().getComposite(), SWT.CHECK);
         borderCheckbox.setText("Borders");
         borderCheckbox.setSelection(false);
         borderCheckbox.addListener(SWT.Selection, e -> {
             editor.setFlag(EditorFlag.SHOW_BORDERS, borderCheckbox.getSelection());
         });
 
-        // Add checkbox to highlight character under mouse cursor
-        Button highlightMouseCheckbox = new Button(toolbar.getSectionLeft().getComposite(), SWT.CHECK);
+        // Checkbox: highlight character under mouse cursor (right section)
+        Button highlightMouseCheckbox = new Button(toolbar.getSectionRight().getComposite(), SWT.CHECK);
         highlightMouseCheckbox.setText("Highlight Mouse");
         highlightMouseCheckbox.addListener(SWT.Selection, e -> {
             Document doc = editor.getDocument();

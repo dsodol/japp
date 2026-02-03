@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.*;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
+import com.sodol.japp.ui.ToolbarButton;
 import com.sodol.japp.ui.options.CfgEditUtils;
 import com.sodol.japp.ui.options.CfgUI;
 import org.eclipse.swt.SWT;
@@ -37,7 +38,7 @@ public class ClaudeSubapp extends Subapp implements DS_SingleRowCfg {
     private int nextDisplayNumber = 1;
 
     // UI elements for disposal
-    private Button toolbarButton;
+    private ToolbarButton toolbarButton;
     private MenuItem menuItem;
 
     // Settings (embedded via ORM)

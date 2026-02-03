@@ -1,6 +1,8 @@
 package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
+import com.sodol.japp.dsml.cascading_text_style.CTS_Field_Enum;
+import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.ui.IDrawingSurface;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Event;
@@ -383,7 +385,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
         for (PhysicalLine line : physicalLines) {
 
-            int x = renderClientArea.getLeft();
+            //int x = renderClientArea.getLeft();
 
             boolean isBoxInSelection = false;
 
@@ -415,9 +417,9 @@ public class SoftPar extends BlockWithOwnHeight {
                 }
 
 
-                charBox.render(surface, x, y + line.y, color, drawBackground, bgColor);
+                charBox.render(surface, renderClientArea.getLeft() + charBox.x, y + line.y, color, drawBackground, bgColor);
 
-                x += charBox.width;
+                //x += charBox.width;
             }
 
             //y += line.height;
@@ -659,6 +661,123 @@ public class SoftPar extends BlockWithOwnHeight {
         }
 
         return closest;
+    }
+
+    // ── TextRun splitting and bold toggle ─────────────────────────
+
+    /**
+     * Splits a TextRun at the given CharBox. The CharBox at {@code splitAt} becomes the first
+     * CharBox of the new (second) TextRun. Returns the new TextRun.
+     *
+     * <p>CharBoxes are non-static inner classes of TextRun — they cannot be moved between runs.
+     * So the new run gets fresh CharBox copies; the originals from splitAt onward become garbage.
+     */
+    public TextRun splitTextRunAt(TextRun run, TextRun.CharBox splitAt) {
+        TextRun newRun = new TextRun(this, false);
+
+        // Copy characters from splitAt to end of run into newRun
+        TextRun.CharBox box = splitAt;
+        while (box != run.charBoxes.last) {
+            newRun.append(box.ch);
+            box = box.next;
+        }
+        newRun.append(box.ch);  // last one
+
+        // Truncate original run: keep everything before splitAt
+        run.charBoxes.last = splitAt.prev;
+
+        // Copy cascading style to new run
+        if (run.cascadingTextStyle != CascadingTextStyle.EMPTY) {
+            newRun.setCascadingTextStyle(new CascadingTextStyle(run.cascadingTextStyle));
+        }
+
+        // Insert new run after original in the textRuns list
+        textRuns.insertAfter(run, newRun);
+
+        // Reconnect the CharBox chain across run boundaries
+        run.reconnectBounds();
+        newRun.reconnectBounds();
+
+        return newRun;
+    }
+
+    public record StyleToggleResult(TextRun.CharBox newSelStart, TextRun.CharBox newSelEnd) {
+    }
+
+    /**
+     * Toggles a boolean style field on the character range [selStart, selEnd).
+     * If all CharBoxes in the range already have the field set, it is removed;
+     * otherwise it is applied.
+     *
+     * <p>Splits TextRuns at selection boundaries as needed. Returns updated CharBox references
+     * since splits recreate CharBoxes.
+     */
+    public StyleToggleResult toggleBooleanStyle(CTS_Field_Enum field,
+                                                TextRun.CharBox selStart, TextRun.CharBox selEnd) {
+
+        // Step 1: Determine toggle direction by walking the CharBox chain
+        boolean allSet = true;
+        TextRun.CharBox box = selStart;
+        while (box != selEnd) {
+            if (!box.getTextRun().textStyle.fontStyle().getBooleanField(field)) {
+                allSet = false;
+                break;
+            }
+            box = box.next;
+        }
+        boolean applyStyle = !allSet;
+
+        // Step 2: Split at selEnd first (if selEnd is not at a TextRun boundary)
+        TextRun endRun = selEnd.getTextRun();
+        if (selEnd != endRun.charBoxes.first) {
+            TextRun afterRun = splitTextRunAt(endRun, selEnd);
+            selEnd = afterRun.charBoxes.first;
+        }
+
+        // Step 3: Split at selStart (if not at a TextRun boundary)
+        TextRun styledStartRun;
+        TextRun startRun = selStart.getTextRun();
+        if (selStart != startRun.charBoxes.first) {
+            styledStartRun = splitTextRunAt(startRun, selStart);
+            selStart = styledStartRun.charBoxes.first;
+        } else {
+            styledStartRun = startRun;
+        }
+
+        // Step 4: Apply style to all TextRuns in the range [styledStartRun, selEnd's run)
+        TextRun run = styledStartRun;
+        TextRun endRunExclusive = selEnd.getTextRun();
+        while (run != endRunExclusive) {
+            CascadingTextStyle cts = new CascadingTextStyle(run.cascadingTextStyle);
+            cts.getFontStyle().setBooleanField(field, applyStyle ? true : null);
+            run.setCascadingTextStyle(cts);
+            run = run.next;
+        }
+
+        return new StyleToggleResult(selStart, selEnd);
+    }
+
+    // ── Word lookup ─────────────────────────────────────────────────
+
+    /**
+     * Finds the unbreakable segment (word) containing the given CharBox.
+     * Returns null if the CharBox is a space or not found in any segment.
+     */
+    public UnbreakableSegment findWordAt(TextRun.CharBox charBox) {
+        if (charBox.ch == ' ') return null;
+
+        for (int i = 0; i < unbreakableSegments.size(); i++) {
+            UnbreakableSegment segment = unbreakableSegments.get(i);
+            TextRun.CharBox box = segment.firstCharBox;
+            while (true) {
+                if (box == charBox) {
+                    return segment;
+                }
+                if (box == segment.lastCharBox) break;
+                box = box.next;
+            }
+        }
+        return null;
     }
 
     // ── Selection ──────────────────────────────────────────────────

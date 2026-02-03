@@ -10,7 +10,7 @@ import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.ui.options.CfgUI;
 import com.sodol.japp.ui.options.McpServerCfgUI;
-import org.eclipse.swt.widgets.Button;
+import com.sodol.japp.ui.ToolbarButton;
 import org.eclipse.swt.widgets.Composite;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,7 +53,7 @@ public class MayakSubapp extends Subapp implements DS_SingleRowCfg {
     // State
     private McpServerProxy server;
     private MayakMonitorFrame monitorFrame;
-    private Button toolbarButton;
+    private ToolbarButton toolbarButton;
 
     public MayakSubapp(App app) {
         super(app);

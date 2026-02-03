@@ -9,7 +9,7 @@ public class Blockquote extends StructuredSemanticBlock {
     public Blockquote(StructuralBlock parent) {
         super(parent);
         //this.backgroundColor = GDI32.RGB(200, 200, 200);
-        this.indents.left = getFontRef().getTextWidth("W");
+        //this.indents.left = getFontRef().getTextWidth("W");
         this.contentIndents.left = getFontRef().getTextWidth("W");
     }
 

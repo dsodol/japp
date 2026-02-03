@@ -81,6 +81,8 @@ public class IconCache {
     public static final IconDef CHEVRON_LEFT = IconDef.of("data/google_icons/04_navigation/chevron_left.png").scale(0.67);
     public static final IconDef MD_EDITOR = IconDef.of("data/google_icons/01_file_operations/file.png").scale(0.67);
     public static final IconDef SAVE = IconDef.of("data/google_icons/01_file_operations/save.png").scale(0.67);
+    public static final IconDef TEXT_BOLD = IconDef.of("data/google_icons/13_text_formatting/bold.png").scale(0.67).blend();
+    public static final IconDef TEXT_ITALIC = IconDef.of("data/google_icons/13_text_formatting/italic.png").scale(0.67).blend();
 
     // Multi-image (.ico)
     public static final IcoDef APP = IcoDef.of("data/icons/ds_cw.ico");

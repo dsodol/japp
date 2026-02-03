@@ -1,5 +1,6 @@
 package com.sodol.japp.dsml;
 
+import com.sodol.japp.dsml.cascading_text_style.CTS_Field_Enum;
 import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.dsml.cascading_text_style.TextStyle;
 import com.sodol.japp.ui.IDrawingSurface;
@@ -314,6 +315,12 @@ public class Document extends StructuredSemanticBlock {
         }
 
         return rc;
+    }
+
+    @Override
+    public boolean renderClientArea() {
+        return super.renderClientArea();
+        //drawingSurface.drawRect();
     }
 
     public boolean render() {
@@ -640,6 +647,33 @@ public class Document extends StructuredSemanticBlock {
             line.inSelection = true;
             markedLines.add(line);
         }
+    }
+
+    public void selectRange(TextRun.CharBox start, TextRun.CharBox end) {
+        selectionStart = start;
+        selectionEnd = end;
+        markSelection();
+    }
+
+    // ── Style toggle ──────────────────────────────────────────────────
+
+    public boolean toggleStyleOnSelection(CTS_Field_Enum field) {
+        if (selectionStart == null || selectionEnd == null) {
+            return false;
+        }
+
+        SoftPar startSp = selectionStart.getTextRun().getParent();
+        SoftPar endSp = selectionEnd.getTextRun().getParent();
+        if (startSp != endSp) {
+            return false;  // multi-SoftPar not supported yet
+        }
+
+        SoftPar.StyleToggleResult result = startSp.toggleBooleanStyle(field, selectionStart, selectionEnd);
+        selectionStart = result.newSelStart();
+        selectionEnd = result.newSelEnd();
+
+        calcDimensions();
+        return true;
     }
 
     // ── Copy ───────────────────────────────────────────────────────

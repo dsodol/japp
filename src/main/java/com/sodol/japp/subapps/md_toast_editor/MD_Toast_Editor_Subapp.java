@@ -7,6 +7,7 @@ import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.IconCache;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.subapps.default_subapp.FileBrowser2Frame;
+import com.sodol.japp.ui.ToolbarButton;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.widgets.*;
@@ -34,7 +35,7 @@ public class MD_Toast_Editor_Subapp extends Subapp {
     private final Map<String, MD_Toast_Editor_Frame> openFrames = new HashMap<>();
     private BiConsumer<Menu, Path> contextMenuExtender;
     private MenuItem menuItem;
-    private Button toolbarButton;
+    private ToolbarButton toolbarButton;
 
     public MD_Toast_Editor_Subapp(App app) {
         super(app);

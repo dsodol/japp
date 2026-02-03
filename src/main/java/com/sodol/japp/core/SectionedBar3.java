@@ -7,6 +7,7 @@ import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.layout.RowLayout;
+import com.sodol.japp.ui.ToolbarButton;
 import org.eclipse.swt.widgets.*;
 
 import java.util.ArrayList;
@@ -276,7 +277,7 @@ public class SectionedBar3 extends Composite {
         /**
          * Add icon-only button.
          */
-        public Button addButton(Image icon, String tooltip, Runnable handler) {
+        public ToolbarButton addButton(Image icon, String tooltip, Runnable handler) {
             if (icon == null) {
                 throw new IllegalArgumentException("icon required");
             }
@@ -286,7 +287,7 @@ public class SectionedBar3 extends Composite {
         /**
          * Add text-only button.
          */
-        public Button addButton(String text, String tooltip, Runnable handler) {
+        public ToolbarButton addButton(String text, String tooltip, Runnable handler) {
             if (text == null || text.isEmpty()) {
                 throw new IllegalArgumentException("text required");
             }
@@ -296,19 +297,15 @@ public class SectionedBar3 extends Composite {
         /**
          * Add button with both icon and text.
          */
-        public Button addButton(Image icon, String text, String tooltip, Runnable handler) {
+        public ToolbarButton addButton(Image icon, String text, String tooltip, Runnable handler) {
             if (icon == null && (text == null || text.isEmpty())) {
                 throw new IllegalArgumentException("icon or text required");
             }
             return createButton(icon, text, tooltip, handler);
         }
 
-        private Button createButton(Image icon, String text, String tooltip, Runnable handler) {
-            Button btn = new Button(composite, SWT.PUSH | SWT.FLAT);
-            if (icon != null) btn.setImage(icon);
-            if (text != null) btn.setText(text);
-            btn.setToolTipText(tooltip);
-            btn.addListener(SWT.Selection, e -> handler.run());
+        private ToolbarButton createButton(Image icon, String text, String tooltip, Runnable handler) {
+            ToolbarButton btn = new ToolbarButton(composite, icon, text, tooltip, handler);
             requestLayout();
             return btn;
         }

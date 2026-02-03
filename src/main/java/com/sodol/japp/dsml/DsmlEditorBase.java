@@ -1,5 +1,6 @@
 package com.sodol.japp.dsml;
 
+import com.sodol.infra.windows.GDI32;
 import com.sodol.infra.windows.User32;
 import com.sodol.japp.ui.DS_Canvas;
 import com.sodol.japp.ui.FontStyle;
@@ -144,6 +145,7 @@ public class DsmlEditorBase extends DS_Canvas {
         addListener(SWT.MouseDown, e -> onMouseDown(e));
         addListener(SWT.MouseMove, e -> onMouseMove(e));
         addListener(SWT.MouseUp, e -> onMouseUp(e));
+        addListener(SWT.MouseDoubleClick, e -> onMouseDoubleClick(e));
 
         // Resize listener - recalculate dimensions when viewport changes
         addListener(SWT.Resize, e -> {
@@ -264,6 +266,29 @@ public class DsmlEditorBase extends DS_Canvas {
         mouseSelectionAnchor = null;
     }
 
+    private void onMouseDoubleClick(Event e) {
+        if (document == null) return;
+        if (document.focusedSoftPar == null) return;
+
+        SoftPar sp = document.focusedSoftPar;
+        TextRun.CharBox caret = sp.caretBox;
+        if (caret == null) return;
+
+        SoftPar.UnbreakableSegment word = sp.findWordAt(caret);
+        if (word == null) return;
+
+        // Segment may start with a space (segments after the first). Skip it.
+        TextRun.CharBox start = word.firstCharBox();
+        if (start.ch == ' ') start = start.next;
+
+        TextRun.CharBox end = word.lastCharBox().next;
+
+        document.selectRange(start, end);
+        sp.caretBox = end;
+        resetCaretBlink();
+        redraw();
+    }
+
     // ── Auto-scroll during drag selection ────────────────────────
 
     private void startAutoScroll() {
@@ -281,9 +306,9 @@ public class DsmlEditorBase extends DS_Canvas {
                 int viewH = getPhysicalHeight();
 
                 // Scroll in escape direction(s)
-                if (raw.mouseY < 0)     setScrollY(getScrollY() - SCROLL_INCREMENT);
+                if (raw.mouseY < 0) setScrollY(getScrollY() - SCROLL_INCREMENT);
                 if (raw.mouseY > viewH) setScrollY(getScrollY() + SCROLL_INCREMENT);
-                if (raw.mouseX < 0)     setScrollX(getScrollX() - SCROLL_INCREMENT);
+                if (raw.mouseX < 0) setScrollX(getScrollX() - SCROLL_INCREMENT);
                 if (raw.mouseX > viewW) setScrollX(getScrollX() + SCROLL_INCREMENT);
 
                 // Clamp mouse position to viewport edge, then convert to doc coordinates
@@ -594,6 +619,8 @@ public class DsmlEditorBase extends DS_Canvas {
     @Override
     public void paint() {
         super.paint();  // Fill background
+
+        drawRect(0, 0, getPhysicalWidth(), getPhysicalHeight(), 1, GDI32.RGB(0, 0, 255));
 
         if (invalid) {
             return;

@@ -46,6 +46,7 @@ public final class User32 {
     public static final int WS_EX_TRANSPARENT = 0x00000020;
     public static final int WS_EX_TOOLWINDOW = 0x00000080;
     public static final int WS_EX_TOPMOST = 0x00000008;
+    public static final int WS_EX_NOACTIVATE = 0x08000000;
 
     // UpdateLayeredWindow flags
     public static final int ULW_ALPHA = 0x00000002;

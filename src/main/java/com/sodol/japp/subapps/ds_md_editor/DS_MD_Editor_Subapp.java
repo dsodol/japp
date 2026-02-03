@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
-import org.eclipse.swt.widgets.Button;
+import com.sodol.japp.ui.ToolbarButton;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -19,7 +19,7 @@ public class DS_MD_Editor_Subapp extends Subapp {
 
     private final Map<Path, DS_MD_Editor_Frame> frames = new HashMap<>();
 
-    Button newFrameButton;
+    ToolbarButton newFrameButton;
 
     public DS_MD_Editor_Subapp(App app) {
         super(app);
