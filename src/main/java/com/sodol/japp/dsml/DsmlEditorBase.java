@@ -70,6 +70,12 @@ public class DsmlEditorBase extends DS_Canvas {
      */
     private static final int SCROLL_INCREMENT = 40;
 
+    /**
+     * Auto-scroll timer interval during drag selection outside viewport.
+     * 50ms × 40px = 800 px/sec constant scroll speed.
+     */
+    private static final int AUTO_SCROLL_INTERVAL_MS = 50;
+
     protected boolean invalid = false;
 
     protected boolean doHighlightCharBox = false;
@@ -81,6 +87,11 @@ public class DsmlEditorBase extends DS_Canvas {
      * Anchor CharBox for mouse drag selection. Set on mouseDown, cleared on mouseUp.
      */
     private TextRun.CharBox mouseSelectionAnchor;
+
+    /**
+     * Whether the auto-scroll timer is currently running.
+     */
+    private boolean autoScrollActive = false;
 
     public DsmlEditorBase(Composite parent, int style, FontStyle defaultFont) {
         super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);
@@ -220,7 +231,16 @@ public class DsmlEditorBase extends DS_Canvas {
         if (document == null || mouseSelectionAnchor == null) return;
 
         MouseInputData data = getDocMouseCoords();
-        if (data == null) return;
+        if (data == null) {
+            // Mouse is outside viewport during drag — start auto-scroll
+            if (!autoScrollActive) {
+                startAutoScroll();
+            }
+            return;
+        }
+
+        // Mouse is inside viewport — stop auto-scroll if active
+        stopAutoScroll();
 
         moveCaretToNearestCharBox(data.mouseX, data.mouseY);
         document.updateSelection(mouseSelectionAnchor, document.focusedSoftPar.caretBox);
@@ -228,7 +248,52 @@ public class DsmlEditorBase extends DS_Canvas {
     }
 
     private void onMouseUp(Event e) {
+        stopAutoScroll();
         mouseSelectionAnchor = null;
+    }
+
+    // ── Auto-scroll during drag selection ────────────────────────
+
+    private void startAutoScroll() {
+        autoScrollActive = true;
+        Runnable scrollRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (isDisposed() || !autoScrollActive || mouseSelectionAnchor == null) {
+                    autoScrollActive = false;
+                    return;
+                }
+
+                MouseInputData raw = getMouseCoords();
+                int viewW = getPhysicalWidth();
+                int viewH = getPhysicalHeight();
+
+                // Scroll in escape direction(s)
+                if (raw.mouseY < 0)     setScrollY(getScrollY() - SCROLL_INCREMENT);
+                if (raw.mouseY > viewH) setScrollY(getScrollY() + SCROLL_INCREMENT);
+                if (raw.mouseX < 0)     setScrollX(getScrollX() - SCROLL_INCREMENT);
+                if (raw.mouseX > viewW) setScrollX(getScrollX() + SCROLL_INCREMENT);
+
+                // Clamp mouse position to viewport edge, then convert to doc coordinates
+                int clampedX = Math.max(0, Math.min(raw.mouseX, viewW));
+                int clampedY = Math.max(0, Math.min(raw.mouseY, viewH));
+                int docX = clampedX + getScrollX();
+                int docY = clampedY + getScrollY();
+
+                moveCaretToNearestCharBox(docX, docY);
+
+                if (document.focusedSoftPar != null && document.focusedSoftPar.caretBox != null) {
+                    document.updateSelection(mouseSelectionAnchor, document.focusedSoftPar.caretBox);
+                }
+
+                getDisplay().timerExec(AUTO_SCROLL_INTERVAL_MS, this);
+            }
+        };
+        getDisplay().timerExec(AUTO_SCROLL_INTERVAL_MS, scrollRunnable);
+    }
+
+    private void stopAutoScroll() {
+        autoScrollActive = false;
     }
 
     private void copySelectionToClipboard() {
@@ -439,6 +504,17 @@ public class DsmlEditorBase extends DS_Canvas {
         ScrollBar vBar = getVerticalBar();
         if (vBar != null) {
             vBar.setSelection(scrollY);
+        }
+        redraw();
+    }
+
+    /**
+     * Set horizontal scroll position.
+     */
+    public void setScrollX(int scrollX) {
+        ScrollBar hBar = getHorizontalBar();
+        if (hBar != null) {
+            hBar.setSelection(scrollX);
         }
         redraw();
     }
