@@ -20,6 +20,19 @@ public class DoubleLinkedList<T extends DoubleLinkedListItem<T>> {
         item.setNext(before);
     }
 
+    public void insertAfter(T after, T item) {
+        if (after == last) {
+            last = item;
+        }
+        T oldNext = after.getNext();
+        after.setNext(item);
+        if (oldNext != null) {
+            oldNext.setPrev(item);
+        }
+        item.setNext(oldNext);
+        item.setPrev(after);
+    }
+
     public void append(T item) {
         if (last == null) {
             first = item;
