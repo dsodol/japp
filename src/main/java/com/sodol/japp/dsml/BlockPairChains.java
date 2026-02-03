@@ -1,0 +1,65 @@
+package com.sodol.japp.dsml;
+
+import java.util.ArrayList;
+import java.util.Collections;
+
+/**
+ * Given two TextBlocks in the same document, builds their ancestor chains,
+ * finds the common ancestor, and provides indexed access to the tails
+ * (the diverging portions below the common ancestor).
+ *
+ * Chains are stored root-to-leaf. The tails start at tailStart index:
+ * tailA[0] and tailB[0] are the direct children of the common ancestor
+ * leading to blocks A and B respectively.
+ */
+public class BlockPairChains {
+
+    private final BlockWithOwnHeight commonAncestor;
+    private final ArrayList<TextBlock> chainA;
+    private final ArrayList<TextBlock> chainB;
+    private final int tailStart;
+
+    public BlockPairChains(TextBlock a, TextBlock b, Document document) {
+        chainA = buildChain(a);
+        chainB = buildChain(b);
+
+        int limit = Math.min(chainA.size(), chainB.size());
+        int commonEnd = 0;
+        while (commonEnd < limit && chainA.get(commonEnd) == chainB.get(commonEnd)) {
+            commonEnd++;
+        }
+        this.commonAncestor = (BlockWithOwnHeight) chainA.get(commonEnd - 1);
+        this.tailStart = commonEnd;
+    }
+
+    public BlockWithOwnHeight getCommonAncestor() {
+        return commonAncestor;
+    }
+
+    public TextBlock getTailA(int index) {
+        return chainA.get(tailStart + index);
+    }
+
+    public TextBlock getTailB(int index) {
+        return chainB.get(tailStart + index);
+    }
+
+    public int getTailASize() {
+        return chainA.size() - tailStart;
+    }
+
+    public int getTailBSize() {
+        return chainB.size() - tailStart;
+    }
+
+    private static ArrayList<TextBlock> buildChain(TextBlock block) {
+        ArrayList<TextBlock> chain = new ArrayList<>();
+        TextBlock current = block;
+        while (current != null) {
+            chain.add(current);
+            current = current.parent;
+        }
+        Collections.reverse(chain);
+        return chain;
+    }
+}
