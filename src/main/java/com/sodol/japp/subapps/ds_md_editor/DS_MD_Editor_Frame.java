@@ -87,7 +87,7 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
         } else {
             HardPar hardPar = new HardPar(document);
             SoftPar softPar = new SoftPar(hardPar);
-            TextRun textRun = new TextRun(softPar);
+            //TextRun textRun = new TextRun(softPar);
         }
 
         dsmlEditorBaseWithToolbar.setDocument(document);

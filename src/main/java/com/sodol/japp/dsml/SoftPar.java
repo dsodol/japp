@@ -495,7 +495,21 @@ public class SoftPar extends BlockWithOwnHeight {
                 || event.keyCode == SWT.HOME || event.keyCode == SWT.END;
 
         if (!isNavigation) {
-            return false;
+
+            if (textRuns.first == eol) {
+                TextRun textRun = new TextRun(this, false);
+                textRun.append(event.character);
+                addTextRun(textRun);
+            } else {
+
+                if (caretBox == lastCharBox) {
+                    TextRun tr = textRuns.last.prev;
+                    tr.append(event.character);
+                }
+
+            }
+
+            return true;
         }
 
         boolean shift = (event.stateMask & SWT.SHIFT) != 0;
