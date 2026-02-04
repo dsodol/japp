@@ -482,10 +482,11 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     public boolean handleKeyEvent(Event event) {
-        boolean isArrow = event.keyCode == SWT.ARROW_RIGHT || event.keyCode == SWT.ARROW_LEFT
-                || event.keyCode == SWT.ARROW_DOWN || event.keyCode == SWT.ARROW_UP;
+        boolean isNavigation = event.keyCode == SWT.ARROW_RIGHT || event.keyCode == SWT.ARROW_LEFT
+                || event.keyCode == SWT.ARROW_DOWN || event.keyCode == SWT.ARROW_UP
+                || event.keyCode == SWT.HOME || event.keyCode == SWT.END;
 
-        if (!isArrow) {
+        if (!isNavigation) {
             return false;
         }
 
@@ -501,6 +502,8 @@ public class SoftPar extends BlockWithOwnHeight {
             case SWT.ARROW_LEFT -> handleArrowLeft();
             case SWT.ARROW_DOWN -> handleArrowDown();
             case SWT.ARROW_UP -> handleArrowUp();
+            case SWT.HOME -> handleHome();
+            case SWT.END -> handleEnd();
         }
 
         if (shift) {
@@ -517,6 +520,8 @@ public class SoftPar extends BlockWithOwnHeight {
 
         if (caretBox != lastCharBox) {
             caretBox = caretBox.next;
+        } else {
+            parent.moveCaretDown(this, 0);
         }
     }
 
@@ -526,6 +531,8 @@ public class SoftPar extends BlockWithOwnHeight {
         }
         if (caretBox != textRuns.first.charBoxes.first) {
             caretBox = caretBox.prev;
+        } else {
+            parent.moveCaretUp(this, -1);
         }
 
     }
@@ -552,6 +559,21 @@ public class SoftPar extends BlockWithOwnHeight {
             parent.moveCaretUp(this, caretBox.getDocX());
         }
 
+    }
+
+    private void handleHome() {
+        if (caretBox == null) return;
+        caretBox = caretBox.physicalLine.get(0);
+    }
+
+    private void handleEnd() {
+        if (caretBox == null) return;
+        int index = caretBox.physicalLine.index;
+        if (index == physicalLines.size() - 1) {
+            caretBox = lastCharBox;
+        } else {
+            caretBox = caretBox.physicalLine.getLast();
+        }
     }
 
 /*
@@ -600,7 +622,13 @@ public class SoftPar extends BlockWithOwnHeight {
     protected TextBlock onFocusReceivedFromDown(int targetX) {
 
         PhysicalLine line = physicalLines.getLast();
-        caretBox = line.findClosestCharBoxByDocX(targetX);
+
+        if (targetX < 0) {
+            caretBox = lastCharBox;
+        } else {
+            caretBox = line.findClosestCharBoxByDocX(targetX);
+        }
+
         document.focusedSoftPar = this;
 
         return this;

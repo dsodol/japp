@@ -8,6 +8,7 @@ import com.sodol.japp.ui.IFontRef;
 
 import com.sodol.japp.ui.FontStyle;
 import com.sodol.japp.dsml.md_parser_old_do_not_use.MD_Parser;
+import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Event;
 import org.jsoup.nodes.Element;
 import org.slf4j.Logger;
@@ -237,10 +238,50 @@ public class Document extends StructuredSemanticBlock {
     }
 
     public boolean handleKeyEvent(Event event) {
+        boolean ctrl = (event.stateMask & SWT.CTRL) != 0;
+        if (ctrl && event.keyCode == SWT.HOME) {
+            handleCtrlHome(event);
+            return false;
+        }
+        if (ctrl && event.keyCode == SWT.END) {
+            handleCtrlEnd(event);
+            return false;
+        }
+
         if (focusedSoftPar != null) {
             return focusedSoftPar.handleKeyEvent(event);
         }
         return false;
+    }
+
+    private void handleCtrlHome(Event event) {
+        boolean shift = (event.stateMask & SWT.SHIFT) != 0;
+        TextRun.CharBox anchor = shift ? getSelectionAnchor() : null;
+
+        if (!shift) {
+            clearSelection();
+        }
+
+        onFocusReceived();
+
+        if (shift && focusedSoftPar != null) {
+            updateSelection(anchor, focusedSoftPar.caretBox);
+        }
+    }
+
+    private void handleCtrlEnd(Event event) {
+        boolean shift = (event.stateMask & SWT.SHIFT) != 0;
+        TextRun.CharBox anchor = shift ? getSelectionAnchor() : null;
+
+        if (!shift) {
+            clearSelection();
+        }
+
+        onFocusReceivedFromDown(-1);
+
+        if (shift && focusedSoftPar != null) {
+            updateSelection(anchor, focusedSoftPar.caretBox);
+        }
     }
 
     public SoftPar getFocusedSoftPar() {
