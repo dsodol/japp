@@ -18,6 +18,18 @@ public enum EditorFlag {
         boolean read(Document doc) {
             return doc.isShowBorder();
         }
+    },
+
+    SHOW_TEXT_RUNS {
+        @Override
+        void apply(Document doc, boolean value) {
+            doc.setShowTextRuns(value);
+        }
+
+        @Override
+        boolean read(Document doc) {
+            return doc.isShowTextRuns();
+        }
     };
 
     abstract void apply(Document doc, boolean value);

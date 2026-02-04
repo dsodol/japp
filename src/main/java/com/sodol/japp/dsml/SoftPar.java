@@ -381,6 +381,10 @@ public class SoftPar extends BlockWithOwnHeight {
 
         IDrawingSurface surface = getDocument().getDrawingSurface();
 
+        if (document.isShowTextRuns()) {
+            renderTextRunBoundaries(surface);
+        }
+
         int y = renderClientArea.getTop();
 
         for (PhysicalLine line : physicalLines) {
@@ -855,6 +859,66 @@ public class SoftPar extends BlockWithOwnHeight {
         } else if (hasEnd) {
             getPlainTextRange(sb, textRuns.first.charBoxes.first, document.selectionEnd);
         }
+    }
+
+    private static final int[] TEXT_RUN_COLORS = {
+            GDI32.RGB(0, 0, 139),       // dark blue
+            GDI32.RGB(139, 0, 0)        // dark red
+    };
+
+    private void renderTextRunBoundaries(IDrawingSurface surface) {
+        int baseX = renderClientArea.getLeft();
+        int baseY = renderClientArea.getTop();
+        int colorIndex = 0;
+
+        TextRun run = textRuns.first;
+        while (run != null) {
+            if (run instanceof EOL) {
+                run = run.next;
+                continue;
+            }
+
+            TextRun.CharBox firstBox = run.charBoxes.first;
+            TextRun.CharBox lastBox = run.charBoxes.last;
+
+            if (firstBox instanceof TextRun.NullCharBox) {
+                colorIndex = 1 - colorIndex;
+                run = run.next;
+                continue;
+            }
+
+            int color = TEXT_RUN_COLORS[colorIndex];
+
+            TextRun.CharBox box = firstBox;
+            TextRun.CharBox segmentStart = box;
+            PhysicalLine currentLine = box.physicalLine;
+
+            while (true) {
+                if (box.physicalLine != currentLine) {
+                    drawRunSegmentRect(surface, baseX, baseY, segmentStart, box.prev, currentLine, color);
+                    segmentStart = box;
+                    currentLine = box.physicalLine;
+                }
+                if (box == lastBox) {
+                    drawRunSegmentRect(surface, baseX, baseY, segmentStart, lastBox, currentLine, color);
+                    break;
+                }
+                box = box.next;
+            }
+
+            colorIndex = 1 - colorIndex;
+            run = run.next;
+        }
+    }
+
+    private void drawRunSegmentRect(IDrawingSurface surface, int baseX, int baseY,
+                                    TextRun.CharBox first, TextRun.CharBox last,
+                                    PhysicalLine line, int color) {
+        int x = baseX + first.x;
+        int y = baseY + line.y;
+        int width = last.x + last.width - first.x;
+        int height = line.height;
+        surface.drawRect(x, y, width, height, 1, color);
     }
 
 }

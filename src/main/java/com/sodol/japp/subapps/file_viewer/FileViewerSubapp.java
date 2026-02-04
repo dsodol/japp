@@ -91,6 +91,8 @@ public class FileViewerSubapp extends Subapp {
      */
     private void handleDoubleClick(Path path) {
         if (path != null && Files.isRegularFile(path)) {
+            String name = path.getFileName().toString().toLowerCase();
+            if (name.endsWith(".md")) return;
             openFile(path);
         }
     }
