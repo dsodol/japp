@@ -26,13 +26,18 @@ import java.nio.file.Path;
 public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    @DS_ORM protected boolean showBorders = false;
+    @DS_ORM
+    protected boolean showBorders = false;
+    @DS_ORM
+    protected boolean showTextRuns = false;
+    @DS_ORM
+    protected Path filePath;
 
     protected DsmlEditorBaseWithToolbar dsmlEditorBaseWithToolbar;
 
-    public DS_MD_Editor_Frame(Subapp owner) {
+    public DS_MD_Editor_Frame(Subapp owner, Path filePath) {
         super(owner);
-        createContent();
+        this.filePath = filePath;
     }
 
     @Override
@@ -73,33 +78,13 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
 
         document.setWordWrapEnabled(wordWrapCheck.getSelection());
 
-
-        Path sampleFile = getApp().getWorkingDirectory().resolve(
-                //"docs/md_doc_ref.md"
-                //"docs/md_doc_sample_01.md"
-                "data_runtime\\\\md_examples\\\\Orion_Book_md_example.md"
-        );
-
-        try {
-            MD_Parser.parseFile(sampleFile, document);
-        } catch (IOException e) {
-            log.error("Failed to load sample file: {}", sampleFile, e);
+        if (filePath != null) {
+            try {
+                MD_Parser.parseFile(filePath, document);
+            } catch (IOException e) {
+                log.error("Failed to load file: {}", filePath, e);
+            }
         }
-
-/*
-        HardPar hardPar = new HardPar(document);
-        SoftPar softPar = new SoftPar(hardPar);
-        {
-            TextRun textRun = new TextRun(softPar);
-            textRun.append("1. ");
-        }
-        {
-            TextRun textRun = new TextRun(softPar);
-            textRun.append("Headings");
-        }
-*/
-
-        //document.setShowBorder(true);
 
         dsmlEditorBaseWithToolbar.setDocument(document);
 
@@ -107,6 +92,18 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
 
         this.layout(true);
 
+    }
+
+    @Override
+    public String getTitle() {
+        if (filePath != null) {
+            return filePath.getFileName().toString();
+        }
+        return "Untitled.md";
+    }
+
+    public Path getFilePath() {
+        return filePath;
     }
 
     @Override
@@ -124,6 +121,7 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
     @Override
     public ObjectNode getPersistenceSuffix() {
         showBorders = dsmlEditorBaseWithToolbar.getEditor().getFlag(EditorFlag.SHOW_BORDERS);
+        showTextRuns = dsmlEditorBaseWithToolbar.getEditor().getFlag(EditorFlag.SHOW_TEXT_RUNS);
         return saveToNode();
     }
 
@@ -131,6 +129,7 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
     public void loadPersistenceSuffix(ObjectNode suffix) {
         super.loadPersistenceSuffix(suffix);
         dsmlEditorBaseWithToolbar.getEditor().setFlag(EditorFlag.SHOW_BORDERS, showBorders);
+        dsmlEditorBaseWithToolbar.getEditor().setFlag(EditorFlag.SHOW_TEXT_RUNS, showTextRuns);
     }
 
     private void checkPerf() {

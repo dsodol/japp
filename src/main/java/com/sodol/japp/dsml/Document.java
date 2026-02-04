@@ -42,6 +42,7 @@ public class Document extends StructuredSemanticBlock {
 
     protected boolean highlightMousePosition;
     protected boolean showEols;
+    protected boolean showTextRuns;
 
 
     protected TextRun.CharBox selectionStart;
@@ -753,5 +754,13 @@ public class Document extends StructuredSemanticBlock {
             j--;
         }
         return commonAncestor;
+    }
+
+    public boolean isShowTextRuns() {
+        return showTextRuns;
+    }
+
+    public void setShowTextRuns(boolean showTextRuns) {
+        this.showTextRuns = showTextRuns;
     }
 }

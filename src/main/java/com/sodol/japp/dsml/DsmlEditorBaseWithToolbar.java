@@ -122,6 +122,14 @@ public class DsmlEditorBaseWithToolbar extends Composite {
             editor.setFlag(EditorFlag.SHOW_BORDERS, borderCheckbox.getSelection());
         });
 
+        // Checkbox: toggle text run boundaries (right section)
+        Button textRunsCheckbox = new Button(toolbar.getSectionRight().getComposite(), SWT.CHECK);
+        textRunsCheckbox.setText("Text Runs");
+        textRunsCheckbox.setSelection(false);
+        textRunsCheckbox.addListener(SWT.Selection, e -> {
+            editor.setFlag(EditorFlag.SHOW_TEXT_RUNS, textRunsCheckbox.getSelection());
+        });
+
         // Checkbox: highlight character under mouse cursor (right section)
         Button highlightMouseCheckbox = new Button(toolbar.getSectionRight().getComposite(), SWT.CHECK);
         highlightMouseCheckbox.setText("Highlight Mouse");
@@ -161,6 +169,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
 
         // Sync checkboxes when flags change (e.g. on document load or programmatic change)
         editor.onFlagChanged(EditorFlag.SHOW_BORDERS, val -> borderCheckbox.setSelection(val));
+        editor.onFlagChanged(EditorFlag.SHOW_TEXT_RUNS, val -> textRunsCheckbox.setSelection(val));
 
         // Mouse move: update editor-relative coords in toolbar
         editor.addListener(SWT.MouseMove, e -> {
