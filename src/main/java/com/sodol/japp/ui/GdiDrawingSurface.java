@@ -262,7 +262,7 @@ public class GdiDrawingSurface implements IDrawingSurface {
         MemorySegment nullPen = GDI32.GetStockObject(GDI32.NULL_PEN);
         GDI32.SelectObject(currentHdc, nullPen);
 
-        GDI32.Rectangle(currentHdc, 0, 0, physicalWidth + 1, physicalHeight + 1);
+        GDI32.Rectangle(currentHdc, 0, 0, physicalWidth, physicalHeight);
     }
 
     // =========================================================================
@@ -279,8 +279,7 @@ public class GdiDrawingSurface implements IDrawingSurface {
         MemorySegment nullPen = GDI32.GetStockObject(GDI32.NULL_PEN);
         GDI32.SelectObject(currentHdc, nullPen);
 
-        // +1 because GDI32.Rectangle excludes right/bottom edge
-        GDI32.Rectangle(currentHdc, x, y, x + width + 1, y + height + 1);
+        GDI32.Rectangle(currentHdc, x, y, x + width, y + height);
     }
 
     /**
@@ -332,8 +331,7 @@ public class GdiDrawingSurface implements IDrawingSurface {
         MemorySegment nullBrush = GDI32.GetStockObject(GDI32.NULL_BRUSH);
         GDI32.SelectObject(currentHdc, nullBrush);
 
-        // +1 because GDI32.Rectangle excludes right/bottom edge
-        GDI32.Rectangle(currentHdc, x, y, x + width + 1, y + height + 1);
+        GDI32.Rectangle(currentHdc, x, y, x + width, y + height);
 
         GDI32.SelectObject(currentHdc, previousPen);
         GDI32.DeleteObject(pen);

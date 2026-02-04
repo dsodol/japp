@@ -164,7 +164,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         gutter.setVisible(false);
 
         // 2b. Editor
-        editor = new DsmlEditorBase(contentArea, SWT.BORDER, defaultFont, dpiScaleX, dpiScaleY);
+        editor = new DsmlEditorBase(contentArea, defaultFont, dpiScaleX, dpiScaleY);
         editor.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         // Sync checkboxes when flags change (e.g. on document load or programmatic change)

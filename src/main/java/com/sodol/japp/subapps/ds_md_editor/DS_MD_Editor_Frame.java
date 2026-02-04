@@ -112,6 +112,7 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
 
     @Override
     public void onFrameStateChanged(FrameState oldState, FrameState newState) {
+        log.info("State: {}", newState);
         if (newState == FrameState.ACTIVE_FOCUS) {
             dsmlEditorBaseWithToolbar.getEditor().setFocus();
         }

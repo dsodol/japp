@@ -1,6 +1,7 @@
 package com.sodol.japp.subapps.default_subapp.snippets;
 
 import com.sodol.japp.core.ContentFrame;
+import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.FrameState;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.core.PanelName;
@@ -31,7 +32,7 @@ import java.util.Set;
 /**
  * Snippets content frame with search, CRUD operations, and snippet activation.
  */
-public class SnippetsFrame extends ContentFrame {
+public class SnippetsFrame extends SingletonFrame {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     // Static snippet target - the frame that will receive activated snippets

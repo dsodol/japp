@@ -1,5 +1,6 @@
 package com.sodol.japp.dsml;
 
+import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.dsml.cascading_text_style.CTS_Field_Enum;
 import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.dsml.cascading_text_style.TextStyle;
@@ -119,6 +120,46 @@ public class Document extends StructuredSemanticBlock {
         indents.left = 10;
         indents.right = 10;
         indents.bottom = 10;
+    }
+
+    public void drawBlockBorder() {
+
+        IDrawingSurface canvas = this.getDocument().getDrawingSurface();
+
+        int x = renderOuterArea.left;
+        int y = renderOuterArea.top;
+        int w = renderOuterArea.getWidth();
+        int h = renderOuterArea.getHeight();
+
+        //String label = this.getClass().getSimpleName() + "  #" + getId() + " " + outerArea + " " + clientArea;
+
+        String label = this.getClass().getSimpleName() + "  #" + getId();
+
+        //int labelHeight = getDocument().getDrawingSurface().getOrCreateFontRef(this.getLogicalFontData()).getCellHeight();
+        int labelHeight = getDocument().getBorderTitleFontRef().getCellHeight();
+
+        // Light gray border (draw 4 lines)
+        //int borderColor = GDI32.RGB(200, 200, 200);
+        int borderColor = GDI32.RGB(0, 0, 255);
+        int thickness = 1;
+
+        if (hasFocusInPrinciple) {
+            borderColor = GDI32.RGB(100, 0, 0);
+            thickness = 2;
+        }
+
+        canvas.drawRect(x + thickness - 1, y + thickness - 1, w - thickness, h - thickness, thickness, borderColor);
+
+        // Title bar: full width, light yellow background
+        if (label != null && !label.isEmpty()) {
+            int titleBarColor = GDI32.RGB(255, 255, 224);  // Light yellow
+            // Fill full width of block, height = labelHeight (inside border)
+            canvas.fillRect(x + thickness, y + thickness, w - thickness - 2, labelHeight - 10, titleBarColor);
+
+            // Label text (left-aligned in title bar)
+            canvas.drawText(x + 4, y + 2, label, GDI32.RGB(100, 100, 100), getDocument().borderTitleFontRef);
+
+        }
     }
 
     public void highlightMouseCharBox(TextRun.CharBox charBox) {

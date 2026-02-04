@@ -2,6 +2,7 @@ package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
 import com.sodol.infra.windows.User32;
+import com.sodol.japp.ui.Colors;
 import com.sodol.japp.ui.DS_Canvas;
 import com.sodol.japp.ui.FontStyle;
 import org.eclipse.swt.SWT;
@@ -101,14 +102,14 @@ public class DsmlEditorBase extends DS_Canvas {
      */
     private final EnumMap<EditorFlag, Consumer<Boolean>> flagListeners = new EnumMap<>(EditorFlag.class);
 
-    public DsmlEditorBase(Composite parent, int style, FontStyle defaultFont) {
-        super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);
+    public DsmlEditorBase(Composite parent, FontStyle defaultFont) {
+        super(parent, SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);
         init();
     }
 
-    public DsmlEditorBase(Composite parent, int style, FontStyle defaultFont,
+    public DsmlEditorBase(Composite parent, FontStyle defaultFont,
                           double dpiScaleX, double dpiScaleY) {
-        super(parent, style | SWT.V_SCROLL | SWT.H_SCROLL, defaultFont, dpiScaleX, dpiScaleY);
+        super(parent, SWT.V_SCROLL | SWT.H_SCROLL, defaultFont, dpiScaleX, dpiScaleY);
         init();
     }
 
@@ -618,9 +619,9 @@ public class DsmlEditorBase extends DS_Canvas {
 
     @Override
     public void paint() {
-        super.paint();  // Fill background
+        fillBackground(Colors.WHITE);
 
-        drawRect(0, 0, getPhysicalWidth(), getPhysicalHeight(), 1, GDI32.RGB(0, 0, 255));
+        //drawRect(0, 0, getPhysicalWidth(), getPhysicalHeight(), 1, GDI32.RGB(0, 0, 255));
 
         if (invalid) {
             return;
@@ -631,6 +632,8 @@ public class DsmlEditorBase extends DS_Canvas {
         }
 
         try {
+            //drawRect(1, 1, getPhysicalWidth() - 1, getPhysicalHeight() - 1, 2, Colors.WINE_RED);
+
             document.render();
 
             if (doHighlightCharBox) {
@@ -646,7 +649,7 @@ public class DsmlEditorBase extends DS_Canvas {
                 }
 
             }
-
+            
 
         } catch (Exception e) {
             log.error("Cannot paint", e);
