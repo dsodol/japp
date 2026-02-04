@@ -402,10 +402,10 @@ public abstract class ContentFrame extends Composite {
             correct = FrameState.ROUTED_BACKGROUND;
         }
 
-        log.trace("oldState: {} -> newState: {}", frameState, correct);
-
         if (correct == frameState) return;
 
+        log.trace("KRJ {} oldState: {} -> newState: {}", this, frameState, correct);
+        
         FrameState oldState = frameState;
         frameState = correct;
         onFrameStateChanged(oldState, correct);

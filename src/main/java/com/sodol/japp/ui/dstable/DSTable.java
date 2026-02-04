@@ -35,6 +35,9 @@ public class DSTable<T> extends Composite {
     private int sortColumnIndex = -1;
     private boolean sortAscending = true;
 
+    // Grab-extra-space column index (-1 = none)
+    private int grabColumnIndex = -1;
+
     public DSTable(Composite parent, int style) {
         super(parent, SWT.NONE);
         setLayout(new FillLayout());
@@ -88,6 +91,9 @@ public class DSTable<T> extends Composite {
                 // Enable sorting via header click
                 tc.addListener(SWT.Selection, e -> handleHeaderClick(tc));
             }
+
+            // Set up grab-extra-space column if any
+            setupGrabColumn();
         }
 
         refresh();
@@ -433,6 +439,56 @@ public class DSTable<T> extends Composite {
         TableItem tableItem = new TableItem(table, SWT.NONE);
         tableItem.setData(row);
         updateTableItem(tableItem, row);
+    }
+
+    /**
+     * Find the grab-extra-space column and attach resize listeners.
+     */
+    private void setupGrabColumn() {
+        grabColumnIndex = -1;
+        for (int i = 0; i < columns.size(); i++) {
+            if (columns.get(i).isGrabExtraSpace()) {
+                grabColumnIndex = i;
+                break;
+            }
+        }
+
+        if (grabColumnIndex < 0) return;
+
+        // Re-layout when the table composite resizes
+        addListener(SWT.Resize, this::handleGrabColumnResize);
+
+        // Re-layout when any non-grab column is resized (user dragging column border)
+        TableColumn[] tableColumns = table.getColumns();
+        for (int i = 0; i < tableColumns.length; i++) {
+            if (i != grabColumnIndex) {
+                tableColumns[i].addListener(SWT.Resize, this::handleGrabColumnResize);
+            }
+        }
+    }
+
+    private void handleGrabColumnResize(Event e) {
+        adjustGrabColumn();
+    }
+
+    /**
+     * Resize the grab column to fill remaining space.
+     */
+    private void adjustGrabColumn() {
+        if (grabColumnIndex < 0) return;
+        TableColumn[] tableColumns = table.getColumns();
+        if (grabColumnIndex >= tableColumns.length) return;
+
+        int tableWidth = table.getClientArea().width;
+        int usedWidth = 0;
+        for (int i = 0; i < tableColumns.length; i++) {
+            if (i != grabColumnIndex) {
+                usedWidth += tableColumns[i].getWidth();
+            }
+        }
+
+        int grabWidth = Math.max(100, tableWidth - usedWidth);
+        tableColumns[grabColumnIndex].setWidth(grabWidth);
     }
 
     /**

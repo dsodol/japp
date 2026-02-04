@@ -48,16 +48,12 @@ import java.util.Map;
 public class LogFrame extends SingletonFrame implements UIAppender.LogListener, DS_SingleRowCfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    private static final String[] LOG_LEVEL_NAMES = {"TRACE", "DEBUG", "INFO", "WARN", "ERROR"};
-    private static final Level[] LOG_LEVELS = {Level.TRACE, Level.DEBUG, Level.INFO, Level.WARN, Level.ERROR};
-
     // Column IDs
     private enum LogCol { TIME, LEVEL, SOURCE, MESSAGE }
 
     // UI components
     private Composite toolbar;
-    private Combo levelFilterCombo;
-    private Text classFilterText;
+    private Text filterText;
     private Button clearFilterButton;
     private Button settingsButton;
     private LogTable logTable;
@@ -80,13 +76,16 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
     @DS_ORM protected boolean showLine = true;
     @DS_ORM protected boolean useFullClass = false;
     @DS_ORM protected String levelFilter = "TRACE";
-    @DS_ORM protected String classFilter = "";
+    @DS_ORM protected String textFilter = "";
     private static final int BUFFER_LIMIT_DEFAULT = 10000;
     @DS_ORM protected int maxRecords = BUFFER_LIMIT_DEFAULT;
     @DS_ORM protected boolean autoScroll = true;
     @DS_ORM protected String fontFamily = "Consolas";
     @DS_ORM protected int fontSize = 10;
     @DS_ORM protected int fontStyle = 0;
+    @DS_ORM protected int timeColWidth = 180;
+    @DS_ORM protected int levelColWidth = 60;
+    @DS_ORM protected int sourceColWidth = 250;
 
     // Runtime-only state (not persisted)
     private Level levelFilterParsed = Level.TRACE;
@@ -141,10 +140,10 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         logTable = new LogTable(this, SWT.BORDER | SWT.FULL_SELECTION | SWT.VIRTUAL);
         logTable.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        logTable.addColumn(new DSColumn(LogCol.TIME, "Time", DSColumnType.TEXT, 180, false, null, null));
-        logTable.addColumn(new DSColumn(LogCol.LEVEL, "Level", DSColumnType.TEXT, 60, false, null, null));
-        logTable.addColumn(new DSColumn(LogCol.SOURCE, "Source", DSColumnType.TEXT, 250, false, null, null));
-        logTable.addColumn(new DSColumn(LogCol.MESSAGE, "Message", DSColumnType.TEXT, 600, false, null, null));
+        logTable.addColumn(new DSColumn(LogCol.TIME, "Time", DSColumnType.TEXT, timeColWidth, false, null, null));
+        logTable.addColumn(new DSColumn(LogCol.LEVEL, "Level", DSColumnType.TEXT, levelColWidth, false, null, null));
+        logTable.addColumn(new DSColumn(LogCol.SOURCE, "Source", DSColumnType.TEXT, sourceColWidth, false, null, null));
+        logTable.addColumn(new DSColumn(LogCol.MESSAGE, "Message", DSColumnType.TEXT, 100, false, null, null, true));
 
         logTable.setModel(new LogTableModel());
 
@@ -211,49 +210,33 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
 
     private void createToolbar() {
         toolbar = new Composite(this, SWT.NONE);
-        GridLayout toolbarLayout = new GridLayout(6, false);
+        GridLayout toolbarLayout = new GridLayout(4, false);
         toolbarLayout.marginWidth = 5;
         toolbarLayout.marginHeight = 3;
         toolbarLayout.horizontalSpacing = 5;
         toolbar.setLayout(toolbarLayout);
         toolbar.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 
-        // Level filter
-        Label levelLabel = new Label(toolbar, SWT.NONE);
-        levelLabel.setText("Level:");
+        // Text filter
+        Label filterLabel = new Label(toolbar, SWT.NONE);
+        filterLabel.setText("Filter:");
 
-        levelFilterCombo = new Combo(toolbar, SWT.READ_ONLY);
-        levelFilterCombo.setItems(LOG_LEVEL_NAMES);
-        levelFilterCombo.select(getLevelIndex(levelFilterParsed));
-        levelFilterCombo.addListener(SWT.Selection, e -> {
-            int idx = levelFilterCombo.getSelectionIndex();
-            if (idx >= 0 && idx < LOG_LEVELS.length) {
-                levelFilterParsed = LOG_LEVELS[idx];
-                levelFilter = levelFilterParsed.toString();
-                rerenderLog();
-            }
-        });
-
-        // Class filter
-        Label classLabel = new Label(toolbar, SWT.NONE);
-        classLabel.setText("Class:");
-
-        classFilterText = new Text(toolbar, SWT.BORDER | SWT.SEARCH);
-        GridData classFilterData = new GridData(SWT.FILL, SWT.CENTER, true, false);
-        classFilterData.minimumWidth = 150;
-        classFilterText.setLayoutData(classFilterData);
-        classFilterText.setMessage("Filter by class...");
-        classFilterText.setText(classFilter);
-        classFilterText.addListener(SWT.Modify, e -> {
-            classFilter = classFilterText.getText();
+        filterText = new Text(toolbar, SWT.BORDER | SWT.SEARCH);
+        GridData textFilterData = new GridData(SWT.FILL, SWT.CENTER, true, false);
+        textFilterData.minimumWidth = 150;
+        filterText.setLayoutData(textFilterData);
+        filterText.setMessage("Filter...");
+        filterText.setText(textFilter);
+        filterText.addListener(SWT.Modify, e -> {
+            textFilter = filterText.getText();
             rerenderLog();
         });
 
         // Clear filter button
         clearFilterButton = new Button(toolbar, SWT.PUSH);
         clearFilterButton.setText("\u00D7"); // ×
-        clearFilterButton.setToolTipText("Clear class filter");
-        clearFilterButton.addListener(SWT.Selection, e -> classFilterText.setText(""));
+        clearFilterButton.setToolTipText("Clear filter");
+        clearFilterButton.addListener(SWT.Selection, e -> filterText.setText(""));
 
         // Settings button
         settingsButton = new Button(toolbar, SWT.PUSH);
@@ -275,6 +258,10 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         MenuItem copyItem = new MenuItem(contextMenu, SWT.PUSH);
         copyItem.setText("Copy\tCtrl+C");
         copyItem.addListener(SWT.Selection, e -> copySelectedRow());
+
+        MenuItem copyClassMethodItem = new MenuItem(contextMenu, SWT.PUSH);
+        copyClassMethodItem.setText("Copy Class.Method");
+        copyClassMethodItem.addListener(SWT.Selection, e -> copyClassAndMethod());
 
         new MenuItem(contextMenu, SWT.SEPARATOR);
 
@@ -328,6 +315,22 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         Clipboard clipboard = new Clipboard(getDisplay());
         clipboard.setContents(
                 new Object[]{formatted},
+                new Transfer[]{TextTransfer.getInstance()});
+        clipboard.dispose();
+    }
+
+    private void copyClassAndMethod() {
+        LogDisplayRow row = logTable.getSelection();
+        if (row == null) return;
+
+        ILoggingEvent event = row.getEvent();
+        String className = getSimpleClassName(getClassName(event));
+        String methodName = getMethodName(event);
+        String text = className + "." + methodName;
+
+        Clipboard clipboard = new Clipboard(getDisplay());
+        clipboard.setContents(
+                new Object[]{text},
                 new Transfer[]{TextTransfer.getInstance()});
         clipboard.dispose();
     }
@@ -470,9 +473,19 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
             return false;
         }
 
-        // Class text filter
-        if (classFilter != null && !classFilter.isEmpty()) {
-            if (className == null || !className.toLowerCase().contains(classFilter.toLowerCase())) {
+        // Text filter — matches against class, method, message, level
+        if (textFilter != null && !textFilter.isEmpty()) {
+            String lower = textFilter.toLowerCase();
+            String message = event.getFormattedMessage();
+            String methodName = getMethodName(event);
+            String level = eventLevel.toString();
+            String source = formatSource(event);
+            boolean matches = (className != null && className.toLowerCase().contains(lower))
+                    || (source != null && source.toLowerCase().contains(lower))
+                    || (methodName != null && methodName.toLowerCase().contains(lower))
+                    || (message != null && message.toLowerCase().contains(lower))
+                    || level.toLowerCase().contains(lower);
+            if (!matches) {
                 return false;
             }
         }
@@ -831,13 +844,6 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         new FindDialog(getShell()).open();
     }
 
-    private int getLevelIndex(Level level) {
-        for (int i = 0; i < LOG_LEVELS.length; i++) {
-            if (LOG_LEVELS[i].equals(level)) return i;
-        }
-        return 0;
-    }
-
     @Override
     public void onFrameStateChanged(FrameState oldState, FrameState newState) {
         // Became visible (tab selected): render buffered log events
@@ -854,11 +860,45 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
     @Override
     public void loadPersistenceSuffix(ObjectNode suffix) {
         super.loadPersistenceSuffix(suffix);
+        if (filterText != null && !filterText.isDisposed()) {
+            filterText.setText(textFilter != null ? textFilter : "");
+        }
+        levelFilterParsed = Level.toLevel(levelFilter, Level.TRACE);
+        applyColumnWidths();
+        rerenderLog();
         updateStatusBar();
+    }
+
+    private void captureColumnWidths() {
+        if (logTable == null || logTable.isDisposed()) return;
+        TableColumn[] cols = logTable.getTable().getColumns();
+        if (cols.length >= 3) {
+            timeColWidth = cols[0].getWidth();
+            levelColWidth = cols[1].getWidth();
+            sourceColWidth = cols[2].getWidth();
+        }
+    }
+
+    private void applyColumnWidths() {
+        if (logTable == null || logTable.isDisposed()) return;
+        TableColumn[] cols = logTable.getTable().getColumns();
+        if (cols.length >= 3) {
+            cols[0].setWidth(timeColWidth);
+            cols[1].setWidth(levelColWidth);
+            cols[2].setWidth(sourceColWidth);
+        }
+    }
+
+    @Override
+    public ObjectNode getPersistenceSuffix() {
+        captureColumnWidths();
+        return super.getPersistenceSuffix();
     }
 
     @Override
     public void saveInnerUISettings() {
+        captureColumnWidths();
+
         // Save this frame's settings (implements DS_SingleRowCfg)
         saveCfg();
 

@@ -13,8 +13,13 @@ public class DSColumn {
     private final boolean editable;
     private final String[] comboItems;
     private final Comparator<Object> comparator;
+    private final boolean grabExtraSpace;
 
     public DSColumn(Enum<?> id, String name, DSColumnType type, int width, boolean editable, String[] comboItems, Comparator<Object> comparator) {
+        this(id, name, type, width, editable, comboItems, comparator, false);
+    }
+
+    public DSColumn(Enum<?> id, String name, DSColumnType type, int width, boolean editable, String[] comboItems, Comparator<Object> comparator, boolean grabExtraSpace) {
         this.id = id;
         this.name = name;
         this.type = type;
@@ -22,6 +27,7 @@ public class DSColumn {
         this.editable = editable;
         this.comboItems = comboItems;
         this.comparator = comparator;
+        this.grabExtraSpace = grabExtraSpace;
     }
 
     // Getters
@@ -50,5 +56,9 @@ public class DSColumn {
 
     public Comparator<Object> getComparator() {
         return comparator;
+    }
+
+    public boolean isGrabExtraSpace() {
+        return grabExtraSpace;
     }
 }
