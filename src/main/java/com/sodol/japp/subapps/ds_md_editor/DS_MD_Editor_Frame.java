@@ -84,6 +84,10 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
             } catch (IOException e) {
                 log.error("Failed to load file: {}", filePath, e);
             }
+        } else {
+            HardPar hardPar = new HardPar(document);
+            SoftPar softPar = new SoftPar(hardPar);
+            TextRun textRun = new TextRun(softPar);
         }
 
         dsmlEditorBaseWithToolbar.setDocument(document);

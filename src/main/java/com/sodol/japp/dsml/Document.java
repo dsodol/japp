@@ -41,7 +41,7 @@ public class Document extends StructuredSemanticBlock {
     protected IDrawingSurface drawingSurface;
 
     protected boolean highlightMousePosition;
-    protected boolean showEols;
+    protected boolean showEols = true;
     protected boolean showTextRuns;
 
 

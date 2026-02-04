@@ -427,6 +427,10 @@ public class SoftPar extends BlockWithOwnHeight {
             }
 
             //y += line.height;
+        } // for physical lines
+
+        if (document.showEols) {
+            lastCharBox.render(surface, renderClientArea.getLeft() + lastCharBox.x, y + physicalLines.getLast().y, 0, false, 0);
         }
 
         return true;

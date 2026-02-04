@@ -276,10 +276,16 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         @Override
         public void calcWidth() {
             width = 0;
+            if (getSoftPar().caretBox == this) {
+                super.calcWidth();
+            }
         }
 
         @Override
         public void render(IDrawingSurface canvas, int x, int y, int color, boolean drawBackground, int bgColor) {
+            if (getSoftPar().caretBox == this) {
+                super.render(canvas, x, y, color, drawBackground, bgColor);
+            }
 
         }
     }
