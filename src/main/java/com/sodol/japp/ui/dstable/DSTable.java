@@ -455,8 +455,8 @@ public class DSTable<T> extends Composite {
 
         if (grabColumnIndex < 0) return;
 
-        // Re-layout when the table composite resizes
-        addListener(SWT.Resize, this::handleGrabColumnResize);
+        // Re-layout when the inner table resizes (after FillLayout runs)
+        table.addListener(SWT.Resize, this::handleGrabColumnResize);
 
         // Re-layout when any non-grab column is resized (user dragging column border)
         TableColumn[] tableColumns = table.getColumns();

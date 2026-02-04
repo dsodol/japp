@@ -19,6 +19,7 @@ import com.sodol.japp.ui.options.LoggingTabProducer;
 import com.sodol.japp.ui.options.OptionsDlg;
 import com.sodol.japp.ui.options.OptionsDlgTabProducer;
 import org.eclipse.swt.SWTException;
+import org.eclipse.swt.custom.CTabItem;
 import org.eclipse.swt.events.ShellEvent;
 import org.eclipse.swt.events.ShellListener;
 import org.eclipse.swt.graphics.FontData;
@@ -58,22 +59,28 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     protected BaseAppToolbar toolbar;
     protected BaseAppStatusBar statusBar;
 
-    @DS_ORM @DS_Label("Application Font")
+    @DS_ORM
+    @DS_Label("Application Font")
     protected FontDataCfg appFontDataCfg = new FontDataCfg();
 
-    @DS_ORM @DS_Label("Default editor font")
+    @DS_ORM
+    @DS_Label("Default editor font")
     protected FontDataCfg defaultEditorFontDataCfg = new FontDataCfg();
 
-    @DS_ORM @DS_Label("Default monospaced font")
+    @DS_ORM
+    @DS_Label("Default monospaced font")
     protected FontDataCfg defaultMonospacedFontDataCfg = new FontDataCfg();
 
-    @DS_ORM @DS_No_UI_Gen
+    @DS_ORM
+    @DS_No_UI_Gen
     protected RectangleCfg windowBounds = new RectangleCfg();
 
-    @DS_ORM @DS_No_UI_Gen
+    @DS_ORM
+    @DS_No_UI_Gen
     protected boolean windowMaximized;
 
-    @DS_ORM @DS_No_UI_Gen
+    @DS_ORM
+    @DS_No_UI_Gen
     protected int windowMonitorIndex;
 
     @DS_ORM
@@ -82,8 +89,9 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     protected boolean minimizeOnClose;
     @DS_ORM
     protected boolean startMinimized;
-    @DS_ORM @DS_Label("Always show tray icon")
-    protected boolean alwaysShowTrayIcon=true;
+    @DS_ORM
+    @DS_Label("Always show tray icon")
+    protected boolean alwaysShowTrayIcon = true;
 
 
     protected BaseAppMenu appMenu;
@@ -121,7 +129,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         /// //////////////////////////////////
 
-        System.setProperty("swt.library.path", getWorkingDirectory()+"/data/swt_dlls");
+        System.setProperty("swt.library.path", getWorkingDirectory() + "/data/swt_dlls");
 
         ///////////////////////// Display
 
@@ -149,7 +157,6 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
 
         // init UI
-
 
 
         //////////////////////////
@@ -220,7 +227,6 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         this.loadCfg();
 
 
-
         ///////////////////////////////////////////
         // Restore window position with validation
 
@@ -281,6 +287,9 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         //getToolbar().onFrameManagerReady();
     }
 
+    public void onShellOpen() {
+
+    }
 
     public void run(String[] args) {
 
@@ -301,6 +310,12 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
                 if (alwaysShowTrayIcon) {
                     showPersistentTrayIcon();
                 }
+
+                onShellOpen();
+
+                Control c = getDisplay().getFocusControl();
+                log.info("Focused control: " + c.getParent());
+
             }
 
             // Event loop
@@ -310,7 +325,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
                         getDisplay().sleep();
                     }
                 } catch (Exception e) {
-                    log.error("Error in event loop: "+e.getMessage(), e);
+                    log.error("Error in event loop: " + e.getMessage(), e);
                 }
             }
 
@@ -378,7 +393,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         sb.append("Current directory:  ").append(System.getProperty("user.dir")).append("\n");
         sb.append("Java version:       ").append(System.getProperty("java.version")).append("\n");
         sb.append("Build:              ").append(BuildNumber.VALUE).append("\n");
-        sb.append("Parent process tree: "+ ParentProcessTree.getProcessTree());
+        sb.append("Parent process tree: " + ParentProcessTree.getProcessTree());
         sb.append("─────────────────────────────────────────────\n\n");
         //sb.append("Usage: ").append(getAppName()).append(" --wd <working_directory>\n\n");
         sb.append("(This message has been copied to clipboard)");
@@ -415,10 +430,12 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         return new Rectangle(defaultX, defaultY, defaultWidth, defaultHeight);
     }
 
-    ////////////// Shell Listener
+    /// /////////// Shell Listener
+
 
     @Override
     public void shellActivated(ShellEvent e) {
+
 
     }
 
@@ -560,7 +577,10 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     protected void showPersistentTrayIcon() {
         if (trayIconManager == null) {
             trayIconManager = new TrayIconManager(display, shell, appIcon, getAppName(),
-                this::bringToFront, () -> { forceExit = true; shell.close(); });
+                    this::bringToFront, () -> {
+                forceExit = true;
+                shell.close();
+            });
         }
         trayIconManager.show();
         this.trayItem = trayIconManager.getTrayItem();
@@ -595,7 +615,10 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         // Use TrayIconManager for enhanced functionality (badge, force-visible)
         if (trayIconManager == null) {
             trayIconManager = new TrayIconManager(display, shell, appIcon, getAppName(),
-                onRestore, () -> { forceExit = true; shell.close(); });
+                    onRestore, () -> {
+                forceExit = true;
+                shell.close();
+            });
             trayIconManager.show();
         }
         // If already showing (persistent mode), just hide the window
@@ -688,7 +711,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
      * - Shows ERROR toast notification
      * - Sets red badge on tray icon
      * - Forces tray icon visible
-     *
+     * <p>
      * The critical state auto-clears when user restores the window.
      */
     protected void showCriticalNotification(String title, String message) {

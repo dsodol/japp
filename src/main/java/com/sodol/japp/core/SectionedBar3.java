@@ -223,7 +223,8 @@ public class SectionedBar3 extends Composite {
     public void populateDemo() {
         // Left section content - using convenience methods
         getSectionLeft().addLabel("Left");
-        getSectionLeft().addButton("Btn", "Left button", () -> {});
+        getSectionLeft().addButton("Btn", "Left button", () -> {
+        });
         // Combo needs direct access
         Combo leftCombo = new Combo(getSectionLeft().getComposite(), SWT.DROP_DOWN | SWT.READ_ONLY);
         leftCombo.add("Option 1");
@@ -231,14 +232,16 @@ public class SectionedBar3 extends Composite {
 
         // Center section content
         getSectionCenter().addLabel("Center");
-        getSectionCenter().addButton("Btn", "Center button", () -> {});
+        getSectionCenter().addButton("Btn", "Center button", () -> {
+        });
         Combo centerCombo = new Combo(getSectionCenter().getComposite(), SWT.DROP_DOWN | SWT.READ_ONLY);
         centerCombo.add("Option 1");
         centerCombo.select(0);
 
         // Right section content
         getSectionRight().addLabel("Right");
-        getSectionRight().addButton("Btn", "Right button", () -> {});
+        getSectionRight().addButton("Btn", "Right button", () -> {
+        });
         Combo rightCombo = new Combo(getSectionRight().getComposite(), SWT.DROP_DOWN | SWT.READ_ONLY);
         rightCombo.add("Option 1");
         rightCombo.select(0);
@@ -246,7 +249,8 @@ public class SectionedBar3 extends Composite {
         // Add a left section (appears after the original left section)
         ToolbarSection extraLeft = addLeftSection();
         extraLeft.addLabel("L2");
-        extraLeft.addButton("L2Btn", "L2 button", () -> {});
+        extraLeft.addButton("L2Btn", "L2 button", () -> {
+        });
 
         // Add another left section (appears after L2)
         ToolbarSection extraLeft2 = addLeftSection();
@@ -255,7 +259,8 @@ public class SectionedBar3 extends Composite {
         // Add a right section (appears before the original right section)
         ToolbarSection extraRight = addRightSection();
         extraRight.addLabel("R2");
-        extraRight.addButton("R2Btn", "R2 button", () -> {});
+        extraRight.addButton("R2Btn", "R2 button", () -> {
+        });
 
         requestLayout();
     }
@@ -327,5 +332,10 @@ public class SectionedBar3 extends Composite {
         public Composite getComposite() {
             return composite;
         }
+    }
+
+    @Override
+    public String toString() {
+        return "SectionedBar3{}";
     }
 }

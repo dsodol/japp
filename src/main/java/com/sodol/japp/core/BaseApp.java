@@ -13,6 +13,7 @@ import com.sodol.japp.ui.options.OptionsDlg;
 import com.sodol.japp.ui.options.SubappsTabProducer;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.CTabItem;
+import org.eclipse.swt.events.ShellEvent;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.layout.GridData;
@@ -248,14 +249,6 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             entry.getKey().setSelection(entry.getValue().getTabIndex());
         }
 
-        // Give focus to CENTER_LEFT's active tab on startup
-        DSPanel centerLeft = layout.getPanel(PanelName.CENTER_LEFT);
-        if (centerLeft != null) {
-            CTabItem selected = centerLeft.getSelection();
-            if (selected != null && selected.getControl() instanceof ContentFrame frame) {
-                activate(frame);
-            }
-        }
 
     }
 
@@ -630,6 +623,18 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             return;
         }
 
+        // Build ancestor chain for diagnostics
+        if (log.isTraceEnabled()) {
+            StringBuilder chain = new StringBuilder();
+            Control c = control;
+            while (c != null) {
+                if (chain.length() > 0) chain.append(" → ");
+                chain.append(c.getClass().getSimpleName());
+                c = c.getParent();
+            }
+            log.trace("Ancestor chain: {}", chain);
+        }
+
         ContentFrame frame = findAncestorFrame(control);
         if (frame == null) {
             log.trace("Parent frame not found");
@@ -877,6 +882,32 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         });
     }
 
+    //protected boolean initialized = false;
+
+    @Override
+    public void shellActivated(ShellEvent e) {
+/*
+        if (!initialized) {
+            initialized = true;
+
+            log.trace("shell activated for the first time");
+
+            // Give focus to CENTER_LEFT's active tab on startup
+            DSPanel centerLeft = layout.getPanel(PanelName.CENTER_LEFT);
+            if (centerLeft != null) {
+                CTabItem selected = centerLeft.getSelection();
+                if (selected != null && selected.getControl() instanceof ContentFrame frame) {
+                    //activate(frame);
+                    log.trace("Setting focus to: {}", frame);
+                    frame.setFocus();
+                }
+            }
+
+        }
+
+*/
+    }
+
     public static void main(String[] args) {
         new BaseApp().run(args);
     }
@@ -884,5 +915,23 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     @Override
     public DefaultSubapp getdefaultSubapp() {
         return this.defaultSubapp;
+    }
+
+    @Override
+    public void onShellOpen() {
+        log.trace("shell open");
+
+        // Give focus to CENTER_LEFT's active tab on startup.
+        // Must use asyncExec — shell.open() queues activation/focus events that
+        // haven't been dispatched yet. A synchronous setFocus() here gets overridden
+        // by those pending events. asyncExec runs after they're all processed.
+        DSPanel centerLeft = layout.getPanel(PanelName.CENTER_LEFT);
+        if (centerLeft != null) {
+            CTabItem selected = centerLeft.getSelection();
+            if (selected != null && selected.getControl() instanceof ContentFrame frame) {
+                log.trace("Scheduling focus to: {}", frame);
+                getDisplay().asyncExec(frame::setFocus);
+            }
+        }
     }
 }

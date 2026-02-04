@@ -26,6 +26,10 @@ import java.nio.file.Path;
 public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
+    protected static int frameCount = 0;
+
+    protected int frameOrdinal = frameCount++;
+
     @DS_ORM
     protected boolean showBorders = false;
     @DS_ORM
@@ -198,4 +202,16 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
 */
     }
 
+    @Override
+    public String toString() {
+        return "DS_MD_Editor_Frame{" +
+                "#" + frameOrdinal +
+                ", filePath=" + filePath +
+                '}';
+    }
+
+    @Override
+    public boolean setFocus() {
+        return dsmlEditorBaseWithToolbar.getEditor().setFocus();
+    }
 }
