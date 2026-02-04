@@ -9,6 +9,7 @@ import org.eclipse.swt.custom.CTabItem;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Control;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -17,21 +18,21 @@ import java.util.function.Consumer;
 
 /**
  * Abstract base class for content frames that live as tabs in panels.
- *
+ * <p>
  * ContentFrame extends Composite directly - the frame IS its own container.
  * This eliminates the need for a separate mainComposite field.
- *
+ * <p>
  * Frames know their parent panel and tab item, enabling them to:
  * - Set tab icon dynamically
  * - Change tab title (e.g., mark as dirty)
  * - Veto close attempts (e.g., prompt to save)
- *
+ * <p>
  * Lifecycle States (see FrameState enum):
  * - STAGING: Frame hidden in staging panel
  * - ROUTED_BACKGROUND: Routed to panel but not selected tab
  * - ROUTED_VISIBLE: Tab selected, content visible
  * - DISPOSED: Frame destroyed
- *
+ * <p>
  * Frames receive onFrameStateChanged() callbacks on state transitions.
  */
 public abstract class ContentFrame extends Composite {
@@ -194,14 +195,14 @@ public abstract class ContentFrame extends Composite {
 
     /**
      * Called before app exit to handle unsaved changes.
-     *
+     * <p>
      * For frames implementing EditableFrame: shows Save/Discard/Cancel dialog.
      * - Save: calls save(), then continues exit
      * - Discard: reverts to saved state, continues exit (frame stays in list for pinned save)
      * - Cancel: vetoes exit
-     *
+     * <p>
      * For other frames: allows exit immediately.
-     *
+     * <p>
      * Subclasses can override for custom behavior, but must call callback exactly once.
      *
      * @param callback Call with true to allow exit, false to veto
@@ -209,8 +210,8 @@ public abstract class ContentFrame extends Composite {
     public void prepareForExit(Consumer<Boolean> callback) {
         if (this instanceof EditableFrame ef && ef.isDirty()) {
             UnsavedChangesDialog dialog = new UnsavedChangesDialog(
-                getShell(),
-                getTitle().replace("*", "")
+                    getShell(),
+                    getTitle().replace("*", "")
             );
 
             UnsavedChangesDialog.Result result = dialog.open();
@@ -231,7 +232,7 @@ public abstract class ContentFrame extends Composite {
     /**
      * Close this frame completely: notify subapp, remove from panel, dispose.
      * Use this instead of dispose() when closing a frame from code.
-     *
+     * <p>
      * SingletonFrame overrides to hide instead of dispose.
      */
     public void close() {
@@ -294,7 +295,7 @@ public abstract class ContentFrame extends Composite {
      *
      * <p>The suffix is never null. Combined with the frame's class, this
      * uniquely identifies the frame for persistence.
-     *
+     * <p>
      * see com.sodol.japp.core.BaseApp#savePinnedFrames()
      *
      * @return JSON object containing frame identity and/or configuration
@@ -337,10 +338,10 @@ public abstract class ContentFrame extends Composite {
      * Create the frame's UI content.
      * Called after construction and configuration.
      * Use 'this' as the parent for child controls.
-     *
+     * <p>
      * Example:
-     *   setLayout(new GridLayout());
-     *   new Text(this, SWT.BORDER);
+     * setLayout(new GridLayout());
+     * new Text(this, SWT.BORDER);
      */
     public abstract void createContent();
 
@@ -351,11 +352,11 @@ public abstract class ContentFrame extends Composite {
     /**
      * Called when the frame's lifecycle state changes.
      * Override to react to state transitions.
-     *
+     * <p>
      * Key states:
      * - ROUTED_FOREGROUND: Tab selected, content visible. Start watchers, refresh content.
      * - ACTIVE_FOCUS: App-wide focus. Grab menu handlers (Save, Undo, etc.).
-     *
+     * <p>
      * Common pattern:
      * <pre>
      * // Content visibility (watching, refreshing)
@@ -380,6 +381,47 @@ public abstract class ContentFrame extends Composite {
      */
     public void onFrameStateChanged(FrameState oldState, FrameState newState) {
         // Default: no-op
+    }
+
+    /**
+     * Compute the correct frame state from actual conditions and apply it.
+     * Checks: staging, focus ancestry, tab visibility.
+     * Only fires onFrameStateChanged() if the state actually changes.
+     */
+    public void updateFrameState() {
+        if (isDisposed()) return;
+
+        FrameState correct;
+        if (panel.getName() == PanelName.STAGING) {
+            correct = FrameState.STAGING;
+        } else if (isFocusAncestor()) {
+            correct = FrameState.ACTIVE_FOCUS;
+        } else if (panel.isFrameVisible(this)) {
+            correct = FrameState.ROUTED_FOREGROUND;
+        } else {
+            correct = FrameState.ROUTED_BACKGROUND;
+        }
+
+        log.trace("oldState: {} -> newState: {}", frameState, correct);
+
+        if (correct == frameState) return;
+
+        FrameState oldState = frameState;
+        frameState = correct;
+        onFrameStateChanged(oldState, correct);
+    }
+
+    /**
+     * Check if the currently focused control is inside this frame.
+     * Walks the parent chain of the focused control looking for this composite.
+     */
+    private boolean isFocusAncestor() {
+        Control focused = getDisplay().getFocusControl();
+        while (focused != null) {
+            if (focused == this) return true;
+            focused = focused.getParent();
+        }
+        return false;
     }
 
     /**

@@ -257,29 +257,16 @@ public class DSPanel extends CTabFolder {
                     return;
                 }
 
-                // Same frame selected - just activate (in case focus was elsewhere)
-                if (newFrame == currentForegroundFrame) {
-                    getApp().activate(newFrame);
-                    return;
-                }
-
-                // Previous foreground frame in THIS panel goes to background
-                // (could be ROUTED_FOREGROUND or ACTIVE_FOCUS if it was the active frame)
-                if (currentForegroundFrame != null) {
-                    FrameState oldState = currentForegroundFrame.getFrameState();
-                    if (oldState == FrameState.ROUTED_FOREGROUND || oldState == FrameState.ACTIVE_FOCUS) {
-                        currentForegroundFrame.setFrameState(FrameState.ROUTED_BACKGROUND);
-                    }
-                }
-
-                // New frame becomes foreground (then activate will make it ACTIVE_FOCUS)
+                ContentFrame oldForeground = currentForegroundFrame;
                 currentForegroundFrame = newFrame;
-                FrameState newState = newFrame.getFrameState();
-                if (newState == FrameState.ROUTED_BACKGROUND || newState == FrameState.STAGING) {
-                    newFrame.setFrameState(FrameState.ROUTED_FOREGROUND);
+
+                // updateFrameState() computes correct state from actual conditions:
+                // old frame sees it's no longer the visible tab → ROUTED_BACKGROUND
+                // new frame sees it's visible → ROUTED_FOREGROUND (or ACTIVE_FOCUS if focused)
+                if (oldForeground != null && oldForeground != newFrame) {
+                    oldForeground.updateFrameState();
                 }
 
-                // Activate: makes this frame ACTIVE_FOCUS, previous ACTIVE_FOCUS → ROUTED_FOREGROUND
                 getApp().activate(newFrame);
             }
         });

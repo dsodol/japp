@@ -292,7 +292,8 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         contentArea.layout(true, true);
 
-
+        // Global focus filter: detects cross-panel focus changes
+        getDisplay().addFilter(SWT.FocusIn, this::onFocusIn);
     }
 
     @Override
@@ -575,9 +576,9 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         DSPanel oldPanel = frame.getPanel();
         oldPanel.removeFrame(frame);
 
-        // Move to staging and set state
+        // Move to staging — updateFrameState() will compute STAGING
         frame.moveTo(staging);
-        frame.setFrameState(FrameState.STAGING);
+        frame.updateFrameState();
 
         log.debug("Hidden frame: {}", frame);
     }
@@ -596,9 +597,8 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
     /**
      * Activate a frame (give it app-wide focus).
-     * Called by DSPanel when a tab is selected.
-     * Previous ACTIVE_FOCUS frame goes to ROUTED_FOREGROUND (stays visible in its panel).
-     * New frame goes to ACTIVE_FOCUS.
+     * Sets activeFrame and calls updateFrameState() on old and new frames.
+     * Each frame computes its own correct state from actual conditions.
      */
     @Override
     public void activate(ContentFrame frame) {
@@ -606,17 +606,59 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             return;
         }
 
-        // Deactivate previous: ACTIVE_FOCUS -> ROUTED_FOREGROUND
-        // (Only if it's still ACTIVE_FOCUS - might already be ROUTED_BACKGROUND
-        // if its tab was deselected in the same panel)
-        if (activeFrame != null && activeFrame.getFrameState() == FrameState.ACTIVE_FOCUS) {
-            activeFrame.setFrameState(FrameState.ROUTED_FOREGROUND);
+        ContentFrame oldActive = activeFrame;
+        activeFrame = frame;
+
+        if (oldActive != null) oldActive.updateFrameState();
+        frame.updateFrameState();
+
+        log.trace("Activated frame: {}", frame);
+    }
+
+    /**
+     * Display filter for SWT.FocusIn events.
+     * Walks the parent chain of the focused control to find the enclosing ContentFrame.
+     * If found and different from the current activeFrame, updates both frames' states.
+     */
+    private void onFocusIn(Event event) {
+
+        Widget widget = event.widget;
+
+        log.trace(widget.toString());
+
+        if (!(widget instanceof Control control)) {
+            return;
         }
 
-        // Activate new: ROUTED_FOREGROUND -> ACTIVE_FOCUS
+        ContentFrame frame = findAncestorFrame(control);
+        if (frame == null) {
+            log.trace("Parent frame not found");
+            return;
+        }
+
+        if (frame == activeFrame) {
+            log.trace("It's already active frame");
+        }
+
+        ContentFrame oldActive = activeFrame;
         activeFrame = frame;
-        frame.setFrameState(FrameState.ACTIVE_FOCUS);
-        log.trace("Activated frame: {}", frame);
+
+        if (oldActive != null) {
+            oldActive.updateFrameState();
+        }
+
+        frame.updateFrameState();
+    }
+
+    /**
+     * Walk the parent chain of a control to find the enclosing ContentFrame.
+     */
+    private ContentFrame findAncestorFrame(Control control) {
+        while (control != null) {
+            if (control instanceof ContentFrame frame) return frame;
+            control = control.getParent();
+        }
+        return null;
     }
 
     /**
