@@ -62,6 +62,14 @@ public final class User32 {
     public static final long HWND_TOPMOST = -1L;
     public static final long HWND_TOP = 0L;
 
+    // Keyboard hook constants
+    public static final int WH_KEYBOARD_LL = 13;
+    public static final int VK_CAPITAL = 0x14;  // Caps Lock
+    public static final int WM_KEYDOWN = 0x0100;
+    public static final int WM_KEYUP = 0x0101;
+    public static final int WM_SYSKEYDOWN = 0x0104;
+    public static final int WM_SYSKEYUP = 0x0105;
+
     // BLENDFUNCTION packed as int: BlendOp=0, BlendFlags=0, SourceConstantAlpha=255, AlphaFormat=1
     // Layout: [BlendOp, BlendFlags, SourceConstantAlpha, AlphaFormat] in little-endian
     public static final int BLENDFUNCTION_PER_PIXEL_ALPHA = (1 << 24) | (255 << 16);  // AC_SRC_ALPHA=1, alpha=255
@@ -85,12 +93,24 @@ public final class User32 {
     private static final MethodHandle setWindowPos;
     private static final MethodHandle getClientRect;
     private static final MethodHandle screenToClient;
+    private static final MethodHandle setWindowsHookExW;
+    private static final MethodHandle unhookWindowsHookEx;
+    private static final MethodHandle callNextHookEx;
+    private static final MethodHandle getModuleHandleW;
 
     // EnumWindows callback descriptor: BOOL CALLBACK EnumWindowsProc(HWND, LPARAM)
     private static final FunctionDescriptor ENUM_WINDOWS_CALLBACK = FunctionDescriptor.of(
             ValueLayout.JAVA_INT,   // BOOL return
             ValueLayout.ADDRESS,    // HWND
             ValueLayout.JAVA_LONG   // LPARAM
+    );
+
+    // LowLevelKeyboardProc callback descriptor: LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam)
+    public static final FunctionDescriptor LOW_LEVEL_KEYBOARD_PROC = FunctionDescriptor.of(
+            ValueLayout.JAVA_LONG,   // LRESULT return
+            ValueLayout.JAVA_INT,    // nCode
+            ValueLayout.JAVA_LONG,   // wParam (message type: WM_KEYDOWN, etc.)
+            ValueLayout.JAVA_LONG    // lParam (pointer to KBDLLHOOKSTRUCT)
     );
 
     static {
@@ -289,6 +309,49 @@ public final class User32 {
                         ValueLayout.JAVA_INT,   // BOOL return
                         ValueLayout.ADDRESS,    // hWnd
                         ValueLayout.ADDRESS     // lpPoint
+                )
+        );
+
+        // HHOOK SetWindowsHookExW(int idHook, HOOKPROC lpfn, HINSTANCE hMod, DWORD dwThreadId)
+        setWindowsHookExW = LINKER.downcallHandle(
+                USER32.find("SetWindowsHookExW").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.ADDRESS,    // HHOOK return
+                        ValueLayout.JAVA_INT,   // idHook
+                        ValueLayout.ADDRESS,    // lpfn (callback)
+                        ValueLayout.ADDRESS,    // hMod (NULL for current process)
+                        ValueLayout.JAVA_INT    // dwThreadId (0 for all threads)
+                )
+        );
+
+        // BOOL UnhookWindowsHookEx(HHOOK hhk)
+        unhookWindowsHookEx = LINKER.downcallHandle(
+                USER32.find("UnhookWindowsHookEx").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // BOOL return
+                        ValueLayout.ADDRESS     // hhk
+                )
+        );
+
+        // LRESULT CallNextHookEx(HHOOK hhk, int nCode, WPARAM wParam, LPARAM lParam)
+        callNextHookEx = LINKER.downcallHandle(
+                USER32.find("CallNextHookEx").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_LONG,  // LRESULT return
+                        ValueLayout.ADDRESS,    // hhk (can be NULL for low-level hooks)
+                        ValueLayout.JAVA_INT,   // nCode
+                        ValueLayout.JAVA_LONG,  // wParam
+                        ValueLayout.JAVA_LONG   // lParam
+                )
+        );
+
+        // HMODULE GetModuleHandleW(LPCWSTR lpModuleName)
+        SymbolLookup kernel32 = SymbolLookup.libraryLookup("kernel32", Arena.global());
+        getModuleHandleW = LINKER.downcallHandle(
+                kernel32.find("GetModuleHandleW").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.ADDRESS,    // HMODULE return
+                        ValueLayout.ADDRESS     // lpModuleName (NULL for current exe)
                 )
         );
 
@@ -792,5 +855,85 @@ public final class User32 {
         MemorySegment segment = arena.allocate(bytes.length + 2);
         segment.copyFrom(MemorySegment.ofArray(bytes));
         return segment;
+    }
+
+    // ── Keyboard Hook API ─────────────────────────────────────────
+
+    /**
+     * Install a low-level keyboard hook.
+     *
+     * @param callbackStub Upcall stub for the LowLevelKeyboardProc callback
+     * @return Hook handle, or NULL if failed
+     */
+    public static MemorySegment SetWindowsHookEx(int idHook, MemorySegment callbackStub) {
+        try {
+            // Get module handle for current process (NULL)
+            MemorySegment hMod = (MemorySegment) getModuleHandleW.invokeExact(MemorySegment.NULL);
+
+            return (MemorySegment) setWindowsHookExW.invokeExact(
+                    idHook,
+                    callbackStub,
+                    hMod,
+                    0  // dwThreadId = 0 for all threads (required for WH_KEYBOARD_LL)
+            );
+        } catch (Throwable t) {
+            throw new RuntimeException("SetWindowsHookExW failed", t);
+        }
+    }
+
+    /**
+     * Remove a previously installed hook.
+     *
+     * @param hookHandle Hook handle from SetWindowsHookEx
+     * @return true if successful
+     */
+    public static boolean UnhookWindowsHookEx(MemorySegment hookHandle) {
+        try {
+            int result = (int) unhookWindowsHookEx.invokeExact(hookHandle);
+            return result != 0;
+        } catch (Throwable t) {
+            throw new RuntimeException("UnhookWindowsHookEx failed", t);
+        }
+    }
+
+    /**
+     * Pass the hook information to the next hook in the chain.
+     *
+     * @param hookHandle Hook handle (can be NULL for low-level hooks)
+     * @param nCode      Hook code
+     * @param wParam     Message type (WM_KEYDOWN, etc.)
+     * @param lParam     Pointer to KBDLLHOOKSTRUCT
+     * @return Result from next hook
+     */
+    public static long CallNextHookEx(MemorySegment hookHandle, int nCode, long wParam, long lParam) {
+        try {
+            return (long) callNextHookEx.invokeExact(hookHandle, nCode, wParam, lParam);
+        } catch (Throwable t) {
+            throw new RuntimeException("CallNextHookEx failed", t);
+        }
+    }
+
+    /**
+     * Read the virtual key code from a KBDLLHOOKSTRUCT pointer.
+     * KBDLLHOOKSTRUCT layout:
+     *   DWORD vkCode      (offset 0)
+     *   DWORD scanCode    (offset 4)
+     *   DWORD flags       (offset 8)
+     *   DWORD time        (offset 12)
+     *   ULONG_PTR dwExtraInfo (offset 16)
+     *
+     * @param lParam Pointer to KBDLLHOOKSTRUCT (from hook callback)
+     * @return Virtual key code
+     */
+    public static int GetVkCodeFromKBDLLHOOKSTRUCT(long lParam) {
+        MemorySegment struct = MemorySegment.ofAddress(lParam).reinterpret(24);
+        return struct.get(ValueLayout.JAVA_INT, 0);
+    }
+
+    /**
+     * Get the native linker for creating upcall stubs.
+     */
+    public static Linker getLinker() {
+        return LINKER;
     }
 }

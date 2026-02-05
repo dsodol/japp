@@ -1,6 +1,7 @@
 package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
+import com.sodol.infra.windows.KeyboardHook;
 import com.sodol.infra.windows.User32;
 import com.sodol.japp.ui.Colors;
 import com.sodol.japp.ui.DS_Canvas;
@@ -102,6 +103,12 @@ public class DsmlEditorBase extends DS_Canvas {
      */
     private final EnumMap<EditorFlag, Consumer<Boolean>> flagListeners = new EnumMap<>(EditorFlag.class);
 
+    /**
+     * Low-level keyboard hook for Caps Lock interception.
+     * Installed when editor has focus, uninstalled when focus is lost.
+     */
+    private KeyboardHook capsLockHook;
+
     public DsmlEditorBase(Composite parent, FontStyle defaultFont) {
         super(parent, SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);
         init();
@@ -165,6 +172,16 @@ public class DsmlEditorBase extends DS_Canvas {
         });
 
         copyItem.addListener(SWT.Selection, e -> copySelectionToClipboard());
+
+        // Setup low-level keyboard hook for Caps Lock interception
+        capsLockHook = new KeyboardHook(getDisplay(), this::onCapsLockPressed, this::onCapsLockReleased);
+
+        // Ensure hook is uninstalled when widget is disposed
+        addListener(SWT.Dispose, e -> {
+            if (capsLockHook != null) {
+                capsLockHook.uninstall();
+            }
+        });
 
         updatePhysicalDimensions();
     }
@@ -463,12 +480,20 @@ public class DsmlEditorBase extends DS_Canvas {
         if (document != null) {
             document.hasFocusInPrinciple = true;
         }
+        // Install Caps Lock hook when editor gains focus
+        if (capsLockHook != null) {
+            capsLockHook.install();
+        }
         redraw();
     }
 
     private void onFocusOut() {
         if (document != null) {
             document.hasFocusInPrinciple = false;
+        }
+        // Uninstall Caps Lock hook when editor loses focus
+        if (capsLockHook != null) {
+            capsLockHook.uninstall();
         }
         redraw();
     }
@@ -656,6 +681,25 @@ public class DsmlEditorBase extends DS_Canvas {
             invalid = true;
         }
 
+    }
+
+    // ── Caps Lock handling ────────────────────────────────────────
+
+    /**
+     * Called when Caps Lock is pressed while this editor has focus.
+     * The system-level Caps Lock toggle is suppressed.
+     * Override in subclasses to implement custom behavior.
+     */
+    protected void onCapsLockPressed() {
+        log.debug("Caps Lock pressed");
+    }
+
+    /**
+     * Called when Caps Lock is released while this editor has focus.
+     * Override in subclasses to implement custom behavior.
+     */
+    protected void onCapsLockReleased() {
+        log.debug("Caps Lock released");
     }
 
 }
