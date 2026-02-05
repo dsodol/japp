@@ -22,6 +22,7 @@ public class DefaultSubapp extends Subapp {
     protected TOCFrame tocFrame;
     protected SnippetsFrame snippetsFrame;
     protected CursorInfoFrame cursorInfoFrame;
+    protected TypeSimFrame typeSimFrame;
 
     public DefaultSubapp(App app) {
         super(app);
@@ -32,6 +33,7 @@ public class DefaultSubapp extends Subapp {
         tocFrame = new TOCFrame(this);
         snippetsFrame = new SnippetsFrame(this);
         cursorInfoFrame = new CursorInfoFrame(this);
+        typeSimFrame = new TypeSimFrame(this);
     }
 
     @Override
