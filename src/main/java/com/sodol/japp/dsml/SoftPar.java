@@ -974,4 +974,8 @@ public class SoftPar extends BlockWithOwnHeight {
         //super.handleKeyEvent(ancestorChainItem, event);
         this.handleKeyEvent(event);
     }
+
+    public void split(TextRun.CharBox charBox, SoftPar target) {
+        
+    }
 }
