@@ -80,8 +80,7 @@ public class DS_MD_Editor_Subapp extends Subapp {
     }
 
     private DS_MD_Editor_Frame createFrame(Path path) {
-        //DS_MD_Editor_Frame frame = new DS_MD_Editor_Frame(this, path);
-        DS_MD_Editor_Frame frame = new DS_MD_Editor_Frame(this, null);
+        DS_MD_Editor_Frame frame = new DS_MD_Editor_Frame(this, path);
         if (path != null) {
             openFrames.put(path.toString(), frame);
         }
@@ -121,6 +120,15 @@ public class DS_MD_Editor_Subapp extends Subapp {
                 openFrames.remove(path.toString());
             }
             log.debug("Frame closed: {}", frame.getTitle());
+        }
+    }
+
+    public void updateFramePath(DS_MD_Editor_Frame frame, Path oldPath, Path newPath) {
+        if (oldPath != null) {
+            openFrames.remove(oldPath.toString());
+        }
+        if (newPath != null) {
+            openFrames.put(newPath.toString(), frame);
         }
     }
 

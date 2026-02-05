@@ -35,11 +35,13 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
     protected BlockWithOwnHeight add(BlockWithOwnHeight child) {
         children.add(child);
+        getDocument().markContentChanged();
         return child;
     }
 
     protected void insertChildAt(int index, BlockWithOwnHeight child) {
         children.add(index, child);
+        getDocument().markContentChanged();
     }
 
     public void removeChild(BlockWithOwnHeight child) {
@@ -51,7 +53,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
         doc.clearSelection();
         children.remove(child);
-        doc.fireContentChanged();
+        doc.markContentChanged();
     }
 
     private void relocateFocus(BlockWithOwnHeight child) {
@@ -510,7 +512,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
                 hrItem.addListener(SWT.Selection, event -> {
                     HorizontalRule hr = new HorizontalRule(this, false);
                     insertChildAt(barIndex, hr);
-                    getDocument().fireContentChanged();
+                    getDocument().checkAndFireContentChanged();
                 });
                 menu.setVisible(true);
                 return true;

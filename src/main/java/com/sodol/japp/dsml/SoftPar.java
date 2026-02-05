@@ -163,6 +163,7 @@ public class SoftPar extends BlockWithOwnHeight {
         TextRun textRun = new TextRun(this, false);
         textRun.append(s);
         addTextRun(textRun);
+        getDocument().markContentChanged();
     }
 
     public boolean isEmpty() {
@@ -498,6 +499,11 @@ public class SoftPar extends BlockWithOwnHeight {
         if (textRuns.first == eol) {
             inputTextRun = new TextRun(this, false);
             addTextRun(inputTextRun);
+        } else if (caretBox == textRuns.first.charBoxes.first) {
+            inputTextRun = caretBox.getTextRun();
+            inputTextRun.insertBefore(caretBox, ch);
+            getDocument().markContentChanged();
+            return;
         } else {
             inputTextRun = caretBox.prev.getTextRun();
             charBoxToInsertAfter = caretBox.prev;
@@ -508,7 +514,7 @@ public class SoftPar extends BlockWithOwnHeight {
         } else {
             inputTextRun.insertAfter(charBoxToInsertAfter, ch);
         }
-
+        getDocument().markContentChanged();
     }
 
     public boolean handleKeyEvent(Event event) {
@@ -827,6 +833,7 @@ public class SoftPar extends BlockWithOwnHeight {
             run = run.next;
         }
 
+        getDocument().markContentChanged();
         return new StyleToggleResult(selStart, selEnd);
     }
 
@@ -974,6 +981,7 @@ public class SoftPar extends BlockWithOwnHeight {
         } else {
             targetRun.reconnectBounds();
         }
+        getDocument().markContentChanged();
     }
 
     @Override
@@ -1029,5 +1037,6 @@ public class SoftPar extends BlockWithOwnHeight {
 
         // Reconnect CharBox chain in this SoftPar
         eol.reconnectBounds();
+        getDocument().markContentChanged();
     }
 }

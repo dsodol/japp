@@ -103,12 +103,32 @@ public class Document extends StructuredSemanticBlock {
         }
     }
 
-    // ── Content change listener ──────────────────────────────────────
+    // ── Content change tracking ──────────────────────────────────────
 
     private Runnable onContentChanged;
+    private boolean contentChanged = false;
 
     public void setOnContentChanged(Runnable listener) {
         this.onContentChanged = listener;
+    }
+
+    /**
+     * Called by low-level methods when content is modified.
+     * Future: undo stack entry point.
+     */
+    public void markContentChanged() {
+        contentChanged = true;
+    }
+
+    /**
+     * Called at entry points after processing user input.
+     * Fires callback if content was changed, then clears flag.
+     */
+    public void checkAndFireContentChanged() {
+        if (contentChanged) {
+            contentChanged = false;
+            fireContentChanged();
+        }
     }
 
     public void fireContentChanged() {
@@ -309,6 +329,7 @@ public class Document extends StructuredSemanticBlock {
 
             this.handleKeyEvent(focusedSoftPar.getAncestorChain().first, event);
 
+            checkAndFireContentChanged();
             return true;
             //return focusedSoftPar.handleKeyEvent(event);
         }
@@ -765,6 +786,7 @@ public class Document extends StructuredSemanticBlock {
         selectionEnd = result.newSelEnd();
 
         calcDimensions();
+        checkAndFireContentChanged();
         return true;
     }
 

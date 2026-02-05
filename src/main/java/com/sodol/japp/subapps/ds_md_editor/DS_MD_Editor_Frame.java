@@ -2,6 +2,7 @@ package com.sodol.japp.subapps.ds_md_editor;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.ContentFrame;
+import com.sodol.japp.core.EditableFrame;
 import com.sodol.japp.core.FontDataCfg;
 import com.sodol.japp.core.FrameState;
 import com.sodol.japp.core.PanelName;
@@ -14,7 +15,7 @@ import com.sodol.japp.dsml.md_parser.MD_Parser;
 import com.sodol.japp.dsml.struct.DsmlDocument;
 import com.sodol.japp.ui.FontStyle;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.widgets.Button;
+import org.eclipse.swt.widgets.FileDialog;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.slf4j.Logger;
@@ -24,7 +25,7 @@ import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Path;
 
-public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
+public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg, EditableFrame {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected static int frameCount = 0;
@@ -37,6 +38,8 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
     protected boolean showTextRuns = false;
     @DS_ORM
     protected Path filePath;
+
+    protected boolean dirty = false;
 
     protected DsmlEditorBaseWithToolbar dsmlEditorBaseWithToolbar;
 
@@ -83,8 +86,7 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
         }
 
         dsmlEditorBaseWithToolbar.setDocument(document);
-
-        //log.info("\n" + document.toHtml());
+        document.setOnContentChanged(this::onContentChanged);
 
         this.layout(true);
 
@@ -92,10 +94,13 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
 
     @Override
     public String getTitle() {
+        String name;
         if (filePath != null) {
-            return filePath.getFileName().toString();
+            name = filePath.getFileName().toString();
+        } else {
+            name = "Untitled.dsml";
         }
-        return "Untitled.md";
+        return dirty ? "*" + name : name;
     }
 
     public Path getFilePath() {
@@ -107,6 +112,13 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
         log.info("State: {}", newState);
         if (newState == FrameState.ACTIVE_FOCUS) {
             dsmlEditorBaseWithToolbar.getEditor().setFocus();
+            if (dirty) {
+                getApp().setSaveHandler(this::save);
+            }
+            getApp().getMenu().setSaveAsHandler(this::saveAs);
+        } else if (oldState == FrameState.ACTIVE_FOCUS) {
+            getApp().setSaveHandler(null);
+            getApp().getMenu().setSaveAsHandler(null);
         }
     }
 
@@ -188,6 +200,82 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
                 String.format("%.1f", t1000 / 1_000_000.0),
                 String.format("%.1f", t100k / 1_000_000.0));
 */
+    }
+
+    // ── Save functionality ──────────────────────────────────────────
+
+    private void onContentChanged() {
+        if (!dirty) {
+            dirty = true;
+            updateTabText();
+            if (frameState == FrameState.ACTIVE_FOCUS) {
+                getApp().setSaveHandler(this::save);
+            }
+        }
+    }
+
+    private void save() {
+        if (filePath == null) {
+            saveAs();
+            return;
+        }
+        try {
+            Document doc = dsmlEditorBaseWithToolbar.getEditor().getDocument();
+            doc.saveToFile(filePath);
+            dirty = false;
+            updateTabText();
+            getApp().setSaveHandler(null);
+            log.info("Saved: {}", filePath);
+        } catch (IOException e) {
+            log.error("Failed to save: {}", filePath, e);
+        }
+    }
+
+    private void saveAs() {
+        FileDialog dialog = new FileDialog(getApp().getShell(), SWT.SAVE);
+        dialog.setFilterExtensions(new String[]{"*.dsml", "*.*"});
+        dialog.setFilterNames(new String[]{"DSML Files", "All Files"});
+        if (filePath != null) {
+            dialog.setFilterPath(filePath.getParent().toString());
+            dialog.setFileName(filePath.getFileName().toString());
+        }
+        String result = dialog.open();
+        if (result != null) {
+            Path oldPath = filePath;
+            filePath = Path.of(result);
+            save();
+            ((DS_MD_Editor_Subapp) getOwnerSubapp()).updateFramePath(this, oldPath, filePath);
+        }
+    }
+
+    // ── EditableFrame implementation ───────────────────────────────
+
+    @Override
+    public boolean isDirty() {
+        return dirty;
+    }
+
+    @Override
+    public void revertToSaved() {
+        if (filePath != null) {
+            Document doc = dsmlEditorBaseWithToolbar.getEditor().getDocument();
+            doc.getChildren().clear();
+            try {
+                MD_Parser.parseFile(filePath, doc);
+                doc.calcDimensions();
+                dsmlEditorBaseWithToolbar.getEditor().redraw();
+            } catch (IOException e) {
+                log.error("Failed to reload: {}", filePath, e);
+            }
+        }
+        dirty = false;
+        updateTabText();
+    }
+
+    @Override
+    public void save(Runnable onComplete) {
+        save();
+        onComplete.run();
     }
 
     @Override

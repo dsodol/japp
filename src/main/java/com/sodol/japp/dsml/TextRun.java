@@ -161,7 +161,12 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         CharBox charBox = createCharBox(ch);
         charBoxes.insertAfter(charBoxToInsertAfter, charBox);
         reconnectBounds();
+    }
 
+    public void insertBefore(CharBox caretBox, char ch) {
+        CharBox charBox = createCharBox(ch);
+        charBoxes.insertBefore(caretBox, charBox);
+        reconnectBounds();
     }
 
     public class CharBox implements DoubleLinkedListItem<CharBox> {
