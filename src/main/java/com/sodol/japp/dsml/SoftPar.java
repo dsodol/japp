@@ -489,6 +489,27 @@ public class SoftPar extends BlockWithOwnHeight {
         return this;
     }
 
+    protected void handleTyping(char ch) {
+
+        TextRun inputTextRun = null;
+        TextRun.CharBox charBoxToInsertAfter = null;
+
+        if (textRuns.first == eol) {
+            inputTextRun = new TextRun(this, false);
+            addTextRun(inputTextRun);
+        } else {
+            inputTextRun = caretBox.prev.getTextRun();
+            charBoxToInsertAfter = caretBox.prev;
+        }
+
+        if (inputTextRun.isEmpty()) {
+            inputTextRun.append(ch);
+        } else {
+            inputTextRun.insertAfter(charBoxToInsertAfter, ch);
+        }
+
+    }
+
     public boolean handleKeyEvent(Event event) {
         boolean isNavigation = event.keyCode == SWT.ARROW_RIGHT || event.keyCode == SWT.ARROW_LEFT
                 || event.keyCode == SWT.ARROW_DOWN || event.keyCode == SWT.ARROW_UP
@@ -496,18 +517,8 @@ public class SoftPar extends BlockWithOwnHeight {
 
         if (!isNavigation) {
 
-            if (textRuns.first == eol) {
-                TextRun textRun = new TextRun(this, false);
-                textRun.append(event.character);
-                addTextRun(textRun);
-            } else {
+            handleTyping(event.character);
 
-                if (caretBox == lastCharBox) {
-                    TextRun tr = textRuns.last.prev;
-                    tr.append(event.character);
-                }
-
-            }
 
             return true;
         }

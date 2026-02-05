@@ -157,6 +157,13 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         sb.append(sb2);
     }
 
+    public void insertAfter(CharBox charBoxToInsertAfter, char ch) {
+        CharBox charBox = createCharBox(ch);
+        charBoxes.insertAfter(charBoxToInsertAfter, charBox);
+        reconnectBounds();
+
+    }
+
     public class CharBox implements DoubleLinkedListItem<CharBox> {
 
         //final SoftPar_OldDoNotUse.SubTextRun subTextRun;
@@ -295,5 +302,9 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         return "TextRun{" +
                 "text='" + text + '\'' +
                 '}';
+    }
+
+    public boolean isEmpty() {
+        return charBoxes.first == null || charBoxes.first instanceof NullCharBox;
     }
 }
