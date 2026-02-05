@@ -18,7 +18,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
     protected final List<BlockWithOwnHeight> children = new ArrayList<>();
 
-    public static final int INSERTION_BAR_HEIGHT = 10;
+    protected int insertionBarHeight;
 
     public StructuralBlock(StructuralBlock parent) {
         super(parent);
@@ -109,8 +109,8 @@ public class StructuralBlock extends BlockWithOwnHeight {
         int y = clientArea.getTop() + contentIndents.top;
 
         if (showBorder) {
-            y += INSERTION_BAR_HEIGHT;
-            clientArea.actualHeight += INSERTION_BAR_HEIGHT;
+            y += insertionBarHeight;
+            clientArea.actualHeight += insertionBarHeight;
         }
 
         for (BlockWithOwnHeight child : children) {
@@ -126,8 +126,8 @@ public class StructuralBlock extends BlockWithOwnHeight {
             y += child.outerArea.getHeight();
 
             if (showBorder) {
-                y += INSERTION_BAR_HEIGHT;
-                clientArea.actualHeight += INSERTION_BAR_HEIGHT;
+                y += insertionBarHeight;
+                clientArea.actualHeight += insertionBarHeight;
             }
 
         }
@@ -140,7 +140,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
         int scrollY = canvas.getScrollY();
         int barX = renderClientArea.getLeft();
         int barW = renderClientArea.getAvailableWidth();
-        canvas.fillRect(barX, docY - scrollY, barW, INSERTION_BAR_HEIGHT, Colors.SALAD);
+        canvas.fillRect(barX, docY - scrollY, barW, insertionBarHeight, Colors.SALAD);
     }
 
     @Override
@@ -344,14 +344,14 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
         // Before first child
         int firstChildTop = children.get(0).outerArea.getTop();
-        if (docY < firstChildTop && docY >= firstChildTop - INSERTION_BAR_HEIGHT) {
+        if (docY < firstChildTop && docY >= firstChildTop - insertionBarHeight) {
             return 0;
         }
 
         // After each child
         for (int i = 0; i < children.size(); i++) {
             int gapTop = children.get(i).outerArea.getBottom() + 1;
-            if (docY >= gapTop && docY < gapTop + INSERTION_BAR_HEIGHT) {
+            if (docY >= gapTop && docY < gapTop + insertionBarHeight) {
                 return i + 1;
             }
         }
@@ -497,6 +497,8 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
             if (mid.mouseY < clientArea.getTop()) {
                 log.info("Title bar click: {}", this);
+                buildTitleBarContextMenu(menu);
+                menu.setVisible(true);
                 return true;
             }
 
@@ -523,4 +525,12 @@ public class StructuralBlock extends BlockWithOwnHeight {
         return false;
     }
 
+    @Override
+    public boolean pullParentTextStyle() {
+        boolean result = super.pullParentTextStyle();
+        if (result) {
+            insertionBarHeight = fontRef.getCharacterBodyHeight() / 2;
+        }
+        return result;
+    }
 }

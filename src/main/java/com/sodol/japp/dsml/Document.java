@@ -123,7 +123,7 @@ public class Document extends StructuredSemanticBlock {
         super(null);
         this.drawingSurface = drawingSurface;
 
-        this.textStyle = new TextStyle();
+        //this.textStyle;
 
         this.borderTitleFontRef = drawingSurface.getOrCreateFontRef("Segoe UI", 10);
         this.wordWrapEnabled = false;
@@ -532,16 +532,6 @@ public class Document extends StructuredSemanticBlock {
         return stats;
     }
 
-    @Override
-    public boolean pullParentTextStyle() {
-        TextStyle newTextStyle = cascadingTextStyle.buildTextStyle();
-        if (textStyle == null || !textStyle.equals(newTextStyle)) {
-            textStyle = cascadingTextStyle.buildTextStyle();
-            fontRef = getDrawingSurface().getOrCreateFontRef(textStyle.fontStyle());
-            return true;
-        }
-        return false;
-    }
 
     public TextBlockFromDocumentPoint screenPointToCharBox(int screenPointX, int screenPointY) {
         int docX = screenPointX + drawingSurface.getScrollX();

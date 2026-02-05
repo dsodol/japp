@@ -229,6 +229,16 @@ public class TextBlock {
     }
 
     public boolean pullParentTextStyle() {
+
+        if (parent == null) {
+            TextStyle newTextStyle = cascadingTextStyle.buildTextStyle();
+            if (textStyle == null || !textStyle.equals(newTextStyle)) {
+                textStyle = cascadingTextStyle.buildTextStyle();
+                fontRef = document.getDrawingSurface().getOrCreateFontRef(textStyle.fontStyle());
+            }
+            return true;
+        }
+
         if (parent.textStyle == this.lastParentTextStyle) {
             return false;
         }
