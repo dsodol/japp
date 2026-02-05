@@ -46,7 +46,7 @@ public class TypeSimFrame extends SingletonFrame {
         FontDataCfg fontCfg = getApp().getAppFontDataCfg();
         fontStyle = new FontStyle(fontCfg.getName(), fontCfg.getHeight());
 
-        canvas = new DS_Canvas(this, SWT.NO_FOCUS, fontStyle) {
+        canvas = new DS_Canvas(this, SWT.NO_FOCUS, fontStyle, getApp().getDpiScaleX(), getApp().getDpiScaleY()) {
             @Override
             public void paint() {
                 paintCanvas();
@@ -93,7 +93,7 @@ public class TypeSimFrame extends SingletonFrame {
             return;
         }
 
-        log.trace("Starting typing simulation: \"{}\"", text);
+        //log.trace("Starting typing simulation: \"{}\"", text);
         typing = true;
         typingIndex = 0;
         canvas.redraw();
@@ -104,7 +104,7 @@ public class TypeSimFrame extends SingletonFrame {
         if (isDisposed()) return;
 
         if (typingIndex >= text.length()) {
-            log.trace("Typing simulation complete");
+            //log.trace("Typing simulation complete");
             typing = false;
             typingIndex = -1;
             canvas.redraw();
@@ -112,7 +112,7 @@ public class TypeSimFrame extends SingletonFrame {
         }
 
         char c = text.charAt(typingIndex);
-        log.trace("Typing char [{}]: '{}'", typingIndex, c);
+        //log.trace("Typing char [{}]: '{}'", typingIndex, c);
         typeChar(c);
 
         typingIndex++;
