@@ -493,6 +493,7 @@ public class DsmlEditorBase extends DS_Canvas {
         }
         // Uninstall Caps Lock hook when editor loses focus
         if (capsLockHook != null) {
+            capsLockPressed = false;
             capsLockHook.uninstall();
         }
         redraw();
@@ -674,7 +675,7 @@ public class DsmlEditorBase extends DS_Canvas {
                 }
 
             }
-            
+
 
         } catch (Exception e) {
             log.error("Cannot paint", e);
@@ -689,17 +690,54 @@ public class DsmlEditorBase extends DS_Canvas {
      * Called when Caps Lock is pressed while this editor has focus.
      * The system-level Caps Lock toggle is suppressed.
      * Override in subclasses to implement custom behavior.
+     *
+     * @param stateMask SWT-compatible modifier mask (check with SWT.SHIFT, SWT.CTRL, SWT.ALT)
      */
-    protected void onCapsLockPressed() {
-        log.debug("Caps Lock pressed");
+
+    protected static boolean capsLockPressed = false;
+    protected static boolean capsLockShift = false;
+
+    protected void onCapsLockPressed(int stateMask) {
+
+        if (capsLockPressed) {
+            return;
+        }
+
+        boolean shift = (stateMask & SWT.SHIFT) != 0;
+        boolean ctrl = (stateMask & SWT.CTRL) != 0;
+        boolean alt = (stateMask & SWT.ALT) != 0;
+
+        capsLockPressed = true;
+        capsLockShift = false;
+
+        if (shift) {
+            capsLockShift = true;
+            setFlag(EditorFlag.SHOW_BORDERS, !getFlag(EditorFlag.SHOW_BORDERS));
+            return;
+        }
+
+        setFlag(EditorFlag.SHOW_BORDERS, true);
+
+        //log.debug("Caps Lock pressed (modifiers: {})", stateMask);
     }
 
     /**
      * Called when Caps Lock is released while this editor has focus.
      * Override in subclasses to implement custom behavior.
+     *
+     * @param stateMask SWT-compatible modifier mask (check with SWT.SHIFT, SWT.CTRL, SWT.ALT)
      */
-    protected void onCapsLockReleased() {
-        log.debug("Caps Lock released");
+    protected void onCapsLockReleased(int stateMask) {
+
+        capsLockPressed = false;
+
+        if (!capsLockShift) {
+            setFlag(EditorFlag.SHOW_BORDERS, false);
+        }
+
+        capsLockShift = false;
+
+        //log.debug("Caps Lock released (modifiers: {})", stateMask);
     }
 
 }

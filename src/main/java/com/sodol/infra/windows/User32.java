@@ -65,6 +65,9 @@ public final class User32 {
     // Keyboard hook constants
     public static final int WH_KEYBOARD_LL = 13;
     public static final int VK_CAPITAL = 0x14;  // Caps Lock
+    public static final int VK_SHIFT = 0x10;
+    public static final int VK_CONTROL = 0x11;
+    public static final int VK_MENU = 0x12;     // Alt
     public static final int WM_KEYDOWN = 0x0100;
     public static final int WM_KEYUP = 0x0101;
     public static final int WM_SYSKEYDOWN = 0x0104;
@@ -96,6 +99,7 @@ public final class User32 {
     private static final MethodHandle setWindowsHookExW;
     private static final MethodHandle unhookWindowsHookEx;
     private static final MethodHandle callNextHookEx;
+    private static final MethodHandle getKeyState;
     private static final MethodHandle getModuleHandleW;
 
     // EnumWindows callback descriptor: BOOL CALLBACK EnumWindowsProc(HWND, LPARAM)
@@ -342,6 +346,15 @@ public final class User32 {
                         ValueLayout.JAVA_INT,   // nCode
                         ValueLayout.JAVA_LONG,  // wParam
                         ValueLayout.JAVA_LONG   // lParam
+                )
+        );
+
+        // SHORT GetKeyState(int nVirtKey)
+        getKeyState = LINKER.downcallHandle(
+                USER32.find("GetKeyState").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_SHORT,  // SHORT return
+                        ValueLayout.JAVA_INT     // nVirtKey
                 )
         );
 
@@ -855,6 +868,24 @@ public final class User32 {
         MemorySegment segment = arena.allocate(bytes.length + 2);
         segment.copyFrom(MemorySegment.ofArray(bytes));
         return segment;
+    }
+
+    // ── Keyboard State API ─────────────────────────────────────────
+
+    /**
+     * Get the state of a virtual key.
+     * If the high-order bit is 1, the key is down.
+     * If the low-order bit is 1, the key is toggled on (for toggle keys like Caps Lock).
+     *
+     * @param vkCode Virtual key code (e.g., VK_SHIFT, VK_CONTROL, VK_MENU)
+     * @return Key state (check high bit with & 0x8000 for down state)
+     */
+    public static short GetKeyState(int vkCode) {
+        try {
+            return (short) getKeyState.invokeExact(vkCode);
+        } catch (Throwable t) {
+            throw new RuntimeException("GetKeyState failed", t);
+        }
     }
 
     // ── Keyboard Hook API ─────────────────────────────────────────

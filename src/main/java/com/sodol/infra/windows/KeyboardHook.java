@@ -1,5 +1,6 @@
 package com.sodol.infra.windows;
 
+import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Display;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,6 +11,7 @@ import java.lang.foreign.MemorySegment;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.util.function.IntConsumer;
 
 /**
  * Low-level keyboard hook for intercepting keys before Windows processes them.
@@ -35,21 +37,22 @@ public class KeyboardHook {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private final Display display;
-    private final Runnable onCapsLockPressed;
-    private final Runnable onCapsLockReleased;
+    private final IntConsumer onCapsLockPressed;
+    private final IntConsumer onCapsLockReleased;
 
     private MemorySegment hookHandle = MemorySegment.NULL;
     private MemorySegment upcallStub;
     private Arena stubArena;
+    private int capturedModifierState;
 
     /**
      * Create a keyboard hook for Caps Lock interception.
      *
-     * @param display           SWT Display for asyncExec callbacks
-     * @param onCapsLockPressed Called when Caps Lock is pressed (via asyncExec)
-     * @param onCapsLockReleased Called when Caps Lock is released (via asyncExec)
+     * @param display            SWT Display for asyncExec callbacks
+     * @param onCapsLockPressed  Called when Caps Lock is pressed (via asyncExec), receives SWT stateMask
+     * @param onCapsLockReleased Called when Caps Lock is released (via asyncExec), receives SWT stateMask
      */
-    public KeyboardHook(Display display, Runnable onCapsLockPressed, Runnable onCapsLockReleased) {
+    public KeyboardHook(Display display, IntConsumer onCapsLockPressed, IntConsumer onCapsLockReleased) {
         this.display = display;
         this.onCapsLockPressed = onCapsLockPressed;
         this.onCapsLockReleased = onCapsLockReleased;
@@ -63,7 +66,7 @@ public class KeyboardHook {
      */
     public boolean install() {
         if (hookHandle.address() != 0) {
-            log.trace("Hook already installed");
+            //log.trace("Hook already installed");
             return true;
         }
 
@@ -95,7 +98,7 @@ public class KeyboardHook {
                 return false;
             }
 
-            log.trace("Keyboard hook installed: 0x{}", Long.toHexString(hookHandle.address()));
+            //log.trace("Keyboard hook installed: 0x{}", Long.toHexString(hookHandle.address()));
             return true;
 
         } catch (Throwable t) {
@@ -117,7 +120,7 @@ public class KeyboardHook {
         }
 
         boolean success = User32.UnhookWindowsHookEx(hookHandle);
-        log.trace("Keyboard hook uninstalled: {}", success);
+        //log.trace("Keyboard hook uninstalled: {}", success);
 
         hookHandle = MemorySegment.NULL;
 
@@ -150,15 +153,16 @@ public class KeyboardHook {
             int vkCode = User32.GetVkCodeFromKBDLLHOOKSTRUCT(lParam);
 
             if (vkCode == User32.VK_CAPITAL) {
+                capturedModifierState = buildStateMask();
                 if (wParam == User32.WM_KEYDOWN || wParam == User32.WM_SYSKEYDOWN) {
-                    log.trace("Caps Lock pressed - intercepted");
+                    //log.trace("Caps Lock pressed - intercepted (modifiers: {})", capturedModifierState);
                     if (onCapsLockPressed != null) {
-                        display.asyncExec(onCapsLockPressed);
+                        display.asyncExec(this::fireCapsLockPressed);
                     }
                 } else if (wParam == User32.WM_KEYUP || wParam == User32.WM_SYSKEYUP) {
-                    log.trace("Caps Lock released - intercepted");
+                    //log.trace("Caps Lock released - intercepted (modifiers: {})", capturedModifierState);
                     if (onCapsLockReleased != null) {
-                        display.asyncExec(onCapsLockReleased);
+                        display.asyncExec(this::fireCapsLockReleased);
                     }
                 }
                 return 1;  // Swallow the key - Windows won't toggle Caps Lock state
@@ -167,5 +171,24 @@ public class KeyboardHook {
 
         // Pass all other keys to the next hook
         return User32.CallNextHookEx(hookHandle, nCode, wParam, lParam);
+    }
+
+    private void fireCapsLockPressed() {
+        onCapsLockPressed.accept(capturedModifierState);
+    }
+
+    private void fireCapsLockReleased() {
+        onCapsLockReleased.accept(capturedModifierState);
+    }
+
+    /**
+     * Query current modifier key state from Windows and return as SWT-compatible stateMask.
+     */
+    private static int buildStateMask() {
+        int mask = 0;
+        if ((User32.GetKeyState(User32.VK_SHIFT) & 0x8000) != 0) mask |= SWT.SHIFT;
+        if ((User32.GetKeyState(User32.VK_CONTROL) & 0x8000) != 0) mask |= SWT.CTRL;
+        if ((User32.GetKeyState(User32.VK_MENU) & 0x8000) != 0) mask |= SWT.ALT;
+        return mask;
     }
 }
