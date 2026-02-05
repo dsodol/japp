@@ -533,4 +533,11 @@ public class StructuralBlock extends BlockWithOwnHeight {
         }
         return result;
     }
+
+    @Override
+    protected void generateHtmlBody(StringBuilder sb, int depth, int indentSize) {
+        for (TextBlock child : children) {
+            child.toHtml(sb, depth + 1, indentSize);
+        }
+    }
 }

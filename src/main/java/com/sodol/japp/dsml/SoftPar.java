@@ -486,6 +486,7 @@ public class SoftPar extends BlockWithOwnHeight {
     @Override
     public TextBlock onFocusReceived() {
         caretBox = this.textRuns.first.charBoxes.first;
+        document.setFocusedSoftPar(this);
         return this;
     }
 
@@ -516,6 +517,12 @@ public class SoftPar extends BlockWithOwnHeight {
             handleBackspace();
             return true;
         }
+
+        if (event.keyCode == SWT.CR) {
+            parent.moveCaretDown(this, 0);
+            return true;
+        }
+
 
         boolean isNavigation = event.keyCode == SWT.ARROW_RIGHT || event.keyCode == SWT.ARROW_LEFT
                 || event.keyCode == SWT.ARROW_DOWN || event.keyCode == SWT.ARROW_UP

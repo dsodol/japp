@@ -105,11 +105,11 @@ public class TextBlock {
      * @param indentSize number of spaces per indent level
      */
     protected void toHtml(StringBuilder sb, int depth, int indentSize) {
-/*
+
         generateHtmlOpenTag(sb, depth, indentSize);
         generateHtmlBody(sb, depth, indentSize);
         generateHtmlCloseTag(sb, depth, indentSize);
-*/
+
     }
 
     /**
@@ -131,13 +131,15 @@ public class TextBlock {
      * Generates body content. Default: renders children.
      * Subclasses override for custom content (e.g., Span outputs text).
      */
-/*
+
     protected void generateHtmlBody(StringBuilder sb, int depth, int indentSize) {
+/*
         for (TextBlock child : children) {
             child.toHtml(sb, depth + 1, indentSize);
         }
-    }
 */
+    }
+
 
     /**
      * Generates closing tag.

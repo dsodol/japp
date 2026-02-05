@@ -264,7 +264,7 @@ public class Document extends StructuredSemanticBlock {
     }
 
     public void saveToFile(Path path) throws IOException {
-        Files.writeString(path, toHtml());
+        saveToFile(path, 1);
     }
 
     public void saveToFile(Path path, int indentSize) throws IOException {
@@ -812,5 +812,9 @@ public class Document extends StructuredSemanticBlock {
 
     public void setShowTextRuns(boolean showTextRuns) {
         this.showTextRuns = showTextRuns;
+    }
+
+    public void setFocusedSoftPar(SoftPar focusedSoftPar) {
+        this.focusedSoftPar = focusedSoftPar;
     }
 }

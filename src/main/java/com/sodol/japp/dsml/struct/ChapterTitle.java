@@ -4,13 +4,14 @@ import com.sodol.japp.dsml.SoftPar;
 import com.sodol.japp.dsml.TextBlock;
 import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
 
-public class Title extends SoftPar {
-    public Title(TextBlock parent) {
+public class ChapterTitle extends SoftPar {
+    public ChapterTitle(TextBlock parent) {
         super(parent);
         int size = parent.getTextStyle().fontStyle().size();
         CascadingTextStyle cts = new CascadingTextStyle();
-        cts.getFontStyle().setSize(size * 2);
+        cts.getFontStyle().setSize((int) (size * 1.5));
         cts.getFontStyle().setBold(true);
         this.setCascadingTextStyle(cts);
+
     }
 }
