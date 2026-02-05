@@ -19,6 +19,12 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         this(parent, true);
     }
 
+    public TextRun(SoftPar parent, String id) {
+        super(parent, id);
+        charBoxes.append(new NullCharBox());
+        parent.addTextRun(this);
+    }
+
     public TextRun(SoftPar parent, boolean autoAdd) {
         super(parent);
 
@@ -60,13 +66,16 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         sb.setLength(sb.length() - 1);  // remove trailing newline
     }
 
-    /*
-        @Override
-        protected void generateHtmlBody(StringBuilder sb, int depth, int indentSize) {
-            sb.append(escapeHtml(stringBuilder.toString()));
+    @Override
+    protected void generateHtmlBody(StringBuilder sb, int depth, int indentSize) {
+        CharBox box = charBoxes.first;
+        while (box != null) {
+            if (box instanceof NullCharBox) break;
+            sb.append(escapeHtml(String.valueOf(box.ch)));
+            if (box == charBoxes.last) break;
+            box = box.next;
         }
-
-    */
+    }
     @Override
     protected void generateHtmlCloseTag(StringBuilder sb, int depth, int indentSize) {
         sb.append("</span>\n");

@@ -7,4 +7,9 @@ public class Chapters extends StructuralBlock {
         super(parent);
         new Chapter(this);
     }
+
+    public Chapters(StructuralBlock parent, String id) {
+        super(parent, id);
+        // Children come from parsing
+    }
 }

@@ -39,6 +39,10 @@ public class BlockWithOwnHeight extends TextBlock {
         super(parent);
     }
 
+    public BlockWithOwnHeight(TextBlock parent, String id) {
+        super(parent, id);
+    }
+
     public BlockWithOwnHeight(TextBlock parent, boolean autoAdd) {
         super(parent, autoAdd);
     }

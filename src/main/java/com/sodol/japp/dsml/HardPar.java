@@ -9,6 +9,15 @@ import org.jsoup.nodes.Node;
 public class HardPar extends ContinuousSemanticBlock {
     public HardPar(StructuralBlock parent) {
         super(parent);
+        initIndents();
+    }
+
+    public HardPar(StructuralBlock parent, String id) {
+        super(parent, id);
+        initIndents();
+    }
+
+    private void initIndents() {
         this.indents.top = getFontRef().getCharacterBodyHeight() / 2;
         this.indents.bottom = getFontRef().getCharacterBodyHeight() / 2;
     }

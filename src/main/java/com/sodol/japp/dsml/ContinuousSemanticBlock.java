@@ -19,6 +19,10 @@ public class ContinuousSemanticBlock extends SemanticBlock {
         super(parent);
     }
 
+    public ContinuousSemanticBlock(StructuralBlock parent, String id) {
+        super(parent, id);
+    }
+
     @Override
     protected boolean isAllowedChild(TextBlock child) {
         // Default: allow SoftPar only

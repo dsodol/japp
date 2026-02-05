@@ -93,6 +93,7 @@ public class FileViewerSubapp extends Subapp {
         if (path != null && Files.isRegularFile(path)) {
             String name = path.getFileName().toString().toLowerCase();
             if (name.endsWith(".md")) return;
+            if (name.endsWith(".dsml")) return;
             openFile(path);
         }
     }

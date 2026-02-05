@@ -12,6 +12,11 @@ public class DsmlHardPar extends StructuralBlock {
         new SoftPar(this);
     }
 
+    public DsmlHardPar(StructuralBlock parent, String id) {
+        super(parent, id);
+        // Children come from parsing
+    }
+
     @Override
     public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
         if (ancestorChainItem.getNextBlock() instanceof SoftPar softPar && ancestorChainItem.beforeLast()) {

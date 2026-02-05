@@ -12,4 +12,9 @@ public class Chapter extends StructuralBlock {
         chapterTitle.setText("Chapter title");
         new ChapterOwnContent(this);
     }
+
+    public Chapter(StructuralBlock parent, String id) {
+        super(parent, id);
+        // Children come from parsing
+    }
 }

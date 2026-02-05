@@ -146,6 +146,15 @@ public class SoftPar extends BlockWithOwnHeight {
 
     public SoftPar(TextBlock parent) {
         super(parent);
+        initEol();
+    }
+
+    public SoftPar(TextBlock parent, String id) {
+        super(parent, id);
+        initEol();
+    }
+
+    private void initEol() {
         eol = new EOL(this, false);
         textRuns.setFirst(eol);
         textRuns.setLast(eol);
@@ -867,6 +876,17 @@ public class SoftPar extends BlockWithOwnHeight {
             return a.physicalLine.index < b.physicalLine.index;
         }
         return a.x < b.x;
+    }
+
+    // ── HTML generation ──────────────────────────────────────────────
+
+    @Override
+    protected void generateHtmlBody(StringBuilder sb, int depth, int indentSize) {
+        TextRun run = textRuns.first;
+        while (run != null && run != eol) {
+            run.toHtml(sb, depth + 1, indentSize);
+            run = run.next;
+        }
     }
 
     // ── Plain text extraction ───────────────────────────────────────

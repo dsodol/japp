@@ -13,6 +13,11 @@ public class ChapterOwnContent extends StructuralBlock {
         new DsmlHardPar(this);
     }
 
+    public ChapterOwnContent(StructuralBlock parent, String id) {
+        super(parent, id);
+        // Children come from parsing
+    }
+
     protected void newPar() {
 
     }

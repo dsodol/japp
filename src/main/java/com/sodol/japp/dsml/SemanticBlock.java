@@ -20,6 +20,10 @@ public abstract class SemanticBlock extends StructuralBlock {
         super(parent);
     }
 
+    public SemanticBlock(StructuralBlock parent, String id) {
+        super(parent, id);
+    }
+
     /**
      * Returns true if the given child block is allowed in this semantic block.
      * Subclasses override to define their containment rules.

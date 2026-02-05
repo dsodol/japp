@@ -25,6 +25,10 @@ public class StructuralBlock extends BlockWithOwnHeight {
         //calcMinDimensions();
     }
 
+    public StructuralBlock(StructuralBlock parent, String id) {
+        super(parent, id);
+    }
+
     public StructuralBlock(StructuralBlock parent, boolean autoAdd) {
         super(parent, autoAdd);
     }
