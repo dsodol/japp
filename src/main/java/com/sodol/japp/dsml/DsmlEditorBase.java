@@ -1,6 +1,5 @@
 package com.sodol.japp.dsml;
 
-import com.sodol.infra.windows.GDI32;
 import com.sodol.infra.windows.KeyboardHook;
 import com.sodol.infra.windows.User32;
 import com.sodol.japp.ui.Colors;
@@ -254,7 +253,7 @@ public class DsmlEditorBase extends DS_Canvas {
 
         // Right-click: show block menu or generic menu
         if (e.button == 3) {
-            boolean blockHandled = document.onMouseRightClick(data);
+            boolean blockHandled = document.onMouseRightClick(data, );
             Point cursor = getDisplay().getCursorLocation();
             if (blockHandled) {
                 showBlockContextMenu(cursor);

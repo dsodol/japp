@@ -13,6 +13,8 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
     protected final List<BlockWithOwnHeight> children = new ArrayList<>();
 
+    public static final int INSERTION_BAR_HEIGHT = 10;
+
     public StructuralBlock(StructuralBlock parent) {
         super(parent);
         //calcMinDimensions();
@@ -68,8 +70,8 @@ public class StructuralBlock extends BlockWithOwnHeight {
             y += child.outerArea.getHeight();
 
             if (showBorder) {
-                y += 10;
-                clientArea.actualHeight += 10;
+                y += INSERTION_BAR_HEIGHT;
+                clientArea.actualHeight += INSERTION_BAR_HEIGHT;
             }
 
         }
@@ -380,7 +382,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
     }
 
     @Override
-    protected boolean onMouseRightClick(MouseInputData mid) {
+    protected boolean onMouseRightClick(MouseInputData mid, Menu menu) {
 
         if (showBorder) {
 
@@ -393,7 +395,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
                 log.info("Title bar click: {}", this);
             } else {
                 TextBlock child = findChildAtY(mid.mouseY);
-                return child.onMouseRightClick(mid);
+                return child.onMouseRightClick(mid, );
             }
 
 

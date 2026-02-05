@@ -4,6 +4,7 @@ import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.dsml.cascading_text_style.TextStyle;
 import com.sodol.japp.ui.IFontRef;
 import org.eclipse.swt.widgets.Event;
+import org.eclipse.swt.widgets.Menu;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -271,7 +272,7 @@ public class TextBlock {
         // base: no text
     }
 
-    protected boolean onMouseRightClick(MouseInputData mid) {
+    protected boolean onMouseRightClick(MouseInputData mid, Menu menu) {
         return false;
     }
 
