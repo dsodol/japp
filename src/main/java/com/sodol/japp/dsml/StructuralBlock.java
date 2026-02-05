@@ -42,6 +42,45 @@ public class StructuralBlock extends BlockWithOwnHeight {
         children.add(index, child);
     }
 
+    public void removeChild(BlockWithOwnHeight child) {
+        Document doc = getDocument();
+
+        if (doc.focusedSoftPar != null && child.isAncestorOf(doc.focusedSoftPar)) {
+            relocateFocus(child);
+        }
+
+        doc.clearSelection();
+        children.remove(child);
+        doc.fireContentChanged();
+    }
+
+    private void relocateFocus(BlockWithOwnHeight child) {
+        Document doc = getDocument();
+        int targetX = doc.focusedSoftPar.caretBox != null ? doc.focusedSoftPar.caretBox.getDocX() : 0;
+        int index = findChildIndex(child);
+
+        // Try siblings below
+        for (int i = index + 1; i < children.size(); i++) {
+            if (children.get(i).onFocusReceived(targetX) != null) return;
+        }
+
+        // Try siblings above
+        for (int i = index - 1; i >= 0; i--) {
+            if (children.get(i).onFocusReceivedFromDown(targetX) != null) return;
+        }
+
+        // Delegate to parent
+        if (parent != null) {
+            parent.moveCaretDown(this, targetX);
+            if (doc.focusedSoftPar == null || !child.isAncestorOf(doc.focusedSoftPar)) return;
+
+            parent.moveCaretUp(this, targetX);
+            if (doc.focusedSoftPar == null || !child.isAncestorOf(doc.focusedSoftPar)) return;
+        }
+
+        // Last resort
+        doc.focusedSoftPar = null;
+    }
 
     @Override
     protected void calcMinWidth() {

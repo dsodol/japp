@@ -2,7 +2,9 @@ package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.IDrawingSurface;
+import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Menu;
+import org.eclipse.swt.widgets.MenuItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -299,6 +301,12 @@ public class BlockWithOwnHeight extends TextBlock {
 
             if (mid.mouseY < clientArea.getTop()) {
                 log.info("Title bar click: {}", this);
+                MenuItem deleteItem = new MenuItem(menu, SWT.PUSH);
+                deleteItem.setText("Delete");
+                deleteItem.addListener(SWT.Selection, event -> {
+                    ((StructuralBlock) getParent()).removeChild(this);
+                });
+                menu.setVisible(true);
                 return true;
             }
 

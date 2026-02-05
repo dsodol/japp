@@ -11,7 +11,7 @@ import com.sodol.japp.ui.IDrawingSurface;
  * <p>
  * No children, no text content.
  */
-public class HorizontalRule extends StructuralBlock {
+public class HorizontalRule extends BlockWithOwnHeight {
 
     protected static final int LINE_THICKNESS = 4;
     protected static final int LINE_COLOR = GDI32.RGB(180, 180, 180);

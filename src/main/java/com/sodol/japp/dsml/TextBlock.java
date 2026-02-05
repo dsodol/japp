@@ -297,6 +297,10 @@ public class TextBlock {
         return ancestorChain;
     }
 
+    public boolean isAncestorOf(TextBlock descendant) {
+        return descendant.getAncestorChain().contains(this);
+    }
+
     public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
         AncestorChainItem next = ancestorChainItem.getNext();
         if (next == null) {
