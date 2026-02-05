@@ -49,18 +49,18 @@ public class TextBlock {
     }
 
     public TextBlock(TextBlock parent, String id) {
+        this(parent, id, true);
+    }
+
+    public TextBlock(TextBlock parent, String id, boolean autoAdd) {
         this.parent = parent;
-/*
-        if (id==null) {
-            id = "__document";
-        }
-*/
+
         this.id = id;
         if (parent != null) {
 
             ancestorChain = buildAncestorChain();
 
-            if (parent instanceof StructuralBlock structuralBlock && this instanceof BlockWithOwnHeight blockWithOwnHeight) {
+            if (autoAdd && parent instanceof StructuralBlock structuralBlock && this instanceof BlockWithOwnHeight blockWithOwnHeight) {
                 structuralBlock.add(blockWithOwnHeight);
             }
             document = parent.getDocument();
