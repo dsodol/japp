@@ -253,13 +253,10 @@ public class DsmlEditorBase extends DS_Canvas {
 
         // Right-click: show block menu or generic menu
         if (e.button == 3) {
-            boolean blockHandled = document.onMouseRightClick(data, );
             Point cursor = getDisplay().getCursorLocation();
+            Menu menu = createBlockContextMenu(cursor);
+            boolean blockHandled = document.onMouseRightClick(data, menu);
             if (blockHandled) {
-                showBlockContextMenu(cursor);
-            } else {
-                genericContextMenu.setLocation(cursor);
-                genericContextMenu.setVisible(true);
             }
             return;
         }
@@ -694,6 +691,20 @@ public class DsmlEditorBase extends DS_Canvas {
     }
 
     // ── Block context menu ─────────────────────────────────────────
+
+    private Menu createBlockContextMenu(Point screenLocation) {
+        Menu blockMenu = new Menu(this);
+
+        MenuItem infoItem = new MenuItem(blockMenu, SWT.PUSH);
+        infoItem.setText("Block info");
+
+        blockMenu.addListener(SWT.Hide, e -> {
+            getDisplay().asyncExec(blockMenu::dispose);
+        });
+
+        blockMenu.setLocation(screenLocation);
+        return blockMenu;
+    }
 
     private void showBlockContextMenu(Point screenLocation) {
         Menu blockMenu = new Menu(this);

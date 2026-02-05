@@ -1,5 +1,6 @@
 package com.sodol.japp.dsml;
 
+import org.eclipse.swt.widgets.Menu;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -395,7 +396,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
                 log.info("Title bar click: {}", this);
             } else {
                 TextBlock child = findChildAtY(mid.mouseY);
-                return child.onMouseRightClick(mid, );
+                return child.onMouseRightClick(mid, menu);
             }
 
 
