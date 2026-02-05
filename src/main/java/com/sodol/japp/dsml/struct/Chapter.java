@@ -10,6 +10,7 @@ public class Chapter extends StructuralBlock {
         super(parent);
         chapterTitle = new ChapterTitle(this);
         chapterTitle.setText("Chapter title");
+        new ChapterNumberAuto(chapterTitle);
         new ChapterOwnContent(this);
     }
 

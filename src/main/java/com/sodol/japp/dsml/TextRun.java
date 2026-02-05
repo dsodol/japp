@@ -76,6 +76,7 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
             box = box.next;
         }
     }
+
     @Override
     protected void generateHtmlCloseTag(StringBuilder sb, int depth, int indentSize) {
         sb.append("</span>\n");
@@ -320,5 +321,9 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
 
     public boolean isEmpty() {
         return charBoxes.first == null || charBoxes.first instanceof NullCharBox;
+    }
+
+    public boolean isEditable() {
+        return true;
     }
 }

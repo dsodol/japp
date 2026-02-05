@@ -6,6 +6,7 @@ import com.sodol.japp.dsml.TextRun;
 public class ChapterNumberAuto extends TextRun {
     public ChapterNumberAuto(SoftPar parent) {
         super(parent);
+        append("1.1 ");
     }
 
     public ChapterNumberAuto(SoftPar parent, boolean autoAdd) {
@@ -14,5 +15,10 @@ public class ChapterNumberAuto extends TextRun {
 
     public ChapterNumberAuto(SoftPar parent, String id) {
         super(parent, id);
+    }
+
+    @Override
+    public boolean isEditable() {
+        return false;
     }
 }

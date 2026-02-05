@@ -1,0 +1,53 @@
+package com.sodol.japp.dsml.dsml_parser;
+
+import com.sodol.japp.dsml.SoftPar;
+import com.sodol.japp.dsml.StructuralBlock;
+import com.sodol.japp.dsml.TextBlock;
+import org.jsoup.nodes.Element;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.invoke.MethodHandles;
+
+public class DSML_Parser_StructuralBlock extends DSML_Parser {
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    public DSML_Parser_StructuralBlock(DSML_Parser parent, TextBlock textBlock, Element element) {
+        super(parent, textBlock, element);
+        if (!(textBlock instanceof StructuralBlock)) {
+            throw new IllegalArgumentException("Expected StructuralBlock, got " + textBlock.getClass().getSimpleName());
+        }
+    }
+
+    @Override
+    public TextBlock parseChild(Element child) {
+        String dataClass = child.attr("data-class");
+        String id = child.attr("id");
+
+        if (dataClass.isEmpty()) {
+            log.trace("Skipping element without data-class: {}", child.tagName());
+            return null;
+        }
+
+        log.trace("Parsing: data-class={} id={}", dataClass, id);
+
+        TextBlock childBlock = createBlock(dataClass, id, textBlock);
+        if (childBlock == null) {
+            return null;
+        }
+
+        // Determine which parser to use for children
+        DSML_Parser childParser;
+        if (childBlock instanceof SoftPar) {
+            childParser = new DSML_Parser_SoftPar(this, childBlock, child);
+        } else if (childBlock instanceof StructuralBlock) {
+            childParser = new DSML_Parser_StructuralBlock(this, childBlock, child);
+        } else {
+            log.warn("Unknown block type: {}", childBlock.getClass().getSimpleName());
+            return childBlock;
+        }
+
+        childParser.parse();
+        return childBlock;
+    }
+}
