@@ -265,4 +265,7 @@ public class TextBlock {
         // base: no text
     }
 
+    protected boolean onMouseRightClick(MouseInputData mid) {
+        return false;
+    }
 }

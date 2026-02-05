@@ -12,6 +12,7 @@ import org.eclipse.swt.dnd.TextTransfer;
 import org.eclipse.swt.dnd.Transfer;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Event;
+import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.MenuItem;
 import org.eclipse.swt.widgets.ScrollBar;
@@ -109,6 +110,11 @@ public class DsmlEditorBase extends DS_Canvas {
      */
     private KeyboardHook capsLockHook;
 
+    /**
+     * Generic context menu (Copy etc.) — shown on right-click outside block title bars.
+     */
+    private Menu genericContextMenu;
+
     public DsmlEditorBase(Composite parent, FontStyle defaultFont) {
         super(parent, SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);
         init();
@@ -160,14 +166,13 @@ public class DsmlEditorBase extends DS_Canvas {
             calcDimensions();
         });
 
-        // Context menu
-        Menu contextMenu = new Menu(this);
-        this.setMenu(contextMenu);
+        // Generic context menu (not auto-shown — we manage display manually)
+        genericContextMenu = new Menu(this);
 
-        MenuItem copyItem = new MenuItem(contextMenu, SWT.PUSH);
+        MenuItem copyItem = new MenuItem(genericContextMenu, SWT.PUSH);
         copyItem.setText("Copy\tCtrl+C");
 
-        contextMenu.addListener(SWT.Show, e -> {
+        genericContextMenu.addListener(SWT.Show, e -> {
             copyItem.setEnabled(document != null && document.selectionStart != null);
         });
 
@@ -241,16 +246,27 @@ public class DsmlEditorBase extends DS_Canvas {
     private void onMouseDown(Event e) {
         if (document == null) return;
 
-        // Right-click: preserve selection for context menu
-        if (e.button == 3) return;
-
-        document.clearSelection();
-
         MouseInputData data = getDocMouseCoords();
         if (data == null) {
             mouseSelectionAnchor = null;
             return;
         }
+
+        // Right-click: show block menu or generic menu
+        if (e.button == 3) {
+            boolean blockHandled = document.onMouseRightClick(data);
+            Point cursor = getDisplay().getCursorLocation();
+            if (blockHandled) {
+                showBlockContextMenu(cursor);
+            } else {
+                genericContextMenu.setLocation(cursor);
+                genericContextMenu.setVisible(true);
+            }
+            return;
+        }
+
+        document.clearSelection();
+
 
         moveCaretToNearestCharBox(data.mouseX, data.mouseY);
 
@@ -682,6 +698,22 @@ public class DsmlEditorBase extends DS_Canvas {
             invalid = true;
         }
 
+    }
+
+    // ── Block context menu ─────────────────────────────────────────
+
+    private void showBlockContextMenu(Point screenLocation) {
+        Menu blockMenu = new Menu(this);
+
+        MenuItem infoItem = new MenuItem(blockMenu, SWT.PUSH);
+        infoItem.setText("Block info");
+
+        blockMenu.addListener(SWT.Hide, e -> {
+            getDisplay().asyncExec(blockMenu::dispose);
+        });
+
+        blockMenu.setLocation(screenLocation);
+        blockMenu.setVisible(true);
     }
 
     // ── Caps Lock handling ────────────────────────────────────────

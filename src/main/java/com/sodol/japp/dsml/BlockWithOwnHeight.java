@@ -2,8 +2,13 @@ package com.sodol.japp.dsml;
 
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.ui.IDrawingSurface;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.invoke.MethodHandles;
 
 public class BlockWithOwnHeight extends TextBlock {
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     //private int absoluteY;
     //private int height;
@@ -265,16 +270,39 @@ public class BlockWithOwnHeight extends TextBlock {
     protected static long distanceSquared(int docX, int docY, TextRun.CharBox charBox) {
         int cbX = charBox.getDocX();
         int cbY = charBox.getDocY();
-        return (long)(docX - cbX) * (docX - cbX) + (long)(docY - cbY) * (docY - cbY);
+        return (long) (docX - cbX) * (docX - cbX) + (long) (docY - cbY) * (docY - cbY);
     }
 
     /**
      * Compare two search results by geometric distance and return the closer one.
      */
     protected static TextBlockFromDocumentPoint closer(int docX, int docY,
-            TextBlockFromDocumentPoint a, TextBlockFromDocumentPoint b) {
+                                                       TextBlockFromDocumentPoint a, TextBlockFromDocumentPoint b) {
         long distA = distanceSquared(docX, docY, a.charBox());
         long distB = distanceSquared(docX, docY, b.charBox());
         return distA <= distB ? a : b;
     }
+
+    @Override
+    protected boolean onMouseRightClick(MouseInputData mid) {
+
+        if (showBorder) {
+
+            if (!renderOuterArea.isPointInside(mid)) {
+                return false;
+            }
+
+
+            if (mid.mouseY < renderClientArea.getTop()
+            ) {
+                log.info("Title bar click: {}", this);
+                return true;
+            }
+
+            return false;
+        }
+
+        return false;
+    }
+
 }

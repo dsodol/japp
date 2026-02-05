@@ -66,6 +66,11 @@ public class StructuralBlock extends BlockWithOwnHeight {
             clientArea.actualHeight += child.outerArea.getHeight();
 
             y += child.outerArea.getHeight();
+
+            if (showBorder) {
+                y += 10;
+            }
+
         }
 
         clientArea.actualHeight += contentIndents.bottom;
@@ -372,4 +377,28 @@ public class StructuralBlock extends BlockWithOwnHeight {
             }
         }
     }
+
+    @Override
+    protected boolean onMouseRightClick(MouseInputData mid) {
+
+        if (showBorder) {
+
+            if (!renderOuterArea.isPointInside(mid)) {
+                return false;
+            }
+
+            if (mid.mouseY < renderClientArea.getTop()
+            ) {
+                log.info("Title bar click: {}", this);
+            } else {
+                TextBlock child = findChildAtY(mid.mouseY);
+                return child.onMouseRightClick(mid);
+            }
+
+
+        }
+
+        return false;
+    }
+
 }

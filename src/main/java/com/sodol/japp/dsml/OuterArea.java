@@ -57,4 +57,26 @@ public class OuterArea {
                 ", height=" + height +
                 '}';
     }
+
+    public boolean isPointInside(MouseInputData mid) {
+
+        if (mid.mouseX < left) {
+            return false;
+        }
+
+        if (mid.mouseX > right) {
+            return false;
+        }
+
+        if (mid.mouseY < top) {
+            return false;
+        }
+
+        if (mid.mouseY > getBottom()) {
+            return false;
+        }
+
+        return true;
+
+    }
 }
