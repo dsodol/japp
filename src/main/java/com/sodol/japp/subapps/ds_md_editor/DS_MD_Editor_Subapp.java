@@ -81,6 +81,7 @@ public class DS_MD_Editor_Subapp extends Subapp {
 
     private DS_MD_Editor_Frame createFrame(Path path) {
         DS_MD_Editor_Frame frame = new DS_MD_Editor_Frame(this, path);
+        //DS_MD_Editor_Frame frame = new DS_MD_Editor_Frame(this, null);
         if (path != null) {
             openFrames.put(path.toString(), frame);
         }
