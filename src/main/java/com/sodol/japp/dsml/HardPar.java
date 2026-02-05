@@ -1,6 +1,8 @@
 package com.sodol.japp.dsml;
 
 import com.sodol.japp.ui.FontStyle;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.widgets.Event;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 
@@ -44,6 +46,21 @@ public class HardPar extends ContinuousSemanticBlock {
             }
         }
 */
+    }
+
+    @Override
+    public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
+        if (ancestorChainItem.getNextBlock() instanceof SoftPar softPar && ancestorChainItem.beforeLast()) {
+            if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) != 0) {
+                SoftPar newSoftPar = new SoftPar(this);
+                document.focusedSoftPar = newSoftPar;
+                newSoftPar.onFocusReceived();
+                return;
+            }
+        }
+
+        super.handleKeyEvent(ancestorChainItem, event);
+
     }
 
 }

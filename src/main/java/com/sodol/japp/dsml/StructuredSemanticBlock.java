@@ -1,5 +1,8 @@
 package com.sodol.japp.dsml;
 
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.widgets.Event;
+
 /**
  * A semantic block that can contain paragraphs and other structured content.
  * <p>
@@ -19,5 +22,24 @@ public class StructuredSemanticBlock extends SemanticBlock {
     @Override
     protected boolean isAllowedChild(TextBlock child) {
         return true;
+    }
+
+    @Override
+    public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
+
+        if (ancestorChainItem.beforeLast(2) && ancestorChainItem.getNextBlock() instanceof HardPar hardPar && ancestorChainItem.getNext().getNextBlock() instanceof SoftPar softPar) {
+            if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) == 0) {
+
+                HardPar newHardPar = new HardPar(this);
+                SoftPar newSoftPar = new SoftPar(newHardPar);
+                document.focusedSoftPar = newSoftPar;
+                newSoftPar.onFocusReceived();
+                return;
+            }
+
+        }
+
+
+        super.handleKeyEvent(ancestorChainItem, event);
     }
 }

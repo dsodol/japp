@@ -69,6 +69,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
             if (showBorder) {
                 y += 10;
+                clientArea.actualHeight += 10;
             }
 
         }
