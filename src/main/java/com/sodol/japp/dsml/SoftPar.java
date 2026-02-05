@@ -511,15 +511,20 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     public boolean handleKeyEvent(Event event) {
+
+        if (event.keyCode == SWT.BS) {
+            handleBackspace();
+            return true;
+        }
+
         boolean isNavigation = event.keyCode == SWT.ARROW_RIGHT || event.keyCode == SWT.ARROW_LEFT
                 || event.keyCode == SWT.ARROW_DOWN || event.keyCode == SWT.ARROW_UP
                 || event.keyCode == SWT.HOME || event.keyCode == SWT.END;
 
         if (!isNavigation) {
-
-            handleTyping(event.character);
-
-
+            if (event.character >= 0x20 && event.character != 0x7F) {
+                handleTyping(event.character);
+            }
             return true;
         }
 
@@ -948,6 +953,20 @@ public class SoftPar extends BlockWithOwnHeight {
         int width = last.x + last.width - first.x;
         int height = line.height;
         surface.drawRect(x, y, width, height, 1, color);
+    }
+
+    // ── Editing ───────────────────────────────────────────────────
+
+    private void handleBackspace() {
+        if (caretBox.prev == null) return;
+        TextRun.CharBox target = caretBox.prev;
+        TextRun targetRun = target.getTextRun();
+        targetRun.charBoxes.remove(target);
+        if (targetRun.isEmpty()) {
+            textRuns.remove(targetRun);
+        } else {
+            targetRun.reconnectBounds();
+        }
     }
 
 }

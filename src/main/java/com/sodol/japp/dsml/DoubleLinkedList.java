@@ -53,6 +53,21 @@ public class DoubleLinkedList<T extends DoubleLinkedListItem<T>> {
         this.last = newLast;
     }
 
+    public void remove(T item) {
+        T prev = item.getPrev();
+        T next = item.getNext();
+        if (item == first && item == last) {
+            first = null;
+            last = null;
+        } else if (item == first) {
+            first = next;
+        } else if (item == last) {
+            last = prev;
+        }
+        if (prev != null) prev.setNext(next);
+        if (next != null) next.setPrev(prev);
+    }
+
     public T getNext(T item) {
         if (item == last) {
             return null;
