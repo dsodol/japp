@@ -319,4 +319,8 @@ public class TextBlock {
         TextBlock nextTextBlock = next.block;
         nextTextBlock.handleKeyEvent(next, event);
     }
+
+    public TextStyle getTextStyle() {
+        return textStyle;
+    }
 }

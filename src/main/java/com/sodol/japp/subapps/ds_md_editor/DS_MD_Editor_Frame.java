@@ -11,6 +11,7 @@ import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.dsml.*;
 import com.sodol.japp.dsml.md_parser.MD_Parser;
+import com.sodol.japp.dsml.struct.DsmlDocument;
 import com.sodol.japp.ui.FontStyle;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Button;
@@ -78,9 +79,9 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
                 getApp().getIconCache(), getApp().getDpiScaleX(), getApp().getDpiScaleY());
         dsmlEditorBaseWithToolbar.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        Document document = new Document(dsmlEditorBaseWithToolbar.getEditor());
+        Document document = new DsmlDocument(dsmlEditorBaseWithToolbar.getEditor());
 
-        document.setWordWrapEnabled(wordWrapCheck.getSelection());
+        //document.setWordWrapEnabled(wordWrapCheck.getSelection());
 
         if (filePath != null) {
             try {
@@ -89,8 +90,8 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
                 log.error("Failed to load file: {}", filePath, e);
             }
         } else {
-            HardPar hardPar = new HardPar(document);
-            SoftPar softPar = new SoftPar(hardPar);
+            //HardPar hardPar = new HardPar(document);
+            //SoftPar softPar = new SoftPar(hardPar);
             //TextRun textRun = new TextRun(softPar);
         }
 

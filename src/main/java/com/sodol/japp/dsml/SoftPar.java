@@ -249,7 +249,7 @@ public class SoftPar extends BlockWithOwnHeight {
         forceCalcCharBoxWidth = forceCalcCharBoxWidth || flag;
 
         TextRun textRun = textRuns.first;
-        while (textRun != eol) {
+        while (textRun != null) {
             flag = textRun.pullParentTextStyle();
             forceCalcCharBoxWidth = forceCalcCharBoxWidth || flag;
             textRun = textRun.next;
