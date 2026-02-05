@@ -17,6 +17,8 @@ import java.lang.invoke.MethodHandles;
  * <p>Bridges SWT's Canvas with the {@link IDrawingSurface} abstraction.
  * All drawing operations delegate to the internal GdiDrawingSurface.
  * Subclasses override {@link #paint()} to draw content.</p>
+ * <p>
+ * DO NOT USE SWT FUNCS TO DRAW OR GET MOUSE COORDS.
  */
 public class DS_Canvas extends Canvas implements IDrawingSurface {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());

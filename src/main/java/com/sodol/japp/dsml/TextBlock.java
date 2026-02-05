@@ -36,7 +36,7 @@ public class TextBlock {
 
     //protected int width;
 
-    protected Boolean wordWrapEnabled;
+    protected Boolean wordWrapEnabled = true;
 
     protected final Document document;
 

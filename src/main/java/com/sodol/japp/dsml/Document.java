@@ -126,7 +126,7 @@ public class Document extends StructuredSemanticBlock {
         //this.textStyle;
 
         this.borderTitleFontRef = drawingSurface.getOrCreateFontRef("Segoe UI", 10);
-        this.wordWrapEnabled = false;
+        this.wordWrapEnabled = true;
 
         this.cascadingTextStyle = new CascadingTextStyle();
         pullParentTextStyle();

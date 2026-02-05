@@ -58,19 +58,6 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg {
         toolBar.getSectionLeft().addButton("Check Perf", "Measure calcDimensions and render time", this::checkPerf);
         toolBar.getSectionLeft().addButton("Test GCP", "Test GetCharacterPlacementW performance", this::testGetCharacterPositions);
 
-        Button wordWrapCheck = new Button(toolBar.getSectionLeft().getComposite(), SWT.CHECK);
-        wordWrapCheck.setText("Word Wrap");
-        wordWrapCheck.setToolTipText("Toggle word wrapping");
-        wordWrapCheck.setSelection(true);
-        wordWrapCheck.addListener(SWT.Selection, e -> {
-            Document doc = dsmlEditorBaseWithToolbar.getEditor().getDocument();
-            if (doc != null) {
-                doc.setWordWrapEnabled(wordWrapCheck.getSelection());
-                doc.calcDimensions();
-                dsmlEditorBaseWithToolbar.getEditor().redraw();
-            }
-        });
-
         toolBar.requestLayout();
 
         FontDataCfg fontCfg = getApp().getAppFontDataCfg();
