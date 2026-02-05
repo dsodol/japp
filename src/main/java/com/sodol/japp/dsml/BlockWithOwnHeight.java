@@ -37,6 +37,10 @@ public class BlockWithOwnHeight extends TextBlock {
         super(parent);
     }
 
+    public BlockWithOwnHeight(TextBlock parent, boolean autoAdd) {
+        super(parent, autoAdd);
+    }
+
     protected int getBorderLeftW() {
         if (showBorder) {
             return getDocument().getBorderLineThickness() + getDocument().getLeftBorderMargin();

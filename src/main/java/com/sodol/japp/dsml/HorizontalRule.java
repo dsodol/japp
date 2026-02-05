@@ -23,6 +23,13 @@ public class HorizontalRule extends StructuralBlock {
         this.indents.bottom = spacing;
     }
 
+    public HorizontalRule(StructuralBlock parent, boolean autoAdd) {
+        super(parent, autoAdd);
+        int spacing = getFontRef().getCharacterBodyHeight() / 2;
+        this.indents.top = spacing;
+        this.indents.bottom = spacing;
+    }
+
     @Override
     protected void calcMinWidth() {
         minWidth = 0;

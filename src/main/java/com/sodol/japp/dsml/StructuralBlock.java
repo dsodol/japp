@@ -25,6 +25,10 @@ public class StructuralBlock extends BlockWithOwnHeight {
         //calcMinDimensions();
     }
 
+    public StructuralBlock(StructuralBlock parent, boolean autoAdd) {
+        super(parent, autoAdd);
+    }
+
     public List<BlockWithOwnHeight> getChildren() {
         return children;
     }
@@ -32,6 +36,10 @@ public class StructuralBlock extends BlockWithOwnHeight {
     protected BlockWithOwnHeight add(BlockWithOwnHeight child) {
         children.add(child);
         return child;
+    }
+
+    protected void insertChildAt(int index, BlockWithOwnHeight child) {
+        children.add(index, child);
     }
 
 
@@ -458,6 +466,11 @@ public class StructuralBlock extends BlockWithOwnHeight {
                 log.info("Insertion bar click: {} index={}", this, barIndex);
                 MenuItem hrItem = new MenuItem(menu, SWT.PUSH);
                 hrItem.setText("Add horizontal rule");
+                hrItem.addListener(SWT.Selection, event -> {
+                    HorizontalRule hr = new HorizontalRule(this, false);
+                    insertChildAt(barIndex, hr);
+                    getDocument().fireContentChanged();
+                });
                 menu.setVisible(true);
                 return true;
             }

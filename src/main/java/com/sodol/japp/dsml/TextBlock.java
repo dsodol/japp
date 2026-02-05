@@ -48,6 +48,10 @@ public class TextBlock {
         this(parent, parent == null ? "__document" : parent.generateId());
     }
 
+    public TextBlock(TextBlock parent, boolean autoAdd) {
+        this(parent, parent == null ? "__document" : parent.generateId(), autoAdd);
+    }
+
     public TextBlock(TextBlock parent, String id) {
         this(parent, id, true);
     }

@@ -224,6 +224,7 @@ public class DsmlEditorBase extends DS_Canvas {
      */
     public void setDocument(Document document) {
         this.document = document;
+        document.setOnContentChanged(() -> { calcDimensions(); redraw(); });
         //this.scrollX = 0;
         //this.scrollY = 0;
         calcDimensions();

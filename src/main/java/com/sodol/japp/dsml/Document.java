@@ -103,6 +103,21 @@ public class Document extends StructuredSemanticBlock {
         }
     }
 
+    // ── Content change listener ──────────────────────────────────────
+
+    private Runnable onContentChanged;
+
+    public void setOnContentChanged(Runnable listener) {
+        this.onContentChanged = listener;
+    }
+
+    public void fireContentChanged() {
+        if (onContentChanged != null) {
+            onContentChanged.run();
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────
 
     public Document(IDrawingSurface drawingSurface) {
         super(null);
