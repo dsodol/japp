@@ -1,6 +1,10 @@
 package com.sodol.japp.dsml;
 
+import com.sodol.japp.ui.Colors;
+import com.sodol.japp.ui.IDrawingSurface;
+import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Menu;
+import org.eclipse.swt.widgets.MenuItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -57,12 +61,16 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
         int y = clientArea.getTop() + contentIndents.top;
 
+        if (showBorder) {
+            y += INSERTION_BAR_HEIGHT;
+            clientArea.actualHeight += INSERTION_BAR_HEIGHT;
+        }
+
         for (BlockWithOwnHeight child : children) {
 
             child.outerArea.top = y;
             child.outerArea.left = clientArea.left + contentIndents.left;
             child.outerArea.right = clientArea.right + contentIndents.right;
-            //child.outerArea.setHeight(getEffectiveTopIndent());
 
             child.doCalcDimensions();
 
@@ -80,8 +88,31 @@ public class StructuralBlock extends BlockWithOwnHeight {
         clientArea.actualHeight += contentIndents.bottom;
     }
 
+    private void drawInsertionBar(int docY) {
+        IDrawingSurface canvas = getDocument().getDrawingSurface();
+        int scrollY = canvas.getScrollY();
+        int barX = renderClientArea.getLeft();
+        int barW = renderClientArea.getAvailableWidth();
+        canvas.fillRect(barX, docY - scrollY, barW, INSERTION_BAR_HEIGHT, Colors.SALAD);
+    }
+
     @Override
     public boolean renderClientArea() {
+
+        if (showBorder) {
+            drawInsertionBar(clientArea.getTop() + contentIndents.top);
+
+            for (int i = 0; i < children.size(); i++) {
+                BlockWithOwnHeight child = children.get(i);
+                boolean shouldContinue = child.render();
+                drawInsertionBar(child.outerArea.getBottom() + 1);
+                if (!shouldContinue) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         for (BlockWithOwnHeight child : children) {
             boolean shouldContinue = child.render();
             if (!shouldContinue) {
@@ -256,6 +287,32 @@ public class StructuralBlock extends BlockWithOwnHeight {
     }
 
     /**
+     * Returns the insertion index (0..children.size()) if the document-space Y
+     * falls in an insertion bar gap, or -1 if it doesn't.
+     * Bar 0 = before child 0, bar i = between child[i-1] and child[i],
+     * bar N = after child[N-1].
+     */
+    protected int findInsertionBarAt(int docY) {
+        if (children.isEmpty()) return -1;
+
+        // Before first child
+        int firstChildTop = children.get(0).outerArea.getTop();
+        if (docY < firstChildTop && docY >= firstChildTop - INSERTION_BAR_HEIGHT) {
+            return 0;
+        }
+
+        // After each child
+        for (int i = 0; i < children.size(); i++) {
+            int gapTop = children.get(i).outerArea.getBottom() + 1;
+            if (docY >= gapTop && docY < gapTop + INSERTION_BAR_HEIGHT) {
+                return i + 1;
+            }
+        }
+
+        return -1;
+    }
+
+    /**
      * Determines whether block A comes before block B in document order.
      * Both blocks must be descendants of this block — the common ancestor.
      * The chains object provides indexed access to the diverging tails below this ancestor.
@@ -387,19 +444,28 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
         if (showBorder) {
 
-            if (!renderOuterArea.isPointInside(mid)) {
+            if (!outerArea.isPointInside(mid)) {
                 return false;
             }
 
-            if (mid.mouseY < renderClientArea.getTop()
-            ) {
+            if (mid.mouseY < clientArea.getTop()) {
                 log.info("Title bar click: {}", this);
-            } else {
-                TextBlock child = findChildAtY(mid.mouseY);
-                return child.onMouseRightClick(mid, menu);
+                return true;
             }
 
+            int barIndex = findInsertionBarAt(mid.mouseY);
+            if (barIndex >= 0) {
+                log.info("Insertion bar click: {} index={}", this, barIndex);
+                MenuItem hrItem = new MenuItem(menu, SWT.PUSH);
+                hrItem.setText("Add horizontal rule");
+                menu.setVisible(true);
+                return true;
+            }
 
+            TextBlock child = findChildAtY(mid.mouseY);
+            if (child != null) {
+                return child.onMouseRightClick(mid, menu);
+            }
         }
 
         return false;

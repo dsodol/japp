@@ -289,13 +289,11 @@ public class BlockWithOwnHeight extends TextBlock {
 
         if (showBorder) {
 
-            if (!renderOuterArea.isPointInside(mid)) {
+            if (!outerArea.isPointInside(mid)) {
                 return false;
             }
 
-
-            if (mid.mouseY < renderClientArea.getTop()
-            ) {
+            if (mid.mouseY < clientArea.getTop()) {
                 log.info("Title bar click: {}", this);
                 return true;
             }
