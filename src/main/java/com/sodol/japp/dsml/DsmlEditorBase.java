@@ -696,7 +696,7 @@ public class DsmlEditorBase extends DS_Canvas {
         Menu blockMenu = new Menu(this);
 
         MenuItem infoItem = new MenuItem(blockMenu, SWT.PUSH);
-        infoItem.setText("Block info");
+        //infoItem.setText("Block info");
 
         blockMenu.addListener(SWT.Hide, e -> {
             getDisplay().asyncExec(blockMenu::dispose);
