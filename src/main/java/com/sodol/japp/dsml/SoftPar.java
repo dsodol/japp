@@ -969,4 +969,9 @@ public class SoftPar extends BlockWithOwnHeight {
         }
     }
 
+    @Override
+    public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
+        //super.handleKeyEvent(ancestorChainItem, event);
+        this.handleKeyEvent(event);
+    }
 }

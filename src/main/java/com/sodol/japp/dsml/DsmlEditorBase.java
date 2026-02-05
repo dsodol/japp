@@ -387,12 +387,6 @@ public class DsmlEditorBase extends DS_Canvas {
                 return;
             }
 
-//            if (e.keyCode == 32) {
-//                doHighlightCharBox = true;
-//                redraw();
-//                return;
-//            }
-
             if (e.keyCode == SWT.PAGE_DOWN) {
                 handlePageDown();
             } else if (e.keyCode == SWT.PAGE_UP) {

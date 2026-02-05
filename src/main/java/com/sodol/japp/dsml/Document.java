@@ -291,7 +291,11 @@ public class Document extends StructuredSemanticBlock {
         }
 
         if (focusedSoftPar != null) {
-            return focusedSoftPar.handleKeyEvent(event);
+
+            this.handleKeyEvent(focusedSoftPar.getAncestorChain().first, event);
+
+            return true;
+            //return focusedSoftPar.handleKeyEvent(event);
         }
         return false;
     }

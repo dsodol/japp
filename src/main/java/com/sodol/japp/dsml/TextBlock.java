@@ -3,6 +3,7 @@ package com.sodol.japp.dsml;
 import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.dsml.cascading_text_style.TextStyle;
 import com.sodol.japp.ui.IFontRef;
+import org.eclipse.swt.widgets.Event;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -17,6 +18,8 @@ public class TextBlock {
     protected final String id;
 
     protected final TextBlock parent;
+
+    AncestorChain ancestorChain;
 
     //protected FontStyle fontStyle;
 
@@ -53,6 +56,9 @@ public class TextBlock {
 */
         this.id = id;
         if (parent != null) {
+
+            ancestorChain = buildAncestorChain();
+
             if (parent instanceof StructuralBlock structuralBlock && this instanceof BlockWithOwnHeight blockWithOwnHeight) {
                 structuralBlock.add(blockWithOwnHeight);
             }
@@ -267,5 +273,31 @@ public class TextBlock {
 
     protected boolean onMouseRightClick(MouseInputData mid) {
         return false;
+    }
+
+    public AncestorChain buildAncestorChain() {
+        AncestorChain chain = new AncestorChain();
+        for (TextBlock b = this; b != null; b = b.parent) {
+            AncestorChainItem item = new AncestorChainItem(b);
+            if (chain.first != null) {
+                chain.insertBefore(chain.first, item);
+            } else {
+                chain.append(item);
+            }
+        }
+        return chain;
+    }
+
+    public AncestorChain getAncestorChain() {
+        return ancestorChain;
+    }
+
+    public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
+        AncestorChainItem next = ancestorChainItem.getNext();
+        if (next == null) {
+            return;
+        }
+        TextBlock nextTextBlock = next.block;
+        nextTextBlock.handleKeyEvent(next, event);
     }
 }
