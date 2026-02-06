@@ -194,6 +194,23 @@ public abstract class ContentFrame extends Composite {
      * @return true if close is allowed, false to veto
      */
     public boolean canClose() {
+        if (this instanceof EditableFrame ef && ef.isDirty()) {
+            UnsavedChangesDialog dialog = new UnsavedChangesDialog(
+                    getShell(),
+                    getTitle().replace("*", "")
+            );
+            UnsavedChangesDialog.Result result = dialog.open();
+
+            switch (result) {
+                case CANCEL:
+                    return false;
+                case DISCARD:
+                    return true;
+                case SAVE:
+                    ef.save(() -> {});
+                    return !ef.isDirty();
+            }
+        }
         return true;
     }
 

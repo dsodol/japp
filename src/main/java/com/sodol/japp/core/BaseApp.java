@@ -604,14 +604,12 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     @Override
     public void activate(ContentFrame frame) {
 
-/*
         CTabItem tabItem = frame.getTabItem();
         if (tabItem != null) {
             DSPanel panel = frame.getPanel();
             panel.setSelection(tabItem);
         }
         frame.setFocus();
-*/
 
 /*
         if (frame == null || frame == activeFrame) {
