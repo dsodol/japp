@@ -79,6 +79,12 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
     private void onDeactivate(Event event) {
         log.trace("FCSS");
         this.isActive = false;
+
+        ContentFrame frame = getActiveFrame();
+        if (frame != null) {
+            frame.doUpdateFrameState();
+        }
+
         if (activeFrameListener != null) {
             activeFrameListener.run();
         }
@@ -87,6 +93,12 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
     private void onActivate(Event event) {
         log.trace("FCSS");
         this.isActive = true;
+
+        ContentFrame frame = getActiveFrame();
+        if (frame != null) {
+            frame.doUpdateFrameState();
+        }
+
         if (activeFrameListener != null) {
             activeFrameListener.run();
         }
@@ -202,7 +214,19 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
         }
         log.trace("FCSS {}", activePanel);
 
+        ContentFrame oldActiveFrame = getActiveFrame();
+
         this.activePanel = activePanel;
+
+        if (oldActiveFrame != null) {
+            oldActiveFrame.doUpdateFrameState();
+        }
+
+        ContentFrame frame = getActiveFrame();
+        if (frame != null) {
+            frame.doUpdateFrameState();
+        }
+
         onPanelActiveFrameChange(activePanel);
     }
 

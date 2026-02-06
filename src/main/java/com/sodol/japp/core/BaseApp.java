@@ -55,7 +55,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     private Map<Subapp, MenuItem> subappMenuItems = new HashMap<>();
 
     // Currently active frame (null if none)
-    protected ContentFrame activeFrame = null;
+    //protected ContentFrame activeFrame = null;
 
     // Direct Map instead of wrapper class
     protected Map<FrameIdCfg, PinnedFrameRowCfg> pinnedFrames = new LinkedHashMap<>();
@@ -459,9 +459,9 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             frame.getPanel().removeFrame(frame);
         }
         // Clear active if this was the active frame
-        if (frame == activeFrame) {
-            activeFrame = null;
-        }
+        //if (frame == activeFrame) {
+        //    activeFrame = null;
+        //}
     }
 
     @Override
@@ -571,16 +571,15 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         }
 
         // Clear active if this was the active frame
-        if (frame == activeFrame) {
-            activeFrame = null;
-        }
+        //if (frame == activeFrame) {
+        //    activeFrame = null;
+        //}
 
         DSPanel oldPanel = frame.getPanel();
         oldPanel.removeFrame(frame);
 
         // Move to staging — updateFrameState() will compute STAGING
         frame.moveTo(staging);
-        frame.updateFrameState();
 
         log.debug("Hidden frame: {}", frame);
     }
@@ -614,6 +613,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         frame.setFocus();
 */
 
+/*
         if (frame == null || frame == activeFrame) {
             return;
         }
@@ -625,6 +625,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         frame.updateFrameState();
 
         log.trace("Activated frame: {}", frame);
+*/
 
     }
 
@@ -635,46 +636,46 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
      */
     private void onFocusIn(Event event) {
 
-        log.trace("{}", event);
-
-        Widget widget = event.widget;
-
-        log.trace(widget.toString());
-
-        if (!(widget instanceof Control control)) {
-            return;
-        }
-
-        // Build ancestor chain for diagnostics
-        if (log.isTraceEnabled()) {
-            StringBuilder chain = new StringBuilder();
-            Control c = control;
-            while (c != null) {
-                if (chain.length() > 0) chain.append(" → ");
-                chain.append(c.getClass().getSimpleName());
-                c = c.getParent();
-            }
-            log.trace("Ancestor chain: {}", chain);
-        }
-
-        ContentFrame frame = findAncestorFrame(control);
-        if (frame == null) {
-            log.trace("Parent frame not found");
-            return;
-        }
-
-        if (frame == activeFrame) {
-            log.trace("It's already active frame");
-        }
-
-        ContentFrame oldActive = activeFrame;
-        activeFrame = frame;
-
-        if (oldActive != null) {
-            oldActive.updateFrameState();
-        }
-
-        frame.updateFrameState();
+//        log.trace("{}", event);
+//
+//        Widget widget = event.widget;
+//
+//        log.trace(widget.toString());
+//
+//        if (!(widget instanceof Control control)) {
+//            return;
+//        }
+//
+//        // Build ancestor chain for diagnostics
+//        if (log.isTraceEnabled()) {
+//            StringBuilder chain = new StringBuilder();
+//            Control c = control;
+//            while (c != null) {
+//                if (chain.length() > 0) chain.append(" → ");
+//                chain.append(c.getClass().getSimpleName());
+//                c = c.getParent();
+//            }
+//            log.trace("Ancestor chain: {}", chain);
+//        }
+//
+//        ContentFrame frame = findAncestorFrame(control);
+//        if (frame == null) {
+//            log.trace("Parent frame not found");
+//            return;
+//        }
+//
+//        if (frame == activeFrame) {
+//            log.trace("It's already active frame");
+//        }
+//
+//        ContentFrame oldActive = activeFrame;
+//        activeFrame = frame;
+//
+//        if (oldActive != null) {
+//            oldActive.updateFrameState();
+//        }
+//
+//        frame.updateFrameState();
     }
 
     /**
@@ -691,9 +692,11 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     /**
      * Get the currently active frame.
      */
+/*
     public ContentFrame getActiveFrame() {
         return activeFrame;
     }
+*/
 
     /**
      * Route a frame to a panel.

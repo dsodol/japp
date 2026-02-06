@@ -125,6 +125,8 @@ public class DSPanel extends CTabFolder {
             if (getSelection().getControl() instanceof ContentFrame contentFrame) {
                 this.setActiveFrame(contentFrame);
             }
+        } else {
+            this.setActiveFrame(null);
         }
     }
 
@@ -144,11 +146,8 @@ public class DSPanel extends CTabFolder {
         return result;
     }
 
-    /**
-     * Remove a frame from this panel.
-     * Disposes the CTabItem but not the control.
-     */
     public void removeFrame(ContentFrame frame) {
+
         for (CTabItem item : getItems()) {
             if (item.getControl() == frame) {
                 // Clear foreground tracking if this was the foreground frame
@@ -734,7 +733,11 @@ public class DSPanel extends CTabFolder {
         this.activeFrame = activeFrame;
 
         if (oldActive != null) {
-            oldActive.updateFrameState();
+            oldActive.doUpdateFrameState();
+        }
+
+        if (activeFrame != null) {
+            activeFrame.doUpdateFrameState();
         }
 
         dsLayout.onPanelActiveFrameChange(this);

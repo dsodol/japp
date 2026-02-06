@@ -92,12 +92,12 @@ public abstract class ContentFrame extends Composite {
      * Subclasses can override to react to visibility changes.
      */
     protected void moveTo(DSPanel newPanel) {
-        //DSPanel oldPanel = panel;
+        DSPanel oldPanel = panel;
 
         this.panel = newPanel;
         setParent(newPanel);
 
-        //oldPanel.removeFrame(this);
+        oldPanel.removeFrame(this);
         newPanel.addFrame(this);
     }
 
@@ -405,28 +405,39 @@ public abstract class ContentFrame extends Composite {
      * Checks: staging, focus ancestry, tab visibility.
      * Only fires onFrameStateChanged() if the state actually changes.
      */
-    public void updateFrameState() {
+
+    public void doUpdateFrameState() {
         if (isDisposed()) return;
 
         FrameState correct;
         if (panel.getName() == PanelName.STAGING) {
             correct = FrameState.STAGING;
-        } else if (isFocusAncestor()) {
-            correct = FrameState.ACTIVE_FOCUS;
         } else if (panel.isFrameVisible(this)) {
             correct = FrameState.ROUTED_FOREGROUND;
         } else {
             correct = FrameState.ROUTED_BACKGROUND;
         }
 
+        if (this == panel.dsLayout.getActiveFrame()) {
+            correct = FrameState.ACTIVE_FOCUS;
+        }
+
         if (correct == frameState) return;
 
-        log.trace("KRJ {} oldState: {} -> newState: {}", this, frameState, correct);
+        log.trace("FCSS {} oldState: {} -> newState: {}", this, frameState, correct);
 
         FrameState oldState = frameState;
         frameState = correct;
         onFrameStateChanged(new FrameStateTransition(oldState, correct));
+
+/*
+    else if (isFocusAncestor()) {
+            correct = FrameState.ACTIVE_FOCUS;
+        }
+*/
+
     }
+
 
     /**
      * Check if the currently focused control is inside this frame.
