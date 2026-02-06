@@ -181,12 +181,24 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
         return isActive;
     }
 
+/*
     public DSPanel getActivePanel() {
         return activePanel;
     }
+*/
 
     public void setActivePanel(DSPanel activePanel) {
         log.trace("FCSS {}", activePanel);
         this.activePanel = activePanel;
+    }
+
+    public ContentFrame getActiveFrame() {
+        if (!isActive) {
+            return null;
+        }
+        if (activePanel == null) {
+            return null;
+        }
+        return activePanel.getActiveFrame();
     }
 }

@@ -161,7 +161,7 @@ public class TestFocus extends BaseApp {
             // Called before menu is displayed
 
             //log.info("FCSS File menu: focused control: {}", getDisplay().getFocusControl());
-            log.info("FCSS active frame: {} ", layout.getActivePanel().getActiveFrame());
+            log.info("FCSS active frame: {} ", layout.getActiveFrame());
         });
 
         layout.addListener(SWT.Activate, event -> {

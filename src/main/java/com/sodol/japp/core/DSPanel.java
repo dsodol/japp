@@ -88,11 +88,7 @@ public class DSPanel extends CTabFolder {
 
     protected void onActivate2(Event event) {
 
-        if (getSelection() != null) {
-            if (getSelection().getControl() instanceof ContentFrame contentFrame) {
-                this.setActiveFrame(contentFrame);
-            }
-        }
+        updateActiveFrame();
 
         if (dsLayout != null) {
             dsLayout.setActivePanel(this);
@@ -118,8 +114,18 @@ public class DSPanel extends CTabFolder {
 
         frame.setTabItem(item);
 
+        updateActiveFrame();
+
         log.trace("Added frame {} to panel {}", frame, name);
         return item;
+    }
+
+    protected void updateActiveFrame() {
+        if (getSelection() != null) {
+            if (getSelection().getControl() instanceof ContentFrame contentFrame) {
+                this.setActiveFrame(contentFrame);
+            }
+        }
     }
 
     /**
@@ -146,14 +152,16 @@ public class DSPanel extends CTabFolder {
         for (CTabItem item : getItems()) {
             if (item.getControl() == frame) {
                 // Clear foreground tracking if this was the foreground frame
-                if (frame == currentForegroundFrame) {
-                    currentForegroundFrame = null;
-                }
+                //if (frame == currentForegroundFrame) {
+                //    currentForegroundFrame = null;
+                //}
 
                 // Detach control before disposing CTabItem
                 item.setControl(null);
                 item.dispose();
                 log.trace("Removed frame {} from panel {}", frame, name);
+
+                updateActiveFrame();
                 return;
             }
         }
@@ -274,8 +282,7 @@ public class DSPanel extends CTabFolder {
     /**
      * Tracks the currently selected frame in this panel for foreground state management
      */
-    private ContentFrame currentForegroundFrame = null;
-
+    //private ContentFrame currentForegroundFrame = null;
     private void setupSelectionListener() {
         addSelectionListener(new SelectionAdapter() {
             @Override
@@ -292,15 +299,15 @@ public class DSPanel extends CTabFolder {
 
                 setActiveFrame(newFrame);
 
-                ContentFrame oldForeground = currentForegroundFrame;
-                currentForegroundFrame = newFrame;
+                //ContentFrame oldForeground = currentForegroundFrame;
+                //currentForegroundFrame = newFrame;
 
                 // updateFrameState() computes correct state from actual conditions:
                 // old frame sees it's no longer the visible tab → ROUTED_BACKGROUND
                 // new frame sees it's visible → ROUTED_FOREGROUND (or ACTIVE_FOCUS if focused)
-                if (oldForeground != null && oldForeground != newFrame) {
-                    oldForeground.updateFrameState();
-                }
+                //if (oldForeground != null && oldForeground != newFrame) {
+                //    oldForeground.updateFrameState();
+                //}
 
                 getApp().activate(newFrame);
             }
@@ -719,8 +726,17 @@ public class DSPanel extends CTabFolder {
     }
 
     public void setActiveFrame(ContentFrame activeFrame) {
+        if (this.activeFrame == activeFrame) {
+            return;
+        }
+        ContentFrame oldActive = this.activeFrame;
         log.trace("FCSS {} active -> {}", this, activeFrame);
         this.activeFrame = activeFrame;
+
+        if (oldActive != null) {
+            oldActive.updateFrameState();
+        }
+
     }
 
 
