@@ -36,7 +36,7 @@ public class DsmlEditorSubapp extends Subapp {
         newFrameButton = getApp().getToolbar().getSubappsSection().addButton(
                 "DSML",
                 "New DSML Editor",
-                this::createNewFrame
+                this::createNewFrameFromUI
         );
 
         doubleClickCallback = this::handleDoubleClick;
@@ -65,6 +65,11 @@ public class DsmlEditorSubapp extends Subapp {
         frame.createContent();
         getApp().route(frame, frame.getDefaultPanel());
         log.info("Opened editor for: {}", path.getFileName());
+    }
+
+    public void createNewFrameFromUI() {
+        DsmlEditorFrame frame = createNewFrame();
+        frame.setFocus();
     }
 
     public DsmlEditorFrame createNewFrame() {

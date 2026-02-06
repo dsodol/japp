@@ -21,11 +21,13 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.FileDialog;
+import org.eclipse.swt.widgets.MessageBox;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFrame {
@@ -201,8 +203,19 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
         }
         String result = dialog.open();
         if (result != null) {
+            Path newPath = Path.of(result);
+
+            if (Files.exists(newPath)) {
+                MessageBox confirm = new MessageBox(getApp().getShell(), SWT.ICON_WARNING | SWT.YES | SWT.NO);
+                confirm.setText("Confirm Overwrite");
+                confirm.setMessage("File already exists:\n" + newPath.getFileName() + "\n\nOverwrite?");
+                if (confirm.open() != SWT.YES) {
+                    return;
+                }
+            }
+
             Path oldPath = filePath;
-            filePath = Path.of(result);
+            filePath = newPath;
             save();
             ((DsmlEditorSubapp) getOwnerSubapp()).updateFramePath(this, oldPath, filePath);
         }

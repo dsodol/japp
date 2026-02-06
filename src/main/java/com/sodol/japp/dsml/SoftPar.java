@@ -510,16 +510,33 @@ public class SoftPar extends BlockWithOwnHeight {
             addTextRun(inputTextRun);
         } else if (caretBox == textRuns.first.charBoxes.first) {
             inputTextRun = caretBox.getTextRun();
-            if (!inputTextRun.isEditable()) return;
-            inputTextRun.insertBefore(caretBox, ch);
-            getDocument().markContentChanged();
-            return;
+            if (!inputTextRun.isEditable()) {
+                // First run is non-editable — create new editable run before it
+                inputTextRun = new TextRun(this, false);
+                textRuns.insertBefore(textRuns.first, inputTextRun);
+                inputTextRun.reconnectBounds();
+            } else {
+                inputTextRun.insertBefore(caretBox, ch);
+                getDocument().markContentChanged();
+                return;
+            }
         } else {
-            inputTextRun = caretBox.prev.getTextRun();
-            charBoxToInsertAfter = caretBox.prev;
-        }
+            TextRun prevRun = caretBox.prev.getTextRun();
+            TextRun currentRun = caretBox.getTextRun();
 
-        if (!inputTextRun.isEditable()) return;
+            if (prevRun.isEditable()) {
+                inputTextRun = prevRun;
+                charBoxToInsertAfter = caretBox.prev;
+            } else if (currentRun.isEditable()) {
+                // At boundary: prev is non-editable, current is editable
+                // Insert at beginning of current run
+                currentRun.insertBefore(caretBox, ch);
+                getDocument().markContentChanged();
+                return;
+            } else {
+                return;  // Both non-editable
+            }
+        }
 
         if (inputTextRun.isEmpty()) {
             inputTextRun.append(ch);
