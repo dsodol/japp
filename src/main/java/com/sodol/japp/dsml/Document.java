@@ -265,10 +265,7 @@ public class Document extends StructuredSemanticBlock {
 
     public String toHtml(int indentSize) {
         StringBuilder sb = new StringBuilder();
-        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-        sb.append("<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" ");
-        sb.append("\"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n");
-        sb.append("<html xmlns=\"http://www.w3.org/1999/xhtml\">\n");
+        sb.append("<html>\n");
         sb.append("<head><title>Document</title></head>\n");
         sb.append("<body>\n");
         for (TextBlock child : getChildren()) {
