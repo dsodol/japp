@@ -2,11 +2,14 @@ package com.sodol.japp.core.layouts;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.App;
+import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.DSPanel;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.core.swt.DS_SashForm;
+import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Event;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,7 +48,12 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected final Map<PanelName, DSPanel> panels = new EnumMap<>(PanelName.class);
-    //protected final App app;
+
+    // updated on SWT.Activate and SWT.Deactivate. Current assumption its called
+    // after any child control gets focus
+    protected boolean isActive;
+    protected DSPanel activePanel;
+    protected ContentFrame activeFrame;
 
     /**
      * Create a layout.
@@ -53,7 +61,7 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
      * <p>After construction, call {@code AppSettings2.load(this)} to populate
      * persisted weight fields, then call {@code initialize()} to build the UI.
      *
-     * @param parent Parent composite (the content area)
+     * @param parent      Parent composite (the content area)
      * @param orientation SWT.HORIZONTAL or SWT.VERTICAL
      */
     public DSLayout(Composite parent, int orientation) {
@@ -61,6 +69,19 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
         //this.app = app;
         setSashWidth(5);
         // Don't call createPanels() here - wait for initialize() after load
+
+        addListener(SWT.Activate, event -> onActivate(event));
+        addListener(SWT.Deactivate, event -> onDeactivate(event));
+    }
+
+    private void onDeactivate(Event event) {
+        log.trace("FCSS");
+        this.isActive = false;
+    }
+
+    private void onActivate(Event event) {
+        log.trace("FCSS");
+        this.isActive = true;
     }
 
     /**
@@ -89,6 +110,7 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
 
     /**
      * Get a panel by name.
+     *
      * @return Panel or null if not in this layout
      */
     public DSPanel getPanel(PanelName name) {
@@ -115,6 +137,7 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
     /**
      * Map a panel name to this layout's panels.
      * Used when content frames need to be rerouted after a layout switch.
+     *
      * @param source Panel name from another layout
      * @return Panel name in this layout, or STAGING if no suitable panel
      */
@@ -153,5 +176,27 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
     public ObjectNode saveToNode() {
         saveWeights();
         return DS_SingleRowCfg.super.saveToNode();
+    }
+
+    public boolean isActive() {
+        return isActive;
+    }
+
+    public ContentFrame getActiveFrame() {
+        return activeFrame;
+    }
+
+    public void setActiveFrame(ContentFrame activeFrame) {
+        log.trace("FCSS " + activeFrame);
+        this.activeFrame = activeFrame;
+    }
+
+    public DSPanel getActivePanel() {
+        return activePanel;
+    }
+
+    public void setActivePanel(DSPanel activePanel) {
+        log.trace("FCSS {}", activePanel);
+        this.activePanel = activePanel;
     }
 }

@@ -245,6 +245,15 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         settingsButton.addListener(SWT.Selection, e -> openViewSettingsDialog());
     }
 
+    public void setTextFilter(String filter) {
+        if (filterText != null && !filterText.isDisposed()) {
+            filterText.setText(filter != null ? filter : "");
+            // Do exactly what the Modify listener does
+            textFilter = filterText.getText();
+            rerenderLog();
+        }
+    }
+
     private void createContextMenu() {
         Menu contextMenu = new Menu(logTable.getTable());
         logTable.getTable().setMenu(contextMenu);

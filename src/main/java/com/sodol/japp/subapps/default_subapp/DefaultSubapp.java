@@ -73,4 +73,8 @@ public class DefaultSubapp extends Subapp {
     public CursorInfoFrame getCursorInfoFrame() {
         return cursorInfoFrame;
     }
+
+    public LogFrame getLogFrame() {
+        return logFrame;
+    }
 }

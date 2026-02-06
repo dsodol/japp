@@ -28,7 +28,7 @@ import java.util.Map;
  * Panel container for content frames.
  * Extends CTabFolder because content frames become tabs with close buttons.
  * Self-describing - panel knows its own name.
- *
+ * <p>
  * Provides:
  * - Tab management (add/remove frames)
  * - Close buttons on tabs (hide frame on click)
@@ -51,8 +51,9 @@ public class DSPanel extends CTabFolder {
 
     /**
      * Create a panel.
+     *
      * @param parent Parent composite (typically a SashForm)
-     * @param name Panel identifier (required, use STAGING for hidden panels)
+     * @param name   Panel identifier (required, use STAGING for hidden panels)
      */
     public DSPanel(Composite parent, PanelName name) {
         super(parent, SWT.BORDER | SWT.CLOSE);
@@ -66,6 +67,21 @@ public class DSPanel extends CTabFolder {
         setupContextMenu();
         setupDragSource();
         setupDropTarget();
+
+        addListener(SWT.Activate, event -> onActivate2(event));
+        addListener(SWT.Deactivate, event -> onDeactivate2(event));
+    }
+
+    protected void onDeactivate2(Event event) {
+        if (getParent() instanceof DSLayout dsLayout) {
+            dsLayout.setActivePanel(null);
+        }
+    }
+
+    protected void onActivate2(Event event) {
+        if (getParent() instanceof DSLayout dsLayout) {
+            dsLayout.setActivePanel(this);
+        }
     }
 
     // =========================================================================
@@ -240,7 +256,9 @@ public class DSPanel extends CTabFolder {
     // Selection Listener
     // =========================================================================
 
-    /** Tracks the currently selected frame in this panel for foreground state management */
+    /**
+     * Tracks the currently selected frame in this panel for foreground state management
+     */
     private ContentFrame currentForegroundFrame = null;
 
     private void setupSelectionListener() {
@@ -423,7 +441,8 @@ public class DSPanel extends CTabFolder {
 
     /**
      * Build a two-level menu of hidden frames grouped by subapp.
-     * @param parentMenu The menu to populate
+     *
+     * @param parentMenu  The menu to populate
      * @param targetPanel Panel to route frames to when selected
      */
     private void buildHiddenFramesMenuGroupedBySubapp(Menu parentMenu, PanelName targetPanel) {
@@ -669,5 +688,12 @@ public class DSPanel extends CTabFolder {
             contextMenu.dispose();
         }
         super.dispose();
+    }
+
+    @Override
+    public String toString() {
+        return "DSPanel{" +
+                "name=" + name +
+                '}';
     }
 }

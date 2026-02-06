@@ -117,31 +117,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         windowBounds.fromRectangle(getDefaultWindowBounds(display));
     }
 
-    @Override
-    public void initArgsAndLogging(String[] args) {
-        // from BaseApp_Generic_Foundation
-        // parses cmd args, sets working dir, inits AppLogger
-        super.initArgsAndLogging(args);
-    }
-
-    protected void init(String[] args) {
-        initArgsAndLogging(args);
-
-        /// //////////////////////////////////
-
-        System.setProperty("swt.library.path", getWorkingDirectory() + "/data/swt_dlls");
-
-        ///////////////////////// Display
-
-        // Set AppUserModelID before Display creation (required by SWT)
-        // possibly causes inconsistent behavior
-        //Display.setAppName(getAppUserModelID());
-
-        this.display = new Display();
-        Global_UI_Utils.setDISPLAY(display);
-
-        ///////////////////////// Icons
-
+    protected void initIconCache() {
         ProjectApps projectApps = new ProjectApps(getWorkingDirectory());
         this.iconCache = new IconCache(this.display, getWorkingDirectory());
 
@@ -155,17 +131,34 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
             appIcons = iconCache.get(IconCache.APP);
         }
 
+    }
 
-        // init UI
+    protected void initDisplay() {
+        this.display = new Display();
+        Global_UI_Utils.setDISPLAY(display);
+    }
 
+    protected void initUI() {
+        System.setProperty("swt.library.path", getWorkingDirectory() + "/data/swt_dlls");
 
-        //////////////////////////
+        initDisplay();
 
-        enforceSingleInstance();
+        initIconCache();
 
         /////////////////////////// Shell
 
         this.shell = new Shell(display);
+
+        // Set up the layout
+        GridLayout layout = new GridLayout(1, false);
+        layout.marginWidth = 0;
+        layout.marginHeight = 0;
+        layout.verticalSpacing = 0;
+        shell.setLayout(layout);
+
+        /// ///////////////////////////
+
+        shell.addShellListener(this);
 
         //////////// DPI (must be after shell creation — GetDpiForWindow needs a window handle)
 
@@ -178,11 +171,11 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
             log.warn("Failed to get DPI scaling, using 1.0: {}", e.getMessage());
         }
 
-        if (appIcons != null && appIcons.length > 0) {
-            // keep commented for reference. Now the app should use the icon embedded in the exe.
-            // shell.setImages(appIcons);
-            this.appIcon = appIcons[0];
-        }
+        //if (appIcons != null && appIcons.length > 0) {
+        // keep commented for reference. Now the app should use the icon embedded in the exe.
+        // shell.setImages(appIcons);
+        //    this.appIcon = appIcons[0];
+        //}
 
         shell.setText(this.getClass().getSimpleName() + " [" + BuildNumber.VALUE + "]");
         shell.setMinimumSize(400, 300);
@@ -206,6 +199,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
                     Long.toHexString(shell.handle), getAppUserModelID(), e);
         }
 
+        // default window bounds
         initDefaults();
 
         /// /////////////////////////////////////
@@ -221,6 +215,50 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         contentArea.setLayout(new GridLayout(1, false));
 
         this.statusBar = new BaseAppStatusBar(shell, this.appFontDataCfg.toFontData());
+
+    }
+
+    protected void initAppMenu() {
+        appMenu = new BaseAppMenu(shell);
+
+        // Register tab producers (for potential future use)
+        OptionsDlg.addTabProducer(this);
+        loggingTabProducer = new LoggingTabProducer(loggingCfg, loggingClassLevels, () -> appClasses);
+        OptionsDlg.addTabProducer(loggingTabProducer);
+
+        // Wire Options menu items
+        appMenu.getGeneralItem().addListener(SWT.Selection, e -> openGeneralOptions());
+        appMenu.getLoggingItem().addListener(SWT.Selection, e -> openLoggingOptions());
+
+        appMenu.getExitItem().addListener(SWT.Selection, e -> {
+            forceExit = true;
+            shell.close();
+        });
+
+        appMenu.getSaveLayoutItem().addListener(SWT.Selection, e -> saveLayoutAndFrames());
+
+    }
+
+    protected void init(String[] args) {
+        initArgsAndLogging(args);
+
+        /// //////////////////////////////////
+
+        ///////////////////////// Display
+
+        // Set AppUserModelID before Display creation (required by SWT)
+        // possibly causes inconsistent behavior
+        //Display.setAppName(getAppUserModelID());
+
+
+        // create display, shell, toolbar, status bar
+        initUI();
+
+
+        //////////////////////////
+
+        enforceSingleInstance();
+
 
         //////////////// Cfg /////////////////
 
@@ -241,50 +279,17 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
             shell.setBounds(bounds);
         }
 
-        // Set up the layout
-        GridLayout layout = new GridLayout(1, false);
-        layout.marginWidth = 0;
-        layout.marginHeight = 0;
-        layout.verticalSpacing = 0;
-        shell.setLayout(layout);
+        initAppMenu();
 
-        /// ///////////////////////////
-
-        shell.addShellListener(this);
-
-        appMenu = new BaseAppMenu(shell);
-
-        // Register tab producers (for potential future use)
-        OptionsDlg.addTabProducer(this);
-        loggingTabProducer = new LoggingTabProducer(loggingCfg, loggingClassLevels, () -> appClasses);
-        OptionsDlg.addTabProducer(loggingTabProducer);
-
-        // Wire Options menu items
-        appMenu.getGeneralItem().addListener(SWT.Selection, e -> openGeneralOptions());
-        appMenu.getLoggingItem().addListener(SWT.Selection, e -> openLoggingOptions());
-
-        appMenu.getExitItem().addListener(SWT.Selection, e -> {
-            forceExit = true;
-            shell.close();
-        });
-
-        appMenu.getSaveLayoutItem().addListener(SWT.Selection, e -> saveLayoutAndFrames());
 
         // Register AUMID for toast notifications with proper display name and icon
-        String toastIconPath = iconPath != null
-                ? getWorkingDirectory().resolve(iconPath).toAbsolutePath().toString()
-                : null;
-        WindowsNotification.setAppUserModelId(getAppUserModelID(), getAppName(), toastIconPath);
 
-        // Window state restored later in initPostUi() after settings are loaded
+//        String toastIconPath = iconPath != null
+//                ? getWorkingDirectory().resolve(iconPath).toAbsolutePath().toString()
+//                : null;
+//        WindowsNotification.setAppUserModelId(getAppUserModelID(), getAppName(), toastIconPath);
 
-        // Initialize global FrameManager (creates staging internally)
-        //FrameManager frameManager = new FrameManager();
-        //initFrameManager(new DSPanel(getShell(), PanelName.STAGING, this));
-        //setFrameManager(frameManager);
 
-        // Initialize toolbar controls that depend on FrameManager
-        //getToolbar().onFrameManagerReady();
     }
 
     public void onShellOpen() {

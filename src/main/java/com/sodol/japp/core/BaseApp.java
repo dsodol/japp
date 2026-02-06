@@ -626,6 +626,8 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
      */
     private void onFocusIn(Event event) {
 
+        log.trace("{}", event);
+
         Widget widget = event.widget;
 
         log.trace(widget.toString());

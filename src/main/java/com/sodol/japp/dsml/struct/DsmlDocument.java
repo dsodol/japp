@@ -9,9 +9,12 @@ public class DsmlDocument extends Document {
 
     public DsmlDocument(IDrawingSurface drawingSurface) {
         super(drawingSurface);
+    }
 
+    public void initNewEmptyDocument() {
         documentTitle = new DocumentTitle(this);
         documentTitle.setText("Document title");
         new Chapters(this);
+
     }
 }
