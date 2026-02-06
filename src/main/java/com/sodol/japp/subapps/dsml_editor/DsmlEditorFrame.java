@@ -75,7 +75,7 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
                 getApp().getIconCache(), getApp().getDpiScaleX(), getApp().getDpiScaleY());
         dsmlEditorBaseWithToolbar.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        Document document = new DsmlDocument(dsmlEditorBaseWithToolbar.getEditor());
+        DsmlDocument document = new DsmlDocument(dsmlEditorBaseWithToolbar.getEditor());
 
         if (filePath != null) {
             try {
@@ -83,6 +83,8 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
             } catch (IOException e) {
                 log.error("Failed to load file: {}", filePath, e);
             }
+        } else {
+            document.initNewEmptyDocument();
         }
 
         dsmlEditorBaseWithToolbar.setDocument(document);
