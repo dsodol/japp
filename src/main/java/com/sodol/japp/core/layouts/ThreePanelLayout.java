@@ -18,9 +18,12 @@ import org.eclipse.swt.widgets.Composite;
 public class ThreePanelLayout extends DSLayout implements DS_SingleRowCfg {
 
     // Persisted weight fields
-    @DS_ORM protected int leftWeight = 20;
-    @DS_ORM protected int centerWeight = 60;
-    @DS_ORM protected int rightWeight = 20;
+    @DS_ORM
+    protected int leftWeight = 20;
+    @DS_ORM
+    protected int centerWeight = 60;
+    @DS_ORM
+    protected int rightWeight = 20;
 
     public ThreePanelLayout(Composite parent) {
         super(parent, SWT.HORIZONTAL);
@@ -28,13 +31,13 @@ public class ThreePanelLayout extends DSLayout implements DS_SingleRowCfg {
 
     @Override
     protected void createPanels() {
-        DSPanel left = new DSPanel(this, PanelName.LEFT_UPPER);
+        DSPanel left = new DSPanel(this, this, PanelName.LEFT_UPPER);
         panels.put(PanelName.LEFT_UPPER, left);
 
-        DSPanel center = new DSPanel(this, PanelName.CENTER_LEFT);
+        DSPanel center = new DSPanel(this, this, PanelName.CENTER_LEFT);
         panels.put(PanelName.CENTER_LEFT, center);
 
-        DSPanel right = new DSPanel(this, PanelName.RIGHT_UPPER);
+        DSPanel right = new DSPanel(this, this, PanelName.RIGHT_UPPER);
         panels.put(PanelName.RIGHT_UPPER, right);
 
         // Apply weights from fields (loaded or defaults)
@@ -62,12 +65,27 @@ public class ThreePanelLayout extends DSLayout implements DS_SingleRowCfg {
     }
 
     // ORM getters/setters
-    public int getLeftWeight() { return leftWeight; }
-    public void setLeftWeight(int w) { this.leftWeight = w; }
+    public int getLeftWeight() {
+        return leftWeight;
+    }
 
-    public int getCenterWeight() { return centerWeight; }
-    public void setCenterWeight(int w) { this.centerWeight = w; }
+    public void setLeftWeight(int w) {
+        this.leftWeight = w;
+    }
 
-    public int getRightWeight() { return rightWeight; }
-    public void setRightWeight(int w) { this.rightWeight = w; }
+    public int getCenterWeight() {
+        return centerWeight;
+    }
+
+    public void setCenterWeight(int w) {
+        this.centerWeight = w;
+    }
+
+    public int getRightWeight() {
+        return rightWeight;
+    }
+
+    public void setRightWeight(int w) {
+        this.rightWeight = w;
+    }
 }

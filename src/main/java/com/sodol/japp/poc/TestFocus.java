@@ -131,53 +131,54 @@ public class TestFocus extends BaseApp {
             dsPanel.addSelectionListener(new SelectionListener() {
                 @Override
                 public void widgetSelected(SelectionEvent e) {
-                    log.info("FCSS {}", e);
+                    //log.info("FCSS {}", e);
                 }
 
                 @Override
                 public void widgetDefaultSelected(SelectionEvent e) {
-                    log.info("FCSS {}", e);
+                    //log.info("FCSS {}", e);
                 }
             });
 
             dsPanel.addFocusListener(new FocusListener() {
                 @Override
                 public void focusGained(FocusEvent e) {
-                    log.info("FCSS {}", e);
+                    //log.info("FCSS {}", e);
                 }
 
                 @Override
                 public void focusLost(FocusEvent e) {
-                    log.info("FCSS {}", e);
+                    //log.info("FCSS {}", e);
                 }
             });
 
             dsPanel.addListener(SWT.Activate, event -> {
-                log.info("FCSS SWT.Activate {} {}", dsPanel, event);
+                //log.info("FCSS SWT.Activate {} {}", dsPanel, event);
             });
         }
 
         getMenu().getFileMenu().addListener(SWT.Show, e -> {
             // Called before menu is displayed
 
-            log.info("FCSS File menu: focused control: {}", getDisplay().getFocusControl());
+            //log.info("FCSS File menu: focused control: {}", getDisplay().getFocusControl());
+            log.info("FCSS active frame: {} ", layout.getActivePanel().getActiveFrame());
         });
 
         layout.addListener(SWT.Activate, event -> {
-            log.info("FCSS Layout activate");
+            //log.info("FCSS Layout activate");
         });
 
         layout.addListener(SWT.Deactivate, event -> {
-            log.info("FCSS layout deactivate");
+            //log.info("FCSS layout deactivate");
         });
     }
 
     private void onTestFocusIn(Event event) {
-        log.info("FCSS {}", event);
+        //log.info("FCSS {}", event);
     }
 
     private void onFocusOut(Event event) {
-        log.info("{}", event);
+        //log.info("{}", event);
     }
 
     @Override

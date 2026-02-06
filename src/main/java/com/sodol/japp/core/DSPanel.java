@@ -45,6 +45,11 @@ public class DSPanel extends CTabFolder {
 
     protected final App app;
 
+    // null for STAGING
+    protected DSLayout dsLayout;
+
+    protected ContentFrame activeFrame;
+
     public App getApp() {
         return app;
     }
@@ -55,10 +60,11 @@ public class DSPanel extends CTabFolder {
      * @param parent Parent composite (typically a SashForm)
      * @param name   Panel identifier (required, use STAGING for hidden panels)
      */
-    public DSPanel(Composite parent, PanelName name) {
+    public DSPanel(DSLayout dsLayout, Composite parent, PanelName name) {
         super(parent, SWT.BORDER | SWT.CLOSE);
         this.name = name;
         this.app = Globals.getApp();
+        this.dsLayout = dsLayout;
 
         setRenderer(new DSCTabFolderRenderer(this));
 
@@ -73,13 +79,22 @@ public class DSPanel extends CTabFolder {
     }
 
     protected void onDeactivate2(Event event) {
-        if (getParent() instanceof DSLayout dsLayout) {
-            dsLayout.setActivePanel(null);
-        }
+        // keep commented.
+        // the active panel on layout is the last activated
+        //        if (dsLayout != null) {
+//            dsLayout.setActivePanel(null);
+//        }
     }
 
     protected void onActivate2(Event event) {
-        if (getParent() instanceof DSLayout dsLayout) {
+
+        if (getSelection() != null) {
+            if (getSelection().getControl() instanceof ContentFrame contentFrame) {
+                this.setActiveFrame(contentFrame);
+            }
+        }
+
+        if (dsLayout != null) {
             dsLayout.setActivePanel(this);
         }
     }
@@ -274,6 +289,8 @@ public class DSPanel extends CTabFolder {
                 if (!(ctrl instanceof ContentFrame newFrame)) {
                     return;
                 }
+
+                setActiveFrame(newFrame);
 
                 ContentFrame oldForeground = currentForegroundFrame;
                 currentForegroundFrame = newFrame;
@@ -696,4 +713,15 @@ public class DSPanel extends CTabFolder {
                 "name=" + name +
                 '}';
     }
+
+    public ContentFrame getActiveFrame() {
+        return activeFrame;
+    }
+
+    public void setActiveFrame(ContentFrame activeFrame) {
+        log.trace("FCSS {} active -> {}", this, activeFrame);
+        this.activeFrame = activeFrame;
+    }
+
+
 }

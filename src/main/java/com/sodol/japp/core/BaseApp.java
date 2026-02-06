@@ -259,7 +259,7 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             uiAppender.addListener(errorCollector);
         }
 
-        staging = new DSPanel(getShell(), PanelName.STAGING);
+        staging = new DSPanel(null, getShell(), PanelName.STAGING);
         staging.setVisible(false);
         staging.setLayoutData(new GridData(0, 0));
 

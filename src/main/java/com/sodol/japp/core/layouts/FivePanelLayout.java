@@ -12,15 +12,15 @@ import org.eclipse.swt.widgets.Composite;
 /**
  * Five Panel layout - nested splits.
  * Structure:
- *   FivePanelLayout (VERTICAL)
- *   ├ topSash (HORIZONTAL)
- *   │   ├ left (DSPanel)
- *   │   ├ centerSash (HORIZONTAL)
- *   │   │   ├ centerLeft (DSPanel)
- *   │   │   └ centerRight (DSPanel)
- *   │   └ right (DSPanel)
- *   └ bottom (DSPanel)
- *
+ * FivePanelLayout (VERTICAL)
+ * ├ topSash (HORIZONTAL)
+ * │   ├ left (DSPanel)
+ * │   ├ centerSash (HORIZONTAL)
+ * │   │   ├ centerLeft (DSPanel)
+ * │   │   └ centerRight (DSPanel)
+ * │   └ right (DSPanel)
+ * └ bottom (DSPanel)
+ * <p>
  * Panels: LEFT, CENTER_LEFT, CENTER_RIGHT, RIGHT, BOTTOM
  * Default proportions: vertical 75/25, top 15/70/15, center 50/50.
  *
@@ -30,17 +30,24 @@ public class FivePanelLayout extends DSLayout implements DS_SingleRowCfg {
 
     // Persisted weight fields
     // Main vertical split (this)
-    @DS_ORM protected int virtualTopArea = 75;
-    @DS_ORM protected int bottom = 25;
+    @DS_ORM
+    protected int virtualTopArea = 75;
+    @DS_ORM
+    protected int bottom = 25;
 
     // Top horizontal split (topSash)
-    @DS_ORM protected int leftUpper = 15;
-    @DS_ORM protected int virtualCenterArea = 70;
-    @DS_ORM protected int rightUpper = 15;
+    @DS_ORM
+    protected int leftUpper = 15;
+    @DS_ORM
+    protected int virtualCenterArea = 70;
+    @DS_ORM
+    protected int rightUpper = 15;
 
     // Center horizontal split (centerSash)
-    @DS_ORM protected int centerLeft = 50;
-    @DS_ORM protected int centerRight = 50;
+    @DS_ORM
+    protected int centerLeft = 50;
+    @DS_ORM
+    protected int centerRight = 50;
 
     // Transient - not persisted
     private DS_SashForm topSash;
@@ -56,24 +63,24 @@ public class FivePanelLayout extends DSLayout implements DS_SingleRowCfg {
         topSash = new DS_SashForm(this, SWT.HORIZONTAL);
         topSash.setSashWidth(5);
 
-        DSPanel left = new DSPanel(topSash, PanelName.LEFT_UPPER);
+        DSPanel left = new DSPanel(this, topSash, PanelName.LEFT_UPPER);
         panels.put(PanelName.LEFT_UPPER, left);
 
         // Center area (horizontal split: centerLeft | centerRight)
         centerSash = new DS_SashForm(topSash, SWT.HORIZONTAL);
         centerSash.setSashWidth(5);
 
-        DSPanel centerLeftPanel = new DSPanel(centerSash, PanelName.CENTER_LEFT);
+        DSPanel centerLeftPanel = new DSPanel(this, centerSash, PanelName.CENTER_LEFT);
         panels.put(PanelName.CENTER_LEFT, centerLeftPanel);
 
-        DSPanel centerRightPanel = new DSPanel(centerSash, PanelName.CENTER_RIGHT);
+        DSPanel centerRightPanel = new DSPanel(this, centerSash, PanelName.CENTER_RIGHT);
         panels.put(PanelName.CENTER_RIGHT, centerRightPanel);
 
-        DSPanel right = new DSPanel(topSash, PanelName.RIGHT_UPPER);
+        DSPanel right = new DSPanel(this, topSash, PanelName.RIGHT_UPPER);
         panels.put(PanelName.RIGHT_UPPER, right);
 
         // Bottom section
-        DSPanel bottomPanel = new DSPanel(this, PanelName.BOTTOM);
+        DSPanel bottomPanel = new DSPanel(this, this, PanelName.BOTTOM);
         panels.put(PanelName.BOTTOM, bottomPanel);
 
         // Apply weights from fields
@@ -110,11 +117,11 @@ public class FivePanelLayout extends DSLayout implements DS_SingleRowCfg {
     @Override
     public PanelName[] getAvailablePanels() {
         return new PanelName[]{
-            PanelName.LEFT_UPPER,
-            PanelName.CENTER_LEFT,
-            PanelName.CENTER_RIGHT,
-            PanelName.RIGHT_UPPER,
-            PanelName.BOTTOM
+                PanelName.LEFT_UPPER,
+                PanelName.CENTER_LEFT,
+                PanelName.CENTER_RIGHT,
+                PanelName.RIGHT_UPPER,
+                PanelName.BOTTOM
         };
     }
 
@@ -124,24 +131,59 @@ public class FivePanelLayout extends DSLayout implements DS_SingleRowCfg {
     }
 
     // ORM getters/setters
-    public int getVirtualTopArea() { return virtualTopArea; }
-    public void setVirtualTopArea(int w) { this.virtualTopArea = w; }
+    public int getVirtualTopArea() {
+        return virtualTopArea;
+    }
 
-    public int getBottom() { return bottom; }
-    public void setBottom(int w) { this.bottom = w; }
+    public void setVirtualTopArea(int w) {
+        this.virtualTopArea = w;
+    }
 
-    public int getLeftUpper() { return leftUpper; }
-    public void setLeftUpper(int w) { this.leftUpper = w; }
+    public int getBottom() {
+        return bottom;
+    }
 
-    public int getVirtualCenterArea() { return virtualCenterArea; }
-    public void setVirtualCenterArea(int w) { this.virtualCenterArea = w; }
+    public void setBottom(int w) {
+        this.bottom = w;
+    }
 
-    public int getRightUpper() { return rightUpper; }
-    public void setRightUpper(int w) { this.rightUpper = w; }
+    public int getLeftUpper() {
+        return leftUpper;
+    }
 
-    public int getCenterLeft() { return centerLeft; }
-    public void setCenterLeft(int w) { this.centerLeft = w; }
+    public void setLeftUpper(int w) {
+        this.leftUpper = w;
+    }
 
-    public int getCenterRight() { return centerRight; }
-    public void setCenterRight(int w) { this.centerRight = w; }
+    public int getVirtualCenterArea() {
+        return virtualCenterArea;
+    }
+
+    public void setVirtualCenterArea(int w) {
+        this.virtualCenterArea = w;
+    }
+
+    public int getRightUpper() {
+        return rightUpper;
+    }
+
+    public void setRightUpper(int w) {
+        this.rightUpper = w;
+    }
+
+    public int getCenterLeft() {
+        return centerLeft;
+    }
+
+    public void setCenterLeft(int w) {
+        this.centerLeft = w;
+    }
+
+    public int getCenterRight() {
+        return centerRight;
+    }
+
+    public void setCenterRight(int w) {
+        this.centerRight = w;
+    }
 }

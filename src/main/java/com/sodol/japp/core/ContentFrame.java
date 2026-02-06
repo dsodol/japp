@@ -10,6 +10,7 @@ import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
+import org.eclipse.swt.widgets.Event;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -59,6 +60,19 @@ public abstract class ContentFrame extends Composite {
         this.ownerSubapp = owner;
         owner.addFrame(this);
         owner.getApp().getStaging().addFrame(this);
+        addListener(SWT.Activate, event -> onActivate2(event));
+        addListener(SWT.Deactivate, event -> onDeactivate2(event));
+
+    }
+
+    private void onDeactivate2(Event event) {
+        // keep commented.
+        // the active frame on the panel is the last activated
+        //panel.setActiveFrame(null);
+    }
+
+    private void onActivate2(Event event) {
+        panel.setActiveFrame(this);
     }
 
     /**
@@ -405,7 +419,7 @@ public abstract class ContentFrame extends Composite {
         if (correct == frameState) return;
 
         log.trace("KRJ {} oldState: {} -> newState: {}", this, frameState, correct);
-        
+
         FrameState oldState = frameState;
         frameState = correct;
         onFrameStateChanged(oldState, correct);

@@ -17,8 +17,10 @@ import org.eclipse.swt.widgets.Composite;
 public class CenterLogLayout extends DSLayout implements DS_SingleRowCfg {
 
     // Persisted weight fields
-    @DS_ORM protected int centerWeight = 75;
-    @DS_ORM protected int bottomWeight = 25;
+    @DS_ORM
+    protected int centerWeight = 75;
+    @DS_ORM
+    protected int bottomWeight = 25;
 
     public CenterLogLayout(Composite parent) {
         super(parent, SWT.VERTICAL);
@@ -26,10 +28,10 @@ public class CenterLogLayout extends DSLayout implements DS_SingleRowCfg {
 
     @Override
     protected void createPanels() {
-        DSPanel center = new DSPanel(this, PanelName.CENTER_LEFT);
+        DSPanel center = new DSPanel(this, this, PanelName.CENTER_LEFT);
         panels.put(PanelName.CENTER_LEFT, center);
 
-        DSPanel bottom = new DSPanel(this, PanelName.BOTTOM);
+        DSPanel bottom = new DSPanel(this, this, PanelName.BOTTOM);
         panels.put(PanelName.BOTTOM, bottom);
 
         // Apply weights from fields
@@ -56,9 +58,19 @@ public class CenterLogLayout extends DSLayout implements DS_SingleRowCfg {
     }
 
     // ORM getters/setters
-    public int getCenterWeight() { return centerWeight; }
-    public void setCenterWeight(int w) { this.centerWeight = w; }
+    public int getCenterWeight() {
+        return centerWeight;
+    }
 
-    public int getBottomWeight() { return bottomWeight; }
-    public void setBottomWeight(int w) { this.bottomWeight = w; }
+    public void setCenterWeight(int w) {
+        this.centerWeight = w;
+    }
+
+    public int getBottomWeight() {
+        return bottomWeight;
+    }
+
+    public void setBottomWeight(int w) {
+        this.bottomWeight = w;
+    }
 }

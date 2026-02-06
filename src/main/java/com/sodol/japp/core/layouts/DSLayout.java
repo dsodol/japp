@@ -53,7 +53,6 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
     // after any child control gets focus
     protected boolean isActive;
     protected DSPanel activePanel;
-    protected ContentFrame activeFrame;
 
     /**
      * Create a layout.
@@ -180,15 +179,6 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
 
     public boolean isActive() {
         return isActive;
-    }
-
-    public ContentFrame getActiveFrame() {
-        return activeFrame;
-    }
-
-    public void setActiveFrame(ContentFrame activeFrame) {
-        log.trace("FCSS " + activeFrame);
-        this.activeFrame = activeFrame;
     }
 
     public DSPanel getActivePanel() {

@@ -12,19 +12,19 @@ import org.eclipse.swt.widgets.Composite;
 /**
  * Seven Panel layout - complex nested splits.
  * Structure:
- *   SevenPanelLayout (VERTICAL, single child)
- *   └ mainSash (HORIZONTAL)
- *       ├ leftSash (VERTICAL)
- *       │   ├ LEFT_UPPER
- *       │   └ LEFT_LOWER
- *       ├ centerSash (VERTICAL)
- *       │   ├ centerUpperSash (HORIZONTAL)
- *       │   │   ├ CENTER_LEFT
- *       │   │   └ CENTER_RIGHT
- *       │   └ BOTTOM
- *       └ rightSash (VERTICAL)
- *           ├ RIGHT_UPPER
- *           └ RIGHT_LOWER
+ * SevenPanelLayout (VERTICAL, single child)
+ * └ mainSash (HORIZONTAL)
+ * ├ leftSash (VERTICAL)
+ * │   ├ LEFT_UPPER
+ * │   └ LEFT_LOWER
+ * ├ centerSash (VERTICAL)
+ * │   ├ centerUpperSash (HORIZONTAL)
+ * │   │   ├ CENTER_LEFT
+ * │   │   └ CENTER_RIGHT
+ * │   └ BOTTOM
+ * └ rightSash (VERTICAL)
+ * ├ RIGHT_UPPER
+ * └ RIGHT_LOWER
  *
  * <p>This class IS the settings - 11 weight fields are persisted directly.
  */
@@ -32,25 +32,36 @@ public class SevenPanelLayout extends DSLayout implements DS_SingleRowCfg {
 
     // Persisted weight fields (11 total)
     // mainSash (3 columns)
-    @DS_ORM protected int virtualLeftColumn = 15;
-    @DS_ORM protected int virtualCenterColumn = 70;
-    @DS_ORM protected int virtualRightColumn = 15;
+    @DS_ORM
+    protected int virtualLeftColumn = 15;
+    @DS_ORM
+    protected int virtualCenterColumn = 70;
+    @DS_ORM
+    protected int virtualRightColumn = 15;
 
     // leftSash
-    @DS_ORM protected int leftUpper = 50;
-    @DS_ORM protected int leftLower = 50;
+    @DS_ORM
+    protected int leftUpper = 50;
+    @DS_ORM
+    protected int leftLower = 50;
 
     // centerSash
-    @DS_ORM protected int virtualCenterUpper = 75;
-    @DS_ORM protected int bottom = 25;
+    @DS_ORM
+    protected int virtualCenterUpper = 75;
+    @DS_ORM
+    protected int bottom = 25;
 
     // rightSash
-    @DS_ORM protected int rightUpper = 50;
-    @DS_ORM protected int rightLower = 50;
+    @DS_ORM
+    protected int rightUpper = 50;
+    @DS_ORM
+    protected int rightLower = 50;
 
     // centerUpperSash
-    @DS_ORM protected int centerLeft = 50;
-    @DS_ORM protected int centerRight = 50;
+    @DS_ORM
+    protected int centerLeft = 50;
+    @DS_ORM
+    protected int centerRight = 50;
 
     // Transient - not persisted
     private DS_SashForm mainSash;
@@ -73,10 +84,10 @@ public class SevenPanelLayout extends DSLayout implements DS_SingleRowCfg {
         leftSash = new DS_SashForm(mainSash, SWT.VERTICAL);
         leftSash.setSashWidth(5);
 
-        DSPanel leftUpperPanel = new DSPanel(leftSash, PanelName.LEFT_UPPER);
+        DSPanel leftUpperPanel = new DSPanel(this, leftSash, PanelName.LEFT_UPPER);
         panels.put(PanelName.LEFT_UPPER, leftUpperPanel);
 
-        DSPanel leftLowerPanel = new DSPanel(leftSash, PanelName.LEFT_LOWER);
+        DSPanel leftLowerPanel = new DSPanel(this, leftSash, PanelName.LEFT_LOWER);
         panels.put(PanelName.LEFT_LOWER, leftLowerPanel);
 
         // Center column (vertical split: upper area | bottom)
@@ -87,23 +98,23 @@ public class SevenPanelLayout extends DSLayout implements DS_SingleRowCfg {
         centerUpperSash = new DS_SashForm(centerSash, SWT.HORIZONTAL);
         centerUpperSash.setSashWidth(5);
 
-        DSPanel centerLeftPanel = new DSPanel(centerUpperSash, PanelName.CENTER_LEFT);
+        DSPanel centerLeftPanel = new DSPanel(this, centerUpperSash, PanelName.CENTER_LEFT);
         panels.put(PanelName.CENTER_LEFT, centerLeftPanel);
 
-        DSPanel centerRightPanel = new DSPanel(centerUpperSash, PanelName.CENTER_RIGHT);
+        DSPanel centerRightPanel = new DSPanel(this, centerUpperSash, PanelName.CENTER_RIGHT);
         panels.put(PanelName.CENTER_RIGHT, centerRightPanel);
 
-        DSPanel bottomPanel = new DSPanel(centerSash, PanelName.BOTTOM);
+        DSPanel bottomPanel = new DSPanel(this, centerSash, PanelName.BOTTOM);
         panels.put(PanelName.BOTTOM, bottomPanel);
 
         // Right column (vertical split)
         rightSash = new DS_SashForm(mainSash, SWT.VERTICAL);
         rightSash.setSashWidth(5);
 
-        DSPanel rightUpperPanel = new DSPanel(rightSash, PanelName.RIGHT_UPPER);
+        DSPanel rightUpperPanel = new DSPanel(this, rightSash, PanelName.RIGHT_UPPER);
         panels.put(PanelName.RIGHT_UPPER, rightUpperPanel);
 
-        DSPanel rightLowerPanel = new DSPanel(rightSash, PanelName.RIGHT_LOWER);
+        DSPanel rightLowerPanel = new DSPanel(this, rightSash, PanelName.RIGHT_LOWER);
         panels.put(PanelName.RIGHT_LOWER, rightLowerPanel);
 
         // Apply weights from fields
@@ -151,13 +162,13 @@ public class SevenPanelLayout extends DSLayout implements DS_SingleRowCfg {
     @Override
     public PanelName[] getAvailablePanels() {
         return new PanelName[]{
-            PanelName.LEFT_UPPER,
-            PanelName.LEFT_LOWER,
-            PanelName.CENTER_LEFT,
-            PanelName.CENTER_RIGHT,
-            PanelName.RIGHT_UPPER,
-            PanelName.RIGHT_LOWER,
-            PanelName.BOTTOM
+                PanelName.LEFT_UPPER,
+                PanelName.LEFT_LOWER,
+                PanelName.CENTER_LEFT,
+                PanelName.CENTER_RIGHT,
+                PanelName.RIGHT_UPPER,
+                PanelName.RIGHT_LOWER,
+                PanelName.BOTTOM
         };
     }
 
@@ -167,36 +178,91 @@ public class SevenPanelLayout extends DSLayout implements DS_SingleRowCfg {
     }
 
     // ORM getters/setters
-    public int getVirtualLeftColumn() { return virtualLeftColumn; }
-    public void setVirtualLeftColumn(int w) { this.virtualLeftColumn = w; }
+    public int getVirtualLeftColumn() {
+        return virtualLeftColumn;
+    }
 
-    public int getVirtualCenterColumn() { return virtualCenterColumn; }
-    public void setVirtualCenterColumn(int w) { this.virtualCenterColumn = w; }
+    public void setVirtualLeftColumn(int w) {
+        this.virtualLeftColumn = w;
+    }
 
-    public int getVirtualRightColumn() { return virtualRightColumn; }
-    public void setVirtualRightColumn(int w) { this.virtualRightColumn = w; }
+    public int getVirtualCenterColumn() {
+        return virtualCenterColumn;
+    }
 
-    public int getLeftUpper() { return leftUpper; }
-    public void setLeftUpper(int w) { this.leftUpper = w; }
+    public void setVirtualCenterColumn(int w) {
+        this.virtualCenterColumn = w;
+    }
 
-    public int getLeftLower() { return leftLower; }
-    public void setLeftLower(int w) { this.leftLower = w; }
+    public int getVirtualRightColumn() {
+        return virtualRightColumn;
+    }
 
-    public int getVirtualCenterUpper() { return virtualCenterUpper; }
-    public void setVirtualCenterUpper(int w) { this.virtualCenterUpper = w; }
+    public void setVirtualRightColumn(int w) {
+        this.virtualRightColumn = w;
+    }
 
-    public int getBottom() { return bottom; }
-    public void setBottom(int w) { this.bottom = w; }
+    public int getLeftUpper() {
+        return leftUpper;
+    }
 
-    public int getRightUpper() { return rightUpper; }
-    public void setRightUpper(int w) { this.rightUpper = w; }
+    public void setLeftUpper(int w) {
+        this.leftUpper = w;
+    }
 
-    public int getRightLower() { return rightLower; }
-    public void setRightLower(int w) { this.rightLower = w; }
+    public int getLeftLower() {
+        return leftLower;
+    }
 
-    public int getCenterLeft() { return centerLeft; }
-    public void setCenterLeft(int w) { this.centerLeft = w; }
+    public void setLeftLower(int w) {
+        this.leftLower = w;
+    }
 
-    public int getCenterRight() { return centerRight; }
-    public void setCenterRight(int w) { this.centerRight = w; }
+    public int getVirtualCenterUpper() {
+        return virtualCenterUpper;
+    }
+
+    public void setVirtualCenterUpper(int w) {
+        this.virtualCenterUpper = w;
+    }
+
+    public int getBottom() {
+        return bottom;
+    }
+
+    public void setBottom(int w) {
+        this.bottom = w;
+    }
+
+    public int getRightUpper() {
+        return rightUpper;
+    }
+
+    public void setRightUpper(int w) {
+        this.rightUpper = w;
+    }
+
+    public int getRightLower() {
+        return rightLower;
+    }
+
+    public void setRightLower(int w) {
+        this.rightLower = w;
+    }
+
+    public int getCenterLeft() {
+        return centerLeft;
+    }
+
+    public void setCenterLeft(int w) {
+        this.centerLeft = w;
+    }
+
+    public int getCenterRight() {
+        return centerRight;
+    }
+
+    public void setCenterRight(int w) {
+        this.centerRight = w;
+    }
 }
