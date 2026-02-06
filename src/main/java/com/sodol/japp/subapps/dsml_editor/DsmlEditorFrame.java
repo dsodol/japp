@@ -65,6 +65,7 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
 
         SectionedBar3 toolBar = new SectionedBar3(this, this.getApp().getAppFontDataCfg().toFontData());
         toolBar.getSectionLeft().addButton("Check Perf", "Measure calcDimensions and render time", this::checkPerf);
+        toolBar.getSectionRight().addButton("Save As", "Save document to a new file", this::saveAs);
 
         toolBar.requestLayout();
 
