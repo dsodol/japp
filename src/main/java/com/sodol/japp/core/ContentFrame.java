@@ -418,7 +418,7 @@ public abstract class ContentFrame extends Composite {
             correct = FrameState.ROUTED_BACKGROUND;
         }
 
-        if (this == panel.dsLayout.getActiveFrame()) {
+        if (panel.dsLayout != null && this == panel.dsLayout.getActiveFrame()) {
             correct = FrameState.ACTIVE_FOCUS;
         }
 

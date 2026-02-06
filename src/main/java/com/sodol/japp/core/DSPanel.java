@@ -116,6 +116,8 @@ public class DSPanel extends CTabFolder {
 
         updateActiveFrame();
 
+        frame.doUpdateFrameState();
+
         log.trace("Added frame {} to panel {}", frame, name);
         return item;
     }
@@ -690,6 +692,11 @@ public class DSPanel extends CTabFolder {
         if (name == PanelName.STAGING) {
             return false;
         }
+
+        if (getItemCount() == 1) {
+            return true;
+        }
+
         CTabItem selection = getSelection();
         if (selection == null) {
             return false;
