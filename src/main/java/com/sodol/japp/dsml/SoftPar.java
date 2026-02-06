@@ -510,6 +510,7 @@ public class SoftPar extends BlockWithOwnHeight {
             addTextRun(inputTextRun);
         } else if (caretBox == textRuns.first.charBoxes.first) {
             inputTextRun = caretBox.getTextRun();
+            if (!inputTextRun.isEditable()) return;
             inputTextRun.insertBefore(caretBox, ch);
             getDocument().markContentChanged();
             return;
@@ -517,6 +518,8 @@ public class SoftPar extends BlockWithOwnHeight {
             inputTextRun = caretBox.prev.getTextRun();
             charBoxToInsertAfter = caretBox.prev;
         }
+
+        if (!inputTextRun.isEditable()) return;
 
         if (inputTextRun.isEmpty()) {
             inputTextRun.append(ch);
@@ -994,6 +997,7 @@ public class SoftPar extends BlockWithOwnHeight {
     private void handleBackspace() {
         if (caretBox.prev == null) return;
         TextRun.CharBox target = caretBox.prev;
+        if (!target.getTextRun().isEditable()) return;
         TextRun targetRun = target.getTextRun();
         targetRun.charBoxes.remove(target);
         if (targetRun.isEmpty()) {
