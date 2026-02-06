@@ -295,6 +295,8 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         super.init(args);
 
+        layout.setActiveFrameListener(this::onLayoutActiveFrameChanged);
+
         // Create debug cursor image and cursor BEFORE starting debug API server
         // (server activates cursor on start, so cursor must exist)
         this.debugCursorImage = new DebugCursorImage();
@@ -399,7 +401,14 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
         log.debug("Layout created: {}", layout.getLayoutName());
 
+        layout.setActiveFrameListener(this::onLayoutActiveFrameChanged);
+
         return layout;
+    }
+
+    protected void onLayoutActiveFrameChanged() {
+        getStatusBar().activeFrameLabel.setText("AF: " + layout.getActiveFrame());
+        getStatusBar().layout(true);
     }
 
     @Override

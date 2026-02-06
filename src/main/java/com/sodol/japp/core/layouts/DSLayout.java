@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import java.lang.invoke.MethodHandles;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Abstract base class for layouts.
@@ -54,6 +55,8 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
     protected boolean isActive;
     protected DSPanel activePanel;
 
+    protected Runnable activeFrameListener;
+
     /**
      * Create a layout.
      *
@@ -76,11 +79,17 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
     private void onDeactivate(Event event) {
         log.trace("FCSS");
         this.isActive = false;
+        if (activeFrameListener != null) {
+            activeFrameListener.run();
+        }
     }
 
     private void onActivate(Event event) {
         log.trace("FCSS");
         this.isActive = true;
+        if (activeFrameListener != null) {
+            activeFrameListener.run();
+        }
     }
 
     /**
@@ -188,8 +197,13 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
 */
 
     public void setActivePanel(DSPanel activePanel) {
+        if (activePanel == this.activePanel) {
+            return;
+        }
         log.trace("FCSS {}", activePanel);
+
         this.activePanel = activePanel;
+        onPanelActiveFrameChange(activePanel);
     }
 
     public ContentFrame getActiveFrame() {
@@ -200,5 +214,15 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
             return null;
         }
         return activePanel.getActiveFrame();
+    }
+
+    public void onPanelActiveFrameChange(DSPanel dsPanel) {
+        if (isActive && activeFrameListener != null && dsPanel == activePanel) {
+            activeFrameListener.run();
+        }
+    }
+
+    public void setActiveFrameListener(Runnable activeFrameListener) {
+        this.activeFrameListener = activeFrameListener;
     }
 }

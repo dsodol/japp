@@ -512,4 +512,10 @@ public abstract class ContentFrame extends Composite {
         return 0;
     }
 
+    @Override
+    public String toString() {
+        return getClass().getSimpleName() + "{" +
+                frameState +
+                '}';
+    }
 }

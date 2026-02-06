@@ -737,6 +737,7 @@ public class DSPanel extends CTabFolder {
             oldActive.updateFrameState();
         }
 
+        dsLayout.onPanelActiveFrameChange(this);
     }
 
 

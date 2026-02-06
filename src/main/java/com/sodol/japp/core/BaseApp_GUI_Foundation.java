@@ -264,6 +264,8 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
         this.loadCfg();
 
+        toolbar.updateFont(getAppFontDataCfg().toFontData());
+        statusBar.updateFont(getAppFontDataCfg().toFontData());
 
         ///////////////////////////////////////////
         // Restore window position with validation
