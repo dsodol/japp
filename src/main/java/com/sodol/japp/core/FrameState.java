@@ -51,6 +51,13 @@ public enum FrameState {
      * Only ONE frame across all panels can be in this state.
      */
     // keep commented. At the moment - unstable
-    , ACTIVE_FOCUS
+    , ACTIVE_FOCUS;
 
+    /**
+     * Returns true if the frame content is visible to the user.
+     * True for ROUTED_FOREGROUND and ACTIVE_FOCUS.
+     */
+    public boolean isVisible() {
+        return this.ordinal() >= ROUTED_FOREGROUND.ordinal();
+    }
 }

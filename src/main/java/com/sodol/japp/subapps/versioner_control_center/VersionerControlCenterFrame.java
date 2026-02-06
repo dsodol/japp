@@ -1,6 +1,6 @@
 package com.sodol.japp.subapps.versioner_control_center;
 
-import com.sodol.japp.core.FrameState;
+import com.sodol.japp.core.FrameStateTransition;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.ui.dstable.DSColumn;
@@ -955,11 +955,8 @@ public class VersionerControlCenterFrame extends SingletonFrame {
     }
 
     @Override
-    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
-        boolean becameVisible = (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS)
-                && (oldState == FrameState.STAGING || oldState == FrameState.ROUTED_BACKGROUND);
-
-        if (becameVisible) {
+    public void onFrameStateChanged(FrameStateTransition t) {
+        if (t.becameVisible()) {
             updateStatus();
             if (subapp.isConnected()) {
                 refreshTree();

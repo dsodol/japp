@@ -1,6 +1,13 @@
 package com.sodol.japp.subapps.claude;
 
-import com.sodol.japp.core.*;
+import com.sodol.japp.core.ContentFrame;
+import com.sodol.japp.core.FontDataCfg;
+import com.sodol.japp.core.FrameStateTransition;
+import com.sodol.japp.core.Global_UI_Utils;
+import com.sodol.japp.core.Globals;
+import com.sodol.japp.core.IconCache;
+import com.sodol.japp.core.PanelName;
+import com.sodol.japp.core.Subapp;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.shared.Blurb;
@@ -495,14 +502,8 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
     }
 
     @Override
-    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
-        boolean becameVisible = (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS)
-                && (oldState == FrameState.STAGING || oldState == FrameState.ROUTED_BACKGROUND);
-
-        boolean becameHidden = (newState == FrameState.STAGING || newState == FrameState.ROUTED_BACKGROUND)
-                && (oldState == FrameState.ROUTED_FOREGROUND || oldState == FrameState.ACTIVE_FOCUS);
-
-        if (becameVisible) {
+    public void onFrameStateChanged(FrameStateTransition t) {
+        if (t.becameVisible()) {
             log.trace("Claude frame activated");
             isActive = true;
 
@@ -519,7 +520,7 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
                 log.info("Browser content lost, re-navigating to {}", CLAUDE_URL);
                 browser.setUrl(CLAUDE_URL);
             }
-        } else if (becameHidden) {
+        } else if (t.becameHidden()) {
             log.debug("Claude frame deactivated");
             isActive = false;
             // Unregister as snippet target when frame is deactivated

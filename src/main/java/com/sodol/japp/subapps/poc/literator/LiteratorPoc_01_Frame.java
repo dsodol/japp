@@ -2,7 +2,7 @@ package com.sodol.japp.subapps.poc.literator;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.sodol.japp.core.FrameState;
+import com.sodol.japp.core.FrameStateTransition;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
@@ -177,17 +177,12 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
     // === State Changes ===
 
     @Override
-    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
-        if (!heavyContentCreated && isVisible(newState)) {
+    public void onFrameStateChanged(FrameStateTransition t) {
+        if (!heavyContentCreated && t.isVisible()) {
             createHeavyContent();
             heavyContentCreated = true;
         }
-        super.onFrameStateChanged(oldState, newState);
-    }
-
-    private boolean isVisible(FrameState state) {
-        return state == FrameState.ROUTED_FOREGROUND
-            || state == FrameState.ACTIVE_FOCUS;
+        super.onFrameStateChanged(t);
     }
 
     // === Stats ===

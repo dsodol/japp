@@ -169,11 +169,9 @@ public class TextEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     }
 
     @Override
-    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
-        super.onFrameStateChanged(oldState, newState);
-
-        if (newState == FrameState.ACTIVE_FOCUS) {
-            // Gaining app focus — take control of menus (only enable save if dirty)
+    public void onFrameStateChanged(FrameStateTransition t) {
+        if (t.gainedFocus()) {
+            // Gaining app focus – take control of menus (only enable save if dirty)
             if (dirty) {
                 getApp().setSaveHandler(this::save);
             }
@@ -185,8 +183,8 @@ public class TextEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
             menu.setCopyHandler(textWidget::copy);
             menu.setPasteHandler(textWidget::paste);
             menu.setSelectAllHandler(textWidget::selectAll);
-        } else if (oldState == FrameState.ACTIVE_FOCUS) {
-            // Losing app focus — release control
+        } else if (t.lostFocus()) {
+            // Losing app focus – release control
             getApp().setSaveHandler(null);
             BaseAppMenu menu = getApp().getMenu();
             menu.setSaveAsHandler(null);

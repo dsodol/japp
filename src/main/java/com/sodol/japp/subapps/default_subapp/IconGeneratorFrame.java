@@ -1,6 +1,6 @@
 package com.sodol.japp.subapps.default_subapp;
 
-import com.sodol.japp.core.FrameState;
+import com.sodol.japp.core.FrameStateTransition;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
@@ -79,18 +79,12 @@ public class IconGeneratorFrame extends SingletonFrame {
     }
 
     @Override
-    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
-        super.onFrameStateChanged(oldState, newState);
+    public void onFrameStateChanged(FrameStateTransition t) {
+        super.onFrameStateChanged(t);
 
-        // Became visible (tab selected): generate previews if needed
-        boolean becameVisible = (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS)
-                && (oldState == FrameState.STAGING || oldState == FrameState.ROUTED_BACKGROUND);
-
-        if (becameVisible) {
-            // First time becoming visible - generate previews if not already done
-            if (previewImages[0] == null) {
-                updatePreviews();
-            }
+        // First time becoming visible - generate previews if not already done
+        if (t.becameVisible() && previewImages[0] == null) {
+            updatePreviews();
         }
     }
 

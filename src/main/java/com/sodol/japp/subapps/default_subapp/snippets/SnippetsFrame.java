@@ -2,7 +2,7 @@ package com.sodol.japp.subapps.default_subapp.snippets;
 
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.SingletonFrame;
-import com.sodol.japp.core.FrameState;
+import com.sodol.japp.core.FrameStateTransition;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.core.PanelName;
 import org.eclipse.swt.SWT;
@@ -370,16 +370,10 @@ public class SnippetsFrame extends SingletonFrame {
     }
 
     @Override
-    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
-        boolean becameVisible = (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS)
-                && (oldState == FrameState.STAGING || oldState == FrameState.ROUTED_BACKGROUND);
-
-        boolean becameHidden = (newState == FrameState.STAGING || newState == FrameState.ROUTED_BACKGROUND)
-                && (oldState == FrameState.ROUTED_FOREGROUND || oldState == FrameState.ACTIVE_FOCUS);
-
-        if (becameVisible) {
+    public void onFrameStateChanged(FrameStateTransition t) {
+        if (t.becameVisible()) {
             log.debug("Snippets frame activated");
-        } else if (becameHidden) {
+        } else if (t.becameHidden()) {
             log.debug("Snippets frame deactivated");
         }
     }

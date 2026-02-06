@@ -29,7 +29,7 @@ import java.util.function.Consumer;
 /**
  * Markdown Editor frame using Toast UI Editor via DS_WebView2.
  *
- * JS↔Java communication:
+ * JS→Java communication:
  * - JS→Java: DS_HostObject (chrome.webview.hostObjects.sync.toastEditor.*)
  * - Java→JS: executeScript() with callback
  */
@@ -409,8 +409,8 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg, Edita
     }
 
     @Override
-    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
-        if (newState == FrameState.ACTIVE_FOCUS) {
+    public void onFrameStateChanged(FrameStateTransition t) {
+        if (t.gainedFocus()) {
             // Take Save menu ownership (only enable if dirty)
             if (dirty) {
                 getApp().setSaveHandler(this::save);
@@ -419,7 +419,7 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg, Edita
             if (editorReady) {
                 scheduleBackup();
             }
-        } else if (oldState == FrameState.ACTIVE_FOCUS) {
+        } else if (t.lostFocus()) {
             // Release Save menu
             getApp().setSaveHandler(null);
             // Backup timer stops naturally (performBackup won't reschedule)

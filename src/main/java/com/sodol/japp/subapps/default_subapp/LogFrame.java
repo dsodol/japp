@@ -5,7 +5,13 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.IThrowableProxy;
 import ch.qos.logback.classic.spi.StackTraceElementProxy;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.sodol.japp.core.*;
+import com.sodol.japp.core.DS_LoggingLevel;
+import com.sodol.japp.core.FrameState;
+import com.sodol.japp.core.FrameStateTransition;
+import com.sodol.japp.core.LogFrameViewClassLevelRowCfg;
+import com.sodol.japp.core.PanelName;
+import com.sodol.japp.core.SingletonFrame;
+import com.sodol.japp.core.Subapp;
 import com.sodol.japp.core.cfg.AppCfgJson;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
@@ -854,12 +860,9 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
     }
 
     @Override
-    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
+    public void onFrameStateChanged(FrameStateTransition t) {
         // Became visible (tab selected): render buffered log events
-        boolean becameVisible = (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS)
-                && (oldState == FrameState.STAGING || oldState == FrameState.ROUTED_BACKGROUND);
-
-        if (becameVisible) {
+        if (t.becameVisible()) {
             log.trace("LogFrame became visible");
             rerenderLog();
             updateStatusBar();

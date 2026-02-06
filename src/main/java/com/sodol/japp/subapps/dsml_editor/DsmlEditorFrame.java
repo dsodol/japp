@@ -5,6 +5,7 @@ import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.EditableFrame;
 import com.sodol.japp.core.FontDataCfg;
 import com.sodol.japp.core.FrameState;
+import com.sodol.japp.core.FrameStateTransition;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.core.Subapp;
@@ -106,15 +107,15 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
     }
 
     @Override
-    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
-        log.info("State: {}", newState);
-        if (newState == FrameState.ACTIVE_FOCUS) {
+    public void onFrameStateChanged(FrameStateTransition t) {
+        log.info("State: {}", t.newState());
+        if (t.gainedFocus()) {
             dsmlEditorBaseWithToolbar.getEditor().setFocus();
             if (dirty) {
                 getApp().setSaveHandler(this::save);
             }
             getApp().getMenu().setSaveAsHandler(this::saveAs);
-        } else if (oldState == FrameState.ACTIVE_FOCUS) {
+        } else if (t.lostFocus()) {
             getApp().setSaveHandler(null);
             getApp().getMenu().setSaveAsHandler(null);
         }

@@ -1,6 +1,6 @@
 package com.sodol.japp.subapps.versioner_sync_server;
 
-import com.sodol.japp.core.FrameState;
+import com.sodol.japp.core.FrameStateTransition;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import org.eclipse.swt.SWT;
@@ -146,12 +146,9 @@ public class VersionerSyncServerFrame extends SingletonFrame {
     }
 
     @Override
-    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
+    public void onFrameStateChanged(FrameStateTransition t) {
         // Update status when frame becomes visible
-        boolean becameVisible = (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS)
-                && (oldState == FrameState.STAGING || oldState == FrameState.ROUTED_BACKGROUND);
-
-        if (becameVisible) {
+        if (t.becameVisible()) {
             updateStatus();
         }
     }

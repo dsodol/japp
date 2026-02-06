@@ -1,6 +1,8 @@
 package com.sodol.japp.subapps.redaktor;
 
-import com.sodol.japp.core.*;
+import com.sodol.japp.core.FrameStateTransition;
+import com.sodol.japp.core.PanelName;
+import com.sodol.japp.core.SingletonFrame;
 
 import com.sodol.infra.SandboxRegistryVirtual;
 import com.sodol.japp.ui.HttpLogPanel;
@@ -190,13 +192,9 @@ public class RedaktorMcpMonitorFrame extends SingletonFrame {
     // =========================================================================
 
     @Override
-    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
+    public void onFrameStateChanged(FrameStateTransition t) {
         // Became visible (tab selected): sync with subapp history
-
-        boolean becameVisible = (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS)
-                && (oldState == FrameState.STAGING || oldState == FrameState.ROUTED_BACKGROUND);
-
-        if (becameVisible) {
+        if (t.becameVisible()) {
             // Sync with full history from subapp
             List<HttpLogPanel_HttpExchange> history = subapp.server.getExchangeHistory();
             if (logPanel != null && !logPanel.isDisposed()) {
@@ -209,6 +207,5 @@ public class RedaktorMcpMonitorFrame extends SingletonFrame {
 
             log.debug("Redaktor monitor became visible, synced {} exchanges", history.size());
         }
-
     }
 }

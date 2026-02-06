@@ -100,26 +100,14 @@ public class FileBrowser2Frame extends SingletonFrame implements DS_SingleRowCfg
     }
 
     @Override
-    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
-        // Became visible (tab selected): start file watcher
-        boolean becameVisible = (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS)
-                && (oldState == FrameState.STAGING || oldState == FrameState.ROUTED_BACKGROUND);
-
-        // Became hidden (tab deselected): stop file watcher
-        boolean becameHidden = (newState == FrameState.STAGING || newState == FrameState.ROUTED_BACKGROUND)
-                && (oldState == FrameState.ROUTED_FOREGROUND || oldState == FrameState.ACTIVE_FOCUS);
-
-        // Got app focus: grab keyboard
-        boolean gotFocus = newState == FrameState.ACTIVE_FOCUS;
-
-        if (becameVisible) {
-            log.trace("FileBrowser2Frame became visible");
+    public void onFrameStateChanged(FrameStateTransition t) {
+        if (t.isVisible()) {
+            log.trace("FileBrowser2Frame visible");
             if (filePanel != null) {
                 // Navigate on first activation
                 if (!initialized) {
                     initialized = true;
                     File dir = null;
-                    // Restore from persisted state
                     if (currentDirectory != null) {
                         dir = currentDirectory.toFile();
                     }
@@ -133,16 +121,14 @@ public class FileBrowser2Frame extends SingletonFrame implements DS_SingleRowCfg
                 }
                 filePanel.onActivated();
             }
-        }
-
-        if (becameHidden) {
-            log.trace("FileBrowser2Frame became hidden");
+        } else {
+            log.trace("FileBrowser2Frame hidden");
             if (filePanel != null) {
                 filePanel.onDeactivated();
             }
         }
 
-        if (gotFocus && filePanel != null) {
+        if (t.gainedFocus() && filePanel != null) {
             filePanel.focusTable();
         }
     }

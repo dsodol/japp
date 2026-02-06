@@ -1,6 +1,9 @@
 package com.sodol.japp.subapps.sputnik_ide;
 
-import com.sodol.japp.core.*;
+import com.sodol.japp.core.FrameStateTransition;
+import com.sodol.japp.core.PanelName;
+import com.sodol.japp.core.SingletonFrame;
+import com.sodol.japp.core.Subapp;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import org.eclipse.swt.SWT;
@@ -450,15 +453,12 @@ public class LogWatcherFrame extends SingletonFrame implements DS_SingleRowCfg {
     // =========================================================================
 
     @Override
-    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
-        boolean inForeground = (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS);
-        boolean wasForeground = (oldState == FrameState.ROUTED_FOREGROUND || oldState == FrameState.ACTIVE_FOCUS);
-
-        if (inForeground && !wasForeground) {
+    public void onFrameStateChanged(FrameStateTransition t) {
+        if (t.becameVisible()) {
             log.trace("LogWatcherFrame entering foreground, starting watchers");
             startWatchers();
         }
-        if (!inForeground && wasForeground) {
+        if (t.becameHidden()) {
             log.trace("LogWatcherFrame leaving foreground, stopping watchers");
             stopWatchers();
         }

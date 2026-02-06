@@ -291,7 +291,7 @@ public abstract class ContentFrame extends Composite {
             return;
         FrameState oldState = frameState;
         frameState = newState;
-        onFrameStateChanged(oldState, newState);
+        onFrameStateChanged(new FrameStateTransition(oldState, newState));
     }
 
     // =========================================================================
@@ -371,29 +371,32 @@ public abstract class ContentFrame extends Composite {
      * - ROUTED_FOREGROUND: Tab selected, content visible. Start watchers, refresh content.
      * - ACTIVE_FOCUS: App-wide focus. Grab menu handlers (Save, Undo, etc.).
      * <p>
-     * Common pattern:
+     * Common patterns:
      * <pre>
-     * // Content visibility (watching, refreshing)
-     * if (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS) {
-     *     // Visible: start file watchers, refresh content
-     * } else if (oldState == FrameState.ROUTED_FOREGROUND || oldState == FrameState.ACTIVE_FOCUS) {
-     *     // Hidden: stop watchers, save state
+     * // Visibility-based (idempotent actions)
+     * if (t.isVisible()) {
+     *     refresh();
      * }
      *
-     * // Menu ownership (only one frame at a time)
-     * if (newState == FrameState.ACTIVE_FOCUS) {
-     *     // Take menu handlers
+     * // Transition-based (start/stop resources)
+     * if (t.becameVisible()) {
+     *     startWatcher();
+     * }
+     * if (t.becameHidden()) {
+     *     stopWatcher();
+     * }
+     *
+     * // Focus-based (menu ownership)
+     * if (t.gainedFocus()) {
      *     app.getMenu().setSaveHandler(this::save);
-     * } else if (oldState == FrameState.ACTIVE_FOCUS) {
-     *     // Release menu handlers
+     * } else if (t.lostFocus()) {
      *     app.getMenu().setSaveHandler(null);
      * }
      * </pre>
      *
-     * @param oldState The previous state
-     * @param newState The new state
+     * @param t The state transition with pre-computed visibility flags
      */
-    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
+    public void onFrameStateChanged(FrameStateTransition t) {
         // Default: no-op
     }
 
@@ -422,7 +425,7 @@ public abstract class ContentFrame extends Composite {
 
         FrameState oldState = frameState;
         frameState = correct;
-        onFrameStateChanged(oldState, correct);
+        onFrameStateChanged(new FrameStateTransition(oldState, correct));
     }
 
     /**

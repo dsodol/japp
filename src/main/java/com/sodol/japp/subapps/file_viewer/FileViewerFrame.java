@@ -2,7 +2,10 @@ package com.sodol.japp.subapps.file_viewer;
 
 import com.sodol.japp.renderers.*;
 import com.sodol.infra.FileEncodingUtils;
-import com.sodol.japp.core.*;
+import com.sodol.japp.core.ContentFrame;
+import com.sodol.japp.core.FrameStateTransition;
+import com.sodol.japp.core.PanelName;
+import com.sodol.japp.core.Subapp;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.subapps.default_subapp.TOCFrame;
@@ -677,16 +680,8 @@ public class FileViewerFrame extends ContentFrame implements DS_SingleRowCfg {
     // =========================================================================
 
     @Override
-    public void onFrameStateChanged(FrameState oldState, FrameState newState) {
-        // Became visible (tab selected): start file watcher
-        boolean becameVisible = (newState == FrameState.ROUTED_FOREGROUND || newState == FrameState.ACTIVE_FOCUS)
-                && (oldState == FrameState.STAGING || oldState == FrameState.ROUTED_BACKGROUND);
-
-        // Became hidden (tab deselected): stop file watcher
-        boolean becameHidden = (newState == FrameState.STAGING || newState == FrameState.ROUTED_BACKGROUND)
-                && (oldState == FrameState.ROUTED_FOREGROUND || oldState == FrameState.ACTIVE_FOCUS);
-
-        if (becameVisible) {
+    public void onFrameStateChanged(FrameStateTransition t) {
+        if (t.becameVisible()) {
             log.trace("FileViewerFrame became visible: {}", filePath.getFileName());
             if (fileWatcher != null) {
                 fileWatcher.start();
@@ -702,7 +697,7 @@ public class FileViewerFrame extends ContentFrame implements DS_SingleRowCfg {
             }
         }
 
-        if (becameHidden) {
+        if (t.becameHidden()) {
             saveScrollPosition();
             if (fileWatcher != null) {
                 fileWatcher.stop();
