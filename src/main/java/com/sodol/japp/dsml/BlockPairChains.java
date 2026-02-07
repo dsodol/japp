@@ -58,6 +58,12 @@ public class BlockPairChains {
         chainB = temp;
     }
 
+    public boolean isABeforeB() {
+        BlockWithOwnHeight childA = (BlockWithOwnHeight) getTailA(0);
+        BlockWithOwnHeight childB = (BlockWithOwnHeight) getTailB(0);
+        return childA.indexInParentsChildren < childB.indexInParentsChildren;
+    }
+
     private static ArrayList<TextBlock> buildChain(TextBlock block) {
         ArrayList<TextBlock> chain = new ArrayList<>();
         TextBlock current = block;

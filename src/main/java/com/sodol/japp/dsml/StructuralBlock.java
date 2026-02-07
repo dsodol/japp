@@ -363,20 +363,6 @@ public class StructuralBlock extends BlockWithOwnHeight {
         return -1;
     }
 
-    /**
-     * Determines whether block A comes before block B in document order.
-     * Both blocks must be descendants of this block — the common ancestor.
-     * The chains object provides indexed access to the diverging tails below this ancestor.
-     * <p>
-     * Default: compare by y position of the direct children leading to A and B.
-     * Table-like blocks override with their own semantic ordering.
-     */
-    public boolean isABeforeB(BlockPairChains chains) {
-        BlockWithOwnHeight childA = (BlockWithOwnHeight) chains.getTailA(0);
-        BlockWithOwnHeight childB = (BlockWithOwnHeight) chains.getTailB(0);
-        return childA.outerArea.top < childB.outerArea.top;
-    }
-
     @Override
     protected TextBlock onFocusReceivedFromDown(int targetX) {
         for (int i = children.size() - 1; i >= 0; i--) {
