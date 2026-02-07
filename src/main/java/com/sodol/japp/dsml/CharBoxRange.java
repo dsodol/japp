@@ -21,7 +21,6 @@ public class CharBoxRange {
             TextRun.CharBox c = end;
             end = start;
             start = c;
-            chains.exchangeBandA();
         }
 
         buildBlocksInBetween();
