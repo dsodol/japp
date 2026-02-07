@@ -557,4 +557,32 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
         return ((StructuralBlock) parent).buildBlocksInBetweenAndFindLastCharBox(this.indexInParentsChildren + 1, endSoftPar, target, lastCharBox);
     }
+
+    @Override
+    public boolean checkIntegrity(VerificationContext ctx) {
+        boolean ok = true;
+
+        for (int i = 0; i < children.size(); i++) {
+            BlockWithOwnHeight child = children.get(i);
+
+            if (child.parent != this) {
+                log.error("checkIntegrity: child.parent != this. Child: {} #{}, Parent: {} #{}",
+                    child.getClass().getSimpleName(), child.getId(),
+                    this.getClass().getSimpleName(), this.getId());
+                ok = false;
+            }
+
+            if (child.indexInParentsChildren != i) {
+                log.error("checkIntegrity: indexInParentsChildren mismatch. Child: {} #{}, expected: {}, actual: {}",
+                    child.getClass().getSimpleName(), child.getId(), i, child.indexInParentsChildren);
+                ok = false;
+            }
+
+            if (!child.checkIntegrity(ctx)) {
+                ok = false;
+            }
+        }
+
+        return ok;
+    }
 }

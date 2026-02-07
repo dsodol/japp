@@ -718,4 +718,21 @@ public class Document extends StructuredSemanticBlock {
     public void setFocusedSoftPar(SoftPar focusedSoftPar) {
         this.focusedSoftPar = focusedSoftPar;
     }
+
+    @Override
+    public boolean checkIntegrity(VerificationContext ctx) {
+        try {
+            boolean ok = super.checkIntegrity(ctx);
+
+            if (focusedSoftPar != null && !ctx.focusedSoftParFound) {
+                log.error("checkIntegrity: focusedSoftPar is set but was not found in the tree");
+                ok = false;
+            }
+
+            return ok;
+        } catch (Exception e) {
+            log.error("checkIntegrity: exception during tree walk", e);
+            return false;
+        }
+    }
 }

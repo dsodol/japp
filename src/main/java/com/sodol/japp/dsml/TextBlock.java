@@ -325,4 +325,12 @@ public class TextBlock {
     public TextStyle getTextStyle() {
         return textStyle;
     }
+
+    /**
+     * Checks structural integrity of this block and its descendants.
+     * Returns true if OK, false if any problems found. Logs errors.
+     */
+    public boolean checkIntegrity(VerificationContext ctx) {
+        return true;
+    }
 }

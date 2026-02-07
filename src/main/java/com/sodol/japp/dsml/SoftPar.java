@@ -1118,5 +1118,50 @@ public class SoftPar extends BlockWithOwnHeight {
         }
         return this.lastCharBox.prev;
     }
-    
+
+    @Override
+    public boolean checkIntegrity(VerificationContext ctx) {
+        boolean ok = true;
+
+        boolean caretBoxFound = false;
+        boolean selectionStartFound = false;
+        boolean selectionEndFound = false;
+
+        CharBoxRange selRange = document.selectionRange;
+        TextRun.CharBox selStart = (selRange != null) ? selRange.getStart() : null;
+        TextRun.CharBox selEnd = (selRange != null) ? selRange.getEnd() : null;
+
+        // Walk the CharBox chain
+        TextRun.CharBox box = textRuns.first.charBoxes.first;
+        while (box != null) {
+            if (box == caretBox) caretBoxFound = true;
+            if (box == selStart) selectionStartFound = true;
+            if (box == selEnd) selectionEndFound = true;
+
+            if (box == lastCharBox) break;
+            box = box.next;
+        }
+
+        // Check focusedSoftPar
+        if (this == document.focusedSoftPar) {
+            ctx.focusedSoftParFound = true;
+
+            if (caretBox != null && !caretBoxFound) {
+                log.error("checkIntegrity: caretBox not found in SoftPar #{}", getId());
+                ok = false;
+            }
+        }
+
+        // Check selectionRange pointers if they belong to this SoftPar
+        if (selStart != null && selStart.getSoftPar() == this && !selectionStartFound) {
+            log.error("checkIntegrity: selectionRange.start not found in SoftPar #{}", getId());
+            ok = false;
+        }
+        if (selEnd != null && selEnd.getSoftPar() == this && !selectionEndFound) {
+            log.error("checkIntegrity: selectionRange.end not found in SoftPar #{}", getId());
+            ok = false;
+        }
+
+        return ok;
+    }
 }
