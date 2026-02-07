@@ -615,7 +615,7 @@ public class Document extends StructuredSemanticBlock {
         if (anchorSp == caretSp) {
             anchorFirst = anchorSp.isCharBoxBefore(selectionAnchor, caret);
         } else {
-            BlockPairChains chains = new BlockPairChains(anchorSp, caretSp, this);
+            BlockPairChains chains = new BlockPairChains(anchorSp, caretSp);
             StructuralBlock commonAncestor = (StructuralBlock) chains.getCommonAncestor();
             anchorFirst = commonAncestor.isABeforeB(chains);
         }

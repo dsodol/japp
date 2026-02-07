@@ -7,7 +7,7 @@ import java.util.Collections;
  * Given two TextBlocks in the same document, builds their ancestor chains,
  * finds the common ancestor, and provides indexed access to the tails
  * (the diverging portions below the common ancestor).
- *
+ * <p>
  * Chains are stored root-to-leaf. The tails start at tailStart index:
  * tailA[0] and tailB[0] are the direct children of the common ancestor
  * leading to blocks A and B respectively.
@@ -15,11 +15,11 @@ import java.util.Collections;
 public class BlockPairChains {
 
     private final BlockWithOwnHeight commonAncestor;
-    private final ArrayList<TextBlock> chainA;
-    private final ArrayList<TextBlock> chainB;
+    private ArrayList<TextBlock> chainA;
+    private ArrayList<TextBlock> chainB;
     private final int tailStart;
 
-    public BlockPairChains(TextBlock a, TextBlock b, Document document) {
+    public BlockPairChains(TextBlock a, TextBlock b) {
         chainA = buildChain(a);
         chainB = buildChain(b);
 
@@ -50,6 +50,12 @@ public class BlockPairChains {
 
     public int getTailBSize() {
         return chainB.size() - tailStart;
+    }
+
+    public void exchangeBandA() {
+        ArrayList<TextBlock> temp = chainA;
+        chainA = chainB;
+        chainB = temp;
     }
 
     private static ArrayList<TextBlock> buildChain(TextBlock block) {
