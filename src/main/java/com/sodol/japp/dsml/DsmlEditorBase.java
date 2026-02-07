@@ -169,7 +169,7 @@ public class DsmlEditorBase extends DS_Canvas {
         copyItem.setText("Copy\tCtrl+C");
 
         genericContextMenu.addListener(SWT.Show, e -> {
-            copyItem.setEnabled(document != null && document.selectionStart != null);
+            copyItem.setEnabled(document != null && document.selectionRange != null);
         });
 
         copyItem.addListener(SWT.Selection, e -> copySelectionToClipboard());
@@ -267,6 +267,7 @@ public class DsmlEditorBase extends DS_Canvas {
 
         if (document.focusedSoftPar != null) {
             document.selectionAnchor = document.focusedSoftPar.caretBox;
+            log.trace("selectionAnchor: {}", document.selectionAnchor);
             this.isMouseSelectionMode = true;
         }
     }
@@ -317,7 +318,7 @@ public class DsmlEditorBase extends DS_Canvas {
         document.selectionAnchor = start;
 
         document.updateSelection();
-        
+
         resetCaretBlink();
         redraw();
     }

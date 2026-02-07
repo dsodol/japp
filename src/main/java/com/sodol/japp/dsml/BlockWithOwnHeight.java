@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.util.ArrayList;
 
 public class BlockWithOwnHeight extends TextBlock {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -324,6 +325,10 @@ public class BlockWithOwnHeight extends TextBlock {
         deleteItem.addListener(SWT.Selection, event -> {
             ((StructuralBlock) getParent()).removeChild(this, true);
         });
+    }
+
+    public TextRun.CharBox buildBlocksInBetweenAndFindLastCharBox(int childIndex, SoftPar endSoftPar, ArrayList<BlockWithOwnHeight> target, TextRun.CharBox lastCharBox) {
+        return null;
     }
 
 }

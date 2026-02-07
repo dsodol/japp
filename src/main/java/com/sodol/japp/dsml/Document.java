@@ -49,10 +49,9 @@ public class Document extends StructuredSemanticBlock {
     // selection is empty: when the caret box == selectionAnchor
     // in selection mode == selectionAnchor!=null
     protected TextRun.CharBox selectionAnchor;
-    protected TextRun.CharBox selectionStart;
-    protected TextRun.CharBox selectionEnd;
+    //protected TextRun.CharBox selectionStart;
+    //protected TextRun.CharBox selectionEnd;
 
-    // not always valid, use with caution
     protected CharBoxRange selectionRange;
 
     private final ArrayList<BlockWithOwnHeight> markedBlocks = new ArrayList<>();
@@ -596,6 +595,8 @@ public class Document extends StructuredSemanticBlock {
 
     public void updateSelection() {
 
+        log.trace("selectionAnchor: {}", selectionAnchor);
+
         if (focusedSoftPar == null) {
             return;
         }
@@ -620,6 +621,8 @@ public class Document extends StructuredSemanticBlock {
             document.selectionRange = new CharBoxRange(selectionAnchor, caret);
         }
 
+        log.trace("{}", document.selectionRange);
+
         document.selectionRange.markSelectionForBlocksInBetween(true);
     }
 
@@ -629,35 +632,35 @@ public class Document extends StructuredSemanticBlock {
             document.selectionRange.markSelectionForBlocksInBetween(false);
         }
 
-        selectionAnchor = null;
-        selectionStart = null;
-        selectionEnd = null;
+        //selectionAnchor = null;
         document.selectionRange = null;
     }
 
     // ── Style toggle ──────────────────────────────────────────────────
 
     public boolean toggleStyleOnSelection(CTS_Field_Enum field) {
-        if (selectionStart == null || selectionEnd == null) {
+        if (selectionRange == null) {
             return false;
         }
 
-        SoftPar startSp = selectionStart.getTextRun().getParent();
-        SoftPar endSp = selectionEnd.getTextRun().getParent();
+        SoftPar startSp = selectionRange.getStart().getTextRun().getParent();
+        SoftPar endSp = selectionRange.getEnd().getTextRun().getParent();
         if (startSp != endSp) {
             return false;  // multi-SoftPar not supported yet
         }
 
-        boolean isCaretBoxAtSelStart = focusedSoftPar.caretBox == selectionStart;
+        boolean isCaretBoxAtSelStart = focusedSoftPar.caretBox == selectionRange.getStart();
 
-        SoftPar.StyleToggleResult result = startSp.toggleBooleanStyle(field, selectionStart, selectionEnd);
-        selectionStart = result.newSelStart();
-        selectionEnd = result.newSelEnd();
+        SoftPar.StyleToggleResult result = startSp.toggleBooleanStyle(field, selectionRange.getStart(), selectionRange.getEnd());
+/*
+        selectionRange.start = result.newSelStart();
+        selectionRange.end = result.newSelEnd();
+*/
 
         if (isCaretBoxAtSelStart) {
-            focusedSoftPar.caretBox = selectionStart;
+            focusedSoftPar.caretBox = selectionRange.getStart();
         } else {
-            focusedSoftPar.caretBox = selectionEnd.next;
+            focusedSoftPar.caretBox = selectionRange.getEnd().next;
         }
 
         calcDimensions();
@@ -669,7 +672,7 @@ public class Document extends StructuredSemanticBlock {
     // ── Copy ───────────────────────────────────────────────────────
 
     public String getSelectedText() {
-        if (selectionStart == null || selectionEnd == null) {
+        if (selectionRange == null) {
             return "";
         }
         StringBuilder sb = new StringBuilder();

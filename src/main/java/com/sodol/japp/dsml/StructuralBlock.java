@@ -530,4 +530,31 @@ public class StructuralBlock extends BlockWithOwnHeight {
             child.toHtml(sb, depth + 1, indentSize);
         }
     }
+
+    @Override
+    public TextRun.CharBox buildBlocksInBetweenAndFindLastCharBox(int childIndex, SoftPar endSoftPar, ArrayList<BlockWithOwnHeight> target, TextRun.CharBox lastCharBox) {
+        for (int i = childIndex; i < children.size(); i++) {
+
+            BlockWithOwnHeight child = children.get(i);
+
+            if (child == endSoftPar) {
+                return lastCharBox;
+            }
+
+            lastCharBox = child.buildBlocksInBetweenAndFindLastCharBox(0, endSoftPar, target, lastCharBox);
+
+            if (child.isAncestorOf(endSoftPar)) {
+                return lastCharBox;
+            }
+
+            target.add(child);
+
+        }
+
+        if (childIndex == 0) {
+            return lastCharBox;
+        }
+
+        return ((StructuralBlock) parent).buildBlocksInBetweenAndFindLastCharBox(this.indexInParentsChildren + 1, endSoftPar, target, lastCharBox);
+    }
 }

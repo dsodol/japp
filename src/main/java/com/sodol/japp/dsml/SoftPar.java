@@ -419,7 +419,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
             for (int i = 0; i < line.size(); i++) {
                 TextRun.CharBox charBox = line.get(i);
-                if (charBox == document.selectionStart && document.selectionEnd != null) {
+                if (document.selectionRange != null && charBox == document.selectionRange.getStart()) {
                     isBoxInSelection = true;
                 }
                 boolean drawBackground = false;
@@ -435,7 +435,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
                 charBox.render(surface, renderClientArea.getLeft() + charBox.x, y + line.y, color, drawBackground, bgColor);
 
-                if (charBox == document.selectionEnd) {
+                if (document.selectionRange != null && charBox == document.selectionRange.getEnd()) {
                     isBoxInSelection = false;
                 }
 
@@ -971,11 +971,11 @@ public class SoftPar extends BlockWithOwnHeight {
         }
 
         if (hasStart && hasEnd) {
-            getPlainTextRange(sb, document.selectionStart, document.selectionEnd);
+            getPlainTextRange(sb, document.selectionRange.getStart(), document.selectionRange.getEnd());
         } else if (hasStart) {
-            getPlainTextRange(sb, document.selectionStart, lastCharBox);
+            getPlainTextRange(sb, document.selectionRange.getStart(), lastCharBox);
         } else if (hasEnd) {
-            getPlainTextRange(sb, textRuns.first.charBoxes.first, document.selectionEnd);
+            getPlainTextRange(sb, textRuns.first.charBoxes.first, document.selectionRange.getEnd());
         }
     }
 
@@ -1110,4 +1110,13 @@ public class SoftPar extends BlockWithOwnHeight {
         eol.reconnectBounds();
         getDocument().markContentChanged();
     }
+
+    @Override
+    public TextRun.CharBox buildBlocksInBetweenAndFindLastCharBox(int childIndex, SoftPar endSoftPar, ArrayList<BlockWithOwnHeight> target, TextRun.CharBox lastCharBox) {
+        if (isEmpty()) {
+            return lastCharBox;
+        }
+        return this.lastCharBox.prev;
+    }
+    
 }

@@ -4,98 +4,87 @@ import java.util.ArrayList;
 
 public class CharBoxRange {
 
-    // start is always less or equals end
+    // start is always before nextAfterEnd in document order
     protected TextRun.CharBox start;
-    protected TextRun.CharBox end;
+    protected TextRun.CharBox end;          // Last CharBox in selection (null if empty)
+    protected TextRun.CharBox nextAfterEnd; // The caret position (excluded from selection)
 
     protected BlockPairChains chains;
     protected StructuralBlock commonAncestor;
 
     protected ArrayList<BlockWithOwnHeight> blocksInBetween;
 
-    public CharBoxRange(TextRun.CharBox a, TextRun.CharBox b) {
-        start = a;
-        end = b;
+    public CharBoxRange(TextRun.CharBox anchor, TextRun.CharBox caret) {
+        blocksInBetween = new ArrayList<>();
 
-        if (!isProperOrder()) {
-            TextRun.CharBox c = end;
-            end = start;
-            start = c;
+        // Empty selection check
+        if (anchor == caret) {
+            start = anchor;
+            end = null;
+            nextAfterEnd = caret;
+            return;
         }
 
-        buildBlocksInBetween();
+        // Determine order
+        if (isAnchorBeforeCaret(anchor, caret)) {
+            start = anchor;
+            nextAfterEnd = caret;
+        } else {
+            start = caret;
+            nextAfterEnd = anchor;
+        }
+
+        buildBlocksInBetweenAndSetEnd();
+    }
+
+    public boolean isEmpty() {
+        return end == null;
     }
 
     public boolean isSame(TextRun.CharBox a, TextRun.CharBox b) {
-        if (a == start && b == end) {
+        if (a == start && b == nextAfterEnd) {
             return true;
         }
-        if (b == start && a == end) {
+        if (b == start && a == nextAfterEnd) {
             return true;
         }
-
         return false;
     }
 
-    protected void buildBlocksInBetween() {
-        blocksInBetween = new ArrayList<>();
+    protected boolean isAnchorBeforeCaret(TextRun.CharBox anchor, TextRun.CharBox caret) {
+        if (anchor.getSoftPar() == caret.getSoftPar()) {
+            return anchor.getSoftPar().isCharBoxBefore(anchor, caret);
+        } else {
+            chains = new BlockPairChains(anchor.getSoftPar(), caret.getSoftPar());
+            commonAncestor = (StructuralBlock) chains.getCommonAncestor();
+            return chains.isABeforeB();
+        }
+    }
 
+    protected void buildBlocksInBetweenAndSetEnd() {
         SoftPar startSoftPar = start.getSoftPar();
-        SoftPar endSoftPar = end.getSoftPar();
+        SoftPar endSoftPar = nextAfterEnd.getSoftPar();
 
-        if (startSoftPar == endSoftPar) return;
+        if (startSoftPar == endSoftPar) {
+            // Same SoftPar: end is simply prev of nextAfterEnd
+            end = nextAfterEnd.prev;
+            return;
+        }
 
+        // Different SoftPars: use polymorphic method
         StructuralBlock parent = (StructuralBlock) startSoftPar.parent;
         int childIndex = startSoftPar.indexInParentsChildren + 1;
 
-        walk(parent, childIndex, endSoftPar);
-    }
+        TextRun.CharBox lastCharBox = parent.buildBlocksInBetweenAndFindLastCharBox(
+                childIndex, endSoftPar, blocksInBetween, null);
 
-    private void walk(StructuralBlock parent, int childIndex, SoftPar endSoftPar) {
-        while (parent != null) {
-            if (childIndex >= parent.getChildren().size()) {
-                childIndex = parent.indexInParentsChildren + 1;
-                parent = (parent.parent instanceof StructuralBlock sb) ? sb : null;
-                continue;
-            }
-
-            BlockWithOwnHeight child = parent.getChildren().get(childIndex);
-
-            if (child == endSoftPar) {
-                return;
-            }
-
-            if (child.isAncestorOf(endSoftPar)) {
-                parent = (StructuralBlock) child;
-                childIndex = 0;
-                continue;
-            }
-
-            addSubtree(child);
-            childIndex++;
-        }
-    }
-
-    private void addSubtree(BlockWithOwnHeight block) {
-        blocksInBetween.add(block);
-        if (block instanceof StructuralBlock sb) {
-            for (BlockWithOwnHeight child : sb.getChildren()) {
-                addSubtree(child);
-            }
-        }
-    }
-
-    protected boolean isProperOrder() {
-        if (start.getSoftPar() == end.getSoftPar()) {
-            boolean result = start.getSoftPar().isCharBoxBefore(start, end);
-            return result;
+        // If nextAfterEnd is at start of endSoftPar, end is in previous block
+        // If nextAfterEnd is mid-SoftPar, end is nextAfterEnd.prev in endSoftPar
+        if (nextAfterEnd.prev != null && nextAfterEnd.prev.getSoftPar() == endSoftPar) {
+            end = nextAfterEnd.prev;
         } else {
-            chains = new BlockPairChains(start.getSoftPar(), end.getSoftPar());
-            commonAncestor = (StructuralBlock) chains.getCommonAncestor();
-            boolean result = chains.isABeforeB();
-            return result;
+            end = lastCharBox;
         }
-
     }
 
     public TextRun.CharBox getStart() {
@@ -104,6 +93,10 @@ public class CharBoxRange {
 
     public TextRun.CharBox getEnd() {
         return end;
+    }
+
+    public TextRun.CharBox getNextAfterEnd() {
+        return nextAfterEnd;
     }
 
     public StructuralBlock getCommonAncestor() {
@@ -123,5 +116,15 @@ public class CharBoxRange {
             BlockWithOwnHeight block = blocksInBetween.get(i);
             block.inSelection = inSelection;
         }
+    }
+
+    @Override
+    public String toString() {
+        return "CharBoxRange{" +
+                "start=" + start +
+                ", end=" + end +
+                ", nextAfterEnd=" + nextAfterEnd +
+                ", blocksInBetween.size=" + blocksInBetween.size() +
+                '}';
     }
 }
