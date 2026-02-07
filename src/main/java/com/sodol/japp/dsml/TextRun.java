@@ -188,19 +188,13 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         // note it is mutable: depends on the next char due to kerning
         protected int width;
 
-        //protected int charIndex;
+        protected int indexInSoftPar;
 
         protected CharBox prev;
         protected CharBox next;
 
-        //protected int physicalLineIndex;
-        //protected int absoluteX;
-        //protected int absoluteY;
         protected SoftPar.PhysicalLine physicalLine;
         protected int yOffset;
-        //protected int backgroundColor = -1;
-
-        //final IFontRef fontRef;
 
         public CharBox(char ch) {
             //this.subTextRun = subTextRun;
@@ -237,7 +231,7 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         public void render(IDrawingSurface canvas, int x, int y, int color, boolean drawBackground, int bgColor) {
             int drawY = y + yOffset;
             if (drawBackground) {
-                canvas.fillRect(x, drawY, width, fontRef.getCellHeight(), bgColor);
+                canvas.fillRect(x, drawY, width + 1, fontRef.getCellHeight(), bgColor);
             }
             canvas.drawChar(x, drawY, ch, color, fontRef);
         }

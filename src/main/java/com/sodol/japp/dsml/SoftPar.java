@@ -60,7 +60,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
         protected int ascent;
 
-        boolean inSelection;
+        //boolean inSelection;
 
         public PhysicalLine(TextRun.CharBox first, TextRun.CharBox last, int len) {
             super(len);
@@ -91,17 +91,22 @@ public class SoftPar extends BlockWithOwnHeight {
             }
         }
 
-        public void complete() {
+        public int complete(int startIndexInSoftPar) {
+
+            int indexInSoftPar = startIndexInSoftPar;
 
             TextRun.CharBox charBox = get(0);
             processBoxOnComplete(null, charBox);
+            charBox.indexInSoftPar = indexInSoftPar++;
 
             for (int i = 1; i < size(); i++) {
                 charBox = get(i);
                 TextRun.CharBox prevCharBox = charBox.prev;
                 processBoxOnComplete(prevCharBox, charBox);
+                charBox.indexInSoftPar = indexInSoftPar++;
             }
 
+            return indexInSoftPar;
         }
 
         public TextRun.CharBox findCharBoxByDocX(int docX) {
@@ -363,13 +368,14 @@ public class SoftPar extends BlockWithOwnHeight {
 
         int lineAbsoluteX = clientArea.getLeft();
         int lineY = 0;
+        int indexInSoftPar = 0;
         for (int i = 0; i < physicalLines.size(); i++) {
             PhysicalLine line = physicalLines.get(i);
             line.y = lineY;
             line.absoluteX = lineAbsoluteX;
             line.index = i;
 
-            line.complete();
+            indexInSoftPar = line.complete(indexInSoftPar);
 
             lineY += line.height;
             clientArea.actualHeight += line.height;
@@ -383,7 +389,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
         PhysicalLine lastLine = physicalLines.get(physicalLines.size() - 1);
         lastCharBox.physicalLine = lastLine;
-
+        lastCharBox.indexInSoftPar = indexInSoftPar;
     }
 
     @Override
@@ -397,15 +403,15 @@ public class SoftPar extends BlockWithOwnHeight {
 
         int y = renderClientArea.getTop();
 
+        boolean isBoxInSelection = false;
+
         for (PhysicalLine line : physicalLines) {
 
             //int x = renderClientArea.getLeft();
 
-            boolean isBoxInSelection = false;
-
-            if (line.inSelection) {
-                isBoxInSelection = true;
-            }
+            //if (line.inSelection) {
+            //    isBoxInSelection = true;
+            //}
 
             if (this.inSelection) {
                 isBoxInSelection = true;
@@ -416,10 +422,6 @@ public class SoftPar extends BlockWithOwnHeight {
                 if (charBox == document.selectionStart && document.selectionEnd != null) {
                     isBoxInSelection = true;
                 }
-                if (charBox == document.selectionEnd) {
-                    isBoxInSelection = false;
-                }
-
                 boolean drawBackground = false;
                 int bgColor = 0;
                 int color = textStyle.color();
@@ -432,6 +434,10 @@ public class SoftPar extends BlockWithOwnHeight {
 
 
                 charBox.render(surface, renderClientArea.getLeft() + charBox.x, y + line.y, color, drawBackground, bgColor);
+
+                if (charBox == document.selectionEnd) {
+                    isBoxInSelection = false;
+                }
 
                 //x += charBox.width;
             }
@@ -571,7 +577,6 @@ public class SoftPar extends BlockWithOwnHeight {
         }
 
         boolean shift = (event.stateMask & SWT.SHIFT) != 0;
-        TextRun.CharBox anchor = shift ? document.getSelectionAnchor() : null;
 
         if (!shift) {
             document.clearSelection();
@@ -587,7 +592,7 @@ public class SoftPar extends BlockWithOwnHeight {
         }
 
         if (shift) {
-            document.updateSelection(anchor, document.focusedSoftPar.caretBox);
+            document.updateSelection();
         }
 
         return false;
@@ -820,6 +825,7 @@ public class SoftPar extends BlockWithOwnHeight {
      * <p>Splits TextRuns at selection boundaries as needed. Returns updated CharBox references
      * since splits recreate CharBoxes.
      */
+/*
     public StyleToggleResult toggleBooleanStyle(CTS_Field_Enum field,
                                                 TextRun.CharBox selStart, TextRun.CharBox selEnd) {
 
@@ -837,6 +843,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
         // Step 2: Split at selEnd first (if selEnd is not at a TextRun boundary)
         TextRun endRun = selEnd.getTextRun();
+
         if (selEnd != endRun.charBoxes.first) {
             TextRun afterRun = splitTextRunAt(endRun, selEnd);
             selEnd = afterRun.charBoxes.first;
@@ -865,6 +872,32 @@ public class SoftPar extends BlockWithOwnHeight {
         getDocument().markContentChanged();
         return new StyleToggleResult(selStart, selEnd);
     }
+*/
+    public StyleToggleResult toggleBooleanStyle(CTS_Field_Enum field,
+                                                TextRun.CharBox selStart, TextRun.CharBox selEnd) {
+
+        // Step 2: Split at selEnd first (if selEnd is not at a TextRun boundary)
+        TextRun lastRun = selEnd.getTextRun();
+
+        if (selEnd != lastRun.charBoxes.last) {
+            TextRun afterLastRun = splitTextRunAt(lastRun, selEnd.next);
+        }
+
+        TextRun firstTextRun = selStart.getTextRun();
+        boolean selStartAtTextRunStart = firstTextRun.charBoxes.first == selStart;
+
+        if (!selStartAtTextRunStart) {
+            TextRun afterFirstRun = splitTextRunAt(firstTextRun, selStart);
+            selStart = afterFirstRun.charBoxes.first;
+            if (firstTextRun == lastRun) {
+                selEnd = afterFirstRun.charBoxes.last;
+            }
+        }
+
+        getDocument().markContentChanged();
+        return new StyleToggleResult(selStart, selEnd);
+    }
+
 
     // ── Word lookup ─────────────────────────────────────────────────
 
@@ -892,10 +925,7 @@ public class SoftPar extends BlockWithOwnHeight {
     // ── Selection ──────────────────────────────────────────────────
 
     boolean isCharBoxBefore(TextRun.CharBox a, TextRun.CharBox b) {
-        if (a.physicalLine.index != b.physicalLine.index) {
-            return a.physicalLine.index < b.physicalLine.index;
-        }
-        return a.x < b.x;
+        return a.indexInSoftPar < b.indexInSoftPar;
     }
 
     // ── HTML generation ──────────────────────────────────────────────

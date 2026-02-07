@@ -45,7 +45,10 @@ public class Document extends StructuredSemanticBlock {
     protected boolean showEols = true;
     protected boolean showTextRuns;
 
-
+    // we need selection anchor because it is possible that we are in selection mode but
+    // selection is empty: when the caret box == selectionAnchor
+    // in selection mode == selectionAnchor!=null
+    protected TextRun.CharBox selectionAnchor;
     protected TextRun.CharBox selectionStart;
     protected TextRun.CharBox selectionEnd;
 
@@ -335,7 +338,7 @@ public class Document extends StructuredSemanticBlock {
 
     private void handleCtrlHome(Event event) {
         boolean shift = (event.stateMask & SWT.SHIFT) != 0;
-        TextRun.CharBox anchor = shift ? getSelectionAnchor() : null;
+        //TextRun.CharBox anchor = shift ? selectionAnchor : null;
 
         if (!shift) {
             clearSelection();
@@ -344,13 +347,13 @@ public class Document extends StructuredSemanticBlock {
         onFocusReceived();
 
         if (shift && focusedSoftPar != null) {
-            updateSelection(anchor, focusedSoftPar.caretBox);
+            updateSelection();
         }
     }
 
     private void handleCtrlEnd(Event event) {
         boolean shift = (event.stateMask & SWT.SHIFT) != 0;
-        TextRun.CharBox anchor = shift ? getSelectionAnchor() : null;
+        //TextRun.CharBox anchor = shift ? getSelectionAnchor() : null;
 
         if (!shift) {
             clearSelection();
@@ -359,7 +362,7 @@ public class Document extends StructuredSemanticBlock {
         onFocusReceivedFromDown(-1);
 
         if (shift && focusedSoftPar != null) {
-            updateSelection(anchor, focusedSoftPar.caretBox);
+            updateSelection();
         }
     }
 
@@ -578,6 +581,7 @@ public class Document extends StructuredSemanticBlock {
 
     // ── Selection ──────────────────────────────────────────────────
 
+/*
     public TextRun.CharBox getSelectionAnchor() {
         if (selectionStart == null) {
             return focusedSoftPar.caretBox;
@@ -585,19 +589,31 @@ public class Document extends StructuredSemanticBlock {
         TextRun.CharBox caret = focusedSoftPar.caretBox;
         return (caret == selectionEnd) ? selectionStart : selectionEnd;
     }
+*/
 
-    public void updateSelection(TextRun.CharBox anchor, TextRun.CharBox caret) {
-        if (anchor == caret) {
+    public void updateSelection() {
+
+        if (focusedSoftPar == null) {
+            return;
+        }
+
+        if (selectionAnchor == null) {
+            return;
+        }
+
+        TextRun.CharBox caret = focusedSoftPar.caretBox;
+
+        if (selectionAnchor == caret) {
             clearSelection();
             return;
         }
 
-        SoftPar anchorSp = (SoftPar) anchor.getTextRun().parent;
+        SoftPar anchorSp = (SoftPar) selectionAnchor.getTextRun().parent;
         SoftPar caretSp = (SoftPar) caret.getTextRun().parent;
 
         boolean anchorFirst;
         if (anchorSp == caretSp) {
-            anchorFirst = anchorSp.isCharBoxBefore(anchor, caret);
+            anchorFirst = anchorSp.isCharBoxBefore(selectionAnchor, caret);
         } else {
             BlockPairChains chains = new BlockPairChains(anchorSp, caretSp, this);
             StructuralBlock commonAncestor = (StructuralBlock) chains.getCommonAncestor();
@@ -605,11 +621,11 @@ public class Document extends StructuredSemanticBlock {
         }
 
         if (anchorFirst) {
-            selectionStart = anchor;
-            selectionEnd = caret;
+            selectionStart = selectionAnchor;
+            selectionEnd = caret.prev;
         } else {
             selectionStart = caret;
-            selectionEnd = anchor;
+            selectionEnd = selectionAnchor.prev;
         }
 
         markSelection();
@@ -617,6 +633,7 @@ public class Document extends StructuredSemanticBlock {
 
     public void clearSelection() {
         clearSelectionMarks();
+        selectionAnchor = null;
         selectionStart = null;
         selectionEnd = null;
     }
@@ -628,14 +645,15 @@ public class Document extends StructuredSemanticBlock {
             block.containsSelectionStart = false;
             block.containsSelectionEnd = false;
         }
-        for (int i = 0; i < markedLines.size(); i++) {
-            markedLines.get(i).inSelection = false;
-        }
+        //for (int i = 0; i < markedLines.size(); i++) {
+        //    markedLines.get(i).inSelection = false;
+        //}
         markedBlocks.clear();
         markedLines.clear();
     }
 
     private void markSelection() {
+/*
         clearSelectionMarks();
 
         if (selectionStart == null || selectionEnd == null) {
@@ -692,6 +710,7 @@ public class Document extends StructuredSemanticBlock {
         // Physical lines in boundary SoftPars
         markLinesAfterStart(startSp);
         markLinesBeforeEnd(endSp);
+*/
     }
 
     private void markChainContainsSelectionStart(BlockWithOwnHeight block) {
@@ -727,6 +746,7 @@ public class Document extends StructuredSemanticBlock {
     }
 
     private void markLinesInSameSoftPar(SoftPar sp) {
+/*
         int startLineIndex = selectionStart.physicalLine.index;
         int endLineIndex = selectionEnd.physicalLine.index;
 
@@ -739,24 +759,29 @@ public class Document extends StructuredSemanticBlock {
             line.inSelection = true;
             markedLines.add(line);
         }
+*/
     }
 
     private void markLinesAfterStart(SoftPar sp) {
+/*
         int startLineIndex = selectionStart.physicalLine.index;
         for (int i = startLineIndex + 1; i < sp.physicalLines.size(); i++) {
             SoftPar.PhysicalLine line = sp.physicalLines.get(i);
             line.inSelection = true;
             markedLines.add(line);
         }
+*/
     }
 
     private void markLinesBeforeEnd(SoftPar sp) {
+/*
         int endLineIndex = selectionEnd.physicalLine.index;
         for (int i = 0; i <= endLineIndex; i++) {
             SoftPar.PhysicalLine line = sp.physicalLines.get(i);
             line.inSelection = true;
             markedLines.add(line);
         }
+*/
     }
 
     public void selectRange(TextRun.CharBox start, TextRun.CharBox end) {
@@ -778,11 +803,22 @@ public class Document extends StructuredSemanticBlock {
             return false;  // multi-SoftPar not supported yet
         }
 
+        boolean isCaretBoxAtSelStart = focusedSoftPar.caretBox == selectionStart;
+
         SoftPar.StyleToggleResult result = startSp.toggleBooleanStyle(field, selectionStart, selectionEnd);
         selectionStart = result.newSelStart();
         selectionEnd = result.newSelEnd();
 
+        if (isCaretBoxAtSelStart) {
+            focusedSoftPar.caretBox = selectionStart;
+        } else {
+            focusedSoftPar.caretBox = selectionEnd.next;
+        }
+
         calcDimensions();
+
+        markSelection();
+
         checkAndFireContentChanged();
         return true;
     }

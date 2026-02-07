@@ -89,11 +89,6 @@ public class DsmlEditorBase extends DS_Canvas {
     protected boolean isCaretBlinkEnabled = false;
 
     /**
-     * Anchor CharBox for mouse drag selection. Set on mouseDown, cleared on mouseUp.
-     */
-    private TextRun.CharBox mouseSelectionAnchor;
-
-    /**
      * Whether the auto-scroll timer is currently running.
      */
     private boolean autoScrollActive = false;
@@ -113,6 +108,8 @@ public class DsmlEditorBase extends DS_Canvas {
      * Generic context menu (Copy etc.) — shown on right-click outside block title bars.
      */
     private Menu genericContextMenu;
+
+    private boolean isMouseSelectionMode;
 
     public DsmlEditorBase(Composite parent, FontStyle defaultFont) {
         super(parent, SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);
@@ -224,7 +221,10 @@ public class DsmlEditorBase extends DS_Canvas {
      */
     public void setDocument(Document document) {
         this.document = document;
-        document.setOnContentChanged(() -> { calcDimensions(); redraw(); });
+        document.setOnContentChanged(() -> {
+            calcDimensions();
+            redraw();
+        });
         //this.scrollX = 0;
         //this.scrollY = 0;
         calcDimensions();
@@ -248,7 +248,6 @@ public class DsmlEditorBase extends DS_Canvas {
 
         MouseInputData data = getDocMouseCoords();
         if (data == null) {
-            mouseSelectionAnchor = null;
             return;
         }
 
@@ -264,16 +263,16 @@ public class DsmlEditorBase extends DS_Canvas {
 
         document.clearSelection();
 
-
         moveCaretToNearestCharBox(data.mouseX, data.mouseY);
 
         if (document.focusedSoftPar != null) {
-            mouseSelectionAnchor = document.focusedSoftPar.caretBox;
+            document.selectionAnchor = document.focusedSoftPar.caretBox;
+            this.isMouseSelectionMode = true;
         }
     }
 
     private void onMouseMove(Event e) {
-        if (document == null || mouseSelectionAnchor == null) return;
+        if (document == null || !this.isMouseSelectionMode) return;
 
         MouseInputData data = getDocMouseCoords();
         if (data == null) {
@@ -288,13 +287,13 @@ public class DsmlEditorBase extends DS_Canvas {
         stopAutoScroll();
 
         moveCaretToNearestCharBox(data.mouseX, data.mouseY);
-        document.updateSelection(mouseSelectionAnchor, document.focusedSoftPar.caretBox);
+        document.updateSelection();
         resetCaretBlink();
     }
 
     private void onMouseUp(Event e) {
         stopAutoScroll();
-        mouseSelectionAnchor = null;
+        this.isMouseSelectionMode = false;
     }
 
     private void onMouseDoubleClick(Event e) {
@@ -327,7 +326,7 @@ public class DsmlEditorBase extends DS_Canvas {
         Runnable scrollRunnable = new Runnable() {
             @Override
             public void run() {
-                if (isDisposed() || !autoScrollActive || mouseSelectionAnchor == null) {
+                if (isDisposed() || !autoScrollActive || !isMouseSelectionMode) {
                     autoScrollActive = false;
                     return;
                 }
@@ -351,7 +350,7 @@ public class DsmlEditorBase extends DS_Canvas {
                 moveCaretToNearestCharBox(docX, docY);
 
                 if (document.focusedSoftPar != null && document.focusedSoftPar.caretBox != null) {
-                    document.updateSelection(mouseSelectionAnchor, document.focusedSoftPar.caretBox);
+                    document.updateSelection();
                 }
 
                 getDisplay().timerExec(AUTO_SCROLL_INTERVAL_MS, this);

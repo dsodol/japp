@@ -128,6 +128,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         textRunsCheckbox.setSelection(false);
         textRunsCheckbox.addListener(SWT.Selection, e -> {
             editor.setFlag(EditorFlag.SHOW_TEXT_RUNS, textRunsCheckbox.getSelection());
+            editor.setFocus();
         });
 
         // Checkbox: highlight character under mouse cursor (right section)

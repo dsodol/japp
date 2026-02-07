@@ -18,5 +18,6 @@ public class DsmlDocument extends Document {
         //new Chapters(this);
         SoftPar softPar = new SoftPar(this);
         softPar.setText("There has to be six of them, OK? Two to paint and four to blow on it to get it dry. On account of the next picture coming down, see. That's because every time this handle here.");
+        //softPar.setText("abc");
     }
 }
