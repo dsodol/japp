@@ -26,6 +26,17 @@ public class CharBoxRange {
         buildBlocksInBetween();
     }
 
+    public boolean isSame(TextRun.CharBox a, TextRun.CharBox b) {
+        if (a == start && b == end) {
+            return true;
+        }
+        if (b == start && a == end) {
+            return true;
+        }
+
+        return false;
+    }
+
     protected void buildBlocksInBetween() {
         blocksInBetween = new ArrayList<>();
 
@@ -85,5 +96,32 @@ public class CharBoxRange {
             return result;
         }
 
+    }
+
+    public TextRun.CharBox getStart() {
+        return start;
+    }
+
+    public TextRun.CharBox getEnd() {
+        return end;
+    }
+
+    public StructuralBlock getCommonAncestor() {
+        return commonAncestor;
+    }
+
+    public BlockPairChains getChains() {
+        return chains;
+    }
+
+    public ArrayList<BlockWithOwnHeight> getBlocksInBetween() {
+        return blocksInBetween;
+    }
+
+    public void markSelectionForBlocksInBetween(boolean inSelection) {
+        for (int i = 0; i < blocksInBetween.size(); i++) {
+            BlockWithOwnHeight block = blocksInBetween.get(i);
+            block.inSelection = inSelection;
+        }
     }
 }

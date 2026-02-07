@@ -312,9 +312,12 @@ public class DsmlEditorBase extends DS_Canvas {
         if (start.ch == ' ') start = start.next;
 
         TextRun.CharBox end = word.lastCharBox().next;
-
-        document.selectRange(start, end);
         sp.caretBox = end;
+
+        document.selectionAnchor = start;
+
+        document.updateSelection();
+        
         resetCaretBlink();
         redraw();
     }

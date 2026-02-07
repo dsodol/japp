@@ -52,6 +52,9 @@ public class Document extends StructuredSemanticBlock {
     protected TextRun.CharBox selectionStart;
     protected TextRun.CharBox selectionEnd;
 
+    // not always valid, use with caution
+    protected CharBoxRange selectionRange;
+
     private final ArrayList<BlockWithOwnHeight> markedBlocks = new ArrayList<>();
     private final ArrayList<SoftPar.PhysicalLine> markedLines = new ArrayList<>();
 
@@ -608,185 +611,28 @@ public class Document extends StructuredSemanticBlock {
             return;
         }
 
-        SoftPar anchorSp = (SoftPar) selectionAnchor.getTextRun().parent;
-        SoftPar caretSp = (SoftPar) caret.getTextRun().parent;
-
-        boolean anchorFirst;
-        if (anchorSp == caretSp) {
-            anchorFirst = anchorSp.isCharBoxBefore(selectionAnchor, caret);
-        } else {
-            BlockPairChains chains = new BlockPairChains(anchorSp, caretSp);
-            anchorFirst = chains.isABeforeB();
+        if (document.selectionRange != null && !document.selectionRange.isSame(selectionAnchor, caret)) {
+            document.selectionRange.markSelectionForBlocksInBetween(false);
+            document.selectionRange = null;
         }
 
-        if (anchorFirst) {
-            selectionStart = selectionAnchor;
-            selectionEnd = caret.prev;
-        } else {
-            selectionStart = caret;
-            selectionEnd = selectionAnchor.prev;
+        if (document.selectionRange == null) {
+            document.selectionRange = new CharBoxRange(selectionAnchor, caret);
         }
 
-        markSelection();
+        document.selectionRange.markSelectionForBlocksInBetween(true);
     }
 
     public void clearSelection() {
-        clearSelectionMarks();
+
+        if (document.selectionRange != null) {
+            document.selectionRange.markSelectionForBlocksInBetween(false);
+        }
+
         selectionAnchor = null;
         selectionStart = null;
         selectionEnd = null;
-    }
-
-    private void clearSelectionMarks() {
-        for (int i = 0; i < markedBlocks.size(); i++) {
-            BlockWithOwnHeight block = markedBlocks.get(i);
-            block.inSelection = false;
-            block.containsSelectionStart = false;
-            block.containsSelectionEnd = false;
-        }
-        //for (int i = 0; i < markedLines.size(); i++) {
-        //    markedLines.get(i).inSelection = false;
-        //}
-        markedBlocks.clear();
-        markedLines.clear();
-    }
-
-    private void markSelection() {
-/*
-        clearSelectionMarks();
-
-        if (selectionStart == null || selectionEnd == null) {
-            return;
-        }
-
-        SoftPar startSp = (SoftPar) selectionStart.getTextRun().parent;
-        SoftPar endSp = (SoftPar) selectionEnd.getTextRun().parent;
-
-        // Mark containsSelectionStart on the chain from startSp up to Document
-        markChainContainsSelectionStart(startSp);
-
-        // Mark containsSelectionEnd on the chain from endSp up to Document
-        markChainContainsSelectionEnd(endSp);
-
-        if (startSp == endSp) {
-            markLinesInSameSoftPar(startSp);
-            return;
-        }
-
-        // Cross-block selection
-        BlockPairChains chains = new BlockPairChains(startSp, endSp, this);
-        StructuralBlock ancestor = (StructuralBlock) chains.getCommonAncestor();
-
-        // Middle: children of common ancestor between the two tails — fully in selection
-        int indexA = ancestor.findChildIndex((BlockWithOwnHeight) chains.getTailA(0));
-        int indexB = ancestor.findChildIndex((BlockWithOwnHeight) chains.getTailB(0));
-        for (int i = indexA + 1; i < indexB; i++) {
-            markSubtreeInSelection(ancestor.getChildren().get(i));
-        }
-
-        // Start tail: at each StructuralBlock level, children AFTER the path element
-        for (int depth = 0; depth < chains.getTailASize() - 1; depth++) {
-            TextBlock tailBlock = chains.getTailA(depth);
-            if (tailBlock instanceof StructuralBlock sb) {
-                int childIndex = sb.findChildIndex((BlockWithOwnHeight) chains.getTailA(depth + 1));
-                for (int i = childIndex + 1; i < sb.getChildren().size(); i++) {
-                    markSubtreeInSelection(sb.getChildren().get(i));
-                }
-            }
-        }
-
-        // End tail: at each StructuralBlock level, children BEFORE the path element
-        for (int depth = 0; depth < chains.getTailBSize() - 1; depth++) {
-            TextBlock tailBlock = chains.getTailB(depth);
-            if (tailBlock instanceof StructuralBlock sb) {
-                int childIndex = sb.findChildIndex((BlockWithOwnHeight) chains.getTailB(depth + 1));
-                for (int i = 0; i < childIndex; i++) {
-                    markSubtreeInSelection(sb.getChildren().get(i));
-                }
-            }
-        }
-
-        // Physical lines in boundary SoftPars
-        markLinesAfterStart(startSp);
-        markLinesBeforeEnd(endSp);
-*/
-    }
-
-    private void markChainContainsSelectionStart(BlockWithOwnHeight block) {
-        TextBlock current = block;
-        while (current != this) {
-            if (current instanceof BlockWithOwnHeight bwoh) {
-                bwoh.containsSelectionStart = true;
-                markedBlocks.add(bwoh);
-            }
-            current = current.parent;
-        }
-    }
-
-    private void markChainContainsSelectionEnd(BlockWithOwnHeight block) {
-        TextBlock current = block;
-        while (current != this) {
-            if (current instanceof BlockWithOwnHeight bwoh) {
-                bwoh.containsSelectionEnd = true;
-                markedBlocks.add(bwoh);
-            }
-            current = current.parent;
-        }
-    }
-
-    private void markSubtreeInSelection(BlockWithOwnHeight block) {
-        block.inSelection = true;
-        markedBlocks.add(block);
-        if (block instanceof StructuralBlock sb) {
-            for (BlockWithOwnHeight child : sb.getChildren()) {
-                markSubtreeInSelection(child);
-            }
-        }
-    }
-
-    private void markLinesInSameSoftPar(SoftPar sp) {
-/*
-        int startLineIndex = selectionStart.physicalLine.index;
-        int endLineIndex = selectionEnd.physicalLine.index;
-
-        if (startLineIndex == endLineIndex) {
-            return;
-        }
-
-        for (int i = startLineIndex + 1; i <= endLineIndex; i++) {
-            SoftPar.PhysicalLine line = sp.physicalLines.get(i);
-            line.inSelection = true;
-            markedLines.add(line);
-        }
-*/
-    }
-
-    private void markLinesAfterStart(SoftPar sp) {
-/*
-        int startLineIndex = selectionStart.physicalLine.index;
-        for (int i = startLineIndex + 1; i < sp.physicalLines.size(); i++) {
-            SoftPar.PhysicalLine line = sp.physicalLines.get(i);
-            line.inSelection = true;
-            markedLines.add(line);
-        }
-*/
-    }
-
-    private void markLinesBeforeEnd(SoftPar sp) {
-/*
-        int endLineIndex = selectionEnd.physicalLine.index;
-        for (int i = 0; i <= endLineIndex; i++) {
-            SoftPar.PhysicalLine line = sp.physicalLines.get(i);
-            line.inSelection = true;
-            markedLines.add(line);
-        }
-*/
-    }
-
-    public void selectRange(TextRun.CharBox start, TextRun.CharBox end) {
-        selectionStart = start;
-        selectionEnd = end;
-        markSelection();
+        document.selectionRange = null;
     }
 
     // ── Style toggle ──────────────────────────────────────────────────
@@ -815,8 +661,6 @@ public class Document extends StructuredSemanticBlock {
         }
 
         calcDimensions();
-
-        markSelection();
 
         checkAndFireContentChanged();
         return true;
