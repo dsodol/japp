@@ -38,17 +38,23 @@ public class StructuralBlock extends BlockWithOwnHeight {
     }
 
     protected BlockWithOwnHeight add(BlockWithOwnHeight child) {
+        child.indexInParentsChildren = children.size();
         children.add(child);
         getDocument().markContentChanged();
         return child;
     }
 
-    protected void insertChildAt(int index, BlockWithOwnHeight child) {
+    protected void insertChildAt(int index, BlockWithOwnHeight child, boolean recalcIndexInParentsChildren) {
         children.add(index, child);
+        if (recalcIndexInParentsChildren) {
+            for (int i = index; i < children.size(); i++) {
+                children.get(i).indexInParentsChildren = i;
+            }
+        }
         getDocument().markContentChanged();
     }
 
-    public void removeChild(BlockWithOwnHeight child) {
+    public void removeChild(BlockWithOwnHeight child, boolean recalcIndexInParentsChildren) {
         Document doc = getDocument();
 
         if (doc.focusedSoftPar != null && child.isAncestorOf(doc.focusedSoftPar)) {
@@ -56,7 +62,13 @@ public class StructuralBlock extends BlockWithOwnHeight {
         }
 
         doc.clearSelection();
+        int removedIndex = child.indexInParentsChildren;
         children.remove(child);
+        if (recalcIndexInParentsChildren) {
+            for (int i = removedIndex; i < children.size(); i++) {
+                children.get(i).indexInParentsChildren = i;
+            }
+        }
         doc.markContentChanged();
     }
 
@@ -94,7 +106,10 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
         int maxChildMinWidth = 0;
 
-        for (TextBlock child : children) {
+        for (int i = 0; i < children.size(); i++) {
+            BlockWithOwnHeight child = children.get(i);
+            child.indexInParentsChildren = i;
+
             child.calcMinWidth();
 
             if (child.minWidth > maxChildMinWidth) {
@@ -119,7 +134,9 @@ public class StructuralBlock extends BlockWithOwnHeight {
             clientArea.actualHeight += insertionBarHeight;
         }
 
-        for (BlockWithOwnHeight child : children) {
+        for (int i = 0; i < children.size(); i++) {
+            BlockWithOwnHeight child = children.get(i);
+            child.indexInParentsChildren = i;
 
             child.outerArea.top = y;
             child.outerArea.left = clientArea.left + contentIndents.left;
@@ -297,26 +314,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
     }
 
     public int findChildIndex(BlockWithOwnHeight targetChild) {
-
-        int y = targetChild.outerArea.getTop() + 1;
-
-        int lo = 0;
-        int hi = children.size() - 1;
-
-        while (lo <= hi) {
-            int mid = (lo + hi) >>> 1;
-            BlockWithOwnHeight child = (BlockWithOwnHeight) children.get(mid);
-
-            if (y < child.outerArea.getTop()) {
-                hi = mid - 1;
-            } else if (y >= child.outerArea.getBottom()) {
-                lo = mid + 1;
-            } else {
-                return mid;
-            }
-        }
-
-        return -1;
+        return targetChild.indexInParentsChildren;
     }
 
     public BlockWithOwnHeight findChildAtY(int y) {
@@ -515,7 +513,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
                 hrItem.setText("Add horizontal rule");
                 hrItem.addListener(SWT.Selection, event -> {
                     HorizontalRule hr = new HorizontalRule(this, false);
-                    insertChildAt(barIndex, hr);
+                    insertChildAt(barIndex, hr, true);
                     getDocument().checkAndFireContentChanged();
                 });
                 menu.setVisible(true);

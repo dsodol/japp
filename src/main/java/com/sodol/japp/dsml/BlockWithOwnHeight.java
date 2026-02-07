@@ -35,6 +35,8 @@ public class BlockWithOwnHeight extends TextBlock {
     protected boolean containsSelectionStart;
     protected boolean containsSelectionEnd;
 
+    protected int indexInParentsChildren;
+
     public BlockWithOwnHeight(TextBlock parent) {
         super(parent);
     }
@@ -320,7 +322,7 @@ public class BlockWithOwnHeight extends TextBlock {
         MenuItem deleteItem = new MenuItem(menu, SWT.PUSH);
         deleteItem.setText("Delete");
         deleteItem.addListener(SWT.Selection, event -> {
-            ((StructuralBlock) getParent()).removeChild(this);
+            ((StructuralBlock) getParent()).removeChild(this, true);
         });
     }
 
