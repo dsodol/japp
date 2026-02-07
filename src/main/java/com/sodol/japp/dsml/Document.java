@@ -595,7 +595,7 @@ public class Document extends StructuredSemanticBlock {
 
     public void updateSelection() {
 
-        log.trace("selectionAnchor: {}", selectionAnchor);
+        //log.trace("selectionAnchor: {}", selectionAnchor);
 
         if (focusedSoftPar == null) {
             return;
@@ -621,7 +621,7 @@ public class Document extends StructuredSemanticBlock {
             document.selectionRange = new CharBoxRange(selectionAnchor, caret);
         }
 
-        log.trace("{}", document.selectionRange);
+        //log.trace("{}", document.selectionRange);
 
         document.selectionRange.markSelectionForBlocksInBetween(true);
     }
