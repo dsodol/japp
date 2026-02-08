@@ -7,13 +7,19 @@ import org.jsoup.nodes.Element;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.sodol.japp.dsml.cascading_text_style.CTS_BgStyleEnum;
+import com.sodol.japp.dsml.cascading_text_style.CTS_SubSuperScriptEnum;
+import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
+
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 public class DSML_Parser {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -48,11 +54,13 @@ public class DSML_Parser {
     protected final DSML_Parser parent;
     protected final TextBlock textBlock;
     protected final Element element;
+    protected final Set<String> seenIds;
 
     public DSML_Parser(DSML_Parser parent, TextBlock textBlock, Element element) {
         this.parent = parent;
         this.textBlock = textBlock;
         this.element = element;
+        this.seenIds = (parent == null) ? new HashSet<>() : parent.seenIds;
     }
 
     public void parse() {
@@ -107,5 +115,172 @@ public class DSML_Parser {
 
     public static Class<? extends TextBlock> getClassForDataClass(String dataClass) {
         return CLASS_MAP.get(dataClass);
+    }
+
+    /**
+     * Resolves an ID from parsed HTML: validates format, checks duplicates, updates generator.
+     */
+    protected String resolveId(String id, Document document) {
+        DsmlIdGenerator gen = document.getDsmlIdGenerator();
+
+        if (id == null || id.isEmpty()) {
+            id = gen.generate();
+            seenIds.add(id);
+            return id;
+        }
+
+        if (seenIds.contains(id)) {
+            return gen.generate();
+        }
+
+        if (!gen.isValidFormat(id)) {
+            return gen.generate();
+        }
+
+        gen.updateMaxIfNeeded(id);
+        seenIds.add(id);
+        return id;
+    }
+
+    /**
+     * Parses style attributes from element and applies to block's cascading text style.
+     */
+    protected void parseStyles(Element element, TextBlock block) {
+        String style = element.attr("style");
+        if (!style.isEmpty()) {
+            CascadingTextStyle cts = ensureCascadingTextStyle(block);
+            parseInlineStyle(style, cts);
+        }
+
+        String bgStyle = element.attr("data-bg-style");
+        if (!bgStyle.isEmpty()) {
+            CascadingTextStyle cts = ensureCascadingTextStyle(block);
+            CTS_BgStyleEnum value = parseBgStyle(bgStyle);
+            if (value != null) {
+                cts.setBgStyle(value);
+            }
+        }
+
+        String script = element.attr("data-script");
+        if (!script.isEmpty()) {
+            CascadingTextStyle cts = ensureCascadingTextStyle(block);
+            CTS_SubSuperScriptEnum value = parseScript(script);
+            if (value != null) {
+                cts.setSubSuperScript(value);
+            }
+        }
+    }
+
+    private CascadingTextStyle ensureCascadingTextStyle(TextBlock block) {
+        if (block.getCascadingTextStyle() == CascadingTextStyle.EMPTY) {
+            CascadingTextStyle cts = new CascadingTextStyle();
+            block.setCascadingTextStyle(cts);
+            return cts;
+        }
+        return block.getCascadingTextStyle();
+    }
+
+    private void parseInlineStyle(String style, CascadingTextStyle cts) {
+        for (String part : style.split(";")) {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty()) continue;
+
+            int colon = trimmed.indexOf(':');
+            if (colon < 0) continue;
+
+            String prop = trimmed.substring(0, colon).trim().toLowerCase();
+            String value = trimmed.substring(colon + 1).trim();
+
+            switch (prop) {
+                case "font-weight" -> {
+                    if ("bold".equalsIgnoreCase(value)) {
+                        cts.getFontStyle().setBold(true);
+                    }
+                }
+                case "font-style" -> {
+                    if ("italic".equalsIgnoreCase(value)) {
+                        cts.getFontStyle().setItalic(true);
+                    }
+                }
+                case "text-decoration" -> {
+                    if ("underline".equalsIgnoreCase(value)) {
+                        cts.getFontStyle().setUnderline(true);
+                    } else if ("line-through".equalsIgnoreCase(value)) {
+                        cts.getFontStyle().setStrike(true);
+                    }
+                }
+                case "color" -> {
+                    Integer color = parseCssColor(value);
+                    if (color != null) {
+                        cts.setColor(color);
+                    }
+                }
+                case "font-size" -> {
+                    Integer size = parseFontSize(value);
+                    if (size != null) {
+                        cts.getFontStyle().setSize(size);
+                    }
+                }
+                case "font-family" -> {
+                    String fontName = parseFontFamily(value);
+                    if (fontName != null) {
+                        cts.getFontStyle().setFontName(fontName);
+                    }
+                }
+            }
+        }
+    }
+
+    private Integer parseCssColor(String value) {
+        if (value.startsWith("#") && value.length() == 7) {
+            try {
+                int r = Integer.parseInt(value.substring(1, 3), 16);
+                int g = Integer.parseInt(value.substring(3, 5), 16);
+                int b = Integer.parseInt(value.substring(5, 7), 16);
+                return (r & 0xFF) | ((g & 0xFF) << 8) | ((b & 0xFF) << 16);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private Integer parseFontSize(String value) {
+        if (value.endsWith("pt")) {
+            try {
+                return Integer.parseInt(value.substring(0, value.length() - 2).trim());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private String parseFontFamily(String value) {
+        String trimmed = value.trim();
+        if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
+            return trimmed.substring(1, trimmed.length() - 1);
+        }
+        if (trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
+            return trimmed.substring(1, trimmed.length() - 1);
+        }
+        return trimmed;
+    }
+
+    private CTS_BgStyleEnum parseBgStyle(String value) {
+        return switch (value.toLowerCase()) {
+            case "code_bg" -> CTS_BgStyleEnum.CODE_BG;
+            case "highlight" -> CTS_BgStyleEnum.HIGHLIGHT;
+            case "none" -> CTS_BgStyleEnum.NONE;
+            default -> null;
+        };
+    }
+
+    private CTS_SubSuperScriptEnum parseScript(String value) {
+        return switch (value.toLowerCase()) {
+            case "sub" -> CTS_SubSuperScriptEnum.SUBSCRIPT;
+            case "super" -> CTS_SubSuperScriptEnum.SUPERSCRIPT;
+            default -> null;
+        };
     }
 }

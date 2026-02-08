@@ -29,12 +29,18 @@ public class DSML_Parser_StructuralBlock extends DSML_Parser {
             return null;
         }
 
+        // Resolve ID: validate format, check duplicates, update generator
+        id = resolveId(id, textBlock.getDocument());
+
         log.trace("Parsing: data-class={} id={}", dataClass, id);
 
         TextBlock childBlock = createBlock(dataClass, id, textBlock);
         if (childBlock == null) {
             return null;
         }
+
+        // Parse style attributes
+        parseStyles(child, childBlock);
 
         // Determine which parser to use for children
         DSML_Parser childParser;

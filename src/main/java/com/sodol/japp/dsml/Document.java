@@ -253,6 +253,10 @@ public class Document extends StructuredSemanticBlock {
         return dsmlIdGenerator.generate();
     }
 
+    public DsmlIdGenerator getDsmlIdGenerator() {
+        return dsmlIdGenerator;
+    }
+
     @Override
     public Document getDocument() {
         return this;

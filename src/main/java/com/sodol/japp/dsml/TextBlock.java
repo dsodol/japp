@@ -1,5 +1,8 @@
 package com.sodol.japp.dsml;
 
+import com.sodol.japp.dsml.cascading_text_style.CTS_BgStyleEnum;
+import com.sodol.japp.dsml.cascading_text_style.CTS_SubSuperScriptEnum;
+import com.sodol.japp.dsml.cascading_text_style.CascadingFontStyle;
 import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.dsml.cascading_text_style.TextStyle;
 import com.sodol.japp.ui.IFontRef;
@@ -86,7 +89,66 @@ public class TextBlock {
         Map<String, String> result = new TreeMap<>();
         result.put("id", id);
         result.put("data-class", this.getClass().getSimpleName());
+
+        // Add style attributes from cascadingTextStyle
+        if (cascadingTextStyle != CascadingTextStyle.EMPTY) {
+            String style = buildStyleAttribute();
+            if (!style.isEmpty()) {
+                result.put("style", style);
+            }
+
+            CTS_BgStyleEnum bgStyle = cascadingTextStyle.getBgStyle();
+            if (bgStyle != null && bgStyle != CTS_BgStyleEnum.NONE) {
+                result.put("data-bg-style", bgStyle.name().toLowerCase());
+            }
+
+            CTS_SubSuperScriptEnum script = cascadingTextStyle.getSubSuperScript();
+            if (script != null && script != CTS_SubSuperScriptEnum.NONE) {
+                String value = (script == CTS_SubSuperScriptEnum.SUBSCRIPT) ? "sub" : "super";
+                result.put("data-script", value);
+            }
+        }
+
         return result;
+    }
+
+    private String buildStyleAttribute() {
+        StringBuilder sb = new StringBuilder();
+        CascadingFontStyle fs = cascadingTextStyle.getFontStyle();
+
+        if (Boolean.TRUE.equals(fs.getBold())) {
+            sb.append("font-weight: bold; ");
+        }
+        if (Boolean.TRUE.equals(fs.getItalic())) {
+            sb.append("font-style: italic; ");
+        }
+        if (Boolean.TRUE.equals(fs.getUnderline())) {
+            sb.append("text-decoration: underline; ");
+        }
+        if (Boolean.TRUE.equals(fs.getStrike())) {
+            sb.append("text-decoration: line-through; ");
+        }
+        if (fs.getSize() != null) {
+            sb.append("font-size: ").append(fs.getSize()).append("pt; ");
+        }
+        if (fs.getFontName() != null) {
+            sb.append("font-family: '").append(fs.getFontName()).append("'; ");
+        }
+
+        Integer color = cascadingTextStyle.getColor();
+        if (color != null) {
+            int r = color & 0xFF;
+            int g = (color >> 8) & 0xFF;
+            int b = (color >> 16) & 0xFF;
+            sb.append("color: #").append(String.format("%02X%02X%02X", r, g, b)).append("; ");
+        }
+
+        // Remove trailing space and semicolon
+        if (sb.length() > 0) {
+            sb.setLength(sb.length() - 1);
+        }
+
+        return sb.toString().trim();
     }
 
     /**

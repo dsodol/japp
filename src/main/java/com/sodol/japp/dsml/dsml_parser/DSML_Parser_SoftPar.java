@@ -61,12 +61,13 @@ public class DSML_Parser_SoftPar extends DSML_Parser {
     }
 
     private TextRun parseTextRun(Element child, String id) {
-        TextRun textRun;
-        if (id != null && !id.isEmpty()) {
-            textRun = new TextRun(softPar, id);
-        } else {
-            textRun = new TextRun(softPar);
-        }
+        // Resolve ID: validate format, check duplicates, update generator
+        id = resolveId(id, textBlock.getDocument());
+
+        TextRun textRun = new TextRun(softPar, id);
+
+        // Parse style attributes
+        parseStyles(child, textRun);
 
         // Get text content
         String text = child.text();
@@ -79,13 +80,13 @@ public class DSML_Parser_SoftPar extends DSML_Parser {
     }
 
     private TextRun parseSpanAsTextRun(Element child, String id) {
-        // Treat <span> without data-class as TextRun
-        TextRun textRun;
-        if (id != null && !id.isEmpty()) {
-            textRun = new TextRun(softPar, id);
-        } else {
-            textRun = new TextRun(softPar);
-        }
+        // Resolve ID: validate format, check duplicates, update generator
+        id = resolveId(id, textBlock.getDocument());
+
+        TextRun textRun = new TextRun(softPar, id);
+
+        // Parse style attributes
+        parseStyles(child, textRun);
 
         String text = child.text();
         if (!text.isEmpty()) {

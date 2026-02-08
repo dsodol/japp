@@ -84,6 +84,29 @@ public class DsmlIdGenerator {
         this.counter = counter;
     }
 
+    /**
+     * Checks if the ID has valid format: letter prefix + base-62 digits.
+     */
+    public boolean isValidFormat(String id) {
+        if (id == null || id.length() < 2) return false;
+        if (LETTERS.indexOf(id.charAt(0)) < 0) return false;
+        for (int i = 1; i < id.length(); i++) {
+            if (ALPHABET.indexOf(id.charAt(i)) < 0) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Updates counter if the decoded ID value is >= current counter.
+     * Call only after validating format with isValidFormat().
+     */
+    public void updateMaxIfNeeded(String id) {
+        int value = decode(id);
+        if (value >= counter) {
+            counter = value + 1;
+        }
+    }
+
     private String encode(int value) {
         if (value == 0) {
             return String.valueOf(ALPHABET.charAt(0));
