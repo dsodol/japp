@@ -256,6 +256,14 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
             this.next = next;
         }
 
+        public char getCh() {
+            return ch;
+        }
+
+        public int getWidth() {
+            return width;
+        }
+
         public void calcWidth() {
             if (this.next != null) {
                 this.width = fontRef.getCharPairWidth(ch, next.ch);

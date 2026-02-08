@@ -636,6 +636,54 @@ public class Document extends StructuredSemanticBlock {
         document.selectionRange = null;
     }
 
+    // ── Mouse input (headless-testable) ───────────────────────────────
+
+    /**
+     * Handle click at document coordinates.
+     * Clears selection, places caret, sets anchor for potential drag.
+     */
+    public void onClickAt(int docX, int docY) {
+        clearSelection();
+        moveCaretToNearestCharBox(docX, docY);
+        if (focusedSoftPar != null) {
+            selectionAnchor = focusedSoftPar.caretBox;
+        }
+    }
+
+    /**
+     * Handle drag to document coordinates.
+     * Extends selection from anchor to current position.
+     */
+    public void onDragTo(int docX, int docY) {
+        moveCaretToNearestCharBox(docX, docY);
+        updateSelection();
+    }
+
+    /**
+     * Handle double-click at document coordinates.
+     * Selects the word at the click position.
+     */
+    public void onDoubleClickAt(int docX, int docY) {
+        if (focusedSoftPar == null) return;
+
+        SoftPar sp = focusedSoftPar;
+        TextRun.CharBox caret = sp.caretBox;
+        if (caret == null) return;
+
+        SoftPar.UnbreakableSegment word = sp.findWordAt(caret);
+        if (word == null) return;
+
+        // Segment may start with a space (segments after the first). Skip it.
+        TextRun.CharBox start = word.firstCharBox();
+        if (start.ch == ' ') start = start.next;
+
+        TextRun.CharBox end = word.lastCharBox().next;
+        sp.caretBox = end;
+
+        selectionAnchor = start;
+        updateSelection();
+    }
+
     // ── Style toggle ──────────────────────────────────────────────────
 
     public boolean toggleStyleOnSelection(CTS_Field_Enum field) {

@@ -255,21 +255,14 @@ public class DsmlEditorBase extends DS_Canvas {
         if (e.button == 3) {
             Point cursor = getDisplay().getCursorLocation();
             Menu menu = createBlockContextMenu(cursor);
-            boolean blockHandled = document.onMouseRightClick(data, menu);
-            if (blockHandled) {
-            }
+            document.onMouseRightClick(data, menu);
             return;
         }
 
-        document.clearSelection();
-
-        moveCaretToNearestCharBox(data.mouseX, data.mouseY);
-
-        if (document.focusedSoftPar != null) {
-            document.selectionAnchor = document.focusedSoftPar.caretBox;
-            log.trace("selectionAnchor: {}", document.selectionAnchor);
-            this.isMouseSelectionMode = true;
-        }
+        document.onClickAt(data.mouseX, data.mouseY);
+        this.isMouseSelectionMode = true;
+        ensureCaretVisible();
+        resetCaretBlink();
     }
 
     private void onMouseMove(Event e) {
@@ -287,8 +280,8 @@ public class DsmlEditorBase extends DS_Canvas {
         // Mouse is inside viewport — stop auto-scroll if active
         stopAutoScroll();
 
-        moveCaretToNearestCharBox(data.mouseX, data.mouseY);
-        document.updateSelection();
+        document.onDragTo(data.mouseX, data.mouseY);
+        ensureCaretVisible();
         resetCaretBlink();
     }
 
@@ -299,26 +292,11 @@ public class DsmlEditorBase extends DS_Canvas {
 
     private void onMouseDoubleClick(Event e) {
         if (document == null) return;
-        if (document.focusedSoftPar == null) return;
 
-        SoftPar sp = document.focusedSoftPar;
-        TextRun.CharBox caret = sp.caretBox;
-        if (caret == null) return;
+        MouseInputData data = getDocMouseCoords();
+        if (data == null) return;
 
-        SoftPar.UnbreakableSegment word = sp.findWordAt(caret);
-        if (word == null) return;
-
-        // Segment may start with a space (segments after the first). Skip it.
-        TextRun.CharBox start = word.firstCharBox();
-        if (start.ch == ' ') start = start.next;
-
-        TextRun.CharBox end = word.lastCharBox().next;
-        sp.caretBox = end;
-
-        document.selectionAnchor = start;
-
-        document.updateSelection();
-
+        document.onDoubleClickAt(data.mouseX, data.mouseY);
         resetCaretBlink();
         redraw();
     }
@@ -351,11 +329,7 @@ public class DsmlEditorBase extends DS_Canvas {
                 int docX = clampedX + getScrollX();
                 int docY = clampedY + getScrollY();
 
-                moveCaretToNearestCharBox(docX, docY);
-
-                if (document.focusedSoftPar != null && document.focusedSoftPar.caretBox != null) {
-                    document.updateSelection();
-                }
+                document.onDragTo(docX, docY);
 
                 getDisplay().timerExec(AUTO_SCROLL_INTERVAL_MS, this);
             }

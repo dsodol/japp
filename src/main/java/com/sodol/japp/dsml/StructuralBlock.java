@@ -538,6 +538,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
             BlockWithOwnHeight child = children.get(i);
 
             if (child == endSoftPar) {
+                target.add(child);
                 return lastCharBox;
             }
 
@@ -567,14 +568,14 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
             if (child.parent != this) {
                 log.error("checkIntegrity: child.parent != this. Child: {} #{}, Parent: {} #{}",
-                    child.getClass().getSimpleName(), child.getId(),
-                    this.getClass().getSimpleName(), this.getId());
+                        child.getClass().getSimpleName(), child.getId(),
+                        this.getClass().getSimpleName(), this.getId());
                 ok = false;
             }
 
             if (child.indexInParentsChildren != i) {
                 log.error("checkIntegrity: indexInParentsChildren mismatch. Child: {} #{}, expected: {}, actual: {}",
-                    child.getClass().getSimpleName(), child.getId(), i, child.indexInParentsChildren);
+                        child.getClass().getSimpleName(), child.getId(), i, child.indexInParentsChildren);
                 ok = false;
             }
 

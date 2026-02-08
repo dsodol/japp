@@ -405,17 +405,11 @@ public class SoftPar extends BlockWithOwnHeight {
 
         boolean isBoxInSelection = false;
 
+        if (this.inSelection) {
+            isBoxInSelection = true;
+        }
+        
         for (PhysicalLine line : physicalLines) {
-
-            //int x = renderClientArea.getLeft();
-
-            //if (line.inSelection) {
-            //    isBoxInSelection = true;
-            //}
-
-            if (this.inSelection) {
-                isBoxInSelection = true;
-            }
 
             for (int i = 0; i < line.size(); i++) {
                 TextRun.CharBox charBox = line.get(i);
@@ -1163,5 +1157,26 @@ public class SoftPar extends BlockWithOwnHeight {
         }
 
         return ok;
+    }
+
+    /**
+     * Get CharBox by index in this SoftPar.
+     * Index 0 is the first character.
+     *
+     * @param index 0-based index
+     * @return CharBox at the given index, or null if out of bounds
+     */
+    public TextRun.CharBox getCharBoxAt(int index) {
+        if (textRuns.first == null) return null;
+
+        TextRun.CharBox box = textRuns.first.charBoxes.first;
+        int i = 0;
+        while (box != null && box != lastCharBox) {
+            if (i == index) return box;
+            box = box.next;
+            i++;
+        }
+        if (i == index && box != null) return box;
+        return null;
     }
 }
