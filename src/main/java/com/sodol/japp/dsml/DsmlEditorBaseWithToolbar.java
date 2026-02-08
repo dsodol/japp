@@ -102,16 +102,12 @@ public class DsmlEditorBaseWithToolbar extends Composite {
 
         // Bold button (icon)
         toolbar.getSectionLeft().addButton(iconCache.get(IconCache.TEXT_BOLD), "Bold", () -> {
-            if (editor.getDocument() != null && editor.getDocument().toggleStyleOnSelection(CTS_Field_Enum.BOLD)) {
-                editor.redraw();
-            }
+            editor.toggleStyleOnSelection(CTS_Field_Enum.BOLD);
         });
 
         // Italic button (icon)
         toolbar.getSectionLeft().addButton(iconCache.get(IconCache.TEXT_ITALIC), "Italic", () -> {
-            if (editor.getDocument() != null && editor.getDocument().toggleStyleOnSelection(CTS_Field_Enum.ITALIC)) {
-                editor.redraw();
-            }
+            editor.toggleStyleOnSelection(CTS_Field_Enum.ITALIC);
         });
 
         // Checkbox: toggle block borders (right section)
@@ -135,11 +131,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         Button highlightMouseCheckbox = new Button(toolbar.getSectionRight().getComposite(), SWT.CHECK);
         highlightMouseCheckbox.setText("Highlight Mouse");
         highlightMouseCheckbox.addListener(SWT.Selection, e -> {
-            Document doc = editor.getDocument();
-            if (doc != null) {
-                doc.highlightMousePosition = highlightMouseCheckbox.getSelection();
-                editor.redraw();
-            }
+            editor.setHighlightMousePosition(highlightMouseCheckbox.getSelection());
         });
 
         // Mouse screen coordinates display

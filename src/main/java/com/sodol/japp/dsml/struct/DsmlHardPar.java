@@ -18,18 +18,18 @@ public class DsmlHardPar extends StructuralBlock {
     }
 
     @Override
-    public boolean handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
+    public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
         if (ancestorChainItem.getNextBlock() instanceof SoftPar softPar && ancestorChainItem.beforeLast()) {
             if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) != 0) {
                 SoftPar newSoftPar = new SoftPar(this);
                 document.setFocusedSoftPar(newSoftPar);
                 newSoftPar.onFocusReceived();
-                return true;
+                document.markContentChanged();
+                return;
             }
         }
 
-        return super.handleKeyEvent(ancestorChainItem, event);
-
+        super.handleKeyEvent(ancestorChainItem, event);
     }
 
 }

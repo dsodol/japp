@@ -500,7 +500,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
                 hrItem.addListener(SWT.Selection, event -> {
                     HorizontalRule hr = new HorizontalRule(this, false);
                     insertChildAt(barIndex, hr, true);
-                    getDocument().checkAndFireContentChanged();
+                    getDocument().markContentChanged();
                 });
                 menu.setVisible(true);
                 return true;

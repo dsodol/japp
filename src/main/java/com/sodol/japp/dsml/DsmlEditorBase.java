@@ -18,9 +18,13 @@ import org.eclipse.swt.widgets.ScrollBar;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.lang.invoke.MethodHandles;
+import java.nio.file.Path;
 import java.util.EnumMap;
 import java.util.function.Consumer;
+
+import com.sodol.japp.dsml.cascading_text_style.CTS_Field_Enum;
 
 /**
  * DSML Editor component.
@@ -110,6 +114,12 @@ public class DsmlEditorBase extends DS_Canvas {
     private Menu genericContextMenu;
 
     private boolean isMouseSelectionMode;
+
+    /**
+     * Callback fired after content changes and recalc completes.
+     * Frame classes use this to mark dirty state.
+     */
+    private Runnable onContentChanged;
 
     public DsmlEditorBase(Composite parent, FontStyle defaultFont) {
         super(parent, SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);
@@ -221,12 +231,6 @@ public class DsmlEditorBase extends DS_Canvas {
      */
     public void setDocument(Document document) {
         this.document = document;
-        document.setOnContentChanged(() -> {
-            calcDimensions();
-            redraw();
-        });
-        //this.scrollX = 0;
-        //this.scrollY = 0;
         calcDimensions();
         document.onFocusReceived();
         redraw();
@@ -366,11 +370,8 @@ public class DsmlEditorBase extends DS_Canvas {
             } else if (e.keyCode == SWT.PAGE_UP) {
                 handlePageUp();
             } else {
-                boolean contentChanged = document.handleKeyEvent(e);
-                if (contentChanged) {
-                    calcDimensions();
-
-                }
+                document.handleKeyEvent(e);
+                recalcIfNeeded();
                 ensureCaretVisible();
             }
 
@@ -494,6 +495,27 @@ public class DsmlEditorBase extends DS_Canvas {
     }
 
     /**
+     * Sets the callback fired after content changes and recalc completes.
+     */
+    public void setOnContentChanged(Runnable callback) {
+        this.onContentChanged = callback;
+    }
+
+    /**
+     * If document content changed, recalculates layout, redraws, and fires callback.
+     * Call this after any action that may have modified the document.
+     */
+    protected void recalcIfNeeded() {
+        if (document != null && document.isContentChanged()) {
+            calcDimensions();
+            redraw();
+            if (onContentChanged != null) {
+                onContentChanged.run();
+            }
+        }
+    }
+
+    /**
      * Update scrollbar ranges based on document dimensions.
      */
     protected void updateScrollbars() {
@@ -522,8 +544,9 @@ public class DsmlEditorBase extends DS_Canvas {
 
     /**
      * Get the current document.
+     * Package-private: external code should use editor methods, not access document directly.
      */
-    public Document getDocument() {
+    Document getDocument() {
         return document;
     }
 
@@ -571,6 +594,51 @@ public class DsmlEditorBase extends DS_Canvas {
      */
     public void onFlagChanged(EditorFlag flag, Consumer<Boolean> listener) {
         flagListeners.put(flag, listener);
+    }
+
+    // ── Document operations (all mutations go through editor) ────
+
+    /**
+     * Toggle a text style on the current selection.
+     */
+    public boolean toggleStyleOnSelection(CTS_Field_Enum field) {
+        if (document == null) return false;
+        boolean changed = document.toggleStyleOnSelection(field);
+        recalcIfNeeded();
+        return changed;
+    }
+
+    /**
+     * Set whether to highlight the character under mouse cursor.
+     */
+    public void setHighlightMousePosition(boolean value) {
+        if (document != null) {
+            document.highlightMousePosition = value;
+            redraw();
+        }
+    }
+
+    /**
+     * Get performance statistics from the document.
+     */
+    public Document.DocumentPerfStats getPerfStats() {
+        return document != null ? document.getPerfStats() : null;
+    }
+
+    /**
+     * Save the document to a file.
+     */
+    public void saveToFile(Path path) throws IOException {
+        if (document != null) {
+            document.saveToFile(path);
+        }
+    }
+
+    /**
+     * Check if a document is loaded.
+     */
+    public boolean hasDocument() {
+        return document != null;
     }
 
     /**

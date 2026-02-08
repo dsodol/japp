@@ -546,16 +546,16 @@ public class SoftPar extends BlockWithOwnHeight {
         getDocument().markContentChanged();
     }
 
-    public boolean handleKeyEvent(Event event) {
+    public void handleKeyEvent(Event event) {
 
         if (event.keyCode == SWT.BS) {
             handleBackspace();
-            return true;
+            return;
         }
 
         if (event.keyCode == SWT.CR) {
             parent.moveCaretDown(this, 0);
-            return true;
+            return;
         }
 
 
@@ -567,7 +567,7 @@ public class SoftPar extends BlockWithOwnHeight {
             if (event.character >= 0x20 && event.character != 0x7F) {
                 handleTyping(event.character);
             }
-            return true;
+            return;
         }
 
         boolean shift = (event.stateMask & SWT.SHIFT) != 0;
@@ -592,8 +592,6 @@ public class SoftPar extends BlockWithOwnHeight {
         if (shift) {
             document.updateSelection();
         }
-
-        return false;
     }
 
     private void handleArrowRight() {
@@ -1019,8 +1017,8 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     @Override
-    public boolean handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
-        return this.handleKeyEvent(event);
+    public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
+        this.handleKeyEvent(event);
     }
 
     public void split(TextRun.CharBox charBox, SoftPar target) {

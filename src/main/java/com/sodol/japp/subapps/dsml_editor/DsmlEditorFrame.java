@@ -90,7 +90,7 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
         document.clearContentChangedFlag();
 
         dsmlEditorBaseWithToolbar.setDocument(document);
-        document.setOnContentChanged(this::onContentChanged);
+        dsmlEditorBaseWithToolbar.getEditor().setOnContentChanged(this::onContentChanged);
 
         this.layout(true);
 
@@ -146,24 +146,23 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
     }
 
     private void checkPerf() {
-        Document doc = dsmlEditorBaseWithToolbar.getEditor().getDocument();
-        if (doc == null) {
+        DsmlEditorBase editor = dsmlEditorBaseWithToolbar.getEditor();
+        if (!editor.hasDocument()) {
             log.warn("No document loaded");
             return;
         }
 
         int iterations = 100;
 
-        doc.getPerfStats();
+        editor.getPerfStats();
 
-        DsmlEditorBase editor = dsmlEditorBaseWithToolbar.getEditor();
         for (int i = 0; i < iterations; i++) {
-            doc.calcDimensions();
+            editor.calcDimensions();
             editor.redraw();
             editor.update();
         }
 
-        var stats = doc.getPerfStats();
+        var stats = editor.getPerfStats();
 
         log.info("Perf ({}x): calcMinWidth avg={}ms, doCalcDimensions avg={}ms, render avg={}ms",
                 stats.calcMinWidthCount(),
@@ -188,8 +187,7 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
             return;
         }
         try {
-            Document doc = dsmlEditorBaseWithToolbar.getEditor().getDocument();
-            doc.saveToFile(filePath);
+            dsmlEditorBaseWithToolbar.getEditor().saveToFile(filePath);
             dirty = false;
             updateTabText();
             getApp().setSaveHandler(null);
@@ -235,12 +233,11 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
     @Override
     public void revertToSaved() {
         if (filePath != null) {
-            Document doc = dsmlEditorBaseWithToolbar.getEditor().getDocument();
-            doc.getChildren().clear();
             try {
-                DSML_Parser.parseFile(filePath, doc);
-                doc.calcDimensions();
-                dsmlEditorBaseWithToolbar.getEditor().redraw();
+                DsmlDocument newDoc = new DsmlDocument(dsmlEditorBaseWithToolbar.getEditor());
+                DSML_Parser.parseFile(filePath, newDoc);
+                newDoc.clearContentChangedFlag();
+                dsmlEditorBaseWithToolbar.setDocument(newDoc);
             } catch (IOException e) {
                 log.error("Failed to reload: {}", filePath, e);
             }

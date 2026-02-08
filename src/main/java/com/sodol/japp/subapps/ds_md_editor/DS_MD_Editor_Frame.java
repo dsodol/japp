@@ -89,7 +89,7 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg, Editable
         document.clearContentChangedFlag();
 
         dsmlEditorBaseWithToolbar.setDocument(document);
-        document.setOnContentChanged(this::onContentChanged);
+        dsmlEditorBaseWithToolbar.getEditor().setOnContentChanged(this::onContentChanged);
 
         this.layout(true);
 
@@ -145,8 +145,8 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg, Editable
     }
 
     private void checkPerf() {
-        Document doc = dsmlEditorBaseWithToolbar.getEditor().getDocument();
-        if (doc == null) {
+        DsmlEditorBase editor = dsmlEditorBaseWithToolbar.getEditor();
+        if (!editor.hasDocument()) {
             log.warn("No document loaded");
             return;
         }
@@ -154,18 +154,17 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg, Editable
         int iterations = 100;
 
         // Clear any existing stats
-        doc.getPerfStats();
+        editor.getPerfStats();
 
         // Run iterations
-        DsmlEditorBase editor = dsmlEditorBaseWithToolbar.getEditor();
         for (int i = 0; i < iterations; i++) {
-            doc.calcDimensions();
+            editor.calcDimensions();
             editor.redraw();
             editor.update();
         }
 
         // Get accumulated stats (resets counters)
-        var stats = doc.getPerfStats();
+        var stats = editor.getPerfStats();
 
         log.info("Perf ({}x): calcMinWidth avg={}ms, doCalcDimensions avg={}ms, render avg={}ms",
                 stats.calcMinWidthCount(),
@@ -223,8 +222,7 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg, Editable
             return;
         }
         try {
-            Document doc = dsmlEditorBaseWithToolbar.getEditor().getDocument();
-            doc.saveToFile(filePath);
+            dsmlEditorBaseWithToolbar.getEditor().saveToFile(filePath);
             dirty = false;
             updateTabText();
             getApp().setSaveHandler(null);
@@ -261,12 +259,11 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg, Editable
     @Override
     public void revertToSaved() {
         if (filePath != null) {
-            Document doc = dsmlEditorBaseWithToolbar.getEditor().getDocument();
-            doc.getChildren().clear();
             try {
-                MD_Parser.parseFile(filePath, doc);
-                doc.calcDimensions();
-                dsmlEditorBaseWithToolbar.getEditor().redraw();
+                Document newDoc = new DsmlDocument(dsmlEditorBaseWithToolbar.getEditor());
+                MD_Parser.parseFile(filePath, newDoc);
+                newDoc.clearContentChangedFlag();
+                dsmlEditorBaseWithToolbar.setDocument(newDoc);
             } catch (IOException e) {
                 log.error("Failed to reload: {}", filePath, e);
             }

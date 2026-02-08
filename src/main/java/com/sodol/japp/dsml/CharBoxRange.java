@@ -230,6 +230,8 @@ public class CharBoxRange {
         nextAfterEnd = afterRun.charBoxes.first;
 
         // end stays valid - it's now endRun.charBoxes.last
+
+        endRun.getDocument().markContentChanged();
     }
 
     protected void splitStartTextRunIfNeeded() {
@@ -243,6 +245,8 @@ public class CharBoxRange {
         start = newStartRun.charBoxes.first;
 
         end = nextAfterEnd.prev;
+
+        startRun.getDocument().markContentChanged();
     }
 
     @Override

@@ -110,12 +110,7 @@ public class Document extends StructuredSemanticBlock {
 
     // ── Content change tracking ──────────────────────────────────────
 
-    private Runnable onContentChanged;
     private boolean contentChanged = false;
-
-    public void setOnContentChanged(Runnable listener) {
-        this.onContentChanged = listener;
-    }
 
     /**
      * Called by low-level methods when content is modified.
@@ -126,24 +121,14 @@ public class Document extends StructuredSemanticBlock {
     }
 
     /**
-     * Called at entry points after processing user input.
-     * Fires callback if content was changed, then clears flag.
+     * Returns true if content has been modified since last calcDimensions().
      */
-    public void checkAndFireContentChanged() {
-        if (contentChanged) {
-            contentChanged = false;
-            fireContentChanged();
-        }
-    }
-
-    public void fireContentChanged() {
-        if (onContentChanged != null) {
-            onContentChanged.run();
-        }
+    public boolean isContentChanged() {
+        return contentChanged;
     }
 
     /**
-     * Clears contentChanged flag without firing callback.
+     * Clears contentChanged flag without recalculating.
      * Call after document loading/initialization to prevent
      * false dirty state on first key event.
      */
@@ -325,25 +310,20 @@ public class Document extends StructuredSemanticBlock {
         return focused;
     }
 
-    public boolean handleKeyEvent(Event event) {
+    public void handleKeyEvent(Event event) {
         boolean ctrl = (event.stateMask & SWT.CTRL) != 0;
         if (ctrl && event.keyCode == SWT.HOME) {
             handleCtrlHome(event);
-            return false;
+            return;
         }
         if (ctrl && event.keyCode == SWT.END) {
             handleCtrlEnd(event);
-            return false;
+            return;
         }
 
         if (focusedSoftPar != null) {
-
-            boolean changed = this.handleKeyEvent(focusedSoftPar.getAncestorChain().first, event);
-
-            checkAndFireContentChanged();
-            return changed;
+            this.handleKeyEvent(focusedSoftPar.getAncestorChain().first, event);
         }
-        return false;
     }
 
     private void handleCtrlHome(Event event) {
@@ -447,6 +427,7 @@ public class Document extends StructuredSemanticBlock {
             log.error("Cannot calc dimensions", e);
         }
 
+        contentChanged = false;
         return rc;
     }
 
@@ -703,9 +684,7 @@ public class Document extends StructuredSemanticBlock {
             focusedSoftPar.caretBox = selectionRange.nextAfterEnd;
         }
 
-        checkIntegrity(new VerificationContext());
-
-        checkAndFireContentChanged();
+        markContentChanged();
         return true;
     }
 
