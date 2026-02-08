@@ -123,6 +123,14 @@ public class CascadingFontStyle {
     }
 
     /**
+     * Gets a boolean font style field by enum key. Supports BOLD, ITALIC, UNDERLINE, STRIKE.
+     * Returns null if not set (inherit from parent).
+     */
+    public Boolean getBooleanField(CTS_Field_Enum field) {
+        return (Boolean) fields.get(field);
+    }
+
+    /**
      * Sets a boolean font style field by enum key. Supports BOLD, ITALIC, UNDERLINE, STRIKE.
      * Pass null to clear the override (inherit from parent).
      */

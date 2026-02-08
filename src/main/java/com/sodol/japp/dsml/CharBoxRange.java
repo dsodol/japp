@@ -1,5 +1,8 @@
 package com.sodol.japp.dsml;
 
+import com.sodol.japp.dsml.cascading_text_style.CTS_Field_Enum;
+import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
+
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
@@ -247,6 +250,40 @@ public class CharBoxRange {
         end = nextAfterEnd.prev;
 
         startRun.getDocument().markContentChanged();
+    }
+
+    // ── Style operations (call after buildTextRuns) ─────────────────
+
+    /**
+     * Determines whether a boolean style should be applied or removed.
+     * Call after buildTextRuns().
+     *
+     * @return true if style should be applied (not all TextRuns have it),
+     *         false if style should be removed (all TextRuns have it)
+     */
+    public boolean shouldApplyStyle(CTS_Field_Enum field) {
+        for (TextRun run : textRuns) {
+            Boolean value = run.cascadingTextStyle.getFontStyle().getBooleanField(field);
+            if (value == null || !value) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Applies or removes a boolean style on all TextRuns in this range.
+     * Call after buildTextRuns().
+     *
+     * @param field the style field to modify
+     * @param apply true to apply the style, false to remove it
+     */
+    public void applyStyle(CTS_Field_Enum field, boolean apply) {
+        for (TextRun run : textRuns) {
+            CascadingTextStyle cts = new CascadingTextStyle(run.cascadingTextStyle);
+            cts.getFontStyle().setBooleanField(field, apply ? true : null);
+            run.setCascadingTextStyle(cts);
+        }
     }
 
     @Override
