@@ -684,6 +684,9 @@ public class Document extends StructuredSemanticBlock {
             focusedSoftPar.caretBox = selectionRange.nextAfterEnd;
         }
 
+        boolean apply = selectionRange.shouldApplyStyle(field);
+        selectionRange.applyStyle(field, apply);
+
         markContentChanged();
         return true;
     }
