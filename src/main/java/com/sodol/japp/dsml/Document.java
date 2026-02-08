@@ -615,18 +615,19 @@ public class Document extends StructuredSemanticBlock {
 
         TextRun.CharBox caret = focusedSoftPar.caretBox;
 
-        if (document.selectionRange != null && !document.selectionRange.isSame(selectionAnchor, caret)) {
-            document.selectionRange.markSelectionForBlocksInBetween(false);
-            document.selectionRange = null;
+        if (selectionRange != null && !selectionRange.isSame(selectionAnchor, caret)) {
+            selectionRange.markSelectionForBlocksInBetween(false);
+            selectionRange = null;
         }
 
-        if (document.selectionRange == null && (selectionAnchor != caret)) {
-            document.selectionRange = new CharBoxRange(selectionAnchor, caret);
+        if (selectionRange == null && (selectionAnchor != caret)) {
+            selectionRange = new CharBoxRange(selectionAnchor, caret);
         }
 
         //log.trace("{}", document.selectionRange);
-
-        document.selectionRange.markSelectionForBlocksInBetween(true);
+        if (selectionRange != null) {
+            selectionRange.markSelectionForBlocksInBetween(true);
+        }
     }
 
     public void clearSelection() {
@@ -690,31 +691,19 @@ public class Document extends StructuredSemanticBlock {
     // ── Style toggle ──────────────────────────────────────────────────
 
     public boolean toggleStyleOnSelection(CTS_Field_Enum field) {
-        if (selectionRange == null) {
+        if (selectionRange == null || selectionRange.isEmpty()) {
             return false;
         }
 
-        SoftPar startSp = selectionRange.getStart().getTextRun().getParent();
-        SoftPar endSp = selectionRange.getEnd().getTextRun().getParent();
-        if (startSp != endSp) {
-            return false;  // multi-SoftPar not supported yet
-        }
-
-        boolean isCaretBoxAtSelStart = focusedSoftPar.caretBox == selectionRange.getStart();
-
-        SoftPar.StyleToggleResult result = startSp.toggleBooleanStyle(field, selectionRange.getStart(), selectionRange.getEnd());
-/*
-        selectionRange.start = result.newSelStart();
-        selectionRange.end = result.newSelEnd();
-*/
-
-        if (isCaretBoxAtSelStart) {
-            focusedSoftPar.caretBox = selectionRange.getStart();
+        boolean isCaretBoxAtStart = focusedSoftPar.caretBox == selectionRange.start;
+        selectionAnchor = selectionRange.buildTextRuns(selectionAnchor);
+        if (isCaretBoxAtStart) {
+            focusedSoftPar.caretBox = selectionRange.start;
         } else {
-            focusedSoftPar.caretBox = selectionRange.getEnd().next;
+            focusedSoftPar.caretBox = selectionRange.nextAfterEnd;
         }
 
-        calcDimensions();
+        checkIntegrity(new VerificationContext());
 
         checkAndFireContentChanged();
         return true;
