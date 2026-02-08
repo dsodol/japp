@@ -1,6 +1,8 @@
 package com.sodol.japp.dsml;
 
 import java.util.ArrayList;
+import java.util.LinkedList;
+import java.util.List;
 
 public class CharBoxRange {
 
@@ -12,7 +14,12 @@ public class CharBoxRange {
     protected BlockPairChains chains;
     protected StructuralBlock commonAncestor;
 
+    // if start and end are in the same softpar, blocksInBetween is empty.
+    // otherwise, contains all the blocks between the starts' softpar and the end's,
+    // AND INCLUDES THE end's soft par.
     protected ArrayList<BlockWithOwnHeight> blocksInBetween;
+
+    protected List<TextRun> textRuns;
 
     public CharBoxRange(TextRun.CharBox anchor, TextRun.CharBox caret) {
         blocksInBetween = new ArrayList<>();
@@ -116,6 +123,126 @@ public class CharBoxRange {
             BlockWithOwnHeight block = blocksInBetween.get(i);
             block.inSelection = inSelection;
         }
+    }
+
+    public TextRun.CharBox buildTextRuns(TextRun.CharBox selectionAnchor) {
+        boolean isSelectionAnchorAtStart = selectionAnchor == start;
+        TextRun.CharBox result = selectionAnchor;
+
+        textRuns = new LinkedList<>();
+
+        if (isEmpty()) {
+            return result;
+        }
+
+        // split end run FIRST if needed - update nextAfterEnd
+        splitEndTextRunIfNeeded();
+
+        // split start text run if needed AFTER THE END's text run - update start
+        splitStartTextRunIfNeeded();
+
+        if (isSelectionAnchorAtStart) {
+            result = start;
+        } else {
+            result = nextAfterEnd;
+        }
+
+        // iterate blocksInBetween
+
+        SoftPar startSoftPar = start.getSoftPar();
+        SoftPar endSoftPar = end.getSoftPar();
+        TextRun endTextRun = end.getTextRun();
+
+        // if it's a single softPar
+        if (startSoftPar == endSoftPar) {
+            iterateSingleSoftPar(endTextRun);
+            return result;
+        }
+
+        // iterate start soft par
+        iterateStartSoftPar(startSoftPar);
+
+        // iterate blocks between
+        iterateBlocksBetween(endSoftPar);
+
+        // iterate end soft par
+        iterateEndSoftPar(endSoftPar, endTextRun);
+
+        return result;
+    }
+
+    protected void iterateSingleSoftPar(TextRun endTextRun) {
+        TextRun run = start.getTextRun();
+        while (run != endTextRun) {
+            textRuns.add(run);
+            run = run.next;
+        }
+        textRuns.add(endTextRun);
+    }
+
+    protected void iterateStartSoftPar(SoftPar startSoftPar) {
+        TextRun run = start.getTextRun();
+        while (run != null) {
+            textRuns.add(run);
+            if (run == startSoftPar.eol) break;
+            run = run.next;
+        }
+    }
+
+    protected void iterateBlocksBetween(SoftPar endSoftPar) {
+        for (BlockWithOwnHeight block : blocksInBetween) {
+            if (block == endSoftPar) {
+                continue;
+            }
+            if (block instanceof SoftPar softPar) {
+                TextRun run = softPar.textRuns.first;
+                while (run != null) {
+                    textRuns.add(run);
+                    if (run == softPar.eol) break;
+                    run = run.next;
+                }
+            }
+        }
+    }
+
+    protected void iterateEndSoftPar(SoftPar endSoftPar, TextRun endTextRun) {
+        TextRun run = endSoftPar.textRuns.first;
+        while (run != endTextRun) {
+            textRuns.add(run);
+            run = run.next;
+        }
+        textRuns.add(endTextRun);
+    }
+
+    protected void splitEndTextRunIfNeeded() {
+        TextRun endRun = nextAfterEnd.getTextRun();
+
+        // No split needed if nextAfterEnd is already at TextRun boundary
+        // (also covers EOL case - EOL has one CharBox, always first)
+        if (nextAfterEnd == endRun.charBoxes.first) {
+            return;
+        }
+
+        // Split: new run contains nextAfterEnd onward
+        TextRun afterRun = endRun.splitTextRunAt(nextAfterEnd);
+
+        // Update nextAfterEnd to the new CharBox (first of new run)
+        nextAfterEnd = afterRun.charBoxes.first;
+
+        // end stays valid - it's now endRun.charBoxes.last
+    }
+
+    protected void splitStartTextRunIfNeeded() {
+        TextRun startRun = start.getTextRun();
+
+        if (start == startRun.charBoxes.first) {
+            return;
+        }
+
+        TextRun newStartRun = startRun.splitTextRunAt(start);
+        start = newStartRun.charBoxes.first;
+
+        end = nextAfterEnd.prev;
     }
 
     @Override

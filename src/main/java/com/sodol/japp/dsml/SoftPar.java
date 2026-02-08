@@ -776,41 +776,6 @@ public class SoftPar extends BlockWithOwnHeight {
 
     // ── TextRun splitting and bold toggle ─────────────────────────
 
-    /**
-     * Splits a TextRun at the given CharBox. The CharBox at {@code splitAt} becomes the first
-     * CharBox of the new (second) TextRun. Returns the new TextRun.
-     *
-     * <p>CharBoxes are non-static inner classes of TextRun — they cannot be moved between runs.
-     * So the new run gets fresh CharBox copies; the originals from splitAt onward become garbage.
-     */
-    public TextRun splitTextRunAt(TextRun run, TextRun.CharBox splitAt) {
-        TextRun newRun = new TextRun(this, false);
-
-        // Copy characters from splitAt to end of run into newRun
-        TextRun.CharBox box = splitAt;
-        while (box != run.charBoxes.last) {
-            newRun.append(box.ch);
-            box = box.next;
-        }
-        newRun.append(box.ch);  // last one
-
-        // Truncate original run: keep everything before splitAt
-        run.charBoxes.last = splitAt.prev;
-
-        // Copy cascading style to new run
-        if (run.cascadingTextStyle != CascadingTextStyle.EMPTY) {
-            newRun.setCascadingTextStyle(new CascadingTextStyle(run.cascadingTextStyle));
-        }
-
-        // Insert new run after original in the textRuns list
-        textRuns.insertAfter(run, newRun);
-
-        // Reconnect the CharBox chain across run boundaries
-        run.reconnectBounds();
-        newRun.reconnectBounds();
-
-        return newRun;
-    }
 
     public record StyleToggleResult(TextRun.CharBox newSelStart, TextRun.CharBox newSelEnd) {
     }
@@ -878,14 +843,14 @@ public class SoftPar extends BlockWithOwnHeight {
         TextRun lastRun = selEnd.getTextRun();
 
         if (selEnd != lastRun.charBoxes.last) {
-            TextRun afterLastRun = splitTextRunAt(lastRun, selEnd.next);
+            TextRun afterLastRun = lastRun.splitTextRunAt(selEnd.next);
         }
 
         TextRun firstTextRun = selStart.getTextRun();
         boolean selStartAtTextRunStart = firstTextRun.charBoxes.first == selStart;
 
         if (!selStartAtTextRunStart) {
-            TextRun afterFirstRun = splitTextRunAt(firstTextRun, selStart);
+            TextRun afterFirstRun = firstTextRun.splitTextRunAt(selStart);
             selStart = afterFirstRun.charBoxes.first;
             if (firstTextRun == lastRun) {
                 selEnd = afterFirstRun.charBoxes.last;
@@ -1059,6 +1024,7 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     public void split(TextRun.CharBox charBox, SoftPar target) {
+/*
         TextRun sourceRun = charBox.getTextRun();
 
         // Split at eol = nothing to move
@@ -1069,7 +1035,7 @@ public class SoftPar extends BlockWithOwnHeight {
         if (charBox == sourceRun.charBoxes.first) {
             firstRunToCopy = sourceRun;
         } else {
-            firstRunToCopy = splitTextRunAt(sourceRun, charBox);
+            firstRunToCopy = sourceRun.splitTextRunAt(charBox);
         }
 
         // Collect runs to copy (from firstRunToCopy up to eol, exclusive)
@@ -1106,6 +1072,7 @@ public class SoftPar extends BlockWithOwnHeight {
         // Reconnect CharBox chain in this SoftPar
         eol.reconnectBounds();
         getDocument().markContentChanged();
+*/
     }
 
     @Override

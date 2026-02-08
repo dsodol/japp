@@ -1,5 +1,6 @@
 package com.sodol.japp.dsml;
 
+import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
 
@@ -328,4 +329,44 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
     public boolean isEditable() {
         return true;
     }
+
+    /**
+     * Splits a TextRun at the given CharBox. The CharBox at {@code splitAt} becomes the first
+     * CharBox of the new (second) TextRun. Returns the new TextRun.
+     *
+     * <p>CharBoxes are non-static inner classes of TextRun — they cannot be moved between runs.
+     * So the new run gets fresh CharBox copies; the originals from splitAt onward become garbage.
+     */
+    public TextRun splitTextRunAt(TextRun.CharBox splitAt) {
+
+        SoftPar softPar = this.getParent();
+
+        TextRun newRun = new TextRun(softPar, false);
+
+        // Copy characters from splitAt to end of run into newRun
+        TextRun.CharBox box = splitAt;
+        while (box != this.charBoxes.last) {
+            newRun.append(box.ch);
+            box = box.next;
+        }
+        newRun.append(box.ch);  // last one
+
+        // Truncate original run: keep everything before splitAt
+        this.charBoxes.last = splitAt.prev;
+
+        // Copy cascading style to new run
+        if (this.cascadingTextStyle != CascadingTextStyle.EMPTY) {
+            newRun.setCascadingTextStyle(new CascadingTextStyle(this.cascadingTextStyle));
+        }
+
+        // Insert new run after original in the textRuns list
+        softPar.textRuns.insertAfter(this, newRun);
+
+        // Reconnect the CharBox chain across run boundaries
+        this.reconnectBounds();
+        newRun.reconnectBounds();
+
+        return newRun;
+    }
+
 }
