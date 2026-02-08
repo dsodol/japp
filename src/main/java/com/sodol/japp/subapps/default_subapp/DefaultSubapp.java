@@ -5,11 +5,13 @@ import com.sodol.japp.core.Subapp;
 import com.sodol.japp.subapps.default_subapp.snippets.SnippetsFrame;
 import com.sodol.japp.ui.options.OptionsDlg;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.MenuItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.nio.file.Path;
 
 public class DefaultSubapp extends Subapp {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -23,6 +25,7 @@ public class DefaultSubapp extends Subapp {
     protected SnippetsFrame snippetsFrame;
     protected CursorInfoFrame cursorInfoFrame;
     protected TypeSimFrame typeSimFrame;
+    protected TokenCounterFrame tokenCounterFrame;
 
     public DefaultSubapp(App app) {
         super(app);
@@ -34,6 +37,7 @@ public class DefaultSubapp extends Subapp {
         snippetsFrame = new SnippetsFrame(this);
         cursorInfoFrame = new CursorInfoFrame(this);
         typeSimFrame = new TypeSimFrame(this);
+        tokenCounterFrame = new TokenCounterFrame(this);
     }
 
     @Override
@@ -48,6 +52,18 @@ public class DefaultSubapp extends Subapp {
             OptionsDlg dialog = new OptionsDlg(app.getShell(), logViewTabProducer);
             dialog.open();
         });
+
+        // Add context menu item for token counting
+        fileBrowserFrame.addContextMenuExtender(this::addTokenCountMenuItem);
+    }
+
+    private void addTokenCountMenuItem(Menu menu, Path path) {
+        if (path == null) {
+            return;
+        }
+        MenuItem item = new MenuItem(menu, SWT.PUSH);
+        item.setText("Count Tokens");
+        item.addListener(SWT.Selection, e -> tokenCounterFrame.countTokens(path));
     }
 
     @Override
@@ -76,5 +92,9 @@ public class DefaultSubapp extends Subapp {
 
     public LogFrame getLogFrame() {
         return logFrame;
+    }
+
+    public TokenCounterFrame getTokenCounterFrame() {
+        return tokenCounterFrame;
     }
 }
