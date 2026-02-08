@@ -331,4 +331,11 @@ public class BlockWithOwnHeight extends TextBlock {
         return null;
     }
 
+    public int getIndexInParentsChildren() {
+        return indexInParentsChildren;
+    }
+
+    public void setIndexInParentsChildren(int index) {
+        this.indexInParentsChildren = index;
+    }
 }

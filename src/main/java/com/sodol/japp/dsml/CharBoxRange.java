@@ -138,6 +138,9 @@ public class CharBoxRange {
             return result;
         }
 
+        // Prepare snapshot of the SoftPar being modified
+        start.getSoftPar().getDocument().prepareSnapshot(start.getSoftPar());
+
         // split end run FIRST if needed - update nextAfterEnd
         splitEndTextRunIfNeeded();
 
@@ -233,8 +236,7 @@ public class CharBoxRange {
         nextAfterEnd = afterRun.charBoxes.first;
 
         // end stays valid - it's now endRun.charBoxes.last
-
-        endRun.getDocument().markContentChanged();
+        // Don't commit here - caller will commit after all mutations complete
     }
 
     protected void splitStartTextRunIfNeeded() {
@@ -248,8 +250,7 @@ public class CharBoxRange {
         start = newStartRun.charBoxes.first;
 
         end = nextAfterEnd.prev;
-
-        startRun.getDocument().markContentChanged();
+        // Don't commit here - caller will commit after all mutations complete
     }
 
     // ── Style operations (call after buildTextRuns) ─────────────────

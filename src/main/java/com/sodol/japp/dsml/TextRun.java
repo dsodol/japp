@@ -291,6 +291,10 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         public SoftPar getSoftPar() {
             return getTextRun().getParent();
         }
+
+        public int getIndexInSoftPar() {
+            return indexInSoftPar;
+        }
     }
 
     public class NullCharBox extends CharBox {

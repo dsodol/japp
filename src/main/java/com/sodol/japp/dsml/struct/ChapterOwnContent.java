@@ -27,11 +27,8 @@ public class ChapterOwnContent extends StructuralBlock {
 
         if (ancestorChainItem.beforeLast(2) && ancestorChainItem.getNextBlock() instanceof DsmlHardPar hardPar && ancestorChainItem.getNext().getNextBlock() instanceof SoftPar softPar) {
             if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) == 0) {
-
-                DsmlHardPar newHardPar = new DsmlHardPar(this);
-                //SoftPar newSoftPar = new SoftPar(newHardPar);
+                DsmlHardPar newHardPar = new DsmlHardPar(this);  // Auto-add handles undo snapshot
                 newHardPar.onFocusReceived();
-                document.markContentChanged();
                 return;
             }
 

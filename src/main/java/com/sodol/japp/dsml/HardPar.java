@@ -61,10 +61,9 @@ public class HardPar extends ContinuousSemanticBlock {
     public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
         if (ancestorChainItem.getNextBlock() instanceof SoftPar softPar && ancestorChainItem.beforeLast()) {
             if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) != 0) {
-                SoftPar newSoftPar = new SoftPar(this);
+                SoftPar newSoftPar = new SoftPar(this);  // Auto-add handles undo snapshot
                 document.focusedSoftPar = newSoftPar;
                 newSoftPar.onFocusReceived();
-                document.markContentChanged();
                 return;
             }
         }

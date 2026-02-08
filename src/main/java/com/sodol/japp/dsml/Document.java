@@ -9,6 +9,11 @@ import com.sodol.japp.ui.IFontRef;
 
 import com.sodol.japp.ui.FontStyle;
 import com.sodol.japp.dsml.md_parser_old_do_not_use.MD_Parser;
+import com.sodol.japp.dsml.undo.BlockPath;
+import com.sodol.japp.dsml.undo.CaretPosition;
+import com.sodol.japp.dsml.undo.ContentUndoEntry;
+import com.sodol.japp.dsml.undo.SelectionState;
+import com.sodol.japp.dsml.undo.UndoStack;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Event;
 import org.jsoup.nodes.Element;
@@ -24,7 +29,7 @@ import java.util.ArrayList;
 /*
 
     DSML (DS Markup Language) document designed to be used in DS ML editor.
-    Since it's pirpose is to serve as model for the editor, the data and
+    Since it's purpose is to serve as model for the editor, the data and
     presentation are closely coupled by design.
 
  */
@@ -34,6 +39,7 @@ public class Document extends StructuredSemanticBlock {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected final DsmlIdGenerator dsmlIdGenerator = new DsmlIdGenerator();
+    protected final UndoStack undoStack = new UndoStack(this);
     //protected final DS_Canvas dsCanvas;
     //protected final CharGrid charGrid = new CharGrid();
 
@@ -111,13 +117,73 @@ public class Document extends StructuredSemanticBlock {
     // ── Content change tracking ──────────────────────────────────────
 
     private boolean contentChanged = false;
+    private ContentUndoEntry pendingUndoEntry = null;
 
     /**
-     * Called by low-level methods when content is modified.
-     * Future: undo stack entry point.
+     * Captures a snapshot before a potential mutation. Call at method start.
+     * The snapshot is held pending until commitContentChanged() is called.
+     * If no mutation occurs, the pending snapshot is simply discarded.
+     *
+     * @param affectedBlock the smallest subtree that may be modified
      */
-    public void markContentChanged() {
+    public void prepareSnapshot(TextBlock affectedBlock) {
+        // Skip if affected block is the Document itself (can't undo root-level changes)
+        if (affectedBlock == this) {
+            return;
+        }
+
+        // 1. Build path to affected block
+        BlockPath path = BlockPath.of(affectedBlock);
+
+        // 2. Capture caret position
+        CaretPosition caretPos = CaretPosition.capture(this, affectedBlock);
+
+        // 3. Capture selection state
+        SelectionState selState = SelectionState.capture(this, affectedBlock);
+
+        // 4. Serialize block to HTML
+        StringBuilder sb = new StringBuilder();
+        affectedBlock.toHtml(sb, 0, 1);
+        String htmlSnapshot = sb.toString();
+
+        // 5. Store as pending (will be pushed by commitContentChanged)
+        pendingUndoEntry = new ContentUndoEntry(path, htmlSnapshot, caretPos, selState);
+    }
+
+    /**
+     * Commits a pending snapshot to the undo stack (if any) and marks content as changed.
+     * Call this after mutation actually occurs.
+     */
+    public void commitContentChanged() {
+        if (pendingUndoEntry != null) {
+            undoStack.push(pendingUndoEntry);
+            pendingUndoEntry = null;
+        }
         contentChanged = true;
+    }
+
+    /**
+     * Discards any pending snapshot. Called when structural operations
+     * supersede content changes.
+     */
+    public void discardPendingSnapshot() {
+        pendingUndoEntry = null;
+    }
+
+    /**
+     * Convenience method: prepares snapshot and immediately commits.
+     * Use when mutation is certain to occur.
+     *
+     * @param affectedBlock the smallest subtree that will be modified, or null to just set the flag
+     */
+    public void markContentChanged(TextBlock affectedBlock) {
+        if (affectedBlock == null) {
+            // Just set flag (used by undo to signal change without creating entry)
+            contentChanged = true;
+            return;
+        }
+        prepareSnapshot(affectedBlock);
+        commitContentChanged();
     }
 
     /**
@@ -128,12 +194,57 @@ public class Document extends StructuredSemanticBlock {
     }
 
     /**
+     * Sets the contentChanged flag directly. Used by structural operations
+     * that manage their own undo entries.
+     */
+    public void setContentChanged(boolean changed) {
+        this.contentChanged = changed;
+    }
+
+    /**
      * Clears contentChanged flag without recalculating.
      * Call after document loading/initialization to prevent
      * false dirty state on first key event.
      */
     public void clearContentChangedFlag() {
         contentChanged = false;
+    }
+
+    // ── Undo ──────────────────────────────────────────────────────────
+
+    /**
+     * Returns true if there are undo entries.
+     */
+    public boolean canUndo() {
+        return undoStack.canUndo();
+    }
+
+    /**
+     * Performs undo, restoring the previous state.
+     */
+    public void undo() {
+        undoStack.undo();
+    }
+
+    /**
+     * Returns the undo stack (for advanced usage).
+     */
+    public UndoStack getUndoStack() {
+        return undoStack;
+    }
+
+    /**
+     * Returns true if the document has unsaved changes.
+     */
+    public boolean isDirty() {
+        return undoStack.isDirty();
+    }
+
+    /**
+     * Marks the current state as saved. Call after successful save.
+     */
+    public void markSaved() {
+        undoStack.markSaved();
     }
 
     // ─────────────────────────────────────────────────────────────────
@@ -691,7 +802,7 @@ public class Document extends StructuredSemanticBlock {
         boolean apply = selectionRange.shouldApplyStyle(field);
         selectionRange.applyStyle(field, apply);
 
-        markContentChanged();
+        commitContentChanged();  // Commit snapshot prepared by buildTextRuns
         return true;
     }
 
@@ -743,6 +854,14 @@ public class Document extends StructuredSemanticBlock {
 
     public void setFocusedSoftPar(SoftPar focusedSoftPar) {
         this.focusedSoftPar = focusedSoftPar;
+    }
+
+    public TextRun.CharBox getSelectionAnchor() {
+        return selectionAnchor;
+    }
+
+    public void setSelectionAnchor(TextRun.CharBox anchor) {
+        this.selectionAnchor = anchor;
     }
 
     @Override

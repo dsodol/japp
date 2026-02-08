@@ -1,5 +1,10 @@
 package com.sodol.japp.dsml;
 
+import com.sodol.japp.dsml.undo.AddUndoEntry;
+import com.sodol.japp.dsml.undo.BlockPath;
+import com.sodol.japp.dsml.undo.CaretPosition;
+import com.sodol.japp.dsml.undo.RemoveUndoEntry;
+import com.sodol.japp.dsml.undo.SelectionState;
 import com.sodol.japp.ui.Colors;
 import com.sodol.japp.ui.IDrawingSurface;
 import org.eclipse.swt.SWT;
@@ -38,24 +43,82 @@ public class StructuralBlock extends BlockWithOwnHeight {
     }
 
     protected BlockWithOwnHeight add(BlockWithOwnHeight child) {
+        return addInternal(child, true);
+    }
+
+    /**
+     * Internal add without undo entry. Used during undo operations.
+     */
+    protected BlockWithOwnHeight addInternal(BlockWithOwnHeight child, boolean createUndo) {
+        Document doc = getDocument();
+
+        // Capture caret BEFORE adding (so we can restore to position before add)
+        CaretPosition caret = createUndo ? CaretPosition.capture(doc, this) : null;
+        SelectionState sel = createUndo ? SelectionState.capture(doc, this) : null;
+
         child.indexInParentsChildren = children.size();
         children.add(child);
-        getDocument().markContentChanged();
+
+        if (createUndo) {
+            doc.discardPendingSnapshot();  // Structural op supersedes content changes
+            BlockPath path = BlockPath.of(child);
+            doc.getUndoStack().push(new AddUndoEntry(path, caret, sel));
+            doc.setContentChanged(true);
+        }
         return child;
     }
 
     protected void insertChildAt(int index, BlockWithOwnHeight child, boolean recalcIndexInParentsChildren) {
+        insertChildAtInternal(index, child, recalcIndexInParentsChildren, true);
+    }
+
+    /**
+     * Internal insert without undo entry. Used during undo operations.
+     */
+    protected void insertChildAtInternal(int index, BlockWithOwnHeight child, boolean recalcIndexInParentsChildren, boolean createUndo) {
+        Document doc = getDocument();
+
+        // Capture caret BEFORE inserting (so we can restore to position before insert)
+        CaretPosition caret = createUndo ? CaretPosition.capture(doc, this) : null;
+        SelectionState sel = createUndo ? SelectionState.capture(doc, this) : null;
+
         children.add(index, child);
         if (recalcIndexInParentsChildren) {
             for (int i = index; i < children.size(); i++) {
                 children.get(i).indexInParentsChildren = i;
             }
         }
-        getDocument().markContentChanged();
+
+        if (createUndo) {
+            doc.discardPendingSnapshot();  // Structural op supersedes content changes
+            BlockPath path = BlockPath.of(child);
+            doc.getUndoStack().push(new AddUndoEntry(path, caret, sel));
+            doc.setContentChanged(true);
+        }
     }
 
     public void removeChild(BlockWithOwnHeight child, boolean recalcIndexInParentsChildren) {
+        removeChildInternal(child, recalcIndexInParentsChildren, true);
+    }
+
+    /**
+     * Internal remove without undo entry. Used during undo operations.
+     */
+    public void removeChildInternal(BlockWithOwnHeight child, boolean recalcIndexInParentsChildren, boolean createUndo) {
         Document doc = getDocument();
+
+        if (createUndo) {
+            doc.discardPendingSnapshot();  // Structural op supersedes content changes
+            // Snapshot the child BEFORE removing
+            BlockPath path = BlockPath.of(child);
+            // Capture caret relative to parent (not the child being removed)
+            CaretPosition caret = CaretPosition.capture(doc, this);
+            SelectionState sel = SelectionState.capture(doc, this);
+            StringBuilder sb = new StringBuilder();
+            child.toHtml(sb, 0, 1);
+            String html = sb.toString();
+            doc.getUndoStack().push(new RemoveUndoEntry(path, html, caret, sel));
+        }
 
         if (doc.focusedSoftPar != null && child.isAncestorOf(doc.focusedSoftPar)) {
             relocateFocus(child);
@@ -69,7 +132,10 @@ public class StructuralBlock extends BlockWithOwnHeight {
                 children.get(i).indexInParentsChildren = i;
             }
         }
-        doc.markContentChanged();
+
+        if (createUndo) {
+            doc.setContentChanged(true);
+        }
     }
 
     private void relocateFocus(BlockWithOwnHeight child) {
@@ -499,8 +565,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
                 hrItem.setText("Add horizontal rule");
                 hrItem.addListener(SWT.Selection, event -> {
                     HorizontalRule hr = new HorizontalRule(this, false);
-                    insertChildAt(barIndex, hr, true);
-                    getDocument().markContentChanged();
+                    insertChildAt(barIndex, hr, true);  // Already snapshots before mutation
                 });
                 menu.setVisible(true);
                 return true;

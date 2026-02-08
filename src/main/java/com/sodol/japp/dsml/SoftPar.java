@@ -174,10 +174,10 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     public void setText(String s) {
+        getDocument().markContentChanged(this);  // Snapshot this SoftPar before mutation
         TextRun textRun = new TextRun(this, false);
         textRun.append(s);
         addTextRun(textRun);
-        getDocument().markContentChanged();
     }
 
     public boolean isEmpty() {
@@ -501,6 +501,8 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     protected void handleTyping(char ch) {
+        // Snapshot this SoftPar for undo BEFORE mutation
+        getDocument().markContentChanged(this);
 
         TextRun inputTextRun = null;
         TextRun.CharBox charBoxToInsertAfter = null;
@@ -517,8 +519,7 @@ public class SoftPar extends BlockWithOwnHeight {
                 inputTextRun.reconnectBounds();
             } else {
                 inputTextRun.insertBefore(caretBox, ch);
-                getDocument().markContentChanged();
-                return;
+                return;  // Snapshot already taken at method start
             }
         } else {
             TextRun prevRun = caretBox.prev.getTextRun();
@@ -531,8 +532,7 @@ public class SoftPar extends BlockWithOwnHeight {
                 // At boundary: prev is non-editable, current is editable
                 // Insert at beginning of current run
                 currentRun.insertBefore(caretBox, ch);
-                getDocument().markContentChanged();
-                return;
+                return;  // Snapshot already taken at method start
             } else {
                 return;  // Both non-editable
             }
@@ -543,7 +543,7 @@ public class SoftPar extends BlockWithOwnHeight {
         } else {
             inputTextRun.insertAfter(charBoxToInsertAfter, ch);
         }
-        getDocument().markContentChanged();
+        // Snapshot already taken at method start
     }
 
     public void handleKeyEvent(Event event) {
@@ -919,6 +919,7 @@ public class SoftPar extends BlockWithOwnHeight {
         if (caretBox.prev == null) return;
         TextRun.CharBox target = caretBox.prev;
         if (!target.getTextRun().isEditable()) return;
+        getDocument().markContentChanged(this);  // Snapshot this SoftPar before mutation
         TextRun targetRun = target.getTextRun();
         targetRun.charBoxes.remove(target);
         if (targetRun.isEmpty()) {
@@ -926,7 +927,6 @@ public class SoftPar extends BlockWithOwnHeight {
         } else {
             targetRun.reconnectBounds();
         }
-        getDocument().markContentChanged();
     }
 
     @Override
@@ -1059,5 +1059,13 @@ public class SoftPar extends BlockWithOwnHeight {
         }
         if (i == index && box != null) return box;
         return null;
+    }
+
+    public TextRun.CharBox getCaretBox() {
+        return caretBox;
+    }
+
+    public void setCaretBox(TextRun.CharBox box) {
+        this.caretBox = box;
     }
 }

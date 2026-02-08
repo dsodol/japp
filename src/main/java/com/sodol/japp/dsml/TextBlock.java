@@ -90,6 +90,11 @@ public class TextBlock {
         result.put("id", id);
         result.put("data-class", this.getClass().getSimpleName());
 
+        // Save showBorder state
+        if (!showBorder) {
+            result.put("data-show-border", "false");
+        }
+
         // Add style attributes from cascadingTextStyle
         if (cascadingTextStyle != CascadingTextStyle.EMPTY) {
             String style = buildStyleAttribute();

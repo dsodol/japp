@@ -169,6 +169,11 @@ public class DSML_Parser {
                 cts.setSubSuperScript(value);
             }
         }
+
+        String showBorder = element.attr("data-show-border");
+        if ("false".equals(showBorder)) {
+            block.setShowBorder(false);
+        }
     }
 
     private CascadingTextStyle ensureCascadingTextStyle(TextBlock block) {

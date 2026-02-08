@@ -29,12 +29,10 @@ public class StructuredSemanticBlock extends SemanticBlock {
 
         if (ancestorChainItem.beforeLast(2) && ancestorChainItem.getNextBlock() instanceof HardPar hardPar && ancestorChainItem.getNext().getNextBlock() instanceof SoftPar softPar) {
             if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) == 0) {
-
-                HardPar newHardPar = new HardPar(this);
+                HardPar newHardPar = new HardPar(this);  // Auto-add handles undo snapshot
                 SoftPar newSoftPar = new SoftPar(newHardPar);
                 document.focusedSoftPar = newSoftPar;
                 newSoftPar.onFocusReceived();
-                document.markContentChanged();
                 return;
             }
 
