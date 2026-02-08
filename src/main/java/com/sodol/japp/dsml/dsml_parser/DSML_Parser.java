@@ -17,9 +17,7 @@ import java.lang.reflect.Constructor;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
 public class DSML_Parser {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -54,13 +52,13 @@ public class DSML_Parser {
     protected final DSML_Parser parent;
     protected final TextBlock textBlock;
     protected final Element element;
-    protected final Set<String> seenIds;
+    protected final DsmlParsingContext ctx;
 
-    public DSML_Parser(DSML_Parser parent, TextBlock textBlock, Element element) {
+    public DSML_Parser(DSML_Parser parent, TextBlock textBlock, Element element, DsmlParsingContext ctx) {
         this.parent = parent;
         this.textBlock = textBlock;
         this.element = element;
-        this.seenIds = (parent == null) ? new HashSet<>() : parent.seenIds;
+        this.ctx = ctx;
     }
 
     public void parse() {
@@ -77,8 +75,13 @@ public class DSML_Parser {
         org.jsoup.nodes.Document jsoupDoc = Jsoup.parse(html);
         Element body = jsoupDoc.body();
 
-        DSML_Parser_StructuralBlock parser = new DSML_Parser_StructuralBlock(null, document, body);
+        DsmlParsingContext ctx = new DsmlParsingContext(document);
+        DSML_Parser_StructuralBlock parser = new DSML_Parser_StructuralBlock(null, document, body, ctx);
         parser.parse();
+
+        if (ctx.getInvalidIdCount() > 0) {
+            log.warn("Replaced {} invalid/duplicate IDs during parsing", ctx.getInvalidIdCount());
+        }
     }
 
     public static void parseFile(Path path, Document document) throws IOException {
@@ -120,25 +123,24 @@ public class DSML_Parser {
     /**
      * Resolves an ID from parsed HTML: validates format, checks duplicates, updates generator.
      */
-    protected String resolveId(String id, Document document) {
-        DsmlIdGenerator gen = document.getDsmlIdGenerator();
+    protected String resolveId(String id) {
+        DsmlIdGenerator gen = ctx.getIdGenerator();
 
         if (id == null || id.isEmpty()) {
             id = gen.generate();
-            seenIds.add(id);
+            ctx.markIdSeen(id);
             return id;
         }
 
-        if (seenIds.contains(id)) {
-            return gen.generate();
-        }
-
-        if (!gen.isValidFormat(id)) {
-            return gen.generate();
+        if (ctx.hasSeenId(id) || !gen.isValidFormat(id)) {
+            ctx.incrementInvalidIdCount();
+            id = gen.generate();
+            ctx.markIdSeen(id);
+            return id;
         }
 
         gen.updateMaxIfNeeded(id);
-        seenIds.add(id);
+        ctx.markIdSeen(id);
         return id;
     }
 

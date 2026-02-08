@@ -8,7 +8,6 @@ import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
 
 import com.sodol.japp.ui.FontStyle;
-import com.sodol.japp.dsml.md_parser_old_do_not_use.MD_Parser;
 import com.sodol.japp.dsml.undo.BlockPath;
 import com.sodol.japp.dsml.undo.CaretPosition;
 import com.sodol.japp.dsml.undo.ContentUndoEntry;
@@ -400,14 +399,6 @@ public class Document extends StructuredSemanticBlock {
 
     public void saveToFile(Path path, int indentSize) throws IOException {
         Files.writeString(path, toHtml(indentSize));
-    }
-
-    public void parseMarkdown(String markdown) {
-        MD_Parser.parse(markdown, this);
-    }
-
-    public void loadFromMarkdownFile(Path path) throws IOException {
-        MD_Parser.parseFile(path, this);
     }
 
     @Override

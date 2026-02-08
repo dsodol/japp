@@ -16,8 +16,8 @@ public class DSML_Parser_SoftPar extends DSML_Parser {
 
     protected final SoftPar softPar;
 
-    public DSML_Parser_SoftPar(DSML_Parser parent, TextBlock textBlock, Element element) {
-        super(parent, textBlock, element);
+    public DSML_Parser_SoftPar(DSML_Parser parent, TextBlock textBlock, Element element, DsmlParsingContext ctx) {
+        super(parent, textBlock, element, ctx);
         if (!(textBlock instanceof SoftPar)) {
             throw new IllegalArgumentException("Expected SoftPar, got " + textBlock.getClass().getSimpleName());
         }
@@ -62,7 +62,7 @@ public class DSML_Parser_SoftPar extends DSML_Parser {
 
     private TextRun parseTextRun(Element child, String id) {
         // Resolve ID: validate format, check duplicates, update generator
-        id = resolveId(id, textBlock.getDocument());
+        id = resolveId(id);
 
         TextRun textRun = new TextRun(softPar, id);
 
@@ -81,7 +81,7 @@ public class DSML_Parser_SoftPar extends DSML_Parser {
 
     private TextRun parseSpanAsTextRun(Element child, String id) {
         // Resolve ID: validate format, check duplicates, update generator
-        id = resolveId(id, textBlock.getDocument());
+        id = resolveId(id);
 
         TextRun textRun = new TextRun(softPar, id);
 

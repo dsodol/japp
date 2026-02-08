@@ -86,14 +86,17 @@ public class DsmlIdGenerator {
 
     /**
      * Checks if the ID has valid format: letter prefix + base-62 digits.
+     * Actually parses the ID to ensure it's valid.
      */
     public boolean isValidFormat(String id) {
         if (id == null || id.length() < 2) return false;
         if (LETTERS.indexOf(id.charAt(0)) < 0) return false;
-        for (int i = 1; i < id.length(); i++) {
-            if (ALPHABET.indexOf(id.charAt(i)) < 0) return false;
+        try {
+            decode(id);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
         }
-        return true;
     }
 
     /**

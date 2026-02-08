@@ -5,6 +5,7 @@ import com.sodol.japp.dsml.Document;
 import com.sodol.japp.dsml.StructuralBlock;
 import com.sodol.japp.dsml.TextBlock;
 import com.sodol.japp.dsml.dsml_parser.DSML_Parser_StructuralBlock;
+import com.sodol.japp.dsml.dsml_parser.DsmlParsingContext;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import org.slf4j.Logger;
@@ -237,7 +238,8 @@ public class UndoStack {
         Element childElement = body.child(0);
 
         // Create parser and parse the single child
-        DSML_Parser_StructuralBlock parser = new DSML_Parser_StructuralBlock(null, parent, body);
+        DsmlParsingContext ctx = new DsmlParsingContext(document);
+        DSML_Parser_StructuralBlock parser = new DSML_Parser_StructuralBlock(null, parent, body, ctx);
         return parser.parseChild(childElement);
     }
 
