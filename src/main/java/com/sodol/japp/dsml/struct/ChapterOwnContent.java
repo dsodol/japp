@@ -23,7 +23,7 @@ public class ChapterOwnContent extends StructuralBlock {
     }
 
     @Override
-    public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
+    public boolean handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
 
         if (ancestorChainItem.beforeLast(2) && ancestorChainItem.getNextBlock() instanceof DsmlHardPar hardPar && ancestorChainItem.getNext().getNextBlock() instanceof SoftPar softPar) {
             if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) == 0) {
@@ -31,13 +31,13 @@ public class ChapterOwnContent extends StructuralBlock {
                 DsmlHardPar newHardPar = new DsmlHardPar(this);
                 //SoftPar newSoftPar = new SoftPar(newHardPar);
                 newHardPar.onFocusReceived();
-                return;
+                return true;
             }
 
         }
 
 
-        super.handleKeyEvent(ancestorChainItem, event);
+        return super.handleKeyEvent(ancestorChainItem, event);
     }
 
 }

@@ -86,6 +86,8 @@ public class DS_MD_Editor_Frame extends ContentFrame implements DS_Cfg, Editable
             //TextRun textRun = new TextRun(softPar);
         }
 
+        document.clearContentChangedFlag();
+
         dsmlEditorBaseWithToolbar.setDocument(document);
         document.setOnContentChanged(this::onContentChanged);
 

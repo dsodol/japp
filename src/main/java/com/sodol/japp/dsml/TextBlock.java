@@ -313,13 +313,13 @@ public class TextBlock {
         return descendant.getAncestorChain().contains(this);
     }
 
-    public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
+    public boolean handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
         AncestorChainItem next = ancestorChainItem.getNext();
         if (next == null) {
-            return;
+            return false;
         }
         TextBlock nextTextBlock = next.block;
-        nextTextBlock.handleKeyEvent(next, event);
+        return nextTextBlock.handleKeyEvent(next, event);
     }
 
     public TextStyle getTextStyle() {

@@ -25,7 +25,7 @@ public class StructuredSemanticBlock extends SemanticBlock {
     }
 
     @Override
-    public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
+    public boolean handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
 
         if (ancestorChainItem.beforeLast(2) && ancestorChainItem.getNextBlock() instanceof HardPar hardPar && ancestorChainItem.getNext().getNextBlock() instanceof SoftPar softPar) {
             if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) == 0) {
@@ -34,12 +34,12 @@ public class StructuredSemanticBlock extends SemanticBlock {
                 SoftPar newSoftPar = new SoftPar(newHardPar);
                 document.focusedSoftPar = newSoftPar;
                 newSoftPar.onFocusReceived();
-                return;
+                return true;
             }
 
         }
 
 
-        super.handleKeyEvent(ancestorChainItem, event);
+        return super.handleKeyEvent(ancestorChainItem, event);
     }
 }

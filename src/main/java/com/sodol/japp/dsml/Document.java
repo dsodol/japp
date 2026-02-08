@@ -142,6 +142,15 @@ public class Document extends StructuredSemanticBlock {
         }
     }
 
+    /**
+     * Clears contentChanged flag without firing callback.
+     * Call after document loading/initialization to prevent
+     * false dirty state on first key event.
+     */
+    public void clearContentChangedFlag() {
+        contentChanged = false;
+    }
+
     // ─────────────────────────────────────────────────────────────────
 
     public Document(IDrawingSurface drawingSurface) {
@@ -329,11 +338,10 @@ public class Document extends StructuredSemanticBlock {
 
         if (focusedSoftPar != null) {
 
-            this.handleKeyEvent(focusedSoftPar.getAncestorChain().first, event);
+            boolean changed = this.handleKeyEvent(focusedSoftPar.getAncestorChain().first, event);
 
             checkAndFireContentChanged();
-            return true;
-            //return focusedSoftPar.handleKeyEvent(event);
+            return changed;
         }
         return false;
     }
@@ -607,17 +615,12 @@ public class Document extends StructuredSemanticBlock {
 
         TextRun.CharBox caret = focusedSoftPar.caretBox;
 
-        if (selectionAnchor == caret) {
-            clearSelection();
-            return;
-        }
-
         if (document.selectionRange != null && !document.selectionRange.isSame(selectionAnchor, caret)) {
             document.selectionRange.markSelectionForBlocksInBetween(false);
             document.selectionRange = null;
         }
 
-        if (document.selectionRange == null) {
+        if (document.selectionRange == null && (selectionAnchor != caret)) {
             document.selectionRange = new CharBoxRange(selectionAnchor, caret);
         }
 
@@ -632,7 +635,7 @@ public class Document extends StructuredSemanticBlock {
             document.selectionRange.markSelectionForBlocksInBetween(false);
         }
 
-        //selectionAnchor = null;
+        selectionAnchor = null;
         document.selectionRange = null;
     }
 

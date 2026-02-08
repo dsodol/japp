@@ -408,7 +408,7 @@ public class SoftPar extends BlockWithOwnHeight {
         if (this.inSelection) {
             isBoxInSelection = true;
         }
-        
+
         for (PhysicalLine line : physicalLines) {
 
             for (int i = 0; i < line.size(); i++) {
@@ -574,6 +574,10 @@ public class SoftPar extends BlockWithOwnHeight {
 
         if (!shift) {
             document.clearSelection();
+        }
+
+        if (shift && document.selectionAnchor == null) {
+            document.selectionAnchor = caretBox;
         }
 
         switch (event.keyCode) {
@@ -1050,9 +1054,8 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     @Override
-    public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
-        //super.handleKeyEvent(ancestorChainItem, event);
-        this.handleKeyEvent(event);
+    public boolean handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
+        return this.handleKeyEvent(event);
     }
 
     public void split(TextRun.CharBox charBox, SoftPar target) {

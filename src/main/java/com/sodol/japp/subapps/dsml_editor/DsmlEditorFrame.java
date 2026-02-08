@@ -87,6 +87,8 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
             document.initNewEmptyDocument();
         }
 
+        document.clearContentChangedFlag();
+
         dsmlEditorBaseWithToolbar.setDocument(document);
         document.setOnContentChanged(this::onContentChanged);
 
