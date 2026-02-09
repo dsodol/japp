@@ -20,9 +20,15 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.EnumMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+import com.sodol.japp.core.Globals;
 
 import com.sodol.japp.dsml.cascading_text_style.CTS_Field_Enum;
 
@@ -85,6 +91,16 @@ public class DsmlEditorBase extends DS_Canvas {
      */
     private static final int AUTO_SCROLL_INTERVAL_MS = 50;
 
+    /**
+     * Backup timer interval in milliseconds.
+     */
+    private static final int BACKUP_INTERVAL_MS = 10_000;
+
+    /**
+     * Backup directory path.
+     */
+    private static final Path BACKUP_DIR = Path.of("data_runtime/dsml_editor_backup");
+
     protected boolean invalid = false;
 
     protected boolean doHighlightCharBox = false;
@@ -120,6 +136,26 @@ public class DsmlEditorBase extends DS_Canvas {
      * Frame classes use this to mark dirty state.
      */
     private Runnable onContentChanged;
+
+    /**
+     * Last backup HTML content for change detection.
+     */
+    private String lastBackupHtml = null;
+
+    /**
+     * Supplier for backup filename. Returns null if unnamed/disabled.
+     */
+    private Supplier<String> backupNameSupplier = null;
+
+    /**
+     * Whether the backup timer is currently active.
+     */
+    private boolean backupTimerActive = false;
+
+    /**
+     * Backup timer runnable. Stored as field to allow cancellation via timerExec(-1, runnable).
+     */
+    private Runnable backupRunnable = null;
 
     public DsmlEditorBase(Composite parent, FontStyle defaultFont) {
         super(parent, SWT.V_SCROLL | SWT.H_SCROLL, defaultFont);
@@ -226,11 +262,92 @@ public class DsmlEditorBase extends DS_Canvas {
         redraw();
     }
 
+    // ── Backup timer ─────────────────────────────────────────────
+
+    /**
+     * Start periodic backup timer (called on focus in).
+     */
+    private void startBackupTimer() {
+        if (backupTimerActive) return;
+        backupTimerActive = true;
+        backupRunnable = this::performBackupIfNeeded;
+        scheduleBackup();
+    }
+
+    /**
+     * Stop periodic backup timer (called on focus out).
+     */
+    private void stopBackupTimer() {
+        backupTimerActive = false;
+        if (backupRunnable != null) {
+            getDisplay().timerExec(-1, backupRunnable);  // Cancel pending timer
+            backupRunnable = null;
+        }
+    }
+
+    private void scheduleBackup() {
+        if (!backupTimerActive || isDisposed() || backupRunnable == null) return;
+        getDisplay().timerExec(BACKUP_INTERVAL_MS, backupRunnable);
+    }
+
+    /**
+     * Check if content changed and save backup if needed.
+     */
+    private void performBackupIfNeeded() {
+        if (!backupTimerActive || isDisposed()) return;
+        if (document == null) {
+            scheduleBackup();
+            return;
+        }
+
+        // SWT thread: only toHtml() and supplier access
+        String html = document.toHtml();
+        String backupName = backupNameSupplier != null ? backupNameSupplier.get() : null;
+
+        // Offload comparison and file I/O to background thread
+        CompletableFuture.runAsync(() -> {
+            try {
+                // Skip if unchanged
+                if (html.equals(lastBackupHtml)) return;
+
+                // Create backup directory if needed
+                Files.createDirectories(BACKUP_DIR);
+
+                // Build filename
+                String timestamp = LocalDateTime.now().format(Globals.FILENAME_TIMESTAMP_FORMAT);
+                String fileName;
+                if (backupName != null) {
+                    // Named file: keep original extension (e.g., mydoc.dsml_2026_02_08_14_30_00)
+                    fileName = backupName + "_" + timestamp;
+                } else {
+                    // Unnamed: default .dsml extension
+                    fileName = "unnamed_" + timestamp + ".dsml";
+                }
+                Path backupFile = BACKUP_DIR.resolve(fileName);
+
+                // Save
+                Files.writeString(backupFile, html);
+                lastBackupHtml = html;
+
+                log.trace("Backup saved: {}", backupFile);
+
+            } catch (IOException e) {
+                log.warn("Backup failed: {}", e.getMessage());
+            }
+        }).whenComplete((v, ex) -> {
+            // Reschedule on SWT thread
+            if (!isDisposed()) {
+                getDisplay().asyncExec(this::scheduleBackup);
+            }
+        });
+    }
+
     /**
      * Set the document to display/edit.
      */
     public void setDocument(Document document) {
         this.document = document;
+        this.lastBackupHtml = null;  // Reset backup state for new document
         calcDimensions();
         document.onFocusReceived();
         redraw();
@@ -478,6 +595,7 @@ public class DsmlEditorBase extends DS_Canvas {
         if (capsLockHook != null) {
             capsLockHook.install();
         }
+        startBackupTimer();
         redraw();
     }
 
@@ -490,6 +608,7 @@ public class DsmlEditorBase extends DS_Canvas {
             capsLockPressed = false;
             capsLockHook.uninstall();
         }
+        stopBackupTimer();
         redraw();
     }
 
@@ -508,6 +627,15 @@ public class DsmlEditorBase extends DS_Canvas {
      */
     public void setOnContentChanged(Runnable callback) {
         this.onContentChanged = callback;
+    }
+
+    /**
+     * Set the backup filename supplier. Called by frame after setDocument().
+     * The supplier returns the current filename for backup naming.
+     * If supplier is null or returns null, backup uses "unnamed" prefix.
+     */
+    public void setBackupNameSupplier(Supplier<String> supplier) {
+        this.backupNameSupplier = supplier;
     }
 
     /**
