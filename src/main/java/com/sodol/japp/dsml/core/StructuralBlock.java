@@ -8,6 +8,7 @@ import com.sodol.japp.dsml.undo.SelectionState;
 import com.sodol.japp.ui.Colors;
 import com.sodol.japp.ui.IDrawingSurface;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.MenuItem;
 import org.slf4j.Logger;
@@ -651,4 +652,36 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
         return ok;
     }
+
+    @Override
+    public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
+
+        // join hard pars
+        if (event.keyCode == SWT.BS &&
+                ancestorChainItem.beforeLast(2)
+                && ancestorChainItem.getNextBlock() instanceof HardPar hardPar
+                && ancestorChainItem.getNext().getNextBlock() instanceof SoftPar softPar
+                && softPar.caretBox.isFirst()
+        ) {
+
+            int index = hardPar.indexInParentsChildren;
+            if (index > 0 && children.get(index - 1) instanceof HardPar prevHardPar) {
+                for (int i = 0; i < hardPar.children.size(); i++) {
+                    BlockWithOwnHeight child = hardPar.children.get(i);
+                    child.setParent(prevHardPar);
+                    prevHardPar.children.add(child);
+                }
+            }
+
+            removeChild(hardPar, false);
+
+            document.markContentChanged(null);
+
+            return;
+        }
+
+
+        super.handleKeyEvent(ancestorChainItem, event);
+    }
+
 }

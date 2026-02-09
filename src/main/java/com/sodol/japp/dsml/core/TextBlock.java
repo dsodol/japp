@@ -21,7 +21,7 @@ public class TextBlock {
 
     protected final String id;
 
-    protected final TextBlock parent;
+    protected TextBlock parent;
 
     AncestorChain ancestorChain;
 
@@ -242,6 +242,21 @@ public class TextBlock {
 
     public TextBlock getParent() {
         return parent;
+    }
+
+    protected void setParent(TextBlock newParent) {
+        if (newParent == null) {
+            throw new IllegalArgumentException("newParent cannot be null");
+        }
+        if (newParent.getDocument() != this.document) {
+            throw new IllegalArgumentException("Cannot reparent across documents");
+        }
+
+        this.parent = newParent;
+        this.ancestorChain = buildAncestorChain();
+        this.lastParentTextStyle = null;
+        this.fontRef = null;
+        pullParentTextStyle();
     }
 
     public boolean render() {
