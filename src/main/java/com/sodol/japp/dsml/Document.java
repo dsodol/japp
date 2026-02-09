@@ -418,6 +418,24 @@ public class Document extends StructuredSemanticBlock {
 
     public void handleKeyEvent(Event event) {
         boolean ctrl = (event.stateMask & SWT.CTRL) != 0;
+
+        if (ctrl && event.keyCode == 'z') {
+            if (canUndo()) {
+                undo();
+            }
+            return;
+        }
+
+        if (ctrl && event.keyCode == 'b') {
+            toggleStyleOnSelection(CTS_Field_Enum.BOLD);
+            return;
+        }
+
+        if (ctrl && event.keyCode == 'i') {
+            toggleStyleOnSelection(CTS_Field_Enum.ITALIC);
+            return;
+        }
+
         if (ctrl && event.keyCode == SWT.HOME) {
             handleCtrlHome(event);
             return;

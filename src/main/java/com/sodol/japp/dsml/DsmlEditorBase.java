@@ -482,15 +482,6 @@ public class DsmlEditorBase extends DS_Canvas {
                 return;
             }
 
-            if ((e.stateMask & SWT.CTRL) != 0 && e.keyCode == 'z') {
-                if (document.canUndo()) {
-                    document.undo();
-                    recalcIfNeeded();
-                    ensureCaretVisible();
-                }
-                return;
-            }
-
             if (e.keyCode == SWT.PAGE_DOWN) {
                 handlePageDown();
             } else if (e.keyCode == SWT.PAGE_UP) {
