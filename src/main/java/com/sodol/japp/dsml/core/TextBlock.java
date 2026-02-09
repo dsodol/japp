@@ -71,6 +71,7 @@ public class TextBlock {
                 structuralBlock.add(blockWithOwnHeight);
             }
             document = parent.getDocument();
+            showBorder = document.showBorder;
             pullParentTextStyle();
         } else {
             document = (DsmlGenericDocument) this;
