@@ -65,11 +65,32 @@ public class HardPar extends ContinuousSemanticBlock {
                 if (softPar.caretBox.isFirst()) {
                     int i = softPar.indexInParentsChildren;
                     if (i > 0 && children.get(i - 1) instanceof SoftPar prevSoftPar) {
-                        TextRun run = softPar.textRuns.first;
-                        while (run != softPar.textRuns.last) {
-                            TextRun newTextRun = new TextRun(prevSoftPar, false);
 
+                        //document.markContentChanged(softPar);
+                        //document.prepareSnapshot(prevSoftPar);
+
+                        TextRun run = softPar.textRuns.first;
+
+                        TextRun.CharBox newCaretBox = null;
+
+                        // the last is EOL, no need to copy that
+                        while (run != softPar.textRuns.last) {
+                            TextRun newTextRun = run.copyTo(prevSoftPar);
+                            prevSoftPar.addTextRun(newTextRun);
+                            if (newCaretBox == null) {
+                                newCaretBox = newTextRun.charBoxes.first;
+                            }
+                            run = run.next;
                         }
+
+                        this.removeChild(softPar, true);
+                        if (prevSoftPar.caretBox != null) {
+                            document.focusedSoftPar = prevSoftPar;
+                            prevSoftPar.caretBox = newCaretBox;
+                        } else {
+                            prevSoftPar.onFocusReceivedFromDown(-1);
+                        }
+                        document.markContentChanged(null);
                     }
 
                     return;

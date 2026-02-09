@@ -377,4 +377,37 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         return newRun;
     }
 
+    /**
+     * Creates a copy of this TextRun with the same content and properties in a different SoftPar.
+     * The copy will have the same text content and cascading text style,
+     * but will be added to the specified target SoftPar with a new ID.
+     *
+     * @param target The target SoftPar where the copy will be added
+     * @return A new TextRun instance with the same content as this one
+     */
+    public TextRun copyTo(SoftPar target) {
+        // Create a new TextRun in the target SoftPar (without preserving the ID to ensure uniqueness)
+        TextRun copy = new TextRun(target, false);
+
+        // Copy all character boxes from this TextRun to the copy
+        CharBox currentBox = this.charBoxes.first;
+        while (currentBox != this.charBoxes.last) {
+            copy.append(currentBox.ch);
+            currentBox = currentBox.next;
+        }
+        copy.append(currentBox.ch);
+
+        // Copy cascading text style if it exists
+        if (this.cascadingTextStyle != CascadingTextStyle.EMPTY) {
+            copy.setCascadingTextStyle(new CascadingTextStyle(this.cascadingTextStyle));
+        }
+
+        // Copy other properties if needed
+        if (this.text != null) {
+            copy.text = this.text;
+        }
+
+        return copy;
+    }
+
 }
