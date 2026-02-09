@@ -294,7 +294,12 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         public int getIndexInSoftPar() {
             return indexInSoftPar;
         }
-    }
+
+        public boolean isFirst() {
+            return this == getSoftPar().textRuns.first.charBoxes.first;
+        }
+
+    } // CharBox
 
     public class NullCharBox extends CharBox {
         public NullCharBox() {

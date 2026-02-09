@@ -59,6 +59,23 @@ public class HardPar extends ContinuousSemanticBlock {
     @Override
     public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
         if (ancestorChainItem.getNextBlock() instanceof SoftPar softPar && ancestorChainItem.beforeLast()) {
+
+            // backspace
+            if (event.keyCode == SWT.BS) {
+                if (softPar.caretBox.isFirst()) {
+                    int i = softPar.indexInParentsChildren;
+                    if (i > 0 && children.get(i - 1) instanceof SoftPar prevSoftPar) {
+                        TextRun run = softPar.textRuns.first;
+                        while (run != softPar.textRuns.last) {
+                            TextRun newTextRun = new TextRun(prevSoftPar, false);
+
+                        }
+                    }
+
+                    return;
+                }
+            }
+
             if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) != 0) {
                 SoftPar newSoftPar = new SoftPar(this);  // Auto-add handles undo snapshot
                 document.focusedSoftPar = newSoftPar;
