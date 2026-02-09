@@ -474,11 +474,35 @@ public class DsmlEditorBase extends DS_Canvas {
         clipboard.dispose();
     }
 
+    private void pasteFromClipboard() {
+        if (document == null) return;
+
+        Clipboard clipboard = new Clipboard(getDisplay());
+        String text = (String) clipboard.getContents(TextTransfer.getInstance());
+        clipboard.dispose();
+
+        if (text == null || text.isEmpty()) return;
+
+        for (char ch : text.toCharArray()) {
+            Event e = new Event();
+            e.character = ch;
+            document.handleKeyEvent(e);
+        }
+
+        recalcIfNeeded();
+        ensureCaretVisible();
+    }
+
     private void onKeyDown(Event e) {
         if (document != null) {
 
             if ((e.stateMask & SWT.CTRL) != 0 && e.keyCode == 'c') {
                 copySelectionToClipboard();
+                return;
+            }
+
+            if ((e.stateMask & SWT.CTRL) != 0 && e.keyCode == 'v') {
+                pasteFromClipboard();
                 return;
             }
 
