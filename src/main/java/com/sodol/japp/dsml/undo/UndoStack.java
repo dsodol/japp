@@ -42,12 +42,14 @@ public class UndoStack {
      * Ignored if currently undoing (to prevent recursive entries).
      */
     public void push(UndoEntry entry) {
+/*
         if (undoing) {
             log.trace("Ignoring push during undo: {}", entry.getDescription());
             return;
         }
         stack.push(entry);
         log.trace("Pushed undo entry: {} (stack size: {})", entry.getDescription(), stack.size());
+*/
     }
 
     /**
