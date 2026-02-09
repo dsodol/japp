@@ -3,9 +3,8 @@ package com.sodol.japp.cli_util_apps.test;
 import ch.qos.logback.classic.Level;
 import com.sodol.infra.AppLogger;
 import com.sodol.infra.windows.GDI32;
-import com.sodol.japp.dsml.struct.DsmlDocument;
+import com.sodol.japp.dsml.struct.DsmlStructDocument;
 import com.sodol.japp.ui.GdiOffscreenDrawingSurface;
-import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Event;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,8 +21,8 @@ import java.time.format.DateTimeFormatter;
 /**
  * Headless test for Document undo functionality.
  * Scenarios:
- *   1. Type one character, undo
- *   2. Type several characters, undo all
+ * 1. Type one character, undo
+ * 2. Type several characters, undo all
  */
 public class TestDsmlUndo {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -57,8 +56,8 @@ public class TestDsmlUndo {
         log.info("Run output dir: {}", runOutputDir);
     }
 
-    private static DsmlDocument createAndMeasureDocument(GdiOffscreenDrawingSurface surface) {
-        DsmlDocument doc = new DsmlDocument(surface);
+    private static DsmlStructDocument createAndMeasureDocument(GdiOffscreenDrawingSurface surface) {
+        DsmlStructDocument doc = new DsmlStructDocument(surface);
         doc.initNewEmptyDocument();
         doc.setShowBorder(false);
         doc.calcDimensions();
@@ -66,7 +65,7 @@ public class TestDsmlUndo {
     }
 
     private static GdiOffscreenDrawingSurface resizeSurfaceToDocument(
-            GdiOffscreenDrawingSurface surface, DsmlDocument doc, int width) {
+            GdiOffscreenDrawingSurface surface, DsmlStructDocument doc, int width) {
         int docHeight = doc.getOuterArea().getHeight();
         log.trace("Document height: {} px", docHeight);
 
@@ -80,7 +79,7 @@ public class TestDsmlUndo {
         return surface;
     }
 
-    private static void renderDocument(GdiOffscreenDrawingSurface surface, DsmlDocument doc) {
+    private static void renderDocument(GdiOffscreenDrawingSurface surface, DsmlStructDocument doc) {
         surface.beginPaint();
         surface.fillBackground(GDI32.RGB(255, 255, 255));
         doc.render();
@@ -103,7 +102,7 @@ public class TestDsmlUndo {
     /**
      * Simulate typing a character via key event.
      */
-    private static void typeChar(DsmlDocument doc, char ch) {
+    private static void typeChar(DsmlStructDocument doc, char ch) {
         Event event = new Event();
         event.character = ch;
         event.keyCode = ch;
@@ -114,7 +113,7 @@ public class TestDsmlUndo {
     /**
      * Simulate Ctrl+Z undo via key event pattern from DsmlEditorBase.
      */
-    private static boolean performUndo(DsmlDocument doc) {
+    private static boolean performUndo(DsmlStructDocument doc) {
         if (doc.canUndo()) {
             doc.undo();
             doc.calcDimensions();
@@ -126,7 +125,7 @@ public class TestDsmlUndo {
     /**
      * Get plain text from first SoftPar for verification.
      */
-    private static String getFirstSoftParText(DsmlDocument doc) {
+    private static String getFirstSoftParText(DsmlStructDocument doc) {
         StringBuilder sb = new StringBuilder();
         if (!doc.getChildren().isEmpty()) {
             doc.getChildren().get(0).getPlainText(sb);
@@ -145,7 +144,7 @@ public class TestDsmlUndo {
         GdiOffscreenDrawingSurface surface = GdiOffscreenDrawingSurface.create(width, 1);
 
         try {
-            DsmlDocument doc = createAndMeasureDocument(surface);
+            DsmlStructDocument doc = createAndMeasureDocument(surface);
 
             if (resizeSurfaceToDocument(surface, doc, width) == null) {
                 return;
@@ -213,7 +212,7 @@ public class TestDsmlUndo {
         GdiOffscreenDrawingSurface surface = GdiOffscreenDrawingSurface.create(width, 1);
 
         try {
-            DsmlDocument doc = createAndMeasureDocument(surface);
+            DsmlStructDocument doc = createAndMeasureDocument(surface);
 
             if (resizeSurfaceToDocument(surface, doc, width) == null) {
                 return;

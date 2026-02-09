@@ -1,9 +1,9 @@
 package com.sodol.japp.dsml.undo;
 
-import com.sodol.japp.dsml.Document;
-import com.sodol.japp.dsml.SoftPar;
-import com.sodol.japp.dsml.TextBlock;
-import com.sodol.japp.dsml.TextRun;
+import com.sodol.japp.dsml.core.DsmlGenericDocument;
+import com.sodol.japp.dsml.core.SoftPar;
+import com.sodol.japp.dsml.core.TextBlock;
+import com.sodol.japp.dsml.core.TextRun;
 
 /**
  * Serializable selection state using paths, not object references.
@@ -26,7 +26,7 @@ public class SelectionState {
      * @param affectedBlock the block being snapshotted
      * @return SelectionState, or null if no selection
      */
-    public static SelectionState capture(Document doc, TextBlock affectedBlock) {
+    public static SelectionState capture(DsmlGenericDocument doc, TextBlock affectedBlock) {
         TextRun.CharBox selectionAnchor = doc.getSelectionAnchor();
         SoftPar focusedSoftPar = doc.getFocusedSoftPar();
 
@@ -59,7 +59,7 @@ public class SelectionState {
      * @param doc           the document
      * @param restoredBlock the block that was restored
      */
-    public void restore(Document doc, TextBlock restoredBlock) {
+    public void restore(DsmlGenericDocument doc, TextBlock restoredBlock) {
         // First restore caret position (extent)
         extent.restore(doc, restoredBlock);
 

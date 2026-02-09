@@ -1,8 +1,8 @@
 package com.sodol.japp.dsml.dsml_parser;
 
-import com.sodol.japp.dsml.SoftPar;
-import com.sodol.japp.dsml.StructuralBlock;
-import com.sodol.japp.dsml.TextBlock;
+import com.sodol.japp.dsml.core.SoftPar;
+import com.sodol.japp.dsml.core.StructuralBlock;
+import com.sodol.japp.dsml.core.TextBlock;
 import org.jsoup.nodes.Element;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

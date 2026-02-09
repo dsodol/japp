@@ -1,9 +1,9 @@
 package com.sodol.japp.dsml.undo;
 
-import com.sodol.japp.dsml.BlockWithOwnHeight;
-import com.sodol.japp.dsml.Document;
-import com.sodol.japp.dsml.StructuralBlock;
-import com.sodol.japp.dsml.TextBlock;
+import com.sodol.japp.dsml.core.BlockWithOwnHeight;
+import com.sodol.japp.dsml.core.DsmlGenericDocument;
+import com.sodol.japp.dsml.core.StructuralBlock;
+import com.sodol.japp.dsml.core.TextBlock;
 import com.sodol.japp.dsml.dsml_parser.DSML_Parser_StructuralBlock;
 import com.sodol.japp.dsml.dsml_parser.DsmlParsingContext;
 import org.jsoup.Jsoup;
@@ -24,7 +24,7 @@ public class UndoStack {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private final Deque<UndoEntry> stack = new ArrayDeque<>();
-    private final Document document;
+    private final DsmlGenericDocument document;
 
     // Dirty tracking: saved state is reachable only if we haven't undone past it
     private int savedAtSize = 0;
@@ -33,7 +33,7 @@ public class UndoStack {
     // Suppresses undo entry creation during undo operations
     private boolean undoing = false;
 
-    public UndoStack(Document document) {
+    public UndoStack(DsmlGenericDocument document) {
         this.document = document;
     }
 

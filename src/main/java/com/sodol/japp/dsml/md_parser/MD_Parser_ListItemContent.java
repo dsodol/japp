@@ -1,6 +1,9 @@
 package com.sodol.japp.dsml.md_parser;
 
-import com.sodol.japp.dsml.*;
+import com.sodol.japp.dsml.core.BulletedList;
+import com.sodol.japp.dsml.core.ListItem;
+import com.sodol.japp.dsml.core.NumberedList;
+import com.sodol.japp.dsml.core.TextBlock;
 import com.vladsch.flexmark.ast.BulletList;
 import com.vladsch.flexmark.ast.OrderedList;
 import com.vladsch.flexmark.ast.Paragraph;

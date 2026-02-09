@@ -1,6 +1,6 @@
 package com.sodol.japp.dsml.md_parser;
 
-import com.sodol.japp.dsml.*;
+import com.sodol.japp.dsml.core.*;
 import com.vladsch.flexmark.ast.BlockQuote;
 import com.vladsch.flexmark.ast.BulletList;
 import com.vladsch.flexmark.ast.FencedCodeBlock;

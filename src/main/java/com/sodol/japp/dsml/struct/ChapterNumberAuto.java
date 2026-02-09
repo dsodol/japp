@@ -1,7 +1,7 @@
 package com.sodol.japp.dsml.struct;
 
-import com.sodol.japp.dsml.SoftPar;
-import com.sodol.japp.dsml.TextRun;
+import com.sodol.japp.dsml.core.SoftPar;
+import com.sodol.japp.dsml.core.TextRun;
 
 public class ChapterNumberAuto extends TextRun {
     public ChapterNumberAuto(SoftPar parent) {

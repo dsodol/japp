@@ -1,9 +1,9 @@
 package com.sodol.japp.dsml.undo;
 
-import com.sodol.japp.dsml.Document;
-import com.sodol.japp.dsml.SoftPar;
-import com.sodol.japp.dsml.TextBlock;
-import com.sodol.japp.dsml.TextRun;
+import com.sodol.japp.dsml.core.DsmlGenericDocument;
+import com.sodol.japp.dsml.core.SoftPar;
+import com.sodol.japp.dsml.core.TextBlock;
+import com.sodol.japp.dsml.core.TextRun;
 
 /**
  * Serializable caret position using paths, not object references.
@@ -31,7 +31,7 @@ public class CaretPosition {
      * @param affectedBlock the block being snapshotted (to compute relative path if caret is inside)
      * @return CaretPosition, or null if no caret
      */
-    public static CaretPosition capture(Document doc, TextBlock affectedBlock) {
+    public static CaretPosition capture(DsmlGenericDocument doc, TextBlock affectedBlock) {
         SoftPar focusedSoftPar = doc.getFocusedSoftPar();
         if (focusedSoftPar == null || focusedSoftPar.getCaretBox() == null) {
             return null;
@@ -54,7 +54,7 @@ public class CaretPosition {
      * @param doc           the document
      * @param restoredBlock the block that was restored (for relative path resolution)
      */
-    public void restore(Document doc, TextBlock restoredBlock) {
+    public void restore(DsmlGenericDocument doc, TextBlock restoredBlock) {
         SoftPar sp;
 
         if (relativePathFromAffected != null && restoredBlock != null) {

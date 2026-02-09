@@ -1,6 +1,6 @@
 package com.sodol.japp.dsml.struct;
 
-import com.sodol.japp.dsml.StructuralBlock;
+import com.sodol.japp.dsml.core.StructuralBlock;
 
 public class Chapter extends StructuralBlock {
 

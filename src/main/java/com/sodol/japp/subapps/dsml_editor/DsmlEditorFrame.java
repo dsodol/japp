@@ -11,12 +11,11 @@ import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_ORM;
-import com.sodol.japp.dsml.Document;
-import com.sodol.japp.dsml.DsmlEditorBase;
-import com.sodol.japp.dsml.DsmlEditorBaseWithToolbar;
-import com.sodol.japp.dsml.EditorFlag;
+import com.sodol.japp.dsml.core.DsmlEditorBase;
+import com.sodol.japp.dsml.core.DsmlEditorBaseWithToolbar;
+import com.sodol.japp.dsml.core.EditorFlag;
 import com.sodol.japp.dsml.dsml_parser.DSML_Parser;
-import com.sodol.japp.dsml.struct.DsmlDocument;
+import com.sodol.japp.dsml.struct.DsmlStructDocument;
 import com.sodol.japp.ui.FontStyle;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
@@ -75,7 +74,7 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
                 getApp().getIconCache(), getApp().getDpiScaleX(), getApp().getDpiScaleY());
         dsmlEditorBaseWithToolbar.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        DsmlDocument document = new DsmlDocument(dsmlEditorBaseWithToolbar.getEditor());
+        DsmlStructDocument document = new DsmlStructDocument(dsmlEditorBaseWithToolbar.getEditor());
 
         if (filePath != null) {
             try {
@@ -234,7 +233,7 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
     public void revertToSaved() {
         if (filePath != null) {
             try {
-                DsmlDocument newDoc = new DsmlDocument(dsmlEditorBaseWithToolbar.getEditor());
+                DsmlStructDocument newDoc = new DsmlStructDocument(dsmlEditorBaseWithToolbar.getEditor());
                 DSML_Parser.parseFile(filePath, newDoc);
                 newDoc.clearContentChangedFlag();
                 dsmlEditorBaseWithToolbar.setDocument(newDoc);

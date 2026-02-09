@@ -1,6 +1,6 @@
 package com.sodol.japp.dsml.dsml_parser;
 
-import com.sodol.japp.dsml.*;
+import com.sodol.japp.dsml.core.*;
 import com.sodol.japp.dsml.struct.*;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
@@ -71,7 +71,7 @@ public class DSML_Parser {
         return null;
     }
 
-    public static void parse(String html, Document document) {
+    public static void parse(String html, DsmlGenericDocument document) {
         org.jsoup.nodes.Document jsoupDoc = Jsoup.parse(html);
         Element body = jsoupDoc.body();
 
@@ -84,7 +84,7 @@ public class DSML_Parser {
         }
     }
 
-    public static void parseFile(Path path, Document document) throws IOException {
+    public static void parseFile(Path path, DsmlGenericDocument document) throws IOException {
         String html = Files.readString(path);
         parse(html, document);
     }

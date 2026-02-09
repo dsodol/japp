@@ -1,7 +1,7 @@
 package com.sodol.japp.dsml.struct;
 
-import com.sodol.japp.dsml.SoftPar;
-import com.sodol.japp.dsml.TextBlock;
+import com.sodol.japp.dsml.core.SoftPar;
+import com.sodol.japp.dsml.core.TextBlock;
 import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
 
 public class DocumentTitle extends SoftPar {

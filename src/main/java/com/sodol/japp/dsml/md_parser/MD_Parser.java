@@ -1,9 +1,9 @@
 package com.sodol.japp.dsml.md_parser;
 
-import com.sodol.japp.dsml.*;
 import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
+import com.sodol.japp.dsml.core.DsmlGenericDocument;
+import com.sodol.japp.dsml.core.TextBlock;
 import com.sodol.japp.dsml.flexmark.HighlightExtension;
-import com.vladsch.flexmark.ast.Paragraph;
 import com.vladsch.flexmark.ext.attributes.AttributesExtension;
 import com.vladsch.flexmark.ext.autolink.AutolinkExtension;
 import com.vladsch.flexmark.ext.definition.DefinitionExtension;
@@ -58,7 +58,7 @@ public class MD_Parser {
     }
 
 
-    public static void parse(String markdown, Document document) {
+    public static void parse(String markdown, DsmlGenericDocument document) {
         Parser parser = Parser.builder()
                 .extensions(List.of(
                         FootnoteExtension.create(),
@@ -79,7 +79,7 @@ public class MD_Parser {
         p.parse();
     }
 
-    public static void parseFile(Path path, Document document) throws IOException {
+    public static void parseFile(Path path, DsmlGenericDocument document) throws IOException {
         String markdown = Files.readString(path);
         parse(markdown, document);
     }

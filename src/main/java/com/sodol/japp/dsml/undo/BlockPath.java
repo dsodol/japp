@@ -1,9 +1,9 @@
 package com.sodol.japp.dsml.undo;
 
-import com.sodol.japp.dsml.BlockWithOwnHeight;
-import com.sodol.japp.dsml.Document;
-import com.sodol.japp.dsml.StructuralBlock;
-import com.sodol.japp.dsml.TextBlock;
+import com.sodol.japp.dsml.core.BlockWithOwnHeight;
+import com.sodol.japp.dsml.core.DsmlGenericDocument;
+import com.sodol.japp.dsml.core.StructuralBlock;
+import com.sodol.japp.dsml.core.TextBlock;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -91,7 +91,7 @@ public class BlockPath {
     /**
      * Resolves this path from the Document, returning the target block.
      */
-    public TextBlock resolve(Document doc) {
+    public TextBlock resolve(DsmlGenericDocument doc) {
         TextBlock current = doc;
         for (int idx : indices) {
             if (current instanceof StructuralBlock sb) {
@@ -110,7 +110,7 @@ public class BlockPath {
     /**
      * Resolves the parent of the target block (all indices except the last).
      */
-    public StructuralBlock resolveParent(Document doc) {
+    public StructuralBlock resolveParent(DsmlGenericDocument doc) {
         if (indices.length == 0) {
             return doc;
         }

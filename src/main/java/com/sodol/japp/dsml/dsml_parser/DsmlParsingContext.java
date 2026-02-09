@@ -1,7 +1,7 @@
 package com.sodol.japp.dsml.dsml_parser;
 
-import com.sodol.japp.dsml.Document;
-import com.sodol.japp.dsml.DsmlIdGenerator;
+import com.sodol.japp.dsml.core.DsmlGenericDocument;
+import com.sodol.japp.dsml.core.DsmlIdGenerator;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -12,15 +12,15 @@ import java.util.Set;
  */
 public class DsmlParsingContext {
 
-    private final Document document;
+    private final DsmlGenericDocument document;
     private final Set<String> seenIds = new HashSet<>();
     private int invalidIdCount = 0;
 
-    public DsmlParsingContext(Document document) {
+    public DsmlParsingContext(DsmlGenericDocument document) {
         this.document = document;
     }
 
-    public Document getDocument() {
+    public DsmlGenericDocument getDocument() {
         return document;
     }
 

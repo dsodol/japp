@@ -3,10 +3,10 @@ package com.sodol.japp.cli_util_apps.test;
 import ch.qos.logback.classic.Level;
 import com.sodol.infra.AppLogger;
 import com.sodol.infra.windows.GDI32;
-import com.sodol.japp.dsml.BlockWithOwnHeight;
-import com.sodol.japp.dsml.SoftPar;
-import com.sodol.japp.dsml.TextRun;
-import com.sodol.japp.dsml.struct.DsmlDocument;
+import com.sodol.japp.dsml.core.BlockWithOwnHeight;
+import com.sodol.japp.dsml.core.SoftPar;
+import com.sodol.japp.dsml.core.TextRun;
+import com.sodol.japp.dsml.struct.DsmlStructDocument;
 import com.sodol.japp.ui.GdiOffscreenDrawingSurface;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,9 +23,9 @@ import java.time.format.DateTimeFormatter;
 /**
  * Headless test for DsmlDocument rendering and selection.
  * Scenarios:
- *   1. Render document
- *   2. Select single character with simulated mouse
- *   3. Select across two SoftPars (cross-paragraph selection)
+ * 1. Render document
+ * 2. Select single character with simulated mouse
+ * 3. Select across two SoftPars (cross-paragraph selection)
  */
 public class TestDsmlSelection {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -60,8 +60,8 @@ public class TestDsmlSelection {
         log.info("Run output dir: {}", runOutputDir);
     }
 
-    private static DsmlDocument createAndMeasureDocument(GdiOffscreenDrawingSurface surface) {
-        DsmlDocument doc = new DsmlDocument(surface);
+    private static DsmlStructDocument createAndMeasureDocument(GdiOffscreenDrawingSurface surface) {
+        DsmlStructDocument doc = new DsmlStructDocument(surface);
         doc.initNewEmptyDocument();
         doc.setShowBorder(false);
         doc.calcDimensions();
@@ -69,7 +69,7 @@ public class TestDsmlSelection {
     }
 
     private static GdiOffscreenDrawingSurface resizeSurfaceToDocument(
-            GdiOffscreenDrawingSurface surface, DsmlDocument doc, int width) {
+            GdiOffscreenDrawingSurface surface, DsmlStructDocument doc, int width) {
         int docHeight = doc.getOuterArea().getHeight();
         log.trace("Document height: {} px", docHeight);
 
@@ -108,7 +108,7 @@ public class TestDsmlSelection {
         GdiOffscreenDrawingSurface surface = GdiOffscreenDrawingSurface.create(width, 1);
 
         try {
-            DsmlDocument doc = createAndMeasureDocument(surface);
+            DsmlStructDocument doc = createAndMeasureDocument(surface);
 
             if (resizeSurfaceToDocument(surface, doc, width) == null) {
                 return;
@@ -133,7 +133,7 @@ public class TestDsmlSelection {
         GdiOffscreenDrawingSurface surface = GdiOffscreenDrawingSurface.create(width, 1);
 
         try {
-            DsmlDocument doc = createAndMeasureDocument(surface);
+            DsmlStructDocument doc = createAndMeasureDocument(surface);
 
             if (resizeSurfaceToDocument(surface, doc, width) == null) {
                 return;
@@ -190,7 +190,7 @@ public class TestDsmlSelection {
         GdiOffscreenDrawingSurface surface = GdiOffscreenDrawingSurface.create(width, 1);
 
         try {
-            DsmlDocument doc = createAndMeasureDocument(surface);
+            DsmlStructDocument doc = createAndMeasureDocument(surface);
 
             if (resizeSurfaceToDocument(surface, doc, width) == null) {
                 return;

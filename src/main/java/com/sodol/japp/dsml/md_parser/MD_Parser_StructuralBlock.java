@@ -1,9 +1,7 @@
 package com.sodol.japp.dsml.md_parser;
 
-import com.sodol.japp.dsml.HardPar;
-import com.sodol.japp.dsml.StructuralBlock;
-import com.sodol.japp.dsml.TextBlock;
-import com.vladsch.flexmark.ast.Paragraph;
+import com.sodol.japp.dsml.core.StructuralBlock;
+import com.sodol.japp.dsml.core.TextBlock;
 import com.vladsch.flexmark.util.ast.Node;
 
 public class MD_Parser_StructuralBlock extends MD_Parser {

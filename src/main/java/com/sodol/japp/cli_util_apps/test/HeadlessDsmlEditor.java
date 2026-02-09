@@ -6,14 +6,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.infra.AppLogger;
 import com.sodol.infra.windows.GDI32;
-import com.sodol.japp.dsml.BlockWithOwnHeight;
-import com.sodol.japp.dsml.Document;
-import com.sodol.japp.dsml.SoftPar;
-import com.sodol.japp.dsml.StructuralBlock;
-import com.sodol.japp.dsml.TextBlock;
-import com.sodol.japp.dsml.TextRun;
+import com.sodol.japp.dsml.core.BlockWithOwnHeight;
+import com.sodol.japp.dsml.core.SoftPar;
+import com.sodol.japp.dsml.core.StructuralBlock;
+import com.sodol.japp.dsml.core.TextBlock;
+import com.sodol.japp.dsml.core.TextRun;
 import com.sodol.japp.dsml.dsml_parser.DSML_Parser;
-import com.sodol.japp.dsml.struct.DsmlDocument;
+import com.sodol.japp.dsml.struct.DsmlStructDocument;
 import com.sodol.japp.ui.FontStyle;
 import com.sodol.japp.ui.GdiOffscreenDrawingSurface;
 import com.sun.net.httpserver.HttpExchange;
@@ -44,14 +43,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Headless DSML Editor - HTTP API for testing DSML editor functionality.
- *
+ * <p>
  * Provides endpoints for:
  * - Document management (new, load, export)
  * - Mouse input simulation (click, drag, double-click)
  * - Keyboard input simulation (keys, text typing with Unicode)
  * - Selection and style operations
  * - Screenshot capture with scrollbars and status bar
- *
+ * <p>
  * Run via: runJavaUtilityClassWithoutCompilation
  */
 public class HeadlessDsmlEditor {
@@ -79,7 +78,7 @@ public class HeadlessDsmlEditor {
 
     // Document state
     private static GdiOffscreenDrawingSurface surface;
-    private static DsmlDocument document;
+    private static DsmlStructDocument document;
     private static int screenshotCounter = 0;
 
     // Viewport state
@@ -342,7 +341,7 @@ public class HeadlessDsmlEditor {
         if (!requireMethod(exchange, "POST")) return;
 
         try {
-            document = new DsmlDocument(surface);
+            document = new DsmlStructDocument(surface);
             document.initNewEmptyDocument();
             recalcDocument();
 
@@ -370,7 +369,7 @@ public class HeadlessDsmlEditor {
                 return;
             }
 
-            document = new DsmlDocument(surface);
+            document = new DsmlStructDocument(surface);
             DSML_Parser.parse(html, document);
             recalcDocument();
 
@@ -405,7 +404,7 @@ public class HeadlessDsmlEditor {
             }
 
             String html = Files.readString(path);
-            document = new DsmlDocument(surface);
+            document = new DsmlStructDocument(surface);
             DSML_Parser.parse(html, document);
             recalcDocument();
 

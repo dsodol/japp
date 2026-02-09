@@ -1,6 +1,6 @@
 package com.sodol.japp.dsml.md_parser;
 
-import com.sodol.japp.dsml.*;
+import com.sodol.japp.dsml.core.*;
 import com.vladsch.flexmark.ext.tables.TableBody;
 import com.vladsch.flexmark.ext.tables.TableHead;
 import com.vladsch.flexmark.ext.tables.TableSeparator;
@@ -10,13 +10,13 @@ import java.util.List;
 
 /**
  * Parses a Flexmark TableBlock into a DSML Table.
- *
+ * <p>
  * Two-pass parsing:
- *   1. Scan for TableSeparator to determine column count and alignment.
- *   2. Parse TableHead and TableBody sections into TableRows.
- *
+ * 1. Scan for TableSeparator to determine column count and alignment.
+ * 2. Parse TableHead and TableBody sections into TableRows.
+ * <p>
  * If no separator is found, column count is inferred from the first row.
- *
+ * <p>
  * Flexmark's TableCell and TableRow are referenced by fully qualified name
  * to avoid collision with DSML's TableCell and TableRow.
  */

@@ -1,9 +1,8 @@
 package com.sodol.japp.dsml.struct;
 
-import com.sodol.japp.dsml.AncestorChainItem;
-import com.sodol.japp.dsml.HardPar;
-import com.sodol.japp.dsml.SoftPar;
-import com.sodol.japp.dsml.StructuralBlock;
+import com.sodol.japp.dsml.core.AncestorChainItem;
+import com.sodol.japp.dsml.core.SoftPar;
+import com.sodol.japp.dsml.core.StructuralBlock;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Event;
 
