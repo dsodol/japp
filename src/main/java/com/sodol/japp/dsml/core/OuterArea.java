@@ -1,9 +1,8 @@
 package com.sodol.japp.dsml.core;
 
 public class OuterArea {
-    protected int left, right, top, height;
-
-
+    public int left, right, top, height;
+    
     public int getLeft() {
         return left;
     }

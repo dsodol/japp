@@ -1,10 +1,10 @@
 package com.sodol.japp.dsml.md_parser;
 
 import com.sodol.infra.windows.GDI32;
-import com.sodol.japp.dsml.cascading_text_style.CTS_BgStyleEnum;
-import com.sodol.japp.dsml.cascading_text_style.CTS_FontTypeEnum;
-import com.sodol.japp.dsml.cascading_text_style.CTS_SubSuperScriptEnum;
-import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
+import com.sodol.japp.dsml.core.cascading_text_style.CTS_BgStyleEnum;
+import com.sodol.japp.dsml.core.cascading_text_style.CTS_FontTypeEnum;
+import com.sodol.japp.dsml.core.cascading_text_style.CTS_SubSuperScriptEnum;
+import com.sodol.japp.dsml.core.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.dsml.core.ContinuousSemanticBlock;
 import com.sodol.japp.dsml.core.SoftPar;
 import com.sodol.japp.dsml.core.TextBlock;

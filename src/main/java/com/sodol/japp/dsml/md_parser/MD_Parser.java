@@ -1,6 +1,6 @@
 package com.sodol.japp.dsml.md_parser;
 
-import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
+import com.sodol.japp.dsml.core.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.dsml.core.DsmlGenericDocument;
 import com.sodol.japp.dsml.core.TextBlock;
 import com.sodol.japp.dsml.flexmark.HighlightExtension;

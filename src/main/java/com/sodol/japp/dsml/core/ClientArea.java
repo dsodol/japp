@@ -2,10 +2,10 @@ package com.sodol.japp.dsml.core;
 
 public class ClientArea {
     // these are provided to calcClientAreaDimensions
-    protected int left, right, top;
+    public int left, right, top;
 
     // these are calculated in calcClientAreaDimensions
-    protected int actualHeight, actualWidth;
+    public int actualHeight, actualWidth;
 
     public int getAvailableWidth() {
         return right - left;

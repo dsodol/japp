@@ -9,7 +9,7 @@ public record FontStyle(
      * Returns the value of a boolean font style field by enum key.
      * Supports BOLD, ITALIC, UNDERLINE, STRIKE.
      */
-    public boolean getBooleanField(com.sodol.japp.dsml.cascading_text_style.CTS_Field_Enum field) {
+    public boolean getBooleanField(com.sodol.japp.dsml.core.cascading_text_style.CTS_Field_Enum field) {
         return switch (field) {
             case BOLD -> isBold;
             case ITALIC -> isItalic;

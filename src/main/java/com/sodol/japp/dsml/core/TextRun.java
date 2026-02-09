@@ -1,6 +1,6 @@
 package com.sodol.japp.dsml.core;
 
-import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
+import com.sodol.japp.dsml.core.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.ui.IDrawingSurface;
 
 public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> {

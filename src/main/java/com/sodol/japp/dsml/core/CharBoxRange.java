@@ -1,7 +1,7 @@
 package com.sodol.japp.dsml.core;
 
-import com.sodol.japp.dsml.cascading_text_style.CTS_Field_Enum;
-import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
+import com.sodol.japp.dsml.core.cascading_text_style.CTS_Field_Enum;
+import com.sodol.japp.dsml.core.cascading_text_style.CascadingTextStyle;
 
 import java.util.ArrayList;
 import java.util.LinkedList;

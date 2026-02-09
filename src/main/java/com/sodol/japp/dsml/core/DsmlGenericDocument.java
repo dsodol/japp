@@ -1,17 +1,20 @@
 package com.sodol.japp.dsml.core;
 
 import com.sodol.infra.windows.GDI32;
-import com.sodol.japp.dsml.cascading_text_style.CTS_Field_Enum;
-import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
+import com.sodol.japp.dsml.core.cascading_text_style.CTS_Field_Enum;
+import com.sodol.japp.dsml.core.cascading_text_style.CascadingTextStyle;
+import com.sodol.japp.dsml.extended.Blockquote;
+import com.sodol.japp.dsml.extended.BulletedList;
+import com.sodol.japp.dsml.extended.Heading;
 import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
 
 import com.sodol.japp.ui.FontStyle;
-import com.sodol.japp.dsml.undo.BlockPath;
-import com.sodol.japp.dsml.undo.CaretPosition;
-import com.sodol.japp.dsml.undo.ContentUndoEntry;
-import com.sodol.japp.dsml.undo.SelectionState;
-import com.sodol.japp.dsml.undo.UndoStack;
+import com.sodol.japp.dsml.core.undo.BlockPath;
+import com.sodol.japp.dsml.core.undo.CaretPosition;
+import com.sodol.japp.dsml.core.undo.ContentUndoEntry;
+import com.sodol.japp.dsml.core.undo.SelectionState;
+import com.sodol.japp.dsml.core.undo.UndoStack;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Event;
 import org.jsoup.nodes.Element;

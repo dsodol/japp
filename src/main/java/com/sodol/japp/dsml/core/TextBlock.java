@@ -1,10 +1,10 @@
 package com.sodol.japp.dsml.core;
 
-import com.sodol.japp.dsml.cascading_text_style.CTS_BgStyleEnum;
-import com.sodol.japp.dsml.cascading_text_style.CTS_SubSuperScriptEnum;
-import com.sodol.japp.dsml.cascading_text_style.CascadingFontStyle;
-import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
-import com.sodol.japp.dsml.cascading_text_style.TextStyle;
+import com.sodol.japp.dsml.core.cascading_text_style.CTS_BgStyleEnum;
+import com.sodol.japp.dsml.core.cascading_text_style.CTS_SubSuperScriptEnum;
+import com.sodol.japp.dsml.core.cascading_text_style.CascadingFontStyle;
+import com.sodol.japp.dsml.core.cascading_text_style.CascadingTextStyle;
+import com.sodol.japp.dsml.core.cascading_text_style.TextStyle;
 import com.sodol.japp.ui.IFontRef;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Menu;
@@ -35,7 +35,7 @@ public class TextBlock {
 
     protected IFontRef fontRef;
 
-    protected int minWidth;
+    public int minWidth;
 
     //protected int width;
 

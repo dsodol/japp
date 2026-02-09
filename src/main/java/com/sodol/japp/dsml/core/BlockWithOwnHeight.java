@@ -17,7 +17,7 @@ public class BlockWithOwnHeight extends TextBlock {
     //private int absoluteY;
     //private int height;
 
-    protected final OuterArea outerArea = new OuterArea();
+    public final OuterArea outerArea = new OuterArea();
     protected final ClientArea clientArea = new ClientArea();
     //protected final ClientArea contentArea = new ClientArea();
 
@@ -32,9 +32,9 @@ public class BlockWithOwnHeight extends TextBlock {
     protected Indents indents = new Indents();
     protected Indents contentIndents = new Indents();
 
-    protected boolean inSelection;
-    protected boolean containsSelectionStart;
-    protected boolean containsSelectionEnd;
+    public boolean inSelection;
+    public boolean containsSelectionStart;
+    public boolean containsSelectionEnd;
 
     protected int indexInParentsChildren;
 

@@ -1,10 +1,11 @@
 package com.sodol.japp.dsml.core;
 
-import com.sodol.japp.dsml.undo.AddUndoEntry;
-import com.sodol.japp.dsml.undo.BlockPath;
-import com.sodol.japp.dsml.undo.CaretPosition;
-import com.sodol.japp.dsml.undo.RemoveUndoEntry;
-import com.sodol.japp.dsml.undo.SelectionState;
+import com.sodol.japp.dsml.core.undo.AddUndoEntry;
+import com.sodol.japp.dsml.core.undo.BlockPath;
+import com.sodol.japp.dsml.core.undo.CaretPosition;
+import com.sodol.japp.dsml.core.undo.RemoveUndoEntry;
+import com.sodol.japp.dsml.core.undo.SelectionState;
+import com.sodol.japp.dsml.extended.HorizontalRule;
 import com.sodol.japp.ui.Colors;
 import com.sodol.japp.ui.IDrawingSurface;
 import org.eclipse.swt.SWT;
@@ -168,7 +169,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
     }
 
     @Override
-    protected void calcMinWidth() {
+    public void calcMinWidth() {
         pullParentTextStyle();
 
         int maxChildMinWidth = 0;

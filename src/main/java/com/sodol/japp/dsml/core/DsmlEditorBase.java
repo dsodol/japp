@@ -30,7 +30,7 @@ import java.util.function.Supplier;
 
 import com.sodol.japp.core.Globals;
 
-import com.sodol.japp.dsml.cascading_text_style.CTS_Field_Enum;
+import com.sodol.japp.dsml.core.cascading_text_style.CTS_Field_Enum;
 
 /**
  * DSML Editor component.

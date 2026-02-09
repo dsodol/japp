@@ -1,15 +1,16 @@
 package com.sodol.japp.dsml.dsml_parser;
 
 import com.sodol.japp.dsml.core.*;
+import com.sodol.japp.dsml.extended.*;
 import com.sodol.japp.dsml.struct.*;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.sodol.japp.dsml.cascading_text_style.CTS_BgStyleEnum;
-import com.sodol.japp.dsml.cascading_text_style.CTS_SubSuperScriptEnum;
-import com.sodol.japp.dsml.cascading_text_style.CascadingTextStyle;
+import com.sodol.japp.dsml.core.cascading_text_style.CTS_BgStyleEnum;
+import com.sodol.japp.dsml.core.cascading_text_style.CTS_SubSuperScriptEnum;
+import com.sodol.japp.dsml.core.cascading_text_style.CascadingTextStyle;
 
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;

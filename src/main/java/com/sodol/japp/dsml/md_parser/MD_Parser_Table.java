@@ -1,6 +1,10 @@
 package com.sodol.japp.dsml.md_parser;
 
 import com.sodol.japp.dsml.core.*;
+import com.sodol.japp.dsml.extended.Table;
+import com.sodol.japp.dsml.extended.TableCell;
+import com.sodol.japp.dsml.extended.TableColumn;
+import com.sodol.japp.dsml.extended.TableRow;
 import com.vladsch.flexmark.ext.tables.TableBody;
 import com.vladsch.flexmark.ext.tables.TableHead;
 import com.vladsch.flexmark.ext.tables.TableSeparator;

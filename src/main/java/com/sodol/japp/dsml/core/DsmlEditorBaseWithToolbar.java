@@ -4,7 +4,7 @@ import com.sodol.infra.windows.GDI32;
 import com.sodol.infra.windows.User32;
 import com.sodol.japp.core.IconCache;
 import com.sodol.japp.core.SectionedBar3;
-import com.sodol.japp.dsml.cascading_text_style.CTS_Field_Enum;
+import com.sodol.japp.dsml.core.cascading_text_style.CTS_Field_Enum;
 import com.sodol.japp.ui.DS_Canvas;
 import com.sodol.japp.core.Global_UI_Utils;
 import com.sodol.japp.ui.FontStyle;
