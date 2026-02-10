@@ -897,5 +897,6 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
 
     @Override
     public void copyRangeToHtml(CopyToHtmlContext ctx) {
+        super.copyRangeToHtml(ctx);
     }
 }

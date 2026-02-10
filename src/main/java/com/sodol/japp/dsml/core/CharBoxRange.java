@@ -15,7 +15,7 @@ public class CharBoxRange {
     protected TextRun.CharBox nextAfterEnd; // The caret position (excluded from selection)
 
     protected BlockPairChains chains;
-    protected StructuralBlock commonAncestor;
+    protected TextBlock commonAncestor;
 
     // if start and end are in the same softpar, blocksInBetween is empty.
     // otherwise, contains all the blocks between the starts' softpar and the end's,
@@ -63,6 +63,7 @@ public class CharBoxRange {
 
     protected boolean isAnchorBeforeCaret(TextRun.CharBox anchor, TextRun.CharBox caret) {
         if (anchor.getSoftPar() == caret.getSoftPar()) {
+            commonAncestor = anchor.getSoftPar();
             return anchor.getSoftPar().isCharBoxBefore(anchor, caret);
         } else {
             chains = new BlockPairChains(anchor.getSoftPar(), caret.getSoftPar());
@@ -109,7 +110,7 @@ public class CharBoxRange {
         return nextAfterEnd;
     }
 
-    public StructuralBlock getCommonAncestor() {
+    public TextBlock getCommonAncestor() {
         return commonAncestor;
     }
 

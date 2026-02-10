@@ -483,9 +483,10 @@ public class DsmlEditorBase extends DS_Canvas {
     }
 
     private void copySelectionToClipboard() {
-/*
         if (document == null) return;
-        String text = document.getSelectedText().replace("\n", "\r\n");
+        CopyToHtmlContext ctx = new CopyToHtmlContext(document.selectionRange);
+        document.copyRangeToHtml(ctx);
+        String text = ctx.sb.toString();
         if (text.isEmpty()) return;
         Clipboard clipboard = new Clipboard(getDisplay());
         clipboard.setContents(
@@ -493,7 +494,6 @@ public class DsmlEditorBase extends DS_Canvas {
                 new Transfer[]{TextTransfer.getInstance()}
         );
         clipboard.dispose();
-*/
     }
 
     private void pasteFromClipboard() {
