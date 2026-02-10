@@ -10,7 +10,7 @@ import org.eclipse.swt.widgets.Composite;
  */
 public class HardParPropertiesPanel extends BlockPropertiesPanel {
 
-    public HardParPropertiesPanel(Composite parent, HardPar block, Font headerFont) {
-        super(parent, block, headerFont);
+    public HardParPropertiesPanel(Composite parent, HardPar block, Font headerFont, Runnable onPropertyChanged) {
+        super(parent, block, headerFont, onPropertyChanged);
     }
 }

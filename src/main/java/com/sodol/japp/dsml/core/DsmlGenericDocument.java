@@ -5,7 +5,7 @@ import com.sodol.japp.dsml.core.cascading_text_style.CTS_Field_Enum;
 import com.sodol.japp.dsml.core.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.dsml.dsml_md.Blockquote;
 import com.sodol.japp.dsml.dsml_md.BulletedList;
-import com.sodol.japp.dsml.dsml_md.Heading;
+import com.sodol.japp.dsml.dsml_md.MdHeading;
 import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
 
@@ -341,7 +341,7 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
             }
             case "h1" -> {
                 HtmlWhitespaceNormalizer.normalizeBlock(el);
-                Heading heading = new Heading(this);
+                MdHeading heading = new MdHeading(this);
                 heading.parse(el, fontData);
             }
             case "ul" -> {

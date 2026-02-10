@@ -10,7 +10,7 @@ import org.eclipse.swt.widgets.Composite;
  */
 public class StructuralBlockPropertiesPanel extends BlockPropertiesPanel {
 
-    public StructuralBlockPropertiesPanel(Composite parent, StructuralBlock block, Font headerFont) {
-        super(parent, block, headerFont);
+    public StructuralBlockPropertiesPanel(Composite parent, StructuralBlock block, Font headerFont, Runnable onPropertyChanged) {
+        super(parent, block, headerFont, onPropertyChanged);
     }
 }

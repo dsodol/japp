@@ -8,16 +8,16 @@ import com.sodol.japp.dsml.core.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.ui.FontStyle;
 import org.jsoup.nodes.Element;
 
-public class Heading extends HardPar {
+public class MdHeading extends HardPar {
 
     protected int level;
     protected SoftPar softPar;
 
-    public Heading(StructuralBlock parent) {
+    public MdHeading(StructuralBlock parent) {
         this(parent, 1);
     }
 
-    public Heading(StructuralBlock parent, int level) {
+    public MdHeading(StructuralBlock parent, int level) {
         super(parent);
         this.level = level;
         softPar = new SoftPar(this);

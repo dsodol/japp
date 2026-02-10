@@ -16,6 +16,10 @@ public class HardPar extends ContinuousSemanticBlock {
         initIndents();
     }
 
+    public HardPar(StructuralBlock parent, boolean autoAdd) {
+        super(parent, autoAdd);
+    }
+
     private void initIndents() {
         this.indents.top = getFontRef().getCharacterBodyHeight() / 2;
         this.indents.bottom = getFontRef().getCharacterBodyHeight() / 2;

@@ -20,15 +20,17 @@ public class BlockPropertiesPanel extends Composite {
     protected final BlockWithOwnHeight block;
     protected final Label headerLabel;
     protected final Composite contentArea;
+    protected final Runnable onPropertyChanged;
 
     // Style display labels
     protected Label fontLabel;
     protected Label styleLabel;
     protected Label colorLabel;
 
-    public BlockPropertiesPanel(Composite parent, BlockWithOwnHeight block, Font headerFont) {
+    public BlockPropertiesPanel(Composite parent, BlockWithOwnHeight block, Font headerFont, Runnable onPropertyChanged) {
         super(parent, SWT.BORDER);
         this.block = block;
+        this.onPropertyChanged = onPropertyChanged;
 
         GridLayout layout = new GridLayout(1, false);
         layout.marginWidth = 4;
@@ -117,6 +119,12 @@ public class BlockPropertiesPanel extends Composite {
 
     public BlockWithOwnHeight getBlock() {
         return block;
+    }
+
+    protected void notifyPropertyChanged() {
+        if (onPropertyChanged != null) {
+            onPropertyChanged.run();
+        }
     }
 
     @Override

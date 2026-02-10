@@ -9,6 +9,7 @@ import com.sodol.japp.dsml.core.HardPar;
 import com.sodol.japp.dsml.core.SoftPar;
 import com.sodol.japp.dsml.core.StructuralBlock;
 import com.sodol.japp.dsml.core.TextBlock;
+import com.sodol.japp.dsml.extended.Heading;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.ScrolledComposite;
 import org.eclipse.swt.graphics.Font;
@@ -40,6 +41,7 @@ public class DsmlPropertiesFrame extends SingletonFrame {
     private Font headerFont;
 
     private final List<BlockPropertiesPanel> panels = new ArrayList<>();
+    private Runnable onPropertyChanged;
 
     public DsmlPropertiesFrame(Subapp owner) {
         super(owner);
@@ -91,8 +93,13 @@ public class DsmlPropertiesFrame extends SingletonFrame {
      * Updates the panel stack for the given focused SoftPar.
      * Walks the ancestor chain and creates a panel for each block.
      * Panels are ordered root-first (Document at top).
+     *
+     * @param focusedSoftPar the focused SoftPar
+     * @param onPropertyChanged callback invoked when a property is changed in any panel
      */
-    public void updateFor(SoftPar focusedSoftPar) {
+    public void updateFor(SoftPar focusedSoftPar, Runnable onPropertyChanged) {
+        this.onPropertyChanged = onPropertyChanged;
+
         if (focusedSoftPar == null) {
             clear();
             return;
@@ -174,11 +181,12 @@ public class DsmlPropertiesFrame extends SingletonFrame {
      */
     private BlockPropertiesPanel createPanelFor(BlockWithOwnHeight block) {
         return switch (block) {
-            case DsmlGenericDocument d -> new DsmlDocumentPropertiesPanel(panelContainer, d, headerFont);
-            case HardPar h -> new HardParPropertiesPanel(panelContainer, h, headerFont);
-            case SoftPar s -> new SoftParPropertiesPanel(panelContainer, s, headerFont);
-            case StructuralBlock sb -> new StructuralBlockPropertiesPanel(panelContainer, sb, headerFont);
-            default -> new BlockPropertiesPanel(panelContainer, block, headerFont);
+            case DsmlGenericDocument d -> new DsmlDocumentPropertiesPanel(panelContainer, d, headerFont, onPropertyChanged);
+            case Heading h -> new HeadingPropertiesPanel(panelContainer, h, headerFont, onPropertyChanged);
+            case HardPar hp -> new HardParPropertiesPanel(panelContainer, hp, headerFont, onPropertyChanged);
+            case SoftPar s -> new SoftParPropertiesPanel(panelContainer, s, headerFont, onPropertyChanged);
+            case StructuralBlock sb -> new StructuralBlockPropertiesPanel(panelContainer, sb, headerFont, onPropertyChanged);
+            default -> new BlockPropertiesPanel(panelContainer, block, headerFont, onPropertyChanged);
         };
     }
 }

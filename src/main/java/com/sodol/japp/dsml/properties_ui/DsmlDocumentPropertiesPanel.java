@@ -10,7 +10,7 @@ import org.eclipse.swt.widgets.Composite;
  */
 public class DsmlDocumentPropertiesPanel extends BlockPropertiesPanel {
 
-    public DsmlDocumentPropertiesPanel(Composite parent, DsmlGenericDocument block, Font headerFont) {
-        super(parent, block, headerFont);
+    public DsmlDocumentPropertiesPanel(Composite parent, DsmlGenericDocument block, Font headerFont, Runnable onPropertyChanged) {
+        super(parent, block, headerFont, onPropertyChanged);
     }
 }

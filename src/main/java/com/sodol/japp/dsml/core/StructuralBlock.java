@@ -6,6 +6,7 @@ import com.sodol.japp.dsml.core.undo.CaretPosition;
 import com.sodol.japp.dsml.core.undo.RemoveUndoEntry;
 import com.sodol.japp.dsml.core.undo.SelectionState;
 import com.sodol.japp.dsml.dsml_md.HorizontalRule;
+import com.sodol.japp.dsml.extended.Heading;
 import com.sodol.japp.ui.Colors;
 import com.sodol.japp.ui.IDrawingSurface;
 import org.eclipse.swt.SWT;
@@ -563,12 +564,26 @@ public class StructuralBlock extends BlockWithOwnHeight {
             int barIndex = findInsertionBarAt(mid.mouseY);
             if (barIndex >= 0) {
                 log.info("Insertion bar click: {} index={}", this, barIndex);
-                MenuItem hrItem = new MenuItem(menu, SWT.PUSH);
-                hrItem.setText("Add horizontal rule");
-                hrItem.addListener(SWT.Selection, event -> {
-                    HorizontalRule hr = new HorizontalRule(this, false);
-                    insertChildAt(barIndex, hr, true);  // Already snapshots before mutation
-                });
+
+                {
+                    MenuItem hrItem = new MenuItem(menu, SWT.PUSH);
+                    hrItem.setText("Add horizontal rule");
+                    hrItem.addListener(SWT.Selection, event -> {
+                        HorizontalRule hr = new HorizontalRule(this, false);
+                        insertChildAt(barIndex, hr, true);  // Already snapshots before mutation
+                    });
+                }
+
+                {
+                    MenuItem hrItem = new MenuItem(menu, SWT.PUSH);
+                    hrItem.setText("Add heading");
+                    hrItem.addListener(SWT.Selection, event -> {
+                        Heading h = new Heading(this, false);
+                        insertChildAt(barIndex, h, true);  // Already snapshots before mutation
+                        document.markContentChanged(null);
+                    });
+                }
+
                 menu.setVisible(true);
                 return true;
             }

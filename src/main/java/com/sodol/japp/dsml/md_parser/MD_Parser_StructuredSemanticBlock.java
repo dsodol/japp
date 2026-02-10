@@ -46,7 +46,7 @@ public class MD_Parser_StructuredSemanticBlock extends MD_Parser_StructuralBlock
             MD_Parser p = new MD_Parser_ContinuousSemanticBlock(this, childTextBlock, childNode);
             p.parse();
         } else if (childNode instanceof com.vladsch.flexmark.ast.Heading h) {
-            Heading heading = new Heading(stb, h.getLevel());
+            MdHeading heading = new MdHeading(stb, h.getLevel());
             MD_Parser p = new MD_Parser_ContinuousSemanticBlock(this, heading, childNode, heading.getSoftPar());
             p.parse();
             childTextBlock = heading;

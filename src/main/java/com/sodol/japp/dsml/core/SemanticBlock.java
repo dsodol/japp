@@ -24,6 +24,10 @@ public abstract class SemanticBlock extends StructuralBlock {
         super(parent, id);
     }
 
+    public SemanticBlock(StructuralBlock parent, boolean autoAdd) {
+        super(parent, autoAdd);
+    }
+
     /**
      * Returns true if the given child block is allowed in this semantic block.
      * Subclasses override to define their containment rules.

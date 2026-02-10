@@ -92,7 +92,7 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
         dsmlEditorBaseWithToolbar.getEditor().setOnContentChanged(this::onContentChanged);
         dsmlEditorBaseWithToolbar.getEditor().setOnSelectionChanged(() -> {
             ((DsmlEditorSubapp) getOwnerSubapp()).getPropertiesFrame()
-                    .updateFor(dsmlEditorBaseWithToolbar.getEditor().getFocusedSoftPar());
+                    .updateFor(dsmlEditorBaseWithToolbar.getEditor().getFocusedSoftPar(), this::onPropertyChanged);
         });
         dsmlEditorBaseWithToolbar.setDocument(document);
 
@@ -183,6 +183,12 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
                 getApp().setSaveHandler(this::save);
             }
         }
+    }
+
+    private void onPropertyChanged() {
+        dsmlEditorBaseWithToolbar.getEditor().calcDimensions();
+        dsmlEditorBaseWithToolbar.getEditor().redraw();
+        onContentChanged();
     }
 
     private void save() {

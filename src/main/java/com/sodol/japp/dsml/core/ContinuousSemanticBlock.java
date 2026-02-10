@@ -23,6 +23,10 @@ public class ContinuousSemanticBlock extends SemanticBlock {
         super(parent, id);
     }
 
+    public ContinuousSemanticBlock(StructuralBlock parent, boolean autoAdd) {
+        super(parent, autoAdd);
+    }
+
     @Override
     protected boolean isAllowedChild(TextBlock child) {
         // Default: allow SoftPar only

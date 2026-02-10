@@ -38,7 +38,7 @@ public class DSML_Parser {
         CLASS_MAP.put("HardPar", HardPar.class);
         CLASS_MAP.put("SoftPar", SoftPar.class);
         CLASS_MAP.put("TextRun", TextRun.class);
-        CLASS_MAP.put("Heading", Heading.class);
+        CLASS_MAP.put("Heading", MdHeading.class);
         CLASS_MAP.put("Blockquote", Blockquote.class);
         CLASS_MAP.put("BulletedList", BulletedList.class);
         CLASS_MAP.put("NumberedList", NumberedList.class);
