@@ -1054,6 +1054,7 @@ public class SoftPar extends BlockWithOwnHeight {
         generateHtmlOpenTag(ctx);
 
         if (!ctx.isCommonAncestorReached) {
+            // Single SoftPar case
             if (ctx.range.start.getSoftPar() != this || ctx.range.end.getSoftPar() != this) {
                 log.error("Must be this SoftPar");
                 return;
@@ -1063,6 +1064,35 @@ public class SoftPar extends BlockWithOwnHeight {
             while (box != ctx.range.nextAfterEnd) {
                 ctx.append(box.ch);
                 box = box.next;
+            }
+        } else {
+            // Multi-SoftPar case
+            TextRun.CharBox eolBox = eol.charBoxes.first;
+            switch (ctx.state) {
+                case START_CHAIN -> {
+                    // Output from range.start to end of this SoftPar (excluding EOL)
+                    TextRun.CharBox box = ctx.range.start;
+                    while (box != eolBox) {
+                        ctx.append(box.ch);
+                        box = box.next;
+                    }
+                }
+                case END_CHAIN -> {
+                    // Output from start of SoftPar to range.nextAfterEnd
+                    TextRun.CharBox box = textRuns.first.charBoxes.first;
+                    while (box != ctx.range.nextAfterEnd) {
+                        ctx.append(box.ch);
+                        box = box.next;
+                    }
+                }
+                case MIDDLE -> {
+                    // Output entire SoftPar content (excluding EOL)
+                    TextRun.CharBox box = textRuns.first.charBoxes.first;
+                    while (box != eolBox) {
+                        ctx.append(box.ch);
+                        box = box.next;
+                    }
+                }
             }
         }
 

@@ -604,6 +604,30 @@ public class StructuralBlock extends BlockWithOwnHeight {
     }
 
     @Override
+    public void copyRangeToHtmlAsCommonAncestor(CopyToHtmlContext ctx) {
+        BlockPairChains chains = ctx.range.getChains();
+
+        int startChildIndex = ((BlockWithOwnHeight) chains.getDivergePointA().block).indexInParentsChildren;
+        int endChildIndex = ((BlockWithOwnHeight) chains.getDivergePointB().block).indexInParentsChildren;
+
+        // Phase 1: START_CHAIN - descend to start SoftPar
+        ctx.state = CopyToHtmlContext.CopyToHtmlState.START_CHAIN;
+        ctx.currentChainItem = chains.getDivergePointA();
+        ctx.currentChainItem.block.copyRangeToHtml(ctx);
+
+        // Phase 2: MIDDLE - iterate children between start and end
+        ctx.state = CopyToHtmlContext.CopyToHtmlState.MIDDLE;
+        for (int i = startChildIndex + 1; i < endChildIndex; i++) {
+            children.get(i).toHtml(ctx);
+        }
+
+        // Phase 3: END_CHAIN - descend to end SoftPar
+        ctx.state = CopyToHtmlContext.CopyToHtmlState.END_CHAIN;
+        ctx.currentChainItem = chains.getDivergePointB();
+        ctx.currentChainItem.block.copyRangeToHtml(ctx);
+    }
+
+    @Override
     public TextRun.CharBox buildBlocksInBetweenAndFindLastCharBox(int childIndex, SoftPar endSoftPar, ArrayList<BlockWithOwnHeight> target, TextRun.CharBox lastCharBox) {
         for (int i = childIndex; i < children.size(); i++) {
 

@@ -37,4 +37,12 @@ public class BlockPairChains {
         BlockWithOwnHeight childB = (BlockWithOwnHeight) divergePointB.block;
         return childA.indexInParentsChildren < childB.indexInParentsChildren;
     }
+
+    public AncestorChainItem getDivergePointA() {
+        return divergePointA;
+    }
+
+    public AncestorChainItem getDivergePointB() {
+        return divergePointB;
+    }
 }
