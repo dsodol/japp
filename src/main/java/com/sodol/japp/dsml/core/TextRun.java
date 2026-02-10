@@ -61,25 +61,29 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
     }
 
     @Override
-    protected void generateHtmlOpenTag(StringBuilder sb, int depth, int indentSize) {
-        super.generateHtmlOpenTag(sb, depth, indentSize);
-        sb.setLength(sb.length() - 1);  // remove trailing newline
+    protected void generateHtmlOpenTag(ToHtmlContext ctx) {
+        // Inline element: indent + <span...> with NO newline
+        ctx.start("<" + getHtmlTag());
+        for (var entry : getAttributes().entrySet()) {
+            ctx.append(" " + entry.getKey() + "=\"" + escapeHtml(entry.getValue()) + "\"");
+        }
+        ctx.append(">");
     }
 
     @Override
-    protected void generateHtmlBody(StringBuilder sb, int depth, int indentSize) {
+    protected void generateHtmlBody(ToHtmlContext ctx) {
         CharBox box = charBoxes.first;
         while (box != null) {
             if (box instanceof NullCharBox) break;
-            sb.append(escapeHtml(String.valueOf(box.ch)));
+            ctx.append(escapeHtml(String.valueOf(box.ch)));
             if (box == charBoxes.last) break;
             box = box.next;
         }
     }
 
     @Override
-    protected void generateHtmlCloseTag(StringBuilder sb, int depth, int indentSize) {
-        sb.append("</span>\n");
+    protected void generateHtmlCloseTag(ToHtmlContext ctx) {
+        ctx.append("</span>\n");
     }
 
     public TextRun append(String s) {

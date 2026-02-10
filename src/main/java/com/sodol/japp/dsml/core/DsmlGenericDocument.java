@@ -142,7 +142,7 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
 
         // 4. Serialize block to HTML
         StringBuilder sb = new StringBuilder();
-        affectedBlock.toHtml(sb, 0, 1);
+        affectedBlock.toHtml(new ToHtmlContext(sb, 0, 1));
         String htmlSnapshot = sb.toString();
 
         // 5. Store as pending (will be pushed by commitContentChanged)
@@ -381,8 +381,9 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
         sb.append("<html>\n");
         sb.append("<head><title>Document</title></head>\n");
         sb.append("<body>\n");
+        ToHtmlContext ctx = new ToHtmlContext(sb, 1, indentSize);
         for (TextBlock child : getChildren()) {
-            child.toHtml(sb, 1, indentSize);
+            child.toHtml(ctx);
         }
         sb.append("</body>\n</html>");
         return sb.toString();

@@ -3,6 +3,7 @@ package com.sodol.japp.dsml.dsml_md;
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.dsml.core.BlockWithOwnHeight;
 import com.sodol.japp.dsml.core.StructuralBlock;
+import com.sodol.japp.dsml.core.ToHtmlContext;
 import com.sodol.japp.ui.IDrawingSurface;
 
 /**
@@ -63,8 +64,7 @@ public class HorizontalRule extends BlockWithOwnHeight {
     }
 
     @Override
-    protected void toHtml(StringBuilder sb, int depth, int indentSize) {
-        String indent = " ".repeat(depth * indentSize);
-        sb.append(indent).append("<hr />\n");
+    protected void toHtml(ToHtmlContext ctx) {
+        ctx.line("<hr />");
     }
 }

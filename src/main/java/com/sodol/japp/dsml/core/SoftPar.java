@@ -803,10 +803,10 @@ public class SoftPar extends BlockWithOwnHeight {
     // ── HTML generation ──────────────────────────────────────────────
 
     @Override
-    protected void generateHtmlBody(StringBuilder sb, int depth, int indentSize) {
+    protected void generateHtmlBody(ToHtmlContext ctx) {
         TextRun run = textRuns.first;
         while (run != null && run != eol) {
-            run.toHtml(sb, depth + 1, indentSize);
+            run.toHtml(ctx);
             run = run.next;
         }
     }

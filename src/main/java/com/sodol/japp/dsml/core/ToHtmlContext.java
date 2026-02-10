@@ -1,10 +1,9 @@
 package com.sodol.japp.dsml.core;
 
 public class ToHtmlContext {
-    protected StringBuilder sb;
+    protected final StringBuilder sb;
     protected int depth;
-    protected int indentSize;
-    protected String indent;
+    protected final int indentSize;
 
     public ToHtmlContext(StringBuilder sb, int depth, int indentSize) {
         this.sb = sb;
@@ -14,12 +13,34 @@ public class ToHtmlContext {
 
     public void push() {
         depth++;
-        indent = " ".repeat(depth);
     }
 
     public void pop() {
-        depth++;
-        indent = " ".repeat(depth);
+        depth--;
     }
 
+    public String getIndent() {
+        return " ".repeat(depth * indentSize);
+    }
+
+    /**
+     * Appends indent + s + newline. For complete lines of block-level output.
+     */
+    public void line(String s) {
+        sb.append(getIndent()).append(s).append("\n");
+    }
+
+    /**
+     * Appends indent + s (no newline). For starting a line that continues with inline content.
+     */
+    public void start(String s) {
+        sb.append(getIndent()).append(s);
+    }
+
+    /**
+     * Appends s only. For inline content or continuing a line.
+     */
+    public void append(String s) {
+        sb.append(s);
+    }
 }

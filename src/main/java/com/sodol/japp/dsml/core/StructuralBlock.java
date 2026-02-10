@@ -118,7 +118,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
             CaretPosition caret = CaretPosition.capture(doc, this);
             SelectionState sel = SelectionState.capture(doc, this);
             StringBuilder sb = new StringBuilder();
-            child.toHtml(sb, 0, 1);
+            child.toHtml(new ToHtmlContext(sb, 0, 1));
             String html = sb.toString();
             doc.getUndoStack().push(new RemoveUndoEntry(path, html, caret, sel));
         }
@@ -597,9 +597,9 @@ public class StructuralBlock extends BlockWithOwnHeight {
     }
 
     @Override
-    protected void generateHtmlBody(StringBuilder sb, int depth, int indentSize) {
+    protected void generateHtmlBody(ToHtmlContext ctx) {
         for (TextBlock child : children) {
-            child.toHtml(sb, depth + 1, indentSize);
+            child.toHtml(ctx);
         }
     }
 

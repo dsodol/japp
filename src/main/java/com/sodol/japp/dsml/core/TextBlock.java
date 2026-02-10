@@ -169,46 +169,35 @@ public class TextBlock {
     /**
      * Generates opening tag with attributes.
      */
-    protected void generateHtmlOpenTag(StringBuilder sb, int depth, int indentSize) {
+    protected void generateHtmlOpenTag(ToHtmlContext ctx) {
         String tag = getHtmlTag();
-        String indent = " ".repeat(depth * indentSize);
-
-        sb.append(indent).append("<").append(tag);
+        ctx.start("<" + tag);
         for (var entry : getAttributes().entrySet()) {
-            sb.append(" ").append(entry.getKey()).append("=\"")
-                    .append(escapeHtml(entry.getValue())).append("\"");
+            ctx.append(" " + entry.getKey() + "=\"" + escapeHtml(entry.getValue()) + "\"");
         }
-        sb.append(">\n");
+        ctx.append(">\n");
     }
 
     /**
      * Generates body content. Default: renders children.
      * Subclasses override for custom content (e.g., Span outputs text).
      */
-
-    protected void generateHtmlBody(StringBuilder sb, int depth, int indentSize) {
-/*
-        for (TextBlock child : children) {
-            child.toHtml(sb, depth + 1, indentSize);
-        }
-*/
+    protected void generateHtmlBody(ToHtmlContext ctx) {
     }
 
 
     /**
      * Generates closing tag.
      */
-    protected void generateHtmlCloseTag(StringBuilder sb, int depth, int indentSize) {
-        String tag = getHtmlTag();
-        String indent = " ".repeat(depth * indentSize);
-        sb.append(indent).append("</").append(tag).append(">\n");
+    protected void generateHtmlCloseTag(ToHtmlContext ctx) {
+        ctx.line("</" + getHtmlTag() + ">");
     }
 
     /**
      * Convenience overload with default indent = 1 space.
      */
     protected void toHtml(StringBuilder sb, int depth) {
-        toHtml(sb, depth, 1);
+        toHtml(new ToHtmlContext(sb, depth, 1));
     }
 
     /**
@@ -402,17 +391,13 @@ public class TextBlock {
 
     /**
      * Renders this block and its children to HTML.
-     *
-     * @param sb         StringBuilder to append to
-     * @param depth      current nesting depth (for indentation)
-     * @param indentSize number of spaces per indent level
      */
-    protected void toHtml(StringBuilder sb, int depth, int indentSize) {
-
-        generateHtmlOpenTag(sb, depth, indentSize);
-        generateHtmlBody(sb, depth, indentSize);
-        generateHtmlCloseTag(sb, depth, indentSize);
-
+    protected void toHtml(ToHtmlContext ctx) {
+        generateHtmlOpenTag(ctx);
+        ctx.push();
+        generateHtmlBody(ctx);
+        ctx.pop();
+        generateHtmlCloseTag(ctx);
     }
 
     /*
