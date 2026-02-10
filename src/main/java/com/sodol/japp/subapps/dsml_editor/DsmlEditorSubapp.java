@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.dsml.properties_ui.DsmlPropertiesFrame;
 import com.sodol.japp.subapps.default_subapp.FileBrowser2Frame;
 import com.sodol.japp.ui.ToolbarButton;
 import org.slf4j.Logger;
@@ -26,6 +27,7 @@ public class DsmlEditorSubapp extends Subapp {
 
     private ToolbarButton newFrameButton;
     private Consumer<Path> doubleClickCallback;
+    private DsmlPropertiesFrame propertiesFrame;
 
     public DsmlEditorSubapp(App app) {
         super(app);
@@ -43,6 +45,9 @@ public class DsmlEditorSubapp extends Subapp {
         FileBrowser2Frame fb = getApp().getdefaultSubapp().getFileBrowserFrame();
         fb.addOnDoubleClick(doubleClickCallback);
         log.debug("Registered double-click callback with FileBrowser2");
+
+        propertiesFrame = new DsmlPropertiesFrame(this);
+        propertiesFrame.createContent();
     }
 
     private void handleDoubleClick(Path path) {
@@ -94,7 +99,10 @@ public class DsmlEditorSubapp extends Subapp {
 
     @Override
     public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
-        if (!frameClassName.endsWith("DsmlEditorFrame")) {
+        if (frameClassName.equals(DsmlPropertiesFrame.class.getName())) {
+            return propertiesFrame;
+        }
+        if (!frameClassName.equals(DsmlEditorFrame.class.getName())) {
             return null;
         }
         if (suffix == null) {
@@ -137,6 +145,10 @@ public class DsmlEditorSubapp extends Subapp {
         }
     }
 
+    public DsmlPropertiesFrame getPropertiesFrame() {
+        return propertiesFrame;
+    }
+
     @Override
     public void stopSubapp() {
         log.debug("Stopping DsmlEditorSubapp");
@@ -153,6 +165,11 @@ public class DsmlEditorSubapp extends Subapp {
                 fb.removeOnDoubleClick(doubleClickCallback);
             }
             doubleClickCallback = null;
+        }
+
+        if (propertiesFrame != null && !propertiesFrame.isDisposed()) {
+            getApp().removeFrame(propertiesFrame);
+            propertiesFrame = null;
         }
 
         for (DsmlEditorFrame frame : new ArrayList<>(openFrames.values())) {

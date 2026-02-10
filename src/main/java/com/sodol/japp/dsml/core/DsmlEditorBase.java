@@ -138,6 +138,17 @@ public class DsmlEditorBase extends DS_Canvas {
     private Runnable onContentChanged;
 
     /**
+     * Callback fired when focusedSoftPar changes.
+     * Used by properties frame to update display.
+     */
+    private Runnable onSelectionChanged;
+
+    /**
+     * Tracks last focusedSoftPar to detect selection changes.
+     */
+    private SoftPar lastFocusedSoftPar;
+
+    /**
      * Last backup HTML content for change detection.
      */
     private String lastBackupHtml = null;
@@ -355,6 +366,12 @@ public class DsmlEditorBase extends DS_Canvas {
         // Sync all flag listeners to the new document's state
         for (var entry : flagListeners.entrySet()) {
             entry.getValue().accept(entry.getKey().read(document));
+        }
+
+        // Notify selection changed for new document
+        lastFocusedSoftPar = document.getFocusedSoftPar();
+        if (onSelectionChanged != null) {
+            onSelectionChanged.run();
         }
     }
 
@@ -645,6 +662,13 @@ public class DsmlEditorBase extends DS_Canvas {
     }
 
     /**
+     * Sets the callback fired when focusedSoftPar changes.
+     */
+    public void setOnSelectionChanged(Runnable callback) {
+        this.onSelectionChanged = callback;
+    }
+
+    /**
      * Set the backup filename supplier. Called by frame after setDocument().
      * The supplier returns the current filename for backup naming.
      * If supplier is null or returns null, backup uses "unnamed" prefix.
@@ -655,14 +679,25 @@ public class DsmlEditorBase extends DS_Canvas {
 
     /**
      * If document content changed, recalculates layout, redraws, and fires callback.
+     * Also checks if focusedSoftPar changed and fires selection callback.
      * Call this after any action that may have modified the document.
      */
     protected void recalcIfNeeded() {
-        if (document != null && document.isContentChanged()) {
+        if (document == null) return;
+
+        if (document.isContentChanged()) {
             calcDimensions();
             redraw();
             if (onContentChanged != null) {
                 onContentChanged.run();
+            }
+        }
+
+        SoftPar current = document.getFocusedSoftPar();
+        if (current != lastFocusedSoftPar) {
+            lastFocusedSoftPar = current;
+            if (onSelectionChanged != null) {
+                onSelectionChanged.run();
             }
         }
     }
@@ -791,6 +826,13 @@ public class DsmlEditorBase extends DS_Canvas {
      */
     public boolean hasDocument() {
         return document != null;
+    }
+
+    /**
+     * Get the currently focused SoftPar.
+     */
+    public SoftPar getFocusedSoftPar() {
+        return document != null ? document.getFocusedSoftPar() : null;
     }
 
     /**
