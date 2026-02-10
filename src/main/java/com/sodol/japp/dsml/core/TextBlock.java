@@ -165,20 +165,6 @@ public class TextBlock {
         return "div";
     }
 
-    /**
-     * Renders this block and its children to HTML.
-     *
-     * @param sb         StringBuilder to append to
-     * @param depth      current nesting depth (for indentation)
-     * @param indentSize number of spaces per indent level
-     */
-    protected void toHtml(StringBuilder sb, int depth, int indentSize) {
-
-        generateHtmlOpenTag(sb, depth, indentSize);
-        generateHtmlBody(sb, depth, indentSize);
-        generateHtmlCloseTag(sb, depth, indentSize);
-
-    }
 
     /**
      * Generates opening tag with attributes.
@@ -413,11 +399,27 @@ public class TextBlock {
         return true;
     }
 
+
+    /**
+     * Renders this block and its children to HTML.
+     *
+     * @param sb         StringBuilder to append to
+     * @param depth      current nesting depth (for indentation)
+     * @param indentSize number of spaces per indent level
+     */
+    protected void toHtml(StringBuilder sb, int depth, int indentSize) {
+
+        generateHtmlOpenTag(sb, depth, indentSize);
+        generateHtmlBody(sb, depth, indentSize);
+        generateHtmlCloseTag(sb, depth, indentSize);
+
+    }
+
     /*
         See DsmlGenericDocument for description of copyRangeToHtml.
      */
 
-    public void copyRangeToHtml(CharBoxRange range, StringBuilder sb, String indent) {
-        
+    public void copyRangeToHtml(CharBoxRange range, StringBuilder sb, int depth, int indentSize) {
+
     }
 }

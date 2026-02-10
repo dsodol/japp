@@ -895,7 +895,7 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
      */
 
     @Override
-    public void copyRangeToHtml(CharBoxRange range, StringBuilder sb, String indent) {
-        super.copyRangeToHtml(range, sb, indent);
+    public void copyRangeToHtml(CharBoxRange range, StringBuilder sb, int depth, int indentSize) {
+        super.copyRangeToHtml(range, sb, depth, indentSize);
     }
 }
