@@ -880,4 +880,22 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
             return false;
         }
     }
+
+    /*
+
+        The goal of this method is to create the smallest possible valid document containing
+        the range (typically - the selection range), kind of "range envelope".
+
+        Since DSML by design is polymorphic, the definition of "valid document" varies.
+
+        Essentially, the resulting structure depends on semantics.
+
+        Quite possibly the range simply cannot exist on itself (e.g. SoftPar requires HardPar envelope etc.).
+
+     */
+
+    @Override
+    public void copyRangeToHtml(CharBoxRange range, StringBuilder sb, String indent) {
+        super.copyRangeToHtml(range, sb, indent);
+    }
 }

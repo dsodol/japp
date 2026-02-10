@@ -412,4 +412,12 @@ public class TextBlock {
     public boolean checkIntegrity(VerificationContext ctx) {
         return true;
     }
+
+    /*
+        See DsmlGenericDocument for description of copyRangeToHtml.
+     */
+
+    public void copyRangeToHtml(CharBoxRange range, StringBuilder sb, String indent) {
+        
+    }
 }
