@@ -35,27 +35,4 @@ public abstract class ListBlock extends StructuralBlock {
         getPlainText(sb, "");
     }
 
-    /**
-     * Specialized selection-aware — parent calls this with appropriate indent.
-     */
-    public void getSelectionPlainText(StringBuilder sb, String indent) {
-        boolean first = true;
-        for (int i = 0; i < children.size(); i++) {
-            ListItem item = (ListItem) children.get(i);
-            if (item.inSelection) {
-                if (!first) sb.append('\n');
-                item.getPlainText(sb, indent);
-                first = false;
-            } else if (item.containsSelectionStart || item.containsSelectionEnd) {
-                if (!first) sb.append('\n');
-                item.getSelectionPlainText(sb, indent);
-                first = false;
-            }
-        }
-    }
-
-    @Override
-    public void getSelectionPlainText(StringBuilder sb) {
-        getSelectionPlainText(sb, "");
-    }
 }

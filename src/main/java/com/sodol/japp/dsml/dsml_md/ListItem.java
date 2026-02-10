@@ -94,31 +94,4 @@ public class ListItem extends StructuralBlock {
         getPlainText(sb, "");
     }
 
-    /**
-     * Specialized selection-aware — only ListBlock calls this.
-     */
-    public void getSelectionPlainText(StringBuilder sb, String indent) {
-        StringBuilder ownSb = new StringBuilder();
-        ownContent.getSelectionPlainText(ownSb);
-        if (ownSb.length() > 0) {
-            String[] lines = ownSb.toString().split("\n", -1);
-            for (int i = 0; i < lines.length; i++) {
-                if (i > 0) sb.append('\n');
-                sb.append(indent).append(lines[i]);
-            }
-        }
-        if (childList != null && (childList.inSelection || childList.containsSelectionStart || childList.containsSelectionEnd)) {
-            if (sb.length() > 0) sb.append('\n');
-            if (childList.inSelection) {
-                childList.getPlainText(sb, indent + "  ");
-            } else {
-                childList.getSelectionPlainText(sb, indent + "  ");
-            }
-        }
-    }
-
-    @Override
-    public void getSelectionPlainText(StringBuilder sb) {
-        getSelectionPlainText(sb, "");
-    }
 }

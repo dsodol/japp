@@ -367,10 +367,6 @@ public class TextBlock {
         // base: no text
     }
 
-    public void getSelectionPlainText(StringBuilder sb) {
-        // base: no text
-    }
-
     protected boolean onMouseRightClick(MouseInputData mid, Menu menu, Runnable changeNotificationCallback) {
         return false;
     }

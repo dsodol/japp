@@ -33,8 +33,6 @@ public class BlockWithOwnHeight extends TextBlock {
     protected Indents contentIndents = new Indents();
 
     public boolean inSelection;
-    public boolean containsSelectionStart;
-    public boolean containsSelectionEnd;
 
     protected int indexInParentsChildren;
 

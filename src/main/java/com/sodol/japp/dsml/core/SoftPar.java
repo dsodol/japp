@@ -832,24 +832,6 @@ public class SoftPar extends BlockWithOwnHeight {
         }
     }
 
-    @Override
-    public void getSelectionPlainText(StringBuilder sb) {
-        boolean hasStart = containsSelectionStart;
-        boolean hasEnd = containsSelectionEnd;
-
-        if (inSelection) {
-            getPlainText(sb);
-            return;
-        }
-
-        if (hasStart && hasEnd) {
-            getPlainTextRange(sb, document.selectionRange.getStart(), document.selectionRange.getEnd());
-        } else if (hasStart) {
-            getPlainTextRange(sb, document.selectionRange.getStart(), lastCharBox);
-        } else if (hasEnd) {
-            getPlainTextRange(sb, textRuns.first.charBoxes.first, document.selectionRange.getEnd());
-        }
-    }
 
     private static final int[] TEXT_RUN_COLORS = {
             GDI32.RGB(0, 0, 139),       // dark blue

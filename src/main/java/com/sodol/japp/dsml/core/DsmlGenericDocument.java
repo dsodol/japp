@@ -817,15 +817,6 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
 
     // ── Copy ───────────────────────────────────────────────────────
 
-    public String getSelectedText() {
-        if (selectionRange == null) {
-            return "";
-        }
-        StringBuilder sb = new StringBuilder();
-        getSelectionPlainText(sb);
-        return sb.toString();
-    }
-
     public ArrayList<TextBlock> getAncestorChain(TextBlock a) {
         ArrayList<TextBlock> parentChain = new ArrayList<>();
         TextBlock parent = a.parent;

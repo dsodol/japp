@@ -393,7 +393,7 @@ public class DsmlEditorBase extends DS_Canvas {
         if (e.button == 3) {
             Point cursor = getDisplay().getCursorLocation();
             Menu menu = createBlockContextMenu(cursor);
-            document.onMouseRightClick(data, menu, ()->recalcIfNeeded());
+            document.onMouseRightClick(data, menu, () -> recalcIfNeeded());
             return;
         }
 
@@ -483,6 +483,7 @@ public class DsmlEditorBase extends DS_Canvas {
     }
 
     private void copySelectionToClipboard() {
+/*
         if (document == null) return;
         String text = document.getSelectedText().replace("\n", "\r\n");
         if (text.isEmpty()) return;
@@ -492,6 +493,7 @@ public class DsmlEditorBase extends DS_Canvas {
                 new Transfer[]{TextTransfer.getInstance()}
         );
         clipboard.dispose();
+*/
     }
 
     private void pasteFromClipboard() {

@@ -529,23 +529,6 @@ public class StructuralBlock extends BlockWithOwnHeight {
     }
 
     @Override
-    public void getSelectionPlainText(StringBuilder sb) {
-        boolean first = true;
-        for (int i = 0; i < children.size(); i++) {
-            BlockWithOwnHeight child = children.get(i);
-            if (child.inSelection) {
-                if (!first) sb.append('\n');
-                child.getPlainText(sb);
-                first = false;
-            } else if (child.containsSelectionStart || child.containsSelectionEnd) {
-                if (!first) sb.append('\n');
-                child.getSelectionPlainText(sb);
-                first = false;
-            }
-        }
-    }
-
-    @Override
     protected boolean onMouseRightClick(MouseInputData mid, Menu menu, Runnable changeNotificationCallback) {
 
         if (showBorder) {
@@ -572,7 +555,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
                         HorizontalRule hr = new HorizontalRule(this, false);
                         insertChildAt(barIndex, hr, true);  // Already snapshots before mutation
                         document.markContentChanged(null);
-                        if (changeNotificationCallback!=null) {
+                        if (changeNotificationCallback != null) {
                             changeNotificationCallback.run();
                         }
                     });
@@ -585,7 +568,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
                         Heading h = new Heading(this, false);
                         insertChildAt(barIndex, h, true);  // Already snapshots before mutation
                         document.markContentChanged(null);
-                        if (changeNotificationCallback!=null) {
+                        if (changeNotificationCallback != null) {
                             changeNotificationCallback.run();
                         }
                     });

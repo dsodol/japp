@@ -38,24 +38,6 @@ public class Blockquote extends StructuredSemanticBlock {
         indentLines(sb, childText, "  ");
     }
 
-    @Override
-    public void getSelectionPlainText(StringBuilder sb) {
-        StringBuilder childText = new StringBuilder();
-        boolean first = true;
-        for (int i = 0; i < children.size(); i++) {
-            BlockWithOwnHeight child = children.get(i);
-            if (child.inSelection) {
-                if (!first) childText.append('\n');
-                child.getPlainText(childText);
-                first = false;
-            } else if (child.containsSelectionStart || child.containsSelectionEnd) {
-                if (!first) childText.append('\n');
-                child.getSelectionPlainText(childText);
-                first = false;
-            }
-        }
-        indentLines(sb, childText, "  ");
-    }
 
     private void indentLines(StringBuilder sb, StringBuilder source, String indent) {
         String[] lines = source.toString().split("\n", -1);

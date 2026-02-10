@@ -443,7 +443,7 @@ public class HeadlessDsmlEditor {
             sendResponse(exchange, 200, successResponse(Map.of(
                     "canUndo", document.canUndo(),
                     "isDirty", document.isDirty(),
-                    "hasSelection", !document.getSelectedText().isEmpty(),
+                    "hasSelection", false,
                     "width", document.getOuterArea().getWidth(),
                     "height", document.getOuterArea().getHeight()
             )));
@@ -979,10 +979,12 @@ public class HeadlessDsmlEditor {
         }
 
         // Selection info - use public getSelectedText()
+/*
         String selectedText = document.getSelectedText();
         if (!selectedText.isEmpty()) {
             sb.append(" | Sel: ").append(selectedText.length()).append(" chars");
         }
+*/
 
         // Draw text
         surface.drawText(x + 8, y + 5, sb.toString(), GDI32.RGB(60, 60, 60), statusFontRef);
