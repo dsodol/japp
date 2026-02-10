@@ -1,7 +1,7 @@
 package com.sodol.japp.dsml.dsml_parser;
 
 import com.sodol.japp.dsml.core.*;
-import com.sodol.japp.dsml.extended.*;
+import com.sodol.japp.dsml.dsml_md.*;
 import com.sodol.japp.dsml.struct.*;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;

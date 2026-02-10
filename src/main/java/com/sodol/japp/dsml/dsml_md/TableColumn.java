@@ -1,4 +1,4 @@
-package com.sodol.japp.dsml.extended;
+package com.sodol.japp.dsml.dsml_md;
 
 /**
  * Column metadata for a Table. Not a block — owned by Table.

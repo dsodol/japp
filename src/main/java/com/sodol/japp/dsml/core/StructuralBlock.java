@@ -5,7 +5,7 @@ import com.sodol.japp.dsml.core.undo.BlockPath;
 import com.sodol.japp.dsml.core.undo.CaretPosition;
 import com.sodol.japp.dsml.core.undo.RemoveUndoEntry;
 import com.sodol.japp.dsml.core.undo.SelectionState;
-import com.sodol.japp.dsml.extended.HorizontalRule;
+import com.sodol.japp.dsml.dsml_md.HorizontalRule;
 import com.sodol.japp.ui.Colors;
 import com.sodol.japp.ui.IDrawingSurface;
 import org.eclipse.swt.SWT;

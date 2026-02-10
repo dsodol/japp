@@ -3,9 +3,9 @@ package com.sodol.japp.dsml.core;
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.dsml.core.cascading_text_style.CTS_Field_Enum;
 import com.sodol.japp.dsml.core.cascading_text_style.CascadingTextStyle;
-import com.sodol.japp.dsml.extended.Blockquote;
-import com.sodol.japp.dsml.extended.BulletedList;
-import com.sodol.japp.dsml.extended.Heading;
+import com.sodol.japp.dsml.dsml_md.Blockquote;
+import com.sodol.japp.dsml.dsml_md.BulletedList;
+import com.sodol.japp.dsml.dsml_md.Heading;
 import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
 

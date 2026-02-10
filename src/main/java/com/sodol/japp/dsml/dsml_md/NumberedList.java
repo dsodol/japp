@@ -1,4 +1,4 @@
-package com.sodol.japp.dsml.extended;
+package com.sodol.japp.dsml.dsml_md;
 
 import com.sodol.japp.dsml.core.*;
 import org.slf4j.Logger;
