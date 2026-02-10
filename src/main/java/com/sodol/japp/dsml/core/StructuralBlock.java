@@ -663,22 +663,27 @@ public class StructuralBlock extends BlockWithOwnHeight {
                 && ancestorChainItem.getNextBlock() instanceof HardPar hardPar
                 && ancestorChainItem.getNext().getNextBlock() instanceof SoftPar softPar
                 && softPar.caretBox.isFirst()
+                && softPar.indexInParentsChildren == 0
+
         ) {
 
             int index = hardPar.indexInParentsChildren;
             if (index > 0 && children.get(index - 1) instanceof HardPar prevHardPar) {
+
                 for (int i = 0; i < hardPar.children.size(); i++) {
                     BlockWithOwnHeight child = hardPar.children.get(i);
                     child.setParent(prevHardPar);
                     prevHardPar.children.add(child);
                 }
+
+                removeChild(hardPar, false);
+
+                document.markContentChanged(null);
+
+                return;
+
             }
 
-            removeChild(hardPar, false);
-
-            document.markContentChanged(null);
-
-            return;
         }
 
 

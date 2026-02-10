@@ -84,7 +84,7 @@ public class HardPar extends ContinuousSemanticBlock {
                         }
 
                         this.removeChild(softPar, true);
-                        if (prevSoftPar.caretBox != null) {
+                        if (newCaretBox != null) {
                             document.focusedSoftPar = prevSoftPar;
                             prevSoftPar.caretBox = newCaretBox;
                         } else {
