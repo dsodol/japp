@@ -1048,4 +1048,24 @@ public class SoftPar extends BlockWithOwnHeight {
     public void setCaretBox(TextRun.CharBox box) {
         this.caretBox = box;
     }
+
+    @Override
+    public void copyRangeToHtml(CopyToHtmlContext ctx) {
+        generateHtmlOpenTag(ctx);
+
+        if (!ctx.isCommonAncestorReached) {
+            if (ctx.range.start.getSoftPar() != this || ctx.range.end.getSoftPar() != this) {
+                log.error("Must be this SoftPar");
+                return;
+            }
+
+            TextRun.CharBox box = ctx.range.start;
+            while (box != ctx.range.nextAfterEnd) {
+                ctx.append(box.ch);
+                box = box.next;
+            }
+        }
+
+        generateHtmlCloseTag(ctx);
+    }
 }

@@ -43,4 +43,8 @@ public class ToHtmlContext {
     public void append(String s) {
         sb.append(s);
     }
+
+    public void append(char ch) {
+        sb.append(ch);
+    }
 }

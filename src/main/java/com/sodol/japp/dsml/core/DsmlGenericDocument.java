@@ -897,12 +897,5 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
 
     @Override
     public void copyRangeToHtml(CopyToHtmlContext ctx) {
-        if (!ctx.isCommonAncestorReached) {
-            if (ctx.range.commonAncestor != this) {
-                ctx.currentChainItem = ctx.currentChainItem.getNext();
-                ctx.currentChainItem.block.copyRangeToHtml(ctx);
-            }
-            ctx.isCommonAncestorReached = true;
-        }
     }
 }

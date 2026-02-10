@@ -400,10 +400,61 @@ public class TextBlock {
         generateHtmlCloseTag(ctx);
     }
 
+    public void copyRangeToHtmlAsCommonAncestor(CopyToHtmlContext ctx) {
+        generateHtmlBody(ctx);
+    }
+
     /*
         See DsmlGenericDocument for description of copyRangeToHtml.
      */
 
+    public void copyRangeToHtmlMiddle(CopyToHtmlContext ctx) {
+        generateHtmlBody(ctx);
+    }
+
+    public void copyRangeToHtmlTerminal(CopyToHtmlContext ctx) {
+        generateHtmlBody(ctx);
+    }
+
     public void copyRangeToHtml(CopyToHtmlContext ctx) {
+
+        generateHtmlOpenTag(ctx);
+        ctx.push();
+
+        if (!ctx.isCommonAncestorReached) {
+            if (ctx.range.commonAncestor != this) {
+                ctx.currentChainItem = ctx.currentChainItem.getNext();
+                ctx.currentChainItem.block.copyRangeToHtml(ctx);
+            } else {
+                ctx.isCommonAncestorReached = true;
+                copyRangeToHtmlAsCommonAncestor(ctx);
+            }
+        } else {
+            switch (ctx.state) {
+                case START_CHAIN -> {
+                    ctx.currentChainItem = ctx.currentChainItem.getNext();
+                    if (ctx.currentChainItem != null) {
+                        ctx.currentChainItem.block.copyRangeToHtml(ctx);
+                    } else {
+                        copyRangeToHtmlTerminal(ctx);
+                    }
+                }
+                case END_CHAIN -> {
+                    ctx.currentChainItem = ctx.currentChainItem.getNext();
+                    if (ctx.currentChainItem != null) {
+                        ctx.currentChainItem.block.copyRangeToHtml(ctx);
+                    } else {
+                        copyRangeToHtmlTerminal(ctx);
+                    }
+                }
+                case MIDDLE -> {
+                    copyRangeToHtmlMiddle(ctx);
+                }
+            }
+        }
+
+        ctx.pop();
+        generateHtmlCloseTag(ctx);
+
     }
 }
