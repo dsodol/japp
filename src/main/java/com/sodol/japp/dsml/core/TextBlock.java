@@ -419,7 +419,6 @@ public class TextBlock {
         See DsmlGenericDocument for description of copyRangeToHtml.
      */
 
-    public void copyRangeToHtml(CharBoxRange range, StringBuilder sb, int depth, int indentSize) {
-
+    public void copyRangeToHtml(CopyToHtmlContext ctx) {
     }
 }

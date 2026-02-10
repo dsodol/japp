@@ -695,4 +695,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
         super.handleKeyEvent(ancestorChainItem, event);
     }
 
+    @Override
+    public void copyRangeToHtml(CopyToHtmlContext ctx) {
+    }
 }
