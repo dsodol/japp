@@ -393,11 +393,14 @@ public class DsmlEditorBase extends DS_Canvas {
         if (e.button == 3) {
             Point cursor = getDisplay().getCursorLocation();
             Menu menu = createBlockContextMenu(cursor);
-            document.onMouseRightClick(data, menu);
+            document.onMouseRightClick(data, menu, ()->recalcIfNeeded());
             return;
         }
 
         document.onClickAt(data.mouseX, data.mouseY);
+
+        recalcIfNeeded();
+
         this.isMouseSelectionMode = true;
         ensureCaretVisible();
         resetCaretBlink();

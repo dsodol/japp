@@ -371,7 +371,7 @@ public class TextBlock {
         // base: no text
     }
 
-    protected boolean onMouseRightClick(MouseInputData mid, Menu menu) {
+    protected boolean onMouseRightClick(MouseInputData mid, Menu menu, Runnable changeNotificationCallback) {
         return false;
     }
 

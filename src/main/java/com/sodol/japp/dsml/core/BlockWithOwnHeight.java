@@ -298,7 +298,7 @@ public class BlockWithOwnHeight extends TextBlock {
     }
 
     @Override
-    protected boolean onMouseRightClick(MouseInputData mid, Menu menu) {
+    protected boolean onMouseRightClick(MouseInputData mid, Menu menu, Runnable changeNotificationCallback) {
 
         if (showBorder) {
 

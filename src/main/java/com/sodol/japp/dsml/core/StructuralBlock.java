@@ -546,7 +546,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
     }
 
     @Override
-    protected boolean onMouseRightClick(MouseInputData mid, Menu menu) {
+    protected boolean onMouseRightClick(MouseInputData mid, Menu menu, Runnable changeNotificationCallback) {
 
         if (showBorder) {
 
@@ -571,6 +571,10 @@ public class StructuralBlock extends BlockWithOwnHeight {
                     hrItem.addListener(SWT.Selection, event -> {
                         HorizontalRule hr = new HorizontalRule(this, false);
                         insertChildAt(barIndex, hr, true);  // Already snapshots before mutation
+                        document.markContentChanged(null);
+                        if (changeNotificationCallback!=null) {
+                            changeNotificationCallback.run();
+                        }
                     });
                 }
 
@@ -581,6 +585,9 @@ public class StructuralBlock extends BlockWithOwnHeight {
                         Heading h = new Heading(this, false);
                         insertChildAt(barIndex, h, true);  // Already snapshots before mutation
                         document.markContentChanged(null);
+                        if (changeNotificationCallback!=null) {
+                            changeNotificationCallback.run();
+                        }
                     });
                 }
 
@@ -590,7 +597,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
             TextBlock child = findChildAtY(mid.mouseY);
             if (child != null) {
-                return child.onMouseRightClick(mid, menu);
+                return child.onMouseRightClick(mid, menu, changeNotificationCallback);
             }
         }
 

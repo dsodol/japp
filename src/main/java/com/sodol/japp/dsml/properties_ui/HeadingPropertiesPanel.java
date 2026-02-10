@@ -14,17 +14,20 @@ import org.eclipse.swt.widgets.Spinner;
  */
 public class HeadingPropertiesPanel extends BlockPropertiesPanel {
 
-    private final Heading heading;
+    //private final Heading heading;
     private Spinner levelSpinner;
 
     public HeadingPropertiesPanel(Composite parent, Heading block, Font headerFont, Runnable onPropertyChanged) {
         super(parent, block, headerFont, onPropertyChanged);
-        this.heading = block;
+        //this.heading = block;
     }
 
     @Override
     protected void createStyleLabels() {
         // Level selector first
+
+        Heading heading = (Heading)block;
+
         new Label(contentArea, SWT.NONE).setText("Level:");
         levelSpinner = new Spinner(contentArea, SWT.BORDER);
         levelSpinner.setMinimum(1);
@@ -47,7 +50,7 @@ public class HeadingPropertiesPanel extends BlockPropertiesPanel {
 
     @Override
     public void refresh() {
-        levelSpinner.setSelection(heading.getLevel());
+        levelSpinner.setSelection(((Heading)block).getLevel());
         super.refresh();
     }
 }
