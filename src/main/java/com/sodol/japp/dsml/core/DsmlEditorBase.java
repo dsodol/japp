@@ -541,6 +541,11 @@ public class DsmlEditorBase extends DS_Canvas {
     }
 
     private void onKeyDown(Event e) {
+        if (e.keyCode == SWT.F1) {
+            TypingSimulator.startDemo(getDisplay(), this::onKeyDown);
+            return;
+        }
+
         if (document != null) {
 
             if ((e.stateMask & SWT.CTRL) != 0 && e.keyCode == 'c') {
@@ -558,7 +563,9 @@ public class DsmlEditorBase extends DS_Canvas {
             } else if (e.keyCode == SWT.PAGE_UP) {
                 handlePageUp();
             } else {
+
                 document.handleKeyEvent(e);
+
                 recalcIfNeeded();
                 ensureCaretVisible();
             }
