@@ -896,6 +896,23 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
      */
 
     @Override
+    protected String getHtmlTag() {
+        return "body";
+    }
+
+    @Override
+    protected void generateHtmlOpenTag(ToHtmlContext ctx) {
+        ctx.line("<html>");
+        super.generateHtmlOpenTag(ctx);
+    }
+
+    @Override
+    protected void generateHtmlCloseTag(ToHtmlContext ctx) {
+        super.generateHtmlCloseTag(ctx);
+        ctx.line("</html>");
+    }
+
+    @Override
     public void copyRangeToHtml(CopyToHtmlContext ctx) {
         super.copyRangeToHtml(ctx);
     }
