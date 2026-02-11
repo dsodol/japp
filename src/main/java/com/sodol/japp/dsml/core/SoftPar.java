@@ -42,6 +42,8 @@ public class SoftPar extends BlockWithOwnHeight {
 
     protected TextRun.CharBox caretBox;
 
+    protected HorizontalAlignment horizontalAlignment = HorizontalAlignment.LEFT;
+
     record UnbreakableSegment(int length, int width, TextRun.CharBox firstCharBox, TextRun.CharBox lastCharBox) {
     }
 
