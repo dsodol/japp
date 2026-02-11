@@ -7,6 +7,7 @@ import com.sodol.japp.ui.DS_Canvas;
 import com.sodol.japp.ui.FontStyle;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.dnd.Clipboard;
+import org.eclipse.swt.dnd.HTMLTransfer;
 import org.eclipse.swt.dnd.TextTransfer;
 import org.eclipse.swt.dnd.Transfer;
 import org.eclipse.swt.widgets.Composite;
@@ -483,15 +484,15 @@ public class DsmlEditorBase extends DS_Canvas {
     }
 
     private void copySelectionToClipboard() {
-        if (document == null) return;
+        if (document == null || document.selectionRange == null) return;
         CopyToHtmlContext ctx = new CopyToHtmlContext(document.selectionRange);
         document.copyRangeToHtml(ctx);
-        String text = ctx.sb.toString();
-        if (text.isEmpty()) return;
+        String html = ctx.sb.toString();
+        if (html.isEmpty()) return;
         Clipboard clipboard = new Clipboard(getDisplay());
         clipboard.setContents(
-                new Object[]{text},
-                new Transfer[]{TextTransfer.getInstance()}
+                new Object[]{html, html},
+                new Transfer[]{HTMLTransfer.getInstance(), DsmlTransfer.getInstance()}
         );
         clipboard.dispose();
     }
