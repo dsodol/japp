@@ -49,7 +49,7 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
     protected void generateHtmlOpenTag(ToHtmlContext ctx) {
         // Inline element: indent + <span...> with NO newline
         ctx.start("<" + getHtmlTag());
-        for (var entry : getAttributes().entrySet()) {
+        for (var entry : getAttributes(ctx).entrySet()) {
             ctx.append(" " + entry.getKey() + "=\"" + escapeHtml(entry.getValue()) + "\"");
         }
         ctx.append(">");

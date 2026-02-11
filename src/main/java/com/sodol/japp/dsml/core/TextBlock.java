@@ -65,7 +65,7 @@ public class TextBlock {
         return getDocument().generateId();
     }
 
-    public Map<String, String> getAttributes() {
+    public Map<String, String> getAttributes(ToHtmlContext ctx) {
         Map<String, String> result = new TreeMap<>();
         result.put("id", id);
         result.put("data-class", this.getClass().getSimpleName());
@@ -151,7 +151,7 @@ public class TextBlock {
     protected void generateHtmlOpenTag(ToHtmlContext ctx) {
         String tag = getHtmlTag();
         ctx.start("<" + tag);
-        for (var entry : getAttributes().entrySet()) {
+        for (var entry : getAttributes(ctx).entrySet()) {
             ctx.append(" " + entry.getKey() + "=\"" + escapeHtml(entry.getValue()) + "\"");
         }
         ctx.append(">\n");
