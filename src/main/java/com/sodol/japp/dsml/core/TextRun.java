@@ -192,7 +192,7 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         }
 
         public int getDocX() {
-            return getSoftPar().clientArea.getLeft() + x;
+            return getSoftPar().clientArea.getLeft() + physicalLine.alignmentOffset + x;
         }
 
         public int getDrawX() {

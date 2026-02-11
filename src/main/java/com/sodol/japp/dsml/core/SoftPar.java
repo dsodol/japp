@@ -60,6 +60,8 @@ public class SoftPar extends BlockWithOwnHeight {
 
         protected int ascent;
 
+        protected int alignmentOffset;
+
         //boolean inSelection;
 
         public PhysicalLine(TextRun.CharBox first, TextRun.CharBox last, int len) {
@@ -110,11 +112,12 @@ public class SoftPar extends BlockWithOwnHeight {
         }
 
         public TextRun.CharBox findCharBoxByDocX(int docX) {
-            if (docX < clientArea.getLeft()) {
+            int baseX = clientArea.getLeft() + alignmentOffset;
+            if (docX < baseX) {
                 return null;
             }
 
-            int x = clientArea.getLeft();
+            int x = baseX;
 
             for (int i = 0; i < size(); i++) {
                 TextRun.CharBox charBox = get(i);
@@ -128,7 +131,7 @@ public class SoftPar extends BlockWithOwnHeight {
         }
 
         public TextRun.CharBox findClosestCharBoxByDocX(int docX) {
-            if (docX < clientArea.getLeft()) {
+            if (docX < clientArea.getLeft() + alignmentOffset) {
                 return get(0);
             }
 
@@ -364,6 +367,7 @@ public class SoftPar extends BlockWithOwnHeight {
         int lineAbsoluteX = clientArea.getLeft();
         int lineY = 0;
         int indexInSoftPar = 0;
+        int availableWidth = clientArea.getAvailableWidth();
         for (int i = 0; i < physicalLines.size(); i++) {
             PhysicalLine line = physicalLines.get(i);
             line.y = lineY;
@@ -371,6 +375,14 @@ public class SoftPar extends BlockWithOwnHeight {
             line.index = i;
 
             indexInSoftPar = line.complete(indexInSoftPar);
+
+            // Calculate alignment offset
+            int lineWidth = line.getLast().x + line.getLast().width;
+            line.alignmentOffset = switch (horizontalAlignment) {
+                case LEFT -> 0;
+                case CENTER -> (availableWidth - lineWidth) / 2;
+                case RIGHT -> availableWidth - lineWidth;
+            };
 
             lineY += line.height;
             clientArea.actualHeight += line.height;
@@ -422,7 +434,7 @@ public class SoftPar extends BlockWithOwnHeight {
                 }
 
 
-                charBox.render(surface, renderClientArea.getLeft() + charBox.x, y + line.y, color, drawBackground, bgColor);
+                charBox.render(surface, renderClientArea.getLeft() + line.alignmentOffset + charBox.x, y + line.y, color, drawBackground, bgColor);
 
                 if (document.selectionRange != null && charBox == document.selectionRange.getEnd()) {
                     isBoxInSelection = false;
@@ -435,7 +447,8 @@ public class SoftPar extends BlockWithOwnHeight {
         } // for physical lines
 
         if (document.showEols) {
-            lastCharBox.render(surface, renderClientArea.getLeft() + lastCharBox.x, y + physicalLines.getLast().y, 0, false, 0);
+            PhysicalLine lastLine = physicalLines.getLast();
+            lastCharBox.render(surface, renderClientArea.getLeft() + lastLine.alignmentOffset + lastCharBox.x, y + lastLine.y, 0, false, 0);
         }
 
         return true;
@@ -889,7 +902,7 @@ public class SoftPar extends BlockWithOwnHeight {
     private void drawRunSegmentRect(IDrawingSurface surface, int baseX, int baseY,
                                     TextRun.CharBox first, TextRun.CharBox last,
                                     PhysicalLine line, int color) {
-        int x = baseX + first.x;
+        int x = baseX + line.alignmentOffset + first.x;
         int y = baseY + line.y;
         int width = last.x + last.width - first.x;
         int height = line.height;
@@ -1131,5 +1144,13 @@ public class SoftPar extends BlockWithOwnHeight {
     public void pasteAsCommonAncestor(PasteContext ctx) {
         String s = ctx.range.start.getSoftPar().getPlainText();
         log.info(s);
+    }
+
+    public HorizontalAlignment getHorizontalAlignment() {
+        return horizontalAlignment;
+    }
+
+    public void setHorizontalAlignment(HorizontalAlignment alignment) {
+        this.horizontalAlignment = alignment;
     }
 }
