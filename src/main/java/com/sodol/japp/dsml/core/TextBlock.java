@@ -61,12 +61,11 @@ public class TextBlock {
 
     public TextBlock(TextBlock parent, String id, boolean autoAdd) {
         this.parent = parent;
+        ancestorChain = buildAncestorChain();
 
         this.id = id;
         if (parent != null) {
-
-            ancestorChain = buildAncestorChain();
-
+            
             if (autoAdd && parent instanceof StructuralBlock structuralBlock && this instanceof BlockWithOwnHeight blockWithOwnHeight) {
                 structuralBlock.add(blockWithOwnHeight);
             }
