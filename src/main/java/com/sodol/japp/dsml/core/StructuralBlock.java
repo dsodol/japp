@@ -17,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -708,6 +709,36 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
 
         super.handleKeyEvent(ancestorChainItem, event);
+    }
+
+    // ── Deep copy ─────────────────────────────────────────────────────
+
+    @Override
+    public TextBlock deepCopy(TextBlock targetParent) {
+        try {
+            Constructor<?> ctor = findCopyConstructor();
+            StructuralBlock copy = (StructuralBlock) ctor.newInstance(targetParent, null);
+
+            for (BlockWithOwnHeight child : children) {
+                BlockWithOwnHeight childCopy = (BlockWithOwnHeight) child.deepCopy(copy);
+                copy.add(childCopy);
+            }
+            return copy;
+        } catch (Exception e) {
+            throw new RuntimeException("deepCopy failed for " + getClass(), e);
+        }
+    }
+
+    private Constructor<?> findCopyConstructor() {
+        for (Constructor<?> ctor : getClass().getConstructors()) {
+            Class<?>[] params = ctor.getParameterTypes();
+            if (params.length == 2
+                    && TextBlock.class.isAssignableFrom(params[0])
+                    && params[1] == String.class) {
+                return ctor;
+            }
+        }
+        throw new RuntimeException("No suitable constructor found for " + getClass());
     }
 
 }
