@@ -451,5 +451,19 @@ public class TextBlock {
         return null;
     }
 
-    
+    public void pasteAsCommonAncestor(PasteContext ctx) {
+
+    }
+
+    public void paste(PasteContext ctx) {
+        if (!ctx.isCommonAncestorReached) {
+            if (ctx.range.commonAncestor != this) {
+                ctx.currentChainItem = ctx.currentChainItem.getNext();
+                ctx.currentChainItem.block.paste(ctx);
+            } else {
+                ctx.isCommonAncestorReached = true;
+
+            }
+        }
+    }
 }
