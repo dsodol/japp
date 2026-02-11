@@ -1100,7 +1100,6 @@ public class SoftPar extends BlockWithOwnHeight {
             doCopyRangeToHtml(ctx, ctx.range.start, ctx.range.nextAfterEnd);
         } else {
             // Multi-SoftPar case
-            TextRun.CharBox eolBox = eol.charBoxes.first;
             switch (ctx.state) {
                 case START_CHAIN -> doCopyRangeToHtml(ctx, ctx.range.start, lastCharBox);
                 case MIDDLE -> toHtml(ctx);
