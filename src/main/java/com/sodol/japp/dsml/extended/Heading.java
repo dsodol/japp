@@ -12,7 +12,9 @@ public class Heading extends HardPar {
 
     public Heading(StructuralBlock parent, String id) {
         super(parent, id);
-        init();
+        if (id == null) {
+            init();
+        }
     }
 
     public void init() {

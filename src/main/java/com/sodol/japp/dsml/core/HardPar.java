@@ -10,7 +10,7 @@ import org.jsoup.nodes.Element;
 
 import java.util.Map;
 
-public class HardPar extends ContinuousSemanticBlock {
+public class HardPar extends StructuralBlock {
 
     protected HorizontalAlignment horizontalAlignment = HorizontalAlignment.LEFT;
 

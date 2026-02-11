@@ -27,6 +27,7 @@ public class StructuredSemanticBlock extends SemanticBlock {
     @Override
     public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
 
+/*
         if (ancestorChainItem.beforeLast(2) && ancestorChainItem.getNextBlock() instanceof HardPar hardPar && ancestorChainItem.getNext().getNextBlock() instanceof SoftPar softPar) {
             if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) == 0) {
                 HardPar newHardPar = new HardPar(this, null);
@@ -39,6 +40,7 @@ public class StructuredSemanticBlock extends SemanticBlock {
             }
 
         }
+*/
 
         super.handleKeyEvent(ancestorChainItem, event);
     }
