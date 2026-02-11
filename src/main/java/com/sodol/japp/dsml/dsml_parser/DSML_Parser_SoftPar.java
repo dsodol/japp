@@ -26,6 +26,7 @@ public class DSML_Parser_SoftPar extends DSML_Parser {
 
     @Override
     public void parse() {
+        parseOwnAttributes();
         for (Node node : element.childNodes()) {
             if (node instanceof Element child) {
                 parseChild(child);

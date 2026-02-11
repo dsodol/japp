@@ -3,7 +3,6 @@ package com.sodol.japp.dsml.dsml_parser;
 import com.sodol.japp.dsml.core.SoftPar;
 import com.sodol.japp.dsml.core.StructuralBlock;
 import com.sodol.japp.dsml.core.TextBlock;
-import org.jsoup.nodes.Attribute;
 import org.jsoup.nodes.Element;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,16 +38,6 @@ public class DSML_Parser_StructuralBlock extends DSML_Parser {
         if (childBlock == null) {
             return null;
         }
-
-        for (Attribute attr : child.attributes()) {
-            String key = attr.getKey();
-            if (key.startsWith("data-") && !key.equals("data-class")) {
-                childBlock.setDataAttribute(key, attr.getValue());
-            }
-        }
-
-        // Parse style attributes
-        parseStyles(child, childBlock);
 
         // Determine which parser to use for children
         DSML_Parser childParser;

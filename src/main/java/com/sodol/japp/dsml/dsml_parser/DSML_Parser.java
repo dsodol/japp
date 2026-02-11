@@ -63,9 +63,24 @@ public class DSML_Parser {
     }
 
     public void parse() {
+        parseOwnAttributes();
         for (Element child : element.children()) {
             parseChild(child);
         }
+    }
+
+    /**
+     * Parses this element's data-* attributes and styles onto textBlock.
+     * Called at the start of parse() before iterating children.
+     */
+    protected void parseOwnAttributes() {
+        for (org.jsoup.nodes.Attribute attr : element.attributes()) {
+            String key = attr.getKey();
+            if (key.startsWith("data-") && !key.equals("data-class")) {
+                textBlock.setDataAttribute(key, attr.getValue());
+            }
+        }
+        parseStyles(element, textBlock);
     }
 
     public TextBlock parseChild(Element child) {
