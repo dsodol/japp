@@ -1,8 +1,8 @@
 package com.sodol.japp.dsml.dsml_parser;
 
 import com.sodol.japp.dsml.core.*;
-import com.sodol.japp.dsml.dsml_md.*;
-import com.sodol.japp.dsml.struct.*;
+import com.sodol.japp.dsml.dsml_md.HorizontalRule;
+import com.sodol.japp.dsml.extended.Heading;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import org.slf4j.Logger;
@@ -26,27 +26,10 @@ public class DSML_Parser {
     private static final Map<String, Class<? extends TextBlock>> CLASS_MAP = new HashMap<>();
 
     static {
-        // struct classes
-        CLASS_MAP.put("Chapter", Chapter.class);
-        CLASS_MAP.put("Chapters", Chapters.class);
-        CLASS_MAP.put("ChapterTitle", ChapterTitle.class);
-        CLASS_MAP.put("ChapterOwnContent", ChapterOwnContent.class);
-        CLASS_MAP.put("DocumentTitle", DocumentTitle.class);
-        CLASS_MAP.put("DsmlHardPar", DsmlHardPar.class);
-
-        // base classes
         CLASS_MAP.put("HardPar", HardPar.class);
         CLASS_MAP.put("SoftPar", SoftPar.class);
         CLASS_MAP.put("TextRun", TextRun.class);
-        CLASS_MAP.put("Heading", MdHeading.class);
-        CLASS_MAP.put("Blockquote", Blockquote.class);
-        CLASS_MAP.put("BulletedList", BulletedList.class);
-        CLASS_MAP.put("NumberedList", NumberedList.class);
-        CLASS_MAP.put("ListItem", ListItem.class);
-        CLASS_MAP.put("Table", Table.class);
-        CLASS_MAP.put("TableRow", TableRow.class);
-        CLASS_MAP.put("TableCell", TableCell.class);
-        CLASS_MAP.put("CodeBlock", CodeBlock.class);
+        CLASS_MAP.put("Heading", Heading.class);
         CLASS_MAP.put("HorizontalRule", HorizontalRule.class);
     }
 
