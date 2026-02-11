@@ -938,4 +938,11 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
     public void copyRangeToHtml(CopyToHtmlContext ctx) {
         super.copyRangeToHtml(ctx);
     }
+
+    @Override
+    public void paste(PasteContext ctx) {
+        if (ctx.range.commonAncestor instanceof SoftPar srcSoftPar && ctx.pasteTarget instanceof SoftPar) {
+            ctx.pasteTarget.pasteAsCommonAncestor(ctx);
+        }
+    }
 }
