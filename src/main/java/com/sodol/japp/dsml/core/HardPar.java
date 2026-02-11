@@ -50,7 +50,7 @@ public class HardPar extends ContinuousSemanticBlock {
 
     @Override
     protected String getHtmlTag() {
-        return "p";
+        return "div";
     }
 
     public void parse(Element el, FontStyle fontStyle) {
