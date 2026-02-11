@@ -65,7 +65,7 @@ public class TextBlock {
 
         this.id = id;
         if (parent != null) {
-            
+
             if (autoAdd && parent instanceof StructuralBlock structuralBlock && this instanceof BlockWithOwnHeight blockWithOwnHeight) {
                 structuralBlock.add(blockWithOwnHeight);
             }
@@ -455,5 +455,9 @@ public class TextBlock {
         ctx.pop();
         generateHtmlCloseTag(ctx);
 
+    }
+
+    public TextBlock deepCopy(TextBlock targetParent) {
+        return null;
     }
 }

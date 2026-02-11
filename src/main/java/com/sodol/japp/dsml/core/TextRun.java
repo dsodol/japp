@@ -414,4 +414,8 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
         return copy;
     }
 
+    @Override
+    public TextRun deepCopy(TextBlock targetParent) {
+        return copyTo((SoftPar) targetParent);
+    }
 }

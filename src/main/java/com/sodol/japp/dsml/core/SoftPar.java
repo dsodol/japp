@@ -157,6 +157,11 @@ public class SoftPar extends BlockWithOwnHeight {
         initEol();
     }
 
+    public SoftPar(TextBlock parent, boolean autoAdd) {
+        super(parent, autoAdd);
+        initEol();
+    }
+
     private void initEol() {
         eol = new EOL(this, false);
         textRuns.setFirst(eol);
@@ -1109,4 +1114,19 @@ public class SoftPar extends BlockWithOwnHeight {
 
         generateHtmlCloseTag(ctx);
     }
+
+    @Override
+    public SoftPar deepCopy(TextBlock targetParent) {
+        SoftPar result = new SoftPar(targetParent, false);
+
+        TextRun run = textRuns.first;
+        while (run != eol) {
+            TextRun copy = run.deepCopy(result);
+            result.addTextRun(copy);
+            run = run.next;
+        }
+
+        return result;
+    }
+
 }
