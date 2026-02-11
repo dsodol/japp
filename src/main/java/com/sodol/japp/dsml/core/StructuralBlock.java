@@ -545,7 +545,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
             if (mid.mouseY < clientArea.getTop()) {
                 log.info("Title bar click: {}", this);
-                buildTitleBarContextMenu(menu);
+                buildTitleBarContextMenu(menu, changeNotificationCallback);
                 menu.setVisible(true);
                 return true;
             }

@@ -298,7 +298,7 @@ public class BlockWithOwnHeight extends TextBlock {
 
             if (mid.mouseY < clientArea.getTop()) {
                 log.info("Title bar click: {}", this);
-                buildTitleBarContextMenu(menu);
+                buildTitleBarContextMenu(menu, changeNotificationCallback);
                 menu.setVisible(true);
                 return true;
             }
@@ -309,11 +309,14 @@ public class BlockWithOwnHeight extends TextBlock {
         return false;
     }
 
-    protected void buildTitleBarContextMenu(Menu menu) {
+    protected void buildTitleBarContextMenu(Menu menu, Runnable changeNotificationCallback) {
         MenuItem deleteItem = new MenuItem(menu, SWT.PUSH);
         deleteItem.setText("Delete");
         deleteItem.addListener(SWT.Selection, event -> {
             ((StructuralBlock) getParent()).removeChild(this, true);
+            if (changeNotificationCallback != null) {
+                changeNotificationCallback.run();
+            }
         });
     }
 

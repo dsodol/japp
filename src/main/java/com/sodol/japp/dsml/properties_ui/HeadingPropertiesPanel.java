@@ -12,7 +12,7 @@ import org.eclipse.swt.widgets.Spinner;
  * Properties panel for Heading blocks.
  * Allows setting the heading level (1-4).
  */
-public class HeadingPropertiesPanel extends BlockPropertiesPanel {
+public class HeadingPropertiesPanel extends HardParPropertiesPanel {
 
     //private final Heading heading;
     private Spinner levelSpinner;

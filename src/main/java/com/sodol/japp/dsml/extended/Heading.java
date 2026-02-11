@@ -41,7 +41,7 @@ public class Heading extends HardPar {
     }
 
     @Override
-    protected void buildTitleBarContextMenu(Menu menu) {
+    protected void buildTitleBarContextMenu(Menu menu, Runnable changeNotificationCallback) {
         MenuItem convertItem = new MenuItem(menu, SWT.PUSH);
         convertItem.setText("Convert to Paragraph");
         convertItem.addListener(SWT.Selection, event -> {
@@ -58,8 +58,12 @@ public class Heading extends HardPar {
             parent.removeChild(this, false);
             parent.insertChildAt(index, hardPar, true);
             document.markContentChanged(null);
+            if (changeNotificationCallback != null) {
+                changeNotificationCallback.run();
+            }
+
         });
 
-        super.buildTitleBarContextMenu(menu);
+        super.buildTitleBarContextMenu(menu, changeNotificationCallback);
     }
 }

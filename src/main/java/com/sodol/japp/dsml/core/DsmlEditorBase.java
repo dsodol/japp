@@ -722,7 +722,10 @@ public class DsmlEditorBase extends DS_Canvas {
     protected void recalcIfNeeded() {
         if (document == null) return;
 
+        boolean flag = false;
+
         if (document.isContentChanged()) {
+            flag = true;
             calcDimensions();
             redraw();
             if (onContentChanged != null) {
@@ -733,6 +736,10 @@ public class DsmlEditorBase extends DS_Canvas {
         SoftPar current = document.getFocusedSoftPar();
         if (current != lastFocusedSoftPar) {
             lastFocusedSoftPar = current;
+            flag = true;
+        }
+
+        if (flag) {
             if (onSelectionChanged != null) {
                 onSelectionChanged.run();
             }

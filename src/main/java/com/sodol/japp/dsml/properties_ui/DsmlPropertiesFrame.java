@@ -22,10 +22,13 @@ import org.eclipse.swt.widgets.Label;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.eclipse.swt.graphics.Font;
+
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Singleton frame showing properties of all blocks in the selection's ancestor chain.
@@ -34,6 +37,38 @@ import java.util.List;
 public class DsmlPropertiesFrame extends SingletonFrame {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    @FunctionalInterface
+    private interface PanelFactory {
+        BlockPropertiesPanel create(Composite parent, BlockWithOwnHeight block, Font headerFont, Runnable onPropertyChanged);
+    }
+
+    private static final List<Map.Entry<Class<? extends BlockWithOwnHeight>, PanelFactory>> PANEL_REGISTRY = new ArrayList<>();
+
+    static {
+        registerPanel(DsmlGenericDocument.class, (p, b, f, c) -> new DsmlDocumentPropertiesPanel(p, (DsmlGenericDocument) b, f, c));
+        registerPanel(Heading.class, (p, b, f, c) -> new HeadingPropertiesPanel(p, (Heading) b, f, c));
+        registerPanel(HardPar.class, (p, b, f, c) -> new HardParPropertiesPanel(p, (HardPar) b, f, c));
+        registerPanel(SoftPar.class, (p, b, f, c) -> new SoftParPropertiesPanel(p, (SoftPar) b, f, c));
+        registerPanel(StructuralBlock.class, (p, b, f, c) -> new StructuralBlockPropertiesPanel(p, (StructuralBlock) b, f, c));
+        registerPanel(BlockWithOwnHeight.class, BlockPropertiesPanel::new);
+
+        sortRegistryBySpecificity();
+    }
+
+    private static void registerPanel(Class<? extends BlockWithOwnHeight> blockClass, PanelFactory factory) {
+        PANEL_REGISTRY.add(Map.entry(blockClass, factory));
+    }
+
+    private static void sortRegistryBySpecificity() {
+        PANEL_REGISTRY.sort((a, b) -> {
+            Class<?> classA = a.getKey();
+            Class<?> classB = b.getKey();
+            if (classA.isAssignableFrom(classB)) return 1;  // B is more specific
+            if (classB.isAssignableFrom(classA)) return -1; // A is more specific
+            return 0;
+        });
+    }
 
     private ScrolledComposite scrolledComposite;
     private Composite panelContainer;
@@ -178,15 +213,14 @@ public class DsmlPropertiesFrame extends SingletonFrame {
 
     /**
      * Factory method to create the appropriate panel for a block type.
+     * Uses registry lookup with automatic subclass-first ordering.
      */
     private BlockPropertiesPanel createPanelFor(BlockWithOwnHeight block) {
-        return switch (block) {
-            case DsmlGenericDocument d -> new DsmlDocumentPropertiesPanel(panelContainer, d, headerFont, onPropertyChanged);
-            case Heading h -> new HeadingPropertiesPanel(panelContainer, h, headerFont, onPropertyChanged);
-            case HardPar hp -> new HardParPropertiesPanel(panelContainer, hp, headerFont, onPropertyChanged);
-            case SoftPar s -> new SoftParPropertiesPanel(panelContainer, s, headerFont, onPropertyChanged);
-            case StructuralBlock sb -> new StructuralBlockPropertiesPanel(panelContainer, sb, headerFont, onPropertyChanged);
-            default -> new BlockPropertiesPanel(panelContainer, block, headerFont, onPropertyChanged);
-        };
+        for (var entry : PANEL_REGISTRY) {
+            if (entry.getKey().isAssignableFrom(block.getClass())) {
+                return entry.getValue().create(panelContainer, block, headerFont, onPropertyChanged);
+            }
+        }
+        return new BlockPropertiesPanel(panelContainer, block, headerFont, onPropertyChanged);
     }
 }
