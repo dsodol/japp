@@ -1049,6 +1049,43 @@ public class SoftPar extends BlockWithOwnHeight {
         this.caretBox = box;
     }
 
+    public void doCopyRangeToHtml(CopyToHtmlContext ctx, TextRun.CharBox start, TextRun.CharBox end) {
+        if (start == lastCharBox) {
+            return;
+        }
+        TextRun run = start.getTextRun();
+        run.generateHtmlOpenTag(ctx);
+        TextRun.CharBox box = start;
+        while (box != run.charBoxes.last.next && box != end.next) {
+            ctx.append(box.ch);
+            box = box.next;
+        }
+        run.generateHtmlCloseTag(ctx);
+
+        if (start.getTextRun() == end.getTextRun()) {
+            return;
+        }
+
+        run = run.next;
+        while (run != end.getTextRun()) {
+            run.toHtml(ctx);
+            run = run.next;
+        }
+
+        if (end == lastCharBox) {
+            return;
+        }
+
+        run.generateHtmlOpenTag(ctx);
+        box = run.charBoxes.first;
+        while (box != end.next) {
+            ctx.append(box.ch);
+            box = box.next;
+        }
+        run.generateHtmlCloseTag(ctx);
+
+    }
+
     @Override
     public void copyRangeToHtml(CopyToHtmlContext ctx) {
         generateHtmlOpenTag(ctx);
@@ -1060,39 +1097,14 @@ public class SoftPar extends BlockWithOwnHeight {
                 return;
             }
 
-            TextRun.CharBox box = ctx.range.start;
-            while (box != ctx.range.nextAfterEnd) {
-                ctx.append(box.ch);
-                box = box.next;
-            }
+            doCopyRangeToHtml(ctx, ctx.range.start, ctx.range.nextAfterEnd);
         } else {
             // Multi-SoftPar case
             TextRun.CharBox eolBox = eol.charBoxes.first;
             switch (ctx.state) {
-                case START_CHAIN -> {
-                    // Output from range.start to end of this SoftPar (excluding EOL)
-                    TextRun.CharBox box = ctx.range.start;
-                    while (box != eolBox) {
-                        ctx.append(box.ch);
-                        box = box.next;
-                    }
-                }
-                case END_CHAIN -> {
-                    // Output from start of SoftPar to range.nextAfterEnd
-                    TextRun.CharBox box = textRuns.first.charBoxes.first;
-                    while (box != ctx.range.nextAfterEnd) {
-                        ctx.append(box.ch);
-                        box = box.next;
-                    }
-                }
-                case MIDDLE -> {
-                    // Output entire SoftPar content (excluding EOL)
-                    TextRun.CharBox box = textRuns.first.charBoxes.first;
-                    while (box != eolBox) {
-                        ctx.append(box.ch);
-                        box = box.next;
-                    }
-                }
+                case START_CHAIN -> doCopyRangeToHtml(ctx, ctx.range.start, lastCharBox);
+                case MIDDLE -> toHtml(ctx);
+                case END_CHAIN -> doCopyRangeToHtml(ctx, textRuns.first.charBoxes.first, ctx.range.end);
             }
         }
 
