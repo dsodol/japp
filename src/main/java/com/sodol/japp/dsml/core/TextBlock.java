@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -44,6 +45,7 @@ public class TextBlock {
     // the border is functional and not just for debugging.
     protected boolean showBorder = true;
 
+    protected Map<String, String> dataAttributes;
 
     public TextBlock(TextBlock parent, String id) {
         this.parent = parent;
@@ -466,4 +468,16 @@ public class TextBlock {
             }
         }
     }
+
+    public void setDataAttribute(String name, String value) {
+        if (dataAttributes == null) {
+            dataAttributes = new HashMap<>();
+        }
+        dataAttributes.put(name, value);
+    }
+
+    public String getDataAttribute(String name) {
+        return dataAttributes != null ? dataAttributes.get(name) : null;
+    }
+    
 }

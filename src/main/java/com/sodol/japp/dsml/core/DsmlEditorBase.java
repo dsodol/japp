@@ -32,6 +32,7 @@ import java.util.function.Supplier;
 import com.sodol.japp.core.Globals;
 
 import com.sodol.japp.dsml.core.cascading_text_style.CTS_Field_Enum;
+import com.sodol.japp.dsml.dsml_parser.DSML_Parser;
 
 /**
  * DSML Editor component.
@@ -502,6 +503,28 @@ public class DsmlEditorBase extends DS_Canvas {
         if (document == null) return;
 
         Clipboard clipboard = new Clipboard(getDisplay());
+
+        // Check for custom DSML format first
+        String dsmlHtml = (String) clipboard.getContents(DsmlTransfer.getInstance());
+
+        if (dsmlHtml != null && !dsmlHtml.isEmpty()) {
+            // Load new doc from DSML HTML
+            DsmlGenericDocument sourceDoc = new DsmlGenericDocument(document.getDrawingSurface());
+            DSML_Parser.parse(dsmlHtml, sourceDoc);
+
+            // Create PasteContext
+            PasteContext ctx = new PasteContext(sourceDoc);
+
+            // Pass to paste
+            document.paste(ctx);
+
+            clipboard.dispose();
+            recalcIfNeeded();
+            ensureCaretVisible();
+            return;
+        }
+
+        // Fallback to plain text
         String text = (String) clipboard.getContents(TextTransfer.getInstance());
         clipboard.dispose();
 

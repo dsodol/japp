@@ -9,6 +9,26 @@ public class PasteContext {
 
     public PasteContext(DsmlGenericDocument doc) {
         this.doc = doc;
+
+        String rangeStartId = doc.getDataAttribute("data-range-start");
+        String rangeEndId = doc.getDataAttribute("data-range-end");
+
+        if (rangeStartId == null || rangeEndId == null) {
+            return;
+        }
+
+        SoftPar startSoftPar = (SoftPar) doc.findBlockById(rangeStartId);
+        SoftPar endSoftPar = (SoftPar) doc.findBlockById(rangeEndId);
+
+        if (startSoftPar == null || endSoftPar == null) {
+            return;
+        }
+
+        TextRun.CharBox startBox = startSoftPar.textRuns.first.charBoxes.first;
+        TextRun.CharBox endBox = endSoftPar.lastCharBox;  // EOL charbox
+        doc.selectionRange = new CharBoxRange(startBox, endBox);
+
+
         this.range = doc.selectionRange;
     }
 

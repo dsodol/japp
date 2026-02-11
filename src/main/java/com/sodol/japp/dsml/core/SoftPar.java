@@ -808,6 +808,12 @@ public class SoftPar extends BlockWithOwnHeight {
 
     // ── Plain text extraction ───────────────────────────────────────
 
+    public String getPlainText() {
+        StringBuilder sb = new StringBuilder();
+        getPlainText(sb);
+        return sb.toString();
+    }
+
     @Override
     public void getPlainText(StringBuilder sb) {
         TextRun.CharBox current = textRuns.first.charBoxes.first;
@@ -1119,4 +1125,9 @@ public class SoftPar extends BlockWithOwnHeight {
         return result;
     }
 
+    @Override
+    public void pasteAsCommonAncestor(PasteContext ctx) {
+        String s = ctx.range.start.getSoftPar().getPlainText();
+        log.info(s);
+    }
 }
