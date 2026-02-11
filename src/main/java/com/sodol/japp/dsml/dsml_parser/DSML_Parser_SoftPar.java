@@ -66,6 +66,7 @@ public class DSML_Parser_SoftPar extends DSML_Parser {
         id = resolveId(id);
 
         TextRun textRun = new TextRun(softPar, id);
+        softPar.addTextRun(textRun);
 
         // Parse style attributes
         parseStyles(child, textRun);
@@ -85,6 +86,7 @@ public class DSML_Parser_SoftPar extends DSML_Parser {
         id = resolveId(id);
 
         TextRun textRun = new TextRun(softPar, id);
+        softPar.addTextRun(textRun);
 
         // Parse style attributes
         parseStyles(child, textRun);

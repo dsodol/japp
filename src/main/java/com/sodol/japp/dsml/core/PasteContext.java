@@ -6,9 +6,15 @@ public class PasteContext {
     protected DsmlGenericDocument doc;
     protected CharBoxRange range;
     protected AncestorChainItem currentChainItem;
+    protected TextBlock pasteTarget;
+    protected AncestorChain chainToPasteTarget;
 
-    public PasteContext(DsmlGenericDocument doc) {
+    public PasteContext(DsmlGenericDocument doc, TextBlock pasteTarget) {
         this.doc = doc;
+
+        this.pasteTarget = pasteTarget;
+        this.chainToPasteTarget = pasteTarget.getAncestorChain();
+        this.currentChainItem = chainToPasteTarget.first;
 
         String rangeStartId = doc.getDataAttribute("data-range-start");
         String rangeEndId = doc.getDataAttribute("data-range-end");

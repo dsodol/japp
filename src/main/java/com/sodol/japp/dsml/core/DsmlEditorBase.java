@@ -513,7 +513,7 @@ public class DsmlEditorBase extends DS_Canvas {
             DSML_Parser.parse(dsmlHtml, sourceDoc);
 
             // Create PasteContext
-            PasteContext ctx = new PasteContext(sourceDoc);
+            PasteContext ctx = new PasteContext(sourceDoc, getFocusedSoftPar());
 
             // Pass to paste
             document.paste(ctx);
