@@ -34,8 +34,8 @@ public class Table extends StructuralBlock {
     protected List<TableColumn> columns = new ArrayList<>();
     protected List<TableRow> rows = new ArrayList<>();
 
-    public Table(StructuralBlock parent) {
-        super(parent);
+    public Table(StructuralBlock parent, String id) {
+        super(parent, id);
         this.indents.top = getFontRef().getCharacterBodyHeight() / 2;
         this.indents.bottom = getFontRef().getCharacterBodyHeight() / 2;
     }

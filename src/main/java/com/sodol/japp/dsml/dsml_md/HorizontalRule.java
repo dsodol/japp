@@ -19,15 +19,8 @@ public class HorizontalRule extends BlockWithOwnHeight {
     protected static final int LINE_THICKNESS = 4;
     protected static final int LINE_COLOR = GDI32.RGB(180, 180, 180);
 
-    public HorizontalRule(StructuralBlock parent) {
-        super(parent);
-        int spacing = getFontRef().getCharacterBodyHeight() / 2;
-        this.indents.top = spacing;
-        this.indents.bottom = spacing;
-    }
-
-    public HorizontalRule(StructuralBlock parent, boolean autoAdd) {
-        super(parent, autoAdd);
+    public HorizontalRule(StructuralBlock parent, String id) {
+        super(parent, id);
         int spacing = getFontRef().getCharacterBodyHeight() / 2;
         this.indents.top = spacing;
         this.indents.bottom = spacing;

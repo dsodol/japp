@@ -13,14 +13,11 @@ public class MdHeading extends HardPar {
     protected int level;
     protected SoftPar softPar;
 
-    public MdHeading(StructuralBlock parent) {
-        this(parent, 1);
-    }
-
-    public MdHeading(StructuralBlock parent, int level) {
-        super(parent);
+    public MdHeading(StructuralBlock parent, String id, int level) {
+        super(parent, id);
         this.level = level;
-        softPar = new SoftPar(this);
+        softPar = new SoftPar(this, null);
+        add(softPar);
         int fontSize = switch (level) {
             case 1 -> 20;
             case 2 -> 16;
@@ -43,7 +40,9 @@ public class MdHeading extends HardPar {
 
     public void parse(Element el, FontStyle fontStyle) {
         String text = el.text();
-        new TextRun(softPar).append(text);
+        TextRun tr = new TextRun(softPar, null);
+        softPar.addTextRun(tr);
+        tr.append(text);
     }
 
     public void setText(String s) {

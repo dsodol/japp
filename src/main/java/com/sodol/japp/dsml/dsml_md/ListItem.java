@@ -34,11 +34,14 @@ public class ListItem extends StructuralBlock {
      */
     protected ListBlock childList;
 
-    public ListItem(StructuralBlock parent) {
-        super(parent);
-        ownContent = new StructuredSemanticBlock(this);
-        firstParagraph = new ContinuousSemanticBlock(ownContent);
-        softPar = new SoftPar(firstParagraph);
+    public ListItem(StructuralBlock parent, String id) {
+        super(parent, id);
+        ownContent = new StructuredSemanticBlock(this, null);
+        add(ownContent);
+        firstParagraph = new ContinuousSemanticBlock(ownContent, null);
+        ownContent.add(firstParagraph);
+        softPar = new SoftPar(firstParagraph, null);
+        firstParagraph.add(softPar);
     }
 
     public SoftPar getSoftPar() {
@@ -46,7 +49,9 @@ public class ListItem extends StructuralBlock {
     }
 
     public void setText(String text) {
-        new TextRun(softPar).append(text);
+        TextRun tr = new TextRun(softPar, null);
+        softPar.addTextRun(tr);
+        tr.append(text);
     }
 
     @Override

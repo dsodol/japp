@@ -23,8 +23,8 @@ public class TableRow extends StructuralBlock {
     protected boolean isHeaderRow;
     protected List<TableCell> cells = new ArrayList<>();
 
-    public TableRow(Table parent, boolean isHeaderRow) {
-        super(parent);
+    public TableRow(Table parent, String id, boolean isHeaderRow) {
+        super(parent, id);
         this.isHeaderRow = isHeaderRow;
     }
 

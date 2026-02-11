@@ -7,8 +7,8 @@ import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 
 public class Blockquote extends StructuredSemanticBlock {
-    public Blockquote(StructuralBlock parent) {
-        super(parent);
+    public Blockquote(StructuralBlock parent, String id) {
+        super(parent, id);
         //this.backgroundColor = GDI32.RGB(200, 200, 200);
         //this.indents.left = getFontRef().getTextWidth("W");
         this.contentIndents.left = getFontRef().getTextWidth("W");
@@ -55,7 +55,8 @@ public class Blockquote extends StructuredSemanticBlock {
                 switch (el.tagName()) {
                     case "p" -> {
                         HtmlWhitespaceNormalizer.normalizeBlock(el);
-                        HardPar hardPar = new HardPar(this);
+                        HardPar hardPar = new HardPar(this, null);
+                        add(hardPar);
                         hardPar.parse(el, fontData);
                     }
                     default -> {

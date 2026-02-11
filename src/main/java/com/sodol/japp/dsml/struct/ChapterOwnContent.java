@@ -7,14 +7,8 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Event;
 
 public class ChapterOwnContent extends StructuralBlock {
-    public ChapterOwnContent(StructuralBlock parent) {
-        super(parent);
-        new DsmlHardPar(this);
-    }
-
     public ChapterOwnContent(StructuralBlock parent, String id) {
         super(parent, id);
-        // Children come from parsing
     }
 
     protected void newPar() {
@@ -26,7 +20,8 @@ public class ChapterOwnContent extends StructuralBlock {
 
         if (ancestorChainItem.beforeLast(2) && ancestorChainItem.getNextBlock() instanceof DsmlHardPar hardPar && ancestorChainItem.getNext().getNextBlock() instanceof SoftPar softPar) {
             if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) == 0) {
-                DsmlHardPar newHardPar = new DsmlHardPar(this);  // Auto-add handles undo snapshot
+                DsmlHardPar newHardPar = new DsmlHardPar(this, null);
+                add(newHardPar);
                 newHardPar.onFocusReceived();
                 return;
             }

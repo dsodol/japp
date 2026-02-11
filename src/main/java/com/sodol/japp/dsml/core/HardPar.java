@@ -6,18 +6,9 @@ import org.eclipse.swt.widgets.Event;
 import org.jsoup.nodes.Element;
 
 public class HardPar extends ContinuousSemanticBlock {
-    public HardPar(StructuralBlock parent) {
-        super(parent);
-        initIndents();
-    }
-
     public HardPar(StructuralBlock parent, String id) {
         super(parent, id);
         initIndents();
-    }
-
-    public HardPar(StructuralBlock parent, boolean autoAdd) {
-        super(parent, autoAdd);
     }
 
     private void initIndents() {
@@ -26,17 +17,24 @@ public class HardPar extends ContinuousSemanticBlock {
     }
 
     public static HardPar createWithText(StructuralBlock parent, String text, FontStyle fontData) {
-        HardPar hardPar = new HardPar(parent);
-        SoftPar softPar = new SoftPar(hardPar);
-        TextRun textRun = new TextRun(softPar);
+        HardPar hardPar = new HardPar(parent, null);
+        parent.add(hardPar);
+        SoftPar softPar = new SoftPar(hardPar, null);
+        hardPar.add(softPar);
+        TextRun textRun = new TextRun(softPar, null);
+        softPar.addTextRun(textRun);
         textRun.append(text);
         return hardPar;
     }
 
     public static HardPar createWithText(StructuralBlock parent, String text) {
-        HardPar hardPar = new HardPar(parent);
-        SoftPar softPar = new SoftPar(hardPar);
-        new TextRun(softPar).append(text);
+        HardPar hardPar = new HardPar(parent, null);
+        parent.add(hardPar);
+        SoftPar softPar = new SoftPar(hardPar, null);
+        hardPar.add(softPar);
+        TextRun tr = new TextRun(softPar, null);
+        softPar.addTextRun(tr);
+        tr.append(text);
         return hardPar;
     }
 
@@ -47,12 +45,14 @@ public class HardPar extends ContinuousSemanticBlock {
 
     public void parse(Element el, FontStyle fontStyle) {
 /*
-        SoftPar currentSoftPar = new SoftPar(this);
+        SoftPar currentSoftPar = new SoftPar(this, null);
+        add(currentSoftPar);
 
         for (Node node : el.childNodes()) {
             if (node instanceof Element child && child.tagName().equals("br")) {
                 // br starts a new SoftPar
-                currentSoftPar = new SoftPar(this);
+                currentSoftPar = new SoftPar(this, null);
+                add(currentSoftPar);
             } else {
                 currentSoftPar.parseNode(node, fontStyle);
             }
@@ -102,7 +102,8 @@ public class HardPar extends ContinuousSemanticBlock {
             }
 
             if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) != 0) {
-                SoftPar newSoftPar = new SoftPar(this);  // Auto-add handles undo snapshot
+                SoftPar newSoftPar = new SoftPar(this, null);
+                add(newSoftPar);
                 document.focusedSoftPar = newSoftPar;
                 newSoftPar.onFocusReceived();
                 return;

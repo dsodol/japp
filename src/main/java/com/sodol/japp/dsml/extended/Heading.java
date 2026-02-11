@@ -9,18 +9,14 @@ public class Heading extends HardPar {
 
     protected int level;
 
-    public Heading(StructuralBlock parent) {
-        super(parent);
-        init();
-    }
-
-    public Heading(StructuralBlock parent, boolean autoAdd) {
-        super(parent, autoAdd);
+    public Heading(StructuralBlock parent, String id) {
+        super(parent, id);
         init();
     }
 
     public void init() {
-        new SoftPar(this);
+        SoftPar sp = new SoftPar(this, null);
+        add(sp);
         setLevel(1);
     }
 

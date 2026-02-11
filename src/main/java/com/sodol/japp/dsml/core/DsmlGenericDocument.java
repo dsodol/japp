@@ -249,7 +249,7 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
     // ─────────────────────────────────────────────────────────────────
 
     public DsmlGenericDocument(IDrawingSurface drawingSurface) {
-        super(null);
+        super(null, null);
         this.drawingSurface = drawingSurface;
 
         //this.textStyle;
@@ -313,7 +313,12 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
     }
 
     public void init() {
-        new TextRun(new SoftPar(new HardPar(this)));
+        HardPar hp = new HardPar(this, null);
+        add(hp);
+        SoftPar sp = new SoftPar(hp, null);
+        hp.add(sp);
+        TextRun tr = new TextRun(sp, null);
+        sp.addTextRun(tr);
     }
 
     public void parseHtml(String html) {
@@ -331,22 +336,26 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
         switch (el.tagName()) {
             case "p" -> {
                 HtmlWhitespaceNormalizer.normalizeBlock(el);
-                HardPar hardPar = new HardPar(this);
+                HardPar hardPar = new HardPar(this, null);
+                add(hardPar);
                 hardPar.parse(el, fontData);
             }
             case "blockquote" -> {
                 HtmlWhitespaceNormalizer.normalizeBlock(el);
-                var block = new Blockquote(this);
+                var block = new Blockquote(this, null);
+                add(block);
                 block.parse(el, fontData);
             }
             case "h1" -> {
                 HtmlWhitespaceNormalizer.normalizeBlock(el);
-                MdHeading heading = new MdHeading(this);
+                MdHeading heading = new MdHeading(this, null, 1);
+                add(heading);
                 heading.parse(el, fontData);
             }
             case "ul" -> {
                 HtmlWhitespaceNormalizer.normalizeBlock(el);
-                BulletedList unorderedList = new BulletedList(this);
+                BulletedList unorderedList = new BulletedList(this, null);
+                add(unorderedList);
                 unorderedList.parse(el, fontData);
             }
             default -> {

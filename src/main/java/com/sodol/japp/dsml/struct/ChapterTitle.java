@@ -5,11 +5,6 @@ import com.sodol.japp.dsml.core.TextBlock;
 import com.sodol.japp.dsml.core.cascading_text_style.CascadingTextStyle;
 
 public class ChapterTitle extends SoftPar {
-    public ChapterTitle(TextBlock parent) {
-        super(parent);
-        initStyle();
-    }
-
     public ChapterTitle(TextBlock parent, String id) {
         super(parent, id);
         initStyle();

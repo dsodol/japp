@@ -27,9 +27,10 @@ public class MD_Parser_ListBlock extends MD_Parser_StructuralBlock {
             if (child instanceof com.vladsch.flexmark.ast.ListItem listItemNode) {
                 ListItem item;
                 if (listItemNode instanceof TaskListItem taskItem) {
-                    item = ((BulletedList) listBlock).new TaskItem(listBlock, taskItem.isItemDoneMarker());
+                    item = ((BulletedList) listBlock).new TaskItem(listBlock, null, taskItem.isItemDoneMarker());
+                    listBlock.add(item);
                 } else {
-                    item = listBlock.createItem();
+                    item = listBlock.createItem();  // createItem() now adds the item
                 }
 
                 MD_Parser_ListItemContent p = new MD_Parser_ListItemContent(this, item, child);

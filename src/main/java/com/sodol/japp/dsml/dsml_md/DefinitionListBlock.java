@@ -14,8 +14,8 @@ import com.sodol.japp.dsml.core.TextBlock;
  */
 public class DefinitionListBlock extends StructuredSemanticBlock {
 
-    public DefinitionListBlock(StructuralBlock parent) {
-        super(parent);
+    public DefinitionListBlock(StructuralBlock parent, String id) {
+        super(parent, id);
     }
 
     @Override
@@ -27,8 +27,8 @@ public class DefinitionListBlock extends StructuredSemanticBlock {
      * Indented wrapper block for definition content (the "value" side of a definition).
      */
     public static class DefinitionContent extends StructuredSemanticBlock {
-        public DefinitionContent(StructuralBlock parent) {
-            super(parent);
+        public DefinitionContent(StructuralBlock parent, String id) {
+            super(parent, id);
             this.indents.left = getFontRef().getTextWidth("WW");
         }
     }

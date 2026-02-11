@@ -36,16 +36,8 @@ public class BlockWithOwnHeight extends TextBlock {
 
     protected int indexInParentsChildren;
 
-    public BlockWithOwnHeight(TextBlock parent) {
-        super(parent);
-    }
-
     public BlockWithOwnHeight(TextBlock parent, String id) {
         super(parent, id);
-    }
-
-    public BlockWithOwnHeight(TextBlock parent, boolean autoAdd) {
-        super(parent, autoAdd);
     }
 
     protected int getBorderLeftW() {

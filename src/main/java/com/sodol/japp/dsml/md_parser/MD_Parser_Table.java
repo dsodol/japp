@@ -83,7 +83,7 @@ public class MD_Parser_Table extends MD_Parser_StructuralBlock {
         List<TableColumn> columns = table.getColumns();
         for (Node child = sectionNode.getFirstChild(); child != null; child = child.getNext()) {
             if (child instanceof com.vladsch.flexmark.ext.tables.TableRow) {
-                TableRow row = new TableRow(table, isHeader);
+                TableRow row = new TableRow(table, null, isHeader);
                 parseRow(row, child, columns);
                 table.getRows().add(row);
             }
@@ -94,7 +94,7 @@ public class MD_Parser_Table extends MD_Parser_StructuralBlock {
         int colIndex = 0;
         for (Node child = rowNode.getFirstChild(); child != null; child = child.getNext()) {
             if (child instanceof com.vladsch.flexmark.ext.tables.TableCell flexCell) {
-                TableCell cell = new TableCell(row, colIndex, row.isHeaderRow());
+                TableCell cell = new TableCell(row, null, colIndex, row.isHeaderRow());
                 if (colIndex < columns.size()) {
                     cell.setAlignment(columns.get(colIndex).getAlignment());
                 }
@@ -106,7 +106,8 @@ public class MD_Parser_Table extends MD_Parser_StructuralBlock {
     }
 
     private void parseCell(TableCell cell, Node cellNode) {
-        ContinuousSemanticBlock cellContent = new ContinuousSemanticBlock(cell);
+        ContinuousSemanticBlock cellContent = new ContinuousSemanticBlock(cell, null);
+        cell.add(cellContent);
         new MD_Parser_ContinuousSemanticBlock(this, cellContent, cellNode).parse();
     }
 

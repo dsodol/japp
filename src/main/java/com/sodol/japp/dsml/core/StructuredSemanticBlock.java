@@ -15,8 +15,8 @@ import org.eclipse.swt.widgets.Event;
  */
 public class StructuredSemanticBlock extends SemanticBlock {
 
-    public StructuredSemanticBlock(StructuralBlock parent) {
-        super(parent);
+    public StructuredSemanticBlock(StructuralBlock parent, String id) {
+        super(parent, id);
     }
 
     @Override
@@ -29,8 +29,10 @@ public class StructuredSemanticBlock extends SemanticBlock {
 
         if (ancestorChainItem.beforeLast(2) && ancestorChainItem.getNextBlock() instanceof HardPar hardPar && ancestorChainItem.getNext().getNextBlock() instanceof SoftPar softPar) {
             if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) == 0) {
-                HardPar newHardPar = new HardPar(this);  // Auto-add handles undo snapshot
-                SoftPar newSoftPar = new SoftPar(newHardPar);
+                HardPar newHardPar = new HardPar(this, null);
+                add(newHardPar);
+                SoftPar newSoftPar = new SoftPar(newHardPar, null);
+                newHardPar.add(newSoftPar);
                 document.focusedSoftPar = newSoftPar;
                 newSoftPar.onFocusReceived();
                 return;

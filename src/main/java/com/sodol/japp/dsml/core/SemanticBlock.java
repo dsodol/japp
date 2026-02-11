@@ -16,16 +16,8 @@ import java.lang.invoke.MethodHandles;
 public abstract class SemanticBlock extends StructuralBlock {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    public SemanticBlock(StructuralBlock parent) {
-        super(parent);
-    }
-
     public SemanticBlock(StructuralBlock parent, String id) {
         super(parent, id);
-    }
-
-    public SemanticBlock(StructuralBlock parent, boolean autoAdd) {
-        super(parent, autoAdd);
     }
 
     /**
@@ -35,7 +27,7 @@ public abstract class SemanticBlock extends StructuralBlock {
     protected abstract boolean isAllowedChild(TextBlock child);
 
     @Override
-    protected BlockWithOwnHeight add(BlockWithOwnHeight child) {
+    public BlockWithOwnHeight add(BlockWithOwnHeight child) {
         if (!isAllowedChild(child)) {
             log.warn("Cannot add {} to {}",
                     child.getClass().getSimpleName(),

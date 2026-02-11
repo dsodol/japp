@@ -16,13 +16,16 @@ public class DsmlStructDocument extends DsmlGenericDocument {
         //documentTitle = new DocumentTitle(this);
         //documentTitle.setText("Document title");
         //new Chapters(this);
-        SoftPar softPar = new SoftPar(this);
+        SoftPar softPar = new SoftPar(this, null);
+        add(softPar);
         softPar.setText("May You Live in Interesting Times.");
 
-        softPar = new SoftPar(this);
+        softPar = new SoftPar(this, null);
+        add(softPar);
         softPar.setText("Fate always wins. Most of the gods throw dice but Fate plays chess, and you don't find out until too late that he's been using two queens all along.");
 
-        softPar = new SoftPar(this);
+        softPar = new SoftPar(this, null);
+        add(softPar);
         softPar.setText("It was, as always, a matter of protocol. Of discretion. Of careful etiquette. Of, ultimately, alcohol. Or at least the illusion of alcohol.");
         //softPar.setText("abc");
 

@@ -147,23 +147,13 @@ public class SoftPar extends BlockWithOwnHeight {
 
     protected final ArrayList<PhysicalLine> physicalLines = new ArrayList<>(10);
 
-    public SoftPar(TextBlock parent) {
-        super(parent);
-        initEol();
-    }
-
     public SoftPar(TextBlock parent, String id) {
         super(parent, id);
         initEol();
     }
 
-    public SoftPar(TextBlock parent, boolean autoAdd) {
-        super(parent, autoAdd);
-        initEol();
-    }
-
     private void initEol() {
-        eol = new EOL(this, false);
+        eol = new EOL(this, null);
         textRuns.setFirst(eol);
         textRuns.setLast(eol);
         lastCharBox = eol.charBoxes.first;
@@ -178,7 +168,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
     public void setText(String s) {
         getDocument().markContentChanged(this);  // Snapshot this SoftPar before mutation
-        TextRun textRun = new TextRun(this, false);
+        TextRun textRun = new TextRun(this, null);
         textRun.append(s);
         addTextRun(textRun);
     }
@@ -511,13 +501,13 @@ public class SoftPar extends BlockWithOwnHeight {
         TextRun.CharBox charBoxToInsertAfter = null;
 
         if (textRuns.first == eol) {
-            inputTextRun = new TextRun(this, false);
+            inputTextRun = new TextRun(this, null);
             addTextRun(inputTextRun);
         } else if (caretBox == textRuns.first.charBoxes.first) {
             inputTextRun = caretBox.getTextRun();
             if (!inputTextRun.isEditable()) {
                 // First run is non-editable — create new editable run before it
-                inputTextRun = new TextRun(this, false);
+                inputTextRun = new TextRun(this, null);
                 textRuns.insertBefore(textRuns.first, inputTextRun);
                 inputTextRun.reconnectBounds();
             } else {
@@ -944,7 +934,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
         // Copy each run into target
         for (TextRun source : runsToCopy) {
-            TextRun newRun = new TextRun(target, false);
+            TextRun newRun = new TextRun(target, null);
 
             TextRun.CharBox box = source.charBoxes.first;
             while (box != source.charBoxes.last) {
@@ -1117,7 +1107,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
     @Override
     public SoftPar deepCopy(TextBlock targetParent) {
-        SoftPar result = new SoftPar(targetParent, false);
+        SoftPar result = new SoftPar(targetParent, null);
 
         TextRun run = textRuns.first;
         while (run != eol) {

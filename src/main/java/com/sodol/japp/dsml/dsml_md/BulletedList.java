@@ -9,14 +9,15 @@ import org.jsoup.nodes.Node;
 
 public class BulletedList extends ListBlock {
 
-    public BulletedList(StructuralBlock parent) {
-        super(parent);
+    public BulletedList(StructuralBlock parent, String id) {
+        super(parent, id);
     }
 
     public void parse(Element el, FontStyle fontData) {
         for (Node node : el.childNodes()) {
             HtmlWhitespaceNormalizer.normalizeBlock(el);
-            Item item = new Item(this);
+            Item item = new Item(this, null);
+            add(item);
 
             if (node instanceof Element element) {
                 item.setText(element.text());
@@ -26,20 +27,26 @@ public class BulletedList extends ListBlock {
 
     @Override
     public ListItem createItem() {
-        return new Item(this);
+        Item item = new Item(this, null);
+        add(item);
+        return item;
     }
 
     public class Item extends ListItem {
-        public Item(StructuralBlock parent) {
-            super(parent);
-            new TextRun(softPar).append("• ");
+        public Item(StructuralBlock parent, String id) {
+            super(parent, id);
+            TextRun tr = new TextRun(softPar, null);
+            softPar.addTextRun(tr);
+            tr.append("• ");
         }
     }
 
     public class TaskItem extends ListItem {
-        public TaskItem(StructuralBlock parent, boolean isDone) {
-            super(parent);
-            new TextRun(softPar).append(isDone ? "[x] " : "[ ] ");
+        public TaskItem(StructuralBlock parent, String id, boolean isDone) {
+            super(parent, id);
+            TextRun tr = new TextRun(softPar, null);
+            softPar.addTextRun(tr);
+            tr.append(isDone ? "[x] " : "[ ] ");
         }
     }
 }

@@ -28,7 +28,8 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
             throw new RuntimeException();
         }
 
-        currentSoftPar = new SoftPar((ContinuousSemanticBlock) textBlock);
+        currentSoftPar = new SoftPar((ContinuousSemanticBlock) textBlock, null);
+        ((ContinuousSemanticBlock) textBlock).add(currentSoftPar);
     }
 
     public MD_Parser_ContinuousSemanticBlock(MD_Parser parent, TextBlock textBlock, Node node, SoftPar softPar) {
@@ -57,7 +58,8 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
         String s = childNode.getChars().unescape();
         if (s.isEmpty()) return currentSoftPar;
         SoftPar softPar = currentSoftPar;
-        TextRun textRun = new TextRun(softPar);
+        TextRun textRun = new TextRun(softPar, null);
+        softPar.addTextRun(textRun);
         if (!cascadingTextStyle.isEmpty()) {
             CascadingTextStyle newStyle = buildTextStyle();
             textRun.setCascadingTextStyle(newStyle);
@@ -113,14 +115,16 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
             p.cascadingTextStyle.setColor(GDI32.RGB(0, 0, 238));
             p.parse();
         } else if (childNode instanceof AutoLink al) {
-            TextRun textRun = new TextRun(currentSoftPar);
+            TextRun textRun = new TextRun(currentSoftPar, null);
+            currentSoftPar.addTextRun(textRun);
             CascadingTextStyle style = buildTextStyle();
             style.getFontStyle().setUnderline(true);
             style.setColor(GDI32.RGB(0, 0, 238));
             textRun.setCascadingTextStyle(style);
             textRun.append(al.getText().unescape());
         } else if (childNode instanceof MailLink ml) {
-            TextRun textRun = new TextRun(currentSoftPar);
+            TextRun textRun = new TextRun(currentSoftPar, null);
+            currentSoftPar.addTextRun(textRun);
             CascadingTextStyle style = buildTextStyle();
             style.getFontStyle().setUnderline(true);
             style.setColor(GDI32.RGB(0, 0, 238));
@@ -129,14 +133,16 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
 
             // --- Images (placeholder text) ---
         } else if (childNode instanceof Image img) {
-            TextRun textRun = new TextRun(currentSoftPar);
+            TextRun textRun = new TextRun(currentSoftPar, null);
+            currentSoftPar.addTextRun(textRun);
             CascadingTextStyle style = buildTextStyle();
             style.getFontStyle().setItalic(true);
             style.setColor(GDI32.RGB(128, 128, 128));
             textRun.setCascadingTextStyle(style);
             textRun.append("[Image: " + img.getText().toString() + "]");
         } else if (childNode instanceof ImageRef ir) {
-            TextRun textRun = new TextRun(currentSoftPar);
+            TextRun textRun = new TextRun(currentSoftPar, null);
+            currentSoftPar.addTextRun(textRun);
             CascadingTextStyle style = buildTextStyle();
             style.getFontStyle().setItalic(true);
             style.setColor(GDI32.RGB(128, 128, 128));
@@ -147,7 +153,8 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
         } else if (childNode instanceof Code code) {
             String literal = code.getText().toString();
             if (!literal.isEmpty()) {
-                TextRun textRun = new TextRun(currentSoftPar);
+                TextRun textRun = new TextRun(currentSoftPar, null);
+                currentSoftPar.addTextRun(textRun);
                 CascadingTextStyle style = buildTextStyle();
                 style.getFontStyle().setFontType(CTS_FontTypeEnum.MONO);
                 style.setBgStyle(CTS_BgStyleEnum.CODE_BG);
@@ -159,7 +166,8 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
         } else if (childNode instanceof Footnote fn) {
             FootnoteBlock fb = fn.getFootnoteBlock();
             String label = String.valueOf(fb != null ? fb.getFootnoteOrdinal() + 1 : 0);
-            TextRun textRun = new TextRun(currentSoftPar);
+            TextRun textRun = new TextRun(currentSoftPar, null);
+            currentSoftPar.addTextRun(textRun);
             CascadingTextStyle style = buildTextStyle();
             style.setSubSuperScript(CTS_SubSuperScriptEnum.SUPERSCRIPT);
             style.getFontStyle().setUnderline(true);
@@ -169,9 +177,12 @@ public class MD_Parser_ContinuousSemanticBlock extends MD_Parser_StructuralBlock
 
             // --- Structure / whitespace ---
         } else if (childNode instanceof HardLineBreak) {
-            currentSoftPar = new SoftPar((ContinuousSemanticBlock) textBlock);
+            currentSoftPar = new SoftPar((ContinuousSemanticBlock) textBlock, null);
+            ((ContinuousSemanticBlock) textBlock).add(currentSoftPar);
         } else if (childNode instanceof SoftLineBreak) {
-            new TextRun(currentSoftPar).append(" ");
+            TextRun tr = new TextRun(currentSoftPar, null);
+            currentSoftPar.addTextRun(tr);
+            tr.append(" ");
         } else if (childNode instanceof TextBase) {
             parseChildrenInline(childNode);
         } else if (childNode instanceof com.vladsch.flexmark.ext.attributes.AttributesNode) {

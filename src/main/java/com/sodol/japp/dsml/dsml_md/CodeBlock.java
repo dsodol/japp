@@ -10,8 +10,8 @@ public class CodeBlock extends ContinuousSemanticBlock {
 
     protected String language;  // e.g., "python", "java" — for future use
 
-    public CodeBlock(StructuralBlock parent) {
-        super(parent);
+    public CodeBlock(StructuralBlock parent, String id) {
+        super(parent, id);
         //this.fontStyle = new FontStyle("Consolas", 12);
         this.wordWrapEnabled = false;
         this.indents.left = getFontRef().getTextWidth("WW");

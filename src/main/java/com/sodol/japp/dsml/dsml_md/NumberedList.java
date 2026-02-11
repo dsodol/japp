@@ -9,12 +9,12 @@ import java.lang.invoke.MethodHandles;
 public class NumberedList extends ListBlock {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    public NumberedList(StructuralBlock parent) {
-        super(parent);
+    public NumberedList(StructuralBlock parent, String id) {
+        super(parent, id);
     }
 
     @Override
-    protected BlockWithOwnHeight add(BlockWithOwnHeight child) {
+    public BlockWithOwnHeight add(BlockWithOwnHeight child) {
         if (child instanceof NumberedList.Item item) {
             if (children.size() > 0) {
                 item.previous = (ListItem) children.getLast();
@@ -28,7 +28,9 @@ public class NumberedList extends ListBlock {
 
     @Override
     public ListItem createItem() {
-        return new Item(this);
+        Item item = new Item(this, null);
+        add(item);
+        return item;
     }
 
     public class Item extends ListItem {
@@ -41,9 +43,11 @@ public class NumberedList extends ListBlock {
             }
         }
 
-        public Item(StructuralBlock parent) {
-            super(parent);
-            new TextRun(softPar).append(getOrdinal() + ". ");
+        public Item(StructuralBlock parent, String id) {
+            super(parent, id);
+            TextRun tr = new TextRun(softPar, null);
+            softPar.addTextRun(tr);
+            tr.append(getOrdinal() + ". ");
         }
     }
 }

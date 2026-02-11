@@ -28,24 +28,15 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
     protected int insertionBarHeight;
 
-    public StructuralBlock(StructuralBlock parent) {
-        super(parent);
-        //calcMinDimensions();
-    }
-
     public StructuralBlock(StructuralBlock parent, String id) {
         super(parent, id);
-    }
-
-    public StructuralBlock(StructuralBlock parent, boolean autoAdd) {
-        super(parent, autoAdd);
     }
 
     public List<BlockWithOwnHeight> getChildren() {
         return children;
     }
 
-    protected BlockWithOwnHeight add(BlockWithOwnHeight child) {
+    public BlockWithOwnHeight add(BlockWithOwnHeight child) {
         return addInternal(child, true);
     }
 
@@ -552,7 +543,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
                     MenuItem hrItem = new MenuItem(menu, SWT.PUSH);
                     hrItem.setText("Add horizontal rule");
                     hrItem.addListener(SWT.Selection, event -> {
-                        HorizontalRule hr = new HorizontalRule(this, false);
+                        HorizontalRule hr = new HorizontalRule(this, null);
                         insertChildAt(barIndex, hr, true);  // Already snapshots before mutation
                         document.markContentChanged(null);
                         if (changeNotificationCallback != null) {
@@ -565,7 +556,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
                     MenuItem hrItem = new MenuItem(menu, SWT.PUSH);
                     hrItem.setText("Add heading");
                     hrItem.addListener(SWT.Selection, event -> {
-                        Heading h = new Heading(this, false);
+                        Heading h = new Heading(this, null);
                         insertChildAt(barIndex, h, true);  // Already snapshots before mutation
                         document.markContentChanged(null);
                         if (changeNotificationCallback != null) {

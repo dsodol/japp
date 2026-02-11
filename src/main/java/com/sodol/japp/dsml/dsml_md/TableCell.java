@@ -27,8 +27,8 @@ public class TableCell extends StructuralBlock {
 
     protected SoftPar softPar;
 
-    public TableCell(TableRow parent, int columnIndex, boolean isHeader) {
-        super(parent);
+    public TableCell(TableRow parent, String id, int columnIndex, boolean isHeader) {
+        super(parent, id);
         this.columnIndex = columnIndex;
         this.isHeader = isHeader;
         this.alignment = TableColumn.Alignment.LEFT;

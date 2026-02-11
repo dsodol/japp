@@ -2,13 +2,9 @@ package com.sodol.japp.dsml.core;
 
 public class EOL extends TextRun {
 
-    public EOL(SoftPar parent, boolean autoAdd) {
-        super(parent, autoAdd);
+    public EOL(SoftPar parent, String id) {
+        super(parent, id);
         append("↵");
-    }
-
-    public EOL(SoftPar parent) {
-        super(parent);
     }
 
     @Override

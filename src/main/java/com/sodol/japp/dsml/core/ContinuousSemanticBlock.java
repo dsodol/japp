@@ -15,16 +15,8 @@ package com.sodol.japp.dsml.core;
  */
 public class ContinuousSemanticBlock extends SemanticBlock {
 
-    public ContinuousSemanticBlock(StructuralBlock parent) {
-        super(parent);
-    }
-
     public ContinuousSemanticBlock(StructuralBlock parent, String id) {
         super(parent, id);
-    }
-
-    public ContinuousSemanticBlock(StructuralBlock parent, boolean autoAdd) {
-        super(parent, autoAdd);
     }
 
     @Override

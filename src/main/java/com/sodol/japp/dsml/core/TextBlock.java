@@ -47,28 +47,11 @@ public class TextBlock {
     protected boolean showBorder = true;
 
 
-    public TextBlock(TextBlock parent) {
-        this(parent, parent == null ? "__document" : parent.generateId());
-    }
-
-    public TextBlock(TextBlock parent, boolean autoAdd) {
-        this(parent, parent == null ? "__document" : parent.generateId(), autoAdd);
-    }
-
     public TextBlock(TextBlock parent, String id) {
-        this(parent, id, true);
-    }
-
-    public TextBlock(TextBlock parent, String id, boolean autoAdd) {
         this.parent = parent;
+        this.id = (id != null) ? id : (parent != null ? parent.generateId() : "__document");
         ancestorChain = buildAncestorChain();
-
-        this.id = id;
         if (parent != null) {
-
-            if (autoAdd && parent instanceof StructuralBlock structuralBlock && this instanceof BlockWithOwnHeight blockWithOwnHeight) {
-                structuralBlock.add(blockWithOwnHeight);
-            }
             document = parent.getDocument();
             showBorder = document.showBorder;
             pullParentTextStyle();

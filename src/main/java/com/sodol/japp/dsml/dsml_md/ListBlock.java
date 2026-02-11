@@ -6,8 +6,8 @@ import com.sodol.japp.dsml.core.StructuralBlock;
 import java.util.List;
 
 public abstract class ListBlock extends StructuralBlock {
-    public ListBlock(StructuralBlock parent) {
-        super(parent);
+    public ListBlock(StructuralBlock parent, String id) {
+        super(parent, id);
         this.indents.left = getFontRef().getTextWidth("WW");
     }
 

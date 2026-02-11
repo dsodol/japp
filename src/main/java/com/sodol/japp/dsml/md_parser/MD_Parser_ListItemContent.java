@@ -49,14 +49,16 @@ public class MD_Parser_ListItemContent extends MD_Parser_StructuredSemanticBlock
         }
 
         if (childNode instanceof BulletList) {
-            BulletedList nestedList = new BulletedList(item);
+            BulletedList nestedList = new BulletedList(item, null);
+            item.add(nestedList);
             new MD_Parser_ListBlock(this, nestedList, childNode).parse();
             item.setChildList(nestedList);
             return nestedList;
         }
 
         if (childNode instanceof OrderedList) {
-            NumberedList nestedList = new NumberedList(item);
+            NumberedList nestedList = new NumberedList(item, null);
+            item.add(nestedList);
             new MD_Parser_ListBlock(this, nestedList, childNode).parse();
             item.setChildList(nestedList);
             return nestedList;

@@ -9,8 +9,8 @@ public class FootnoteDefinition extends StructuredSemanticBlock {
 
     protected final FootnoteBlock footnoteBlock;
 
-    public FootnoteDefinition(StructuralBlock parent, FootnoteBlock footnoteBlock) {
-        super(parent);
+    public FootnoteDefinition(StructuralBlock parent, String id, FootnoteBlock footnoteBlock) {
+        super(parent, id);
         this.footnoteBlock = footnoteBlock;
         this.indents.left = getFontRef().getTextWidth("WW");
     }

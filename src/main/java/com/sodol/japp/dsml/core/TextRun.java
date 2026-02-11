@@ -15,24 +15,9 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
     // for debugging only
     protected String text;
 
-    public TextRun(SoftPar parent) {
-        this(parent, true);
-    }
-
     public TextRun(SoftPar parent, String id) {
         super(parent, id);
         charBoxes.append(new NullCharBox());
-        parent.addTextRun(this);
-    }
-
-    public TextRun(SoftPar parent, boolean autoAdd) {
-        super(parent);
-
-        charBoxes.append(new NullCharBox());
-
-        if (autoAdd) {
-            parent.addTextRun(this);
-        }
     }
 
     @Override
@@ -353,7 +338,7 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
 
         SoftPar softPar = this.getParent();
 
-        TextRun newRun = new TextRun(softPar, false);
+        TextRun newRun = new TextRun(softPar, null);
 
         // Copy characters from splitAt to end of run into newRun
         TextRun.CharBox box = splitAt;
@@ -391,7 +376,7 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
      */
     public TextRun copyTo(SoftPar target) {
         // Create a new TextRun in the target SoftPar (without preserving the ID to ensure uniqueness)
-        TextRun copy = new TextRun(target, false);
+        TextRun copy = new TextRun(target, null);
 
         // Copy all character boxes from this TextRun to the copy
         CharBox currentBox = this.charBoxes.first;
