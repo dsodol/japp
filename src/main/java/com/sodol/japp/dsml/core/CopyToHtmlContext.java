@@ -16,7 +16,7 @@ public class CopyToHtmlContext extends ToHtmlContext {
     public CopyToHtmlContext(StringBuilder sb, int depth, int indentSize, CharBoxRange range) {
         super(sb, depth, indentSize);
         this.range = range;
-        currentChainItem = range.commonAncestor.ancestorChain.first;
+        currentChainItem = range.commonAncestor.getAncestorChain().first;
     }
 
 }

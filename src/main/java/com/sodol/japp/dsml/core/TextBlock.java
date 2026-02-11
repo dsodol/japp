@@ -23,8 +23,6 @@ public class TextBlock {
 
     protected TextBlock parent;
 
-    AncestorChain ancestorChain;
-
     //protected FontStyle fontStyle;
 
     protected TextStyle lastParentTextStyle;
@@ -50,7 +48,6 @@ public class TextBlock {
     public TextBlock(TextBlock parent, String id) {
         this.parent = parent;
         this.id = (id != null) ? id : (parent != null ? parent.generateId() : "__document");
-        ancestorChain = buildAncestorChain();
         if (parent != null) {
             document = parent.getDocument();
             showBorder = document.showBorder;
@@ -211,7 +208,6 @@ public class TextBlock {
         }
 
         this.parent = newParent;
-        this.ancestorChain = buildAncestorChain();
         this.lastParentTextStyle = null;
         this.fontRef = null;
         pullParentTextStyle();
@@ -342,7 +338,7 @@ public class TextBlock {
     }
 
     public AncestorChain getAncestorChain() {
-        return ancestorChain;
+        return buildAncestorChain();
     }
 
     public boolean isAncestorOf(TextBlock descendant) {
