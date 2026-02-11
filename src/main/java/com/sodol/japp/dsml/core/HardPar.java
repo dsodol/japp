@@ -1,8 +1,11 @@
 package com.sodol.japp.dsml.core;
 
+import com.sodol.japp.dsml.extended.Heading;
 import com.sodol.japp.ui.FontStyle;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Event;
+import org.eclipse.swt.widgets.Menu;
+import org.eclipse.swt.widgets.MenuItem;
 import org.jsoup.nodes.Element;
 
 import java.util.Map;
@@ -142,5 +145,32 @@ public class HardPar extends ContinuousSemanticBlock {
             appendStyleProperty(result, "text-align: " + horizontalAlignment.name().toLowerCase() + ";");
         }
         return result;
+    }
+
+    @Override
+    protected void buildTitleBarContextMenu(Menu menu) {
+        MenuItem convertItem = new MenuItem(menu, SWT.PUSH);
+        convertItem.setText("Convert to Heading");
+        convertItem.addListener(SWT.Selection, event -> {
+            StructuralBlock parent = (StructuralBlock) getParent();
+            int index = this.indexInParentsChildren;
+
+            // Create Heading (auto-creates one SoftPar via init())
+            Heading heading = new Heading(parent, null);
+
+            // Clear auto-created SoftPar, transfer our children
+            heading.children.clear();
+            for (TextBlock child : this.children) {
+                child.setParent(heading);
+                heading.children.add((BlockWithOwnHeight) child);
+            }
+
+            // Replace in tree
+            parent.removeChild(this, false);
+            parent.insertChildAt(index, heading, true);
+            document.markContentChanged(null);
+        });
+
+        super.buildTitleBarContextMenu(menu);
     }
 }

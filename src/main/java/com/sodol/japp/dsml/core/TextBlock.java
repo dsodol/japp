@@ -214,7 +214,7 @@ public class TextBlock {
         return parent;
     }
 
-    protected void setParent(TextBlock newParent) {
+    public void setParent(TextBlock newParent) {
         if (newParent == null) {
             throw new IllegalArgumentException("newParent cannot be null");
         }

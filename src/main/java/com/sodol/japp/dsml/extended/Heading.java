@@ -1,9 +1,10 @@
 package com.sodol.japp.dsml.extended;
 
-import com.sodol.japp.dsml.core.HardPar;
-import com.sodol.japp.dsml.core.SoftPar;
-import com.sodol.japp.dsml.core.StructuralBlock;
+import com.sodol.japp.dsml.core.*;
 import com.sodol.japp.dsml.core.cascading_text_style.CascadingTextStyle;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.widgets.Menu;
+import org.eclipse.swt.widgets.MenuItem;
 
 public class Heading extends HardPar {
 
@@ -37,5 +38,28 @@ public class Heading extends HardPar {
         cts.getFontStyle().setSize((int) (fontSize));
         cts.getFontStyle().setBold(true);
         this.setCascadingTextStyle(cts);
+    }
+
+    @Override
+    protected void buildTitleBarContextMenu(Menu menu) {
+        MenuItem convertItem = new MenuItem(menu, SWT.PUSH);
+        convertItem.setText("Convert to Paragraph");
+        convertItem.addListener(SWT.Selection, event -> {
+            StructuralBlock parent = (StructuralBlock) getParent();
+            int index = this.indexInParentsChildren;
+
+            HardPar hardPar = new HardPar(parent, null);
+
+            for (TextBlock child : this.children) {
+                child.setParent(hardPar);
+                hardPar.add((BlockWithOwnHeight) child);
+            }
+
+            parent.removeChild(this, false);
+            parent.insertChildAt(index, hardPar, true);
+            document.markContentChanged(null);
+        });
+
+        super.buildTitleBarContextMenu(menu);
     }
 }

@@ -63,7 +63,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
         return child;
     }
 
-    protected void insertChildAt(int index, BlockWithOwnHeight child, boolean recalcIndexInParentsChildren) {
+    public void insertChildAt(int index, BlockWithOwnHeight child, boolean recalcIndexInParentsChildren) {
         insertChildAtInternal(index, child, recalcIndexInParentsChildren, true);
     }
 
