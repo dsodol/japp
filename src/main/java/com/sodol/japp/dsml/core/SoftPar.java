@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
+import java.util.Map;
 
 /*
 
@@ -1152,5 +1153,14 @@ public class SoftPar extends BlockWithOwnHeight {
 
     public void setHorizontalAlignment(HorizontalAlignment alignment) {
         this.horizontalAlignment = alignment;
+    }
+
+    @Override
+    public Map<String, String> getAttributes(ToHtmlContext ctx) {
+        Map<String, String> result = super.getAttributes(ctx);
+        if (horizontalAlignment != HorizontalAlignment.LEFT) {
+            appendStyleProperty(result, "text-align: " + horizontalAlignment.name().toLowerCase() + ";");
+        }
+        return result;
     }
 }

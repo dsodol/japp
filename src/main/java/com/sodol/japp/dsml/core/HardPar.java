@@ -5,7 +5,12 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Event;
 import org.jsoup.nodes.Element;
 
+import java.util.Map;
+
 public class HardPar extends ContinuousSemanticBlock {
+
+    protected HorizontalAlignment horizontalAlignment = HorizontalAlignment.LEFT;
+
     public HardPar(StructuralBlock parent, String id) {
         super(parent, id);
         initIndents();
@@ -20,6 +25,7 @@ public class HardPar extends ContinuousSemanticBlock {
         HardPar hardPar = new HardPar(parent, null);
         parent.add(hardPar);
         SoftPar softPar = new SoftPar(hardPar, null);
+        softPar.setHorizontalAlignment(hardPar.horizontalAlignment);
         hardPar.add(softPar);
         TextRun textRun = new TextRun(softPar, null);
         softPar.addTextRun(textRun);
@@ -31,6 +37,7 @@ public class HardPar extends ContinuousSemanticBlock {
         HardPar hardPar = new HardPar(parent, null);
         parent.add(hardPar);
         SoftPar softPar = new SoftPar(hardPar, null);
+        softPar.setHorizontalAlignment(hardPar.horizontalAlignment);
         hardPar.add(softPar);
         TextRun tr = new TextRun(softPar, null);
         softPar.addTextRun(tr);
@@ -103,6 +110,7 @@ public class HardPar extends ContinuousSemanticBlock {
 
             if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) != 0) {
                 SoftPar newSoftPar = new SoftPar(this, null);
+                newSoftPar.setHorizontalAlignment(this.horizontalAlignment);
                 add(newSoftPar);
                 document.focusedSoftPar = newSoftPar;
                 newSoftPar.onFocusReceived();
@@ -113,4 +121,26 @@ public class HardPar extends ContinuousSemanticBlock {
         super.handleKeyEvent(ancestorChainItem, event);
     }
 
+    public HorizontalAlignment getHorizontalAlignment() {
+        return horizontalAlignment;
+    }
+
+    public void setHorizontalAlignment(HorizontalAlignment alignment) {
+        this.horizontalAlignment = alignment;
+        // Propagate to all child SoftPars
+        for (TextBlock child : children) {
+            if (child instanceof SoftPar softPar) {
+                softPar.setHorizontalAlignment(alignment);
+            }
+        }
+    }
+
+    @Override
+    public Map<String, String> getAttributes(ToHtmlContext ctx) {
+        Map<String, String> result = super.getAttributes(ctx);
+        if (horizontalAlignment != HorizontalAlignment.LEFT) {
+            appendStyleProperty(result, "text-align: " + horizontalAlignment.name().toLowerCase() + ";");
+        }
+        return result;
+    }
 }

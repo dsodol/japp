@@ -139,6 +139,19 @@ public class TextBlock {
     }
 
     /**
+     * Appends a CSS property to the style attribute in the given map.
+     * Creates the style attribute if it doesn't exist.
+     */
+    protected void appendStyleProperty(Map<String, String> attrs, String css) {
+        String existing = attrs.get("style");
+        if (existing != null && !existing.isEmpty()) {
+            attrs.put("style", existing + " " + css);
+        } else {
+            attrs.put("style", css);
+        }
+    }
+
+    /**
      * Returns the HTML tag name for this block.
      * Subclasses override to return their specific tag.
      */

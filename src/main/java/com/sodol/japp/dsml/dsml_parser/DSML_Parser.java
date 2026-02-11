@@ -167,7 +167,7 @@ public class DSML_Parser {
         String style = element.attr("style");
         if (!style.isEmpty()) {
             CascadingTextStyle cts = ensureCascadingTextStyle(block);
-            parseInlineStyle(style, cts);
+            parseInlineStyle(style, cts, block);
         }
 
         String bgStyle = element.attr("data-bg-style");
@@ -203,7 +203,7 @@ public class DSML_Parser {
         return block.getCascadingTextStyle();
     }
 
-    private void parseInlineStyle(String style, CascadingTextStyle cts) {
+    private void parseInlineStyle(String style, CascadingTextStyle cts, TextBlock block) {
         for (String part : style.split(";")) {
             String trimmed = part.trim();
             if (trimmed.isEmpty()) continue;
@@ -248,6 +248,18 @@ public class DSML_Parser {
                     String fontName = parseFontFamily(value);
                     if (fontName != null) {
                         cts.getFontStyle().setFontName(fontName);
+                    }
+                }
+                case "text-align" -> {
+                    HorizontalAlignment align = switch (value.toLowerCase()) {
+                        case "center" -> HorizontalAlignment.CENTER;
+                        case "right" -> HorizontalAlignment.RIGHT;
+                        default -> HorizontalAlignment.LEFT;
+                    };
+                    if (block instanceof SoftPar softPar) {
+                        softPar.setHorizontalAlignment(align);
+                    } else if (block instanceof HardPar hardPar) {
+                        hardPar.setHorizontalAlignment(align);
                     }
                 }
             }
