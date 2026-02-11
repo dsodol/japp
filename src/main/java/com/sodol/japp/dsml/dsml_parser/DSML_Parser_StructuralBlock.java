@@ -1,5 +1,6 @@
 package com.sodol.japp.dsml.dsml_parser;
 
+import com.sodol.japp.dsml.core.BlockWithOwnHeight;
 import com.sodol.japp.dsml.core.SoftPar;
 import com.sodol.japp.dsml.core.StructuralBlock;
 import com.sodol.japp.dsml.core.TextBlock;
@@ -38,6 +39,8 @@ public class DSML_Parser_StructuralBlock extends DSML_Parser {
         if (childBlock == null) {
             return null;
         }
+
+        ((StructuralBlock) textBlock).add((BlockWithOwnHeight) childBlock);
 
         // Determine which parser to use for children
         DSML_Parser childParser;
