@@ -345,6 +345,17 @@ public class TextBlock {
         return descendant.getAncestorChain().contains(this);
     }
 
+    /**
+     * Finds a descendant block by ID. Returns this block if ID matches,
+     * otherwise searches children. Base implementation has no children.
+     */
+    public TextBlock findBlockById(String targetId) {
+        if (targetId.equals(this.id)) {
+            return this;
+        }
+        return null;
+    }
+
     public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
         AncestorChainItem next = ancestorChainItem.getNext();
         if (next == null) {
@@ -439,4 +450,6 @@ public class TextBlock {
     public TextBlock deepCopy(TextBlock targetParent) {
         return null;
     }
+
+    
 }

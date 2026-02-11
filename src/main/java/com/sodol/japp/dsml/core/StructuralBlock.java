@@ -521,6 +521,20 @@ public class StructuralBlock extends BlockWithOwnHeight {
     }
 
     @Override
+    public TextBlock findBlockById(String targetId) {
+        if (targetId.equals(getId())) {
+            return this;
+        }
+        for (BlockWithOwnHeight child : children) {
+            TextBlock found = child.findBlockById(targetId);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    @Override
     protected boolean onMouseRightClick(MouseInputData mid, Menu menu, Runnable changeNotificationCallback) {
 
         if (showBorder) {
