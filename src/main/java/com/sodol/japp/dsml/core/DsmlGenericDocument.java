@@ -26,6 +26,7 @@ import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Map;
 
 /*
     DSML (DS Markup Language) document - generic base for a family of DSML documents.
@@ -919,6 +920,18 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
     protected void generateHtmlCloseTag(ToHtmlContext ctx) {
         super.generateHtmlCloseTag(ctx);
         ctx.line("</html>");
+    }
+
+    @Override
+    public Map<String, String> getAttributes(ToHtmlContext ctx) {
+        Map<String, String> result = super.getAttributes(ctx);
+
+        if (ctx instanceof CopyToHtmlContext ctx2) {
+            result.put("data-range-start", ctx2.range.start.getSoftPar().getId());
+            result.put("data-range-end", ctx2.range.end.getSoftPar().getId());
+        }
+
+        return result;
     }
 
     @Override

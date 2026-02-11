@@ -489,6 +489,7 @@ public class DsmlEditorBase extends DS_Canvas {
         document.copyRangeToHtml(ctx);
         String html = ctx.sb.toString();
         if (html.isEmpty()) return;
+        log.info(html);
         Clipboard clipboard = new Clipboard(getDisplay());
         clipboard.setContents(
                 new Object[]{html, html},

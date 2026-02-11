@@ -1092,7 +1092,7 @@ public class SoftPar extends BlockWithOwnHeight {
                 return;
             }
 
-            doCopyRangeToHtml(ctx, ctx.range.start, ctx.range.nextAfterEnd);
+            doCopyRangeToHtml(ctx, ctx.range.start, ctx.range.end);
         } else {
             // Multi-SoftPar case
             switch (ctx.state) {
