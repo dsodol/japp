@@ -386,6 +386,12 @@ public class DsmlEditorBase extends DS_Canvas {
     private void onMouseDown(Event e) {
         if (document == null) return;
 
+        // Click-to-focus: if we don't have focus, just acquire it
+        if (!isFocusControl()) {
+            setFocus();
+            return;
+        }
+
         MouseInputData data = getDocMouseCoords();
         if (data == null) {
             return;
