@@ -572,6 +572,12 @@ public class SoftPar extends BlockWithOwnHeight {
                 || event.keyCode == SWT.ARROW_DOWN || event.keyCode == SWT.ARROW_UP
                 || event.keyCode == SWT.HOME || event.keyCode == SWT.END;
 
+        // Alt+" -> smart double quote
+        if ((event.stateMask & SWT.ALT) != 0 && event.character == '"') {
+            handleTyping(SpecialCharsTyping.getSmartDoubleQuote(this));
+            return;
+        }
+
         if (!isNavigation) {
             if (event.character >= 0x20 && event.character != 0x7F) {
                 handleTyping(event.character);

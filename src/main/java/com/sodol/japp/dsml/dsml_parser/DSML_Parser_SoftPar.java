@@ -71,8 +71,8 @@ public class DSML_Parser_SoftPar extends DSML_Parser {
         // Parse style attributes
         parseStyles(child, textRun);
 
-        // Get text content
-        String text = child.text();
+        // Get text content (wholeText preserves whitespace)
+        String text = child.wholeText();
         if (!text.isEmpty()) {
             textRun.append(text);
         }
@@ -91,7 +91,7 @@ public class DSML_Parser_SoftPar extends DSML_Parser {
         // Parse style attributes
         parseStyles(child, textRun);
 
-        String text = child.text();
+        String text = child.wholeText();
         if (!text.isEmpty()) {
             textRun.append(text);
         }
