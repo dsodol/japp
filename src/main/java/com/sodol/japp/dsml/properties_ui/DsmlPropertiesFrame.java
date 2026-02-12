@@ -1,5 +1,6 @@
 package com.sodol.japp.dsml.properties_ui;
 
+import com.sodol.japp.core.FrameStateTransition;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
@@ -25,8 +26,10 @@ import org.slf4j.LoggerFactory;
 import org.eclipse.swt.graphics.Font;
 
 import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -38,36 +41,14 @@ public class DsmlPropertiesFrame extends SingletonFrame {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    @FunctionalInterface
-    private interface PanelFactory {
-        BlockPropertiesPanel create(Composite parent, BlockWithOwnHeight block, Font headerFont, Runnable onPropertyChanged);
-    }
-
-    private static final List<Map.Entry<Class<? extends BlockWithOwnHeight>, PanelFactory>> PANEL_REGISTRY = new ArrayList<>();
+    private static final Map<Class<?>, Class<? extends BlockPropertiesPanel>> PANEL_REGISTRY = new HashMap<>();
 
     static {
-        registerPanel(DsmlGenericDocument.class, (p, b, f, c) -> new DsmlDocumentPropertiesPanel(p, (DsmlGenericDocument) b, f, c));
-        registerPanel(Heading.class, (p, b, f, c) -> new HeadingPropertiesPanel(p, (Heading) b, f, c));
-        registerPanel(HardPar.class, (p, b, f, c) -> new HardParPropertiesPanel(p, (HardPar) b, f, c));
-        registerPanel(SoftPar.class, (p, b, f, c) -> new SoftParPropertiesPanel(p, (SoftPar) b, f, c));
-        registerPanel(StructuralBlock.class, (p, b, f, c) -> new StructuralBlockPropertiesPanel(p, (StructuralBlock) b, f, c));
-        registerPanel(BlockWithOwnHeight.class, BlockPropertiesPanel::new);
-
-        sortRegistryBySpecificity();
-    }
-
-    private static void registerPanel(Class<? extends BlockWithOwnHeight> blockClass, PanelFactory factory) {
-        PANEL_REGISTRY.add(Map.entry(blockClass, factory));
-    }
-
-    private static void sortRegistryBySpecificity() {
-        PANEL_REGISTRY.sort((a, b) -> {
-            Class<?> classA = a.getKey();
-            Class<?> classB = b.getKey();
-            if (classA.isAssignableFrom(classB)) return 1;  // B is more specific
-            if (classB.isAssignableFrom(classA)) return -1; // A is more specific
-            return 0;
-        });
+        PANEL_REGISTRY.put(DsmlGenericDocument.class, DsmlDocumentPropertiesPanel.class);
+        PANEL_REGISTRY.put(Heading.class, HeadingPropertiesPanel.class);
+        PANEL_REGISTRY.put(HardPar.class, HardParPropertiesPanel.class);
+        PANEL_REGISTRY.put(SoftPar.class, SoftParPropertiesPanel.class);
+        PANEL_REGISTRY.put(StructuralBlock.class, StructuralBlockPropertiesPanel.class);
     }
 
     private ScrolledComposite scrolledComposite;
@@ -77,6 +58,8 @@ public class DsmlPropertiesFrame extends SingletonFrame {
 
     private final List<BlockPropertiesPanel> panels = new ArrayList<>();
     private Runnable onPropertyChanged;
+    private SoftPar pendingSoftPar;
+    private boolean hasPendingUpdate;
 
     public DsmlPropertiesFrame(Subapp owner) {
         super(owner);
@@ -126,23 +109,43 @@ public class DsmlPropertiesFrame extends SingletonFrame {
 
     /**
      * Updates the panel stack for the given focused SoftPar.
-     * Walks the ancestor chain and creates a panel for each block.
-     * Panels are ordered root-first (Document at top).
+     * If frame is not visible, stores the update for later processing.
      *
      * @param focusedSoftPar the focused SoftPar
      * @param onPropertyChanged callback invoked when a property is changed in any panel
      */
     public void updateFor(SoftPar focusedSoftPar, Runnable onPropertyChanged) {
         this.onPropertyChanged = onPropertyChanged;
+        this.pendingSoftPar = focusedSoftPar;
 
-        if (focusedSoftPar == null) {
+        if (!getFrameState().isVisible()) {
+            hasPendingUpdate = true;
+            return;
+        }
+
+        processUpdate();
+    }
+
+    @Override
+    public void onFrameStateChanged(FrameStateTransition t) {
+        if (t.becameVisible() && hasPendingUpdate) {
+            hasPendingUpdate = false;
+            processUpdate();
+        }
+    }
+
+    /**
+     * Processes the pending update - builds panels for ancestor chain.
+     */
+    private void processUpdate() {
+        if (pendingSoftPar == null) {
             clear();
             return;
         }
 
         // Build ancestor chain
         List<BlockWithOwnHeight> ancestors = new ArrayList<>();
-        TextBlock current = focusedSoftPar;
+        TextBlock current = pendingSoftPar;
         while (current != null) {
             if (current instanceof BlockWithOwnHeight bwh) {
                 ancestors.add(bwh);
@@ -213,12 +216,17 @@ public class DsmlPropertiesFrame extends SingletonFrame {
 
     /**
      * Factory method to create the appropriate panel for a block type.
-     * Uses registry lookup with automatic subclass-first ordering.
+     * Uses exact class match from registry, falls back to generic BlockPropertiesPanel.
      */
     private BlockPropertiesPanel createPanelFor(BlockWithOwnHeight block) {
-        for (var entry : PANEL_REGISTRY) {
-            if (entry.getKey().isAssignableFrom(block.getClass())) {
-                return entry.getValue().create(panelContainer, block, headerFont, onPropertyChanged);
+        Class<? extends BlockPropertiesPanel> panelClass = PANEL_REGISTRY.get(block.getClass());
+        if (panelClass != null) {
+            try {
+                Constructor<? extends BlockPropertiesPanel> ctor = panelClass.getConstructor(
+                        Composite.class, block.getClass(), Font.class, Runnable.class);
+                return ctor.newInstance(panelContainer, block, headerFont, onPropertyChanged);
+            } catch (Exception e) {
+                log.error("Failed to create panel for {}", block.getClass().getSimpleName(), e);
             }
         }
         return new BlockPropertiesPanel(panelContainer, block, headerFont, onPropertyChanged);
