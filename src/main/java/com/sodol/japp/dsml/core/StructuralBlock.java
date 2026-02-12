@@ -327,7 +327,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
         }
 
         if (parent != null) {
-            parent.moveCaretDown(requestingChild, targetX);
+            parent.moveCaretDown(this, targetX);
         }
     }
 
@@ -342,7 +342,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
         }
 
         if (parent != null) {
-            parent.moveCaretUp(requestingChild, targetX);
+            parent.moveCaretUp(this, targetX);
         }
     }
 
@@ -732,7 +732,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
                 return;
             }
         }
-        
+
         super.handleKeyEvent(ancestorChainItem, event);
     }
 
