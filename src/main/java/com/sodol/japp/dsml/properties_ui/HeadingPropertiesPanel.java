@@ -14,32 +14,29 @@ import org.eclipse.swt.widgets.Spinner;
  */
 public class HeadingPropertiesPanel extends HardParPropertiesPanel {
 
-    //private final Heading heading;
     private Spinner levelSpinner;
 
     public HeadingPropertiesPanel(Composite parent, Heading block, Font headerFont, Runnable onPropertyChanged) {
         super(parent, block, headerFont, onPropertyChanged);
-        //this.heading = block;
     }
 
     @Override
     protected void createStyleLabels() {
         // Level selector first
-
-        Heading heading = (Heading)block;
-
         new Label(contentArea, SWT.NONE).setText("Level:");
         levelSpinner = new Spinner(contentArea, SWT.BORDER);
         levelSpinner.setMinimum(1);
         levelSpinner.setMaximum(4);
-        levelSpinner.setSelection(heading.getLevel());
+        levelSpinner.setSelection(((Heading) block).getLevel());
         levelSpinner.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 
+        // Listener reads block at event time (not captured local variable)
         levelSpinner.addListener(SWT.Selection, e -> {
+            Heading h = (Heading) block;
             int newLevel = levelSpinner.getSelection();
-            if (newLevel != heading.getLevel()) {
-                heading.setLevel(newLevel);
-                heading.getDocument().setContentChanged(true);
+            if (newLevel != h.getLevel()) {
+                h.setLevel(newLevel);
+                h.getDocument().setContentChanged(true);
                 notifyPropertyChanged();
             }
         });
@@ -50,7 +47,10 @@ public class HeadingPropertiesPanel extends HardParPropertiesPanel {
 
     @Override
     public void refresh() {
-        levelSpinner.setSelection(((Heading)block).getLevel());
+        int newLevel = ((Heading) block).getLevel();
+        if (levelSpinner.getSelection() != newLevel) {
+            levelSpinner.setSelection(newLevel);
+        }
         super.refresh();
     }
 }

@@ -111,7 +111,7 @@ public class DsmlPropertiesFrame extends SingletonFrame {
      * Updates the panel stack for the given focused SoftPar.
      * If frame is not visible, stores the update for later processing.
      *
-     * @param focusedSoftPar the focused SoftPar
+     * @param focusedSoftPar    the focused SoftPar
      * @param onPropertyChanged callback invoked when a property is changed in any panel
      */
     public void updateFor(SoftPar focusedSoftPar, Runnable onPropertyChanged) {
@@ -136,6 +136,7 @@ public class DsmlPropertiesFrame extends SingletonFrame {
 
     /**
      * Processes the pending update - builds panels for ancestor chain.
+     * Reuses existing panels where types match; only layouts when structure changes.
      */
     private void processUpdate() {
         if (pendingSoftPar == null) {
@@ -143,30 +144,66 @@ public class DsmlPropertiesFrame extends SingletonFrame {
             return;
         }
 
-        // Clear existing panels
-        disposePanels();
+        boolean layoutNeeded = false;
 
         // Hide empty label if showing
         if (emptyLabel != null && !emptyLabel.isDisposed()) {
             emptyLabel.dispose();
             emptyLabel = null;
+            layoutNeeded = true;
         }
 
-        // Create panels for each ancestor (root-first order via AncestorChain)
+        // Build list of blocks from new chain
+        List<BlockWithOwnHeight> newBlocks = new ArrayList<>();
         AncestorChain chain = pendingSoftPar.getAncestorChain();
         for (AncestorChainItem item = chain.getFirst(); item != null; item = item.getNext()) {
             if (item.block instanceof BlockWithOwnHeight bwh) {
-                BlockPropertiesPanel panel = createPanelFor(bwh);
-                panel.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
-                panels.add(panel);
+                newBlocks.add(bwh);
             }
         }
 
-        // Update scrolled composite
-        panelContainer.layout(true, true);
-        scrolledComposite.setMinSize(panelContainer.computeSize(SWT.DEFAULT, SWT.DEFAULT));
+        // Compare and reuse: walk both lists in parallel
+        int reuseCount = 0;
+        int minSize = Math.min(panels.size(), newBlocks.size());
 
-        log.trace("Updated properties for {} blocks", panels.size());
+        // Reuse panels where types match
+        for (int i = 0; i < minSize; i++) {
+            BlockPropertiesPanel existingPanel = panels.get(i);
+            BlockWithOwnHeight newBlock = newBlocks.get(i);
+
+            if (existingPanel.getBlock().getClass() == newBlock.getClass()) {
+                // Same type - reuse panel (updateFor has guarded updates)
+                existingPanel.updateFor(newBlock);
+                reuseCount++;
+            } else {
+                // Type mismatch - stop reusing, dispose rest
+                break;
+            }
+        }
+
+        // Dispose panels beyond reuse point
+        for (int i = panels.size() - 1; i >= reuseCount; i--) {
+            panels.get(i).dispose();
+            panels.remove(i);
+            layoutNeeded = true;
+        }
+
+        // Create new panels for remaining blocks
+        for (int i = reuseCount; i < newBlocks.size(); i++) {
+            BlockWithOwnHeight block = newBlocks.get(i);
+            BlockPropertiesPanel panel = createPanelFor(block);
+            panel.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+            panels.add(panel);
+            layoutNeeded = true;
+        }
+
+        // Only layout if panels were added or removed
+        if (layoutNeeded) {
+            panelContainer.layout(true, true);
+            scrolledComposite.setMinSize(panelContainer.computeSize(SWT.DEFAULT, SWT.DEFAULT));
+        }
+
+        //log.trace("Updated properties: reused {}, created {}, layout={}", reuseCount, newBlocks.size() - reuseCount, layoutNeeded);
     }
 
     /**

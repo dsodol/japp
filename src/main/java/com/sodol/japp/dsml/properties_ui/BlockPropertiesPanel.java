@@ -17,7 +17,7 @@ import org.eclipse.swt.widgets.Label;
  */
 public class BlockPropertiesPanel extends Composite {
 
-    protected final BlockWithOwnHeight block;
+    protected BlockWithOwnHeight block;
     protected final Label headerLabel;
     protected final Composite contentArea;
     protected final Runnable onPropertyChanged;
@@ -60,6 +60,19 @@ public class BlockPropertiesPanel extends Composite {
         refresh();
     }
 
+    /**
+     * Updates this panel to display a different block of the same type.
+     * Guarded: only updates controls if values actually changed.
+     */
+    public void updateFor(BlockWithOwnHeight newBlock) {
+        this.block = newBlock;
+        String newHeader = newBlock.getClass().getSimpleName() + " (" + newBlock.getId() + ")";
+        if (!newHeader.equals(headerLabel.getText())) {
+            headerLabel.setText(newHeader);
+        }
+        refresh();
+    }
+
     protected void createStyleLabels() {
         new Label(contentArea, SWT.NONE).setText("Font:");
         fontLabel = new Label(contentArea, SWT.NONE);
@@ -78,14 +91,16 @@ public class BlockPropertiesPanel extends Composite {
         CascadingTextStyle cts = block.getCascadingTextStyle();
         CascadingFontStyle fs = cts.getFontStyle();
 
-        // Font info
+        // Font info - guarded
         String fontName = fs.getFontName();
         Integer fontSize = fs.getSize();
         String fontText = (fontName != null ? fontName : "(inherit)") +
                 " " + (fontSize != null ? fontSize + "pt" : "(inherit)");
-        fontLabel.setText(fontText);
+        if (!fontText.equals(fontLabel.getText())) {
+            fontLabel.setText(fontText);
+        }
 
-        // Style flags
+        // Style flags - guarded
         StringBuilder styleText = new StringBuilder();
         appendStyleFlag(styleText, "B", fs.getBold());
         appendStyleFlag(styleText, "I", fs.getItalic());
@@ -94,20 +109,25 @@ public class BlockPropertiesPanel extends Composite {
         if (styleText.isEmpty()) {
             styleText.append("(none)");
         }
-        styleLabel.setText(styleText.toString());
+        String styleStr = styleText.toString();
+        if (!styleStr.equals(styleLabel.getText())) {
+            styleLabel.setText(styleStr);
+        }
 
-        // Color
+        // Color - guarded
+        String colorText;
         Integer color = cts.getColor();
         if (color != null) {
             int r = color & 0xFF;
             int g = (color >> 8) & 0xFF;
             int b = (color >> 16) & 0xFF;
-            colorLabel.setText(String.format("#%02X%02X%02X", r, g, b));
+            colorText = String.format("#%02X%02X%02X", r, g, b);
         } else {
-            colorLabel.setText("(inherit)");
+            colorText = "(inherit)";
         }
-
-        contentArea.layout(true);
+        if (!colorText.equals(colorLabel.getText())) {
+            colorLabel.setText(colorText);
+        }
     }
 
     private void appendStyleFlag(StringBuilder sb, String flag, Boolean value) {

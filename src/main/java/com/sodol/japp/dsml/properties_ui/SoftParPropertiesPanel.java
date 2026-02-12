@@ -23,20 +23,20 @@ public class SoftParPropertiesPanel extends BlockPropertiesPanel {
 
     @Override
     protected void createStyleLabels() {
-        SoftPar softPar = (SoftPar) block;
-
         // Alignment selector
         new Label(contentArea, SWT.NONE).setText("Align:");
         alignmentCombo = new Combo(contentArea, SWT.DROP_DOWN | SWT.READ_ONLY);
         alignmentCombo.setItems("Left", "Center", "Right");
-        alignmentCombo.select(softPar.getHorizontalAlignment().ordinal());
+        alignmentCombo.select(((SoftPar) block).getHorizontalAlignment().ordinal());
         alignmentCombo.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 
+        // Listener reads block at event time (not captured local variable)
         alignmentCombo.addListener(SWT.Selection, e -> {
+            SoftPar sp = (SoftPar) block;
             HorizontalAlignment newAlign = HorizontalAlignment.values()[alignmentCombo.getSelectionIndex()];
-            if (newAlign != softPar.getHorizontalAlignment()) {
-                softPar.setHorizontalAlignment(newAlign);
-                softPar.getDocument().setContentChanged(true);
+            if (newAlign != sp.getHorizontalAlignment()) {
+                sp.setHorizontalAlignment(newAlign);
+                sp.getDocument().setContentChanged(true);
                 notifyPropertyChanged();
             }
         });
@@ -47,7 +47,10 @@ public class SoftParPropertiesPanel extends BlockPropertiesPanel {
 
     @Override
     public void refresh() {
-        alignmentCombo.select(((SoftPar) block).getHorizontalAlignment().ordinal());
+        int newIndex = ((SoftPar) block).getHorizontalAlignment().ordinal();
+        if (alignmentCombo.getSelectionIndex() != newIndex) {
+            alignmentCombo.select(newIndex);
+        }
         super.refresh();
     }
 }
