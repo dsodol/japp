@@ -43,6 +43,8 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
     @DS_ORM
     protected boolean showTextRuns = false;
     @DS_ORM
+    protected boolean showEols = true;
+    @DS_ORM
     protected Path filePath;
 
     protected boolean dirty = false;
@@ -95,6 +97,8 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
                     .updateFor(dsmlEditorBaseWithToolbar.getEditor().getFocusedSoftPar(), this::onPropertyChanged);
         });
         dsmlEditorBaseWithToolbar.setDocument(document);
+        dsmlEditorBaseWithToolbar.getEditor().setBackupNameSupplier(() ->
+                filePath != null ? filePath.getFileName().toString() : null);
 
         this.layout(true);
 
@@ -139,6 +143,7 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
     public ObjectNode getPersistenceSuffix() {
         showBorders = dsmlEditorBaseWithToolbar.getEditor().getFlag(EditorFlag.SHOW_BORDERS);
         showTextRuns = dsmlEditorBaseWithToolbar.getEditor().getFlag(EditorFlag.SHOW_TEXT_RUNS);
+        showEols = dsmlEditorBaseWithToolbar.getEditor().getFlag(EditorFlag.SHOW_EOLS);
         return saveToNode();
     }
 
@@ -147,6 +152,7 @@ public class DsmlEditorFrame extends ContentFrame implements DS_Cfg, EditableFra
         super.loadPersistenceSuffix(suffix);
         dsmlEditorBaseWithToolbar.getEditor().setFlag(EditorFlag.SHOW_BORDERS, showBorders);
         dsmlEditorBaseWithToolbar.getEditor().setFlag(EditorFlag.SHOW_TEXT_RUNS, showTextRuns);
+        dsmlEditorBaseWithToolbar.getEditor().setFlag(EditorFlag.SHOW_EOLS, showEols);
     }
 
     private void checkPerf() {

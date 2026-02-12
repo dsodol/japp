@@ -49,7 +49,7 @@ public class DsmlEditorBaseWithToolbar extends Composite {
     protected final IconCache iconCache;
 
     Button borderCheckbox;
-    Label coordsLabel;
+//    Label coordsLabel;
 
     /**
      * Padding on each side of line numbers
@@ -127,16 +127,25 @@ public class DsmlEditorBaseWithToolbar extends Composite {
             editor.setFocus();
         });
 
-        // Checkbox: highlight character under mouse cursor (right section)
-        Button highlightMouseCheckbox = new Button(toolbar.getSectionRight().getComposite(), SWT.CHECK);
-        highlightMouseCheckbox.setText("Highlight Mouse");
-        highlightMouseCheckbox.addListener(SWT.Selection, e -> {
-            editor.setHighlightMousePosition(highlightMouseCheckbox.getSelection());
+        // Checkbox: toggle EOL markers (right section)
+        Button eolsCheckbox = new Button(toolbar.getSectionRight().getComposite(), SWT.CHECK);
+        eolsCheckbox.setText("EOLs");
+        eolsCheckbox.setSelection(true);  // default is true
+        eolsCheckbox.addListener(SWT.Selection, e -> {
+            editor.setFlag(EditorFlag.SHOW_EOLS, eolsCheckbox.getSelection());
+            editor.setFocus();
         });
 
+        // Checkbox: highlight character under mouse cursor (right section)
+//        Button highlightMouseCheckbox = new Button(toolbar.getSectionRight().getComposite(), SWT.CHECK);
+//        highlightMouseCheckbox.setText("Highlight Mouse");
+//        highlightMouseCheckbox.addListener(SWT.Selection, e -> {
+//            editor.setHighlightMousePosition(highlightMouseCheckbox.getSelection());
+//        });
+
         // Mouse screen coordinates display
-        coordsLabel = new Label(toolbar.getSectionRight().getComposite(), SWT.NONE);
-        coordsLabel.setText("");
+//        coordsLabel = new Label(toolbar.getSectionRight().getComposite(), SWT.NONE);
+//        coordsLabel.setText("");
 
         toolbar.requestLayout();
 
@@ -163,18 +172,19 @@ public class DsmlEditorBaseWithToolbar extends Composite {
         // Sync checkboxes when flags change (e.g. on document load or programmatic change)
         editor.onFlagChanged(EditorFlag.SHOW_BORDERS, val -> borderCheckbox.setSelection(val));
         editor.onFlagChanged(EditorFlag.SHOW_TEXT_RUNS, val -> textRunsCheckbox.setSelection(val));
+        editor.onFlagChanged(EditorFlag.SHOW_EOLS, val -> eolsCheckbox.setSelection(val));
 
         // Mouse move: update editor-relative coords in toolbar
-        editor.addListener(SWT.MouseMove, e -> {
-            int[] screenPos = User32.GetPhysicalCursorPos();
-            if (screenPos != null) {
-                int[] clientPos = User32.ScreenToClient(editor.handle, screenPos[0], screenPos[1]);
-                if (clientPos != null) {
-                    coordsLabel.setText("X: " + clientPos[0] + "  Y: " + clientPos[1]);
-                    toolbar.layout(true, true);
-                }
-            }
-        });
+//        editor.addListener(SWT.MouseMove, e -> {
+//            int[] screenPos = User32.GetPhysicalCursorPos();
+//            if (screenPos != null) {
+//                int[] clientPos = User32.ScreenToClient(editor.handle, screenPos[0], screenPos[1]);
+//                if (clientPos != null) {
+//                    coordsLabel.setText("X: " + clientPos[0] + "  Y: " + clientPos[1]);
+//                    toolbar.layout(true, true);
+//                }
+//            }
+//        });
 
 /*
         editor.addListener(SWT.MouseMove, e -> {

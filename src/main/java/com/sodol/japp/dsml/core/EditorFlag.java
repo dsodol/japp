@@ -30,6 +30,18 @@ public enum EditorFlag {
         boolean read(DsmlGenericDocument doc) {
             return doc.isShowTextRuns();
         }
+    },
+
+    SHOW_EOLS {
+        @Override
+        void apply(DsmlGenericDocument doc, boolean value) {
+            doc.setShowEols(value);
+        }
+
+        @Override
+        boolean read(DsmlGenericDocument doc) {
+            return doc.isShowEols();
+        }
     };
 
     abstract void apply(DsmlGenericDocument doc, boolean value);

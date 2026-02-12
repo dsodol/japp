@@ -576,6 +576,8 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
 
         super.render();
 
+        drawBlockBorder();
+        
         if (caretVisible && focusedSoftPar != null) {
             focusedSoftPar.drawCaret(rc);
         }
@@ -863,6 +865,14 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
         this.showTextRuns = showTextRuns;
     }
 
+    public boolean isShowEols() {
+        return showEols;
+    }
+
+    public void setShowEols(boolean showEols) {
+        this.showEols = showEols;
+    }
+
     public void setFocusedSoftPar(SoftPar focusedSoftPar) {
         this.focusedSoftPar = focusedSoftPar;
     }
@@ -956,4 +966,6 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
         this.textStyle = null;
         super.pullParentTextStyleForced();
     }
+
+
 }
