@@ -145,17 +145,18 @@ public class DSML_Parser {
 
     /**
      * Parses style attributes from element and applies to block's cascading text style.
+     * Only sets the CTS on the block if it ends up non-empty.
      */
     protected void parseStyles(Element element, TextBlock block) {
+        CascadingTextStyle cts = new CascadingTextStyle();
+
         String style = element.attr("style");
         if (!style.isEmpty()) {
-            CascadingTextStyle cts = ensureCascadingTextStyle(block);
             parseInlineStyle(style, cts, block);
         }
 
         String bgStyle = element.attr("data-bg-style");
         if (!bgStyle.isEmpty()) {
-            CascadingTextStyle cts = ensureCascadingTextStyle(block);
             CTS_BgStyleEnum value = parseBgStyle(bgStyle);
             if (value != null) {
                 cts.setBgStyle(value);
@@ -164,26 +165,20 @@ public class DSML_Parser {
 
         String script = element.attr("data-script");
         if (!script.isEmpty()) {
-            CascadingTextStyle cts = ensureCascadingTextStyle(block);
             CTS_SubSuperScriptEnum value = parseScript(script);
             if (value != null) {
                 cts.setSubSuperScript(value);
             }
         }
 
+        if (!cts.isEmpty()) {
+            block.setCascadingTextStyle(cts);
+        }
+
         String showBorder = element.attr("data-show-border");
         if ("false".equals(showBorder)) {
             block.setShowBorder(false);
         }
-    }
-
-    private CascadingTextStyle ensureCascadingTextStyle(TextBlock block) {
-        if (block.getCascadingTextStyle() == CascadingTextStyle.EMPTY) {
-            CascadingTextStyle cts = new CascadingTextStyle();
-            block.setCascadingTextStyle(cts);
-            return cts;
-        }
-        return block.getCascadingTextStyle();
     }
 
     private void parseInlineStyle(String style, CascadingTextStyle cts, TextBlock block) {

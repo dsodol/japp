@@ -945,4 +945,15 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
             ctx.pasteTarget.pasteAsCommonAncestor(ctx);
         }
     }
+
+    @Override
+    public boolean pullParentTextStyle() {
+        return super.pullParentTextStyle();
+    }
+
+    @Override
+    public void pullParentTextStyleForced() {
+        this.textStyle = null;
+        super.pullParentTextStyleForced();
+    }
 }
