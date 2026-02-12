@@ -45,6 +45,14 @@ public class DoubleLinkedList<T extends DoubleLinkedListItem<T>> {
         last = item;
     }
 
+    public T getFirst() {
+        return first;
+    }
+
+    public T getLast() {
+        return last;
+    }
+
     public void setFirst(T newFirst) {
         this.first = newFirst;
     }

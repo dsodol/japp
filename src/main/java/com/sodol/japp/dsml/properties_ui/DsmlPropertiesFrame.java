@@ -4,12 +4,13 @@ import com.sodol.japp.core.FrameStateTransition;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.dsml.core.AncestorChain;
+import com.sodol.japp.dsml.core.AncestorChainItem;
 import com.sodol.japp.dsml.core.BlockWithOwnHeight;
 import com.sodol.japp.dsml.core.DsmlGenericDocument;
 import com.sodol.japp.dsml.core.HardPar;
 import com.sodol.japp.dsml.core.SoftPar;
 import com.sodol.japp.dsml.core.StructuralBlock;
-import com.sodol.japp.dsml.core.TextBlock;
 import com.sodol.japp.dsml.extended.Heading;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.ScrolledComposite;
@@ -28,7 +29,6 @@ import org.eclipse.swt.graphics.Font;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -143,19 +143,6 @@ public class DsmlPropertiesFrame extends SingletonFrame {
             return;
         }
 
-        // Build ancestor chain
-        List<BlockWithOwnHeight> ancestors = new ArrayList<>();
-        TextBlock current = pendingSoftPar;
-        while (current != null) {
-            if (current instanceof BlockWithOwnHeight bwh) {
-                ancestors.add(bwh);
-            }
-            current = current.getParent();
-        }
-
-        // Reverse to get root-first order
-        Collections.reverse(ancestors);
-
         // Clear existing panels
         disposePanels();
 
@@ -165,18 +152,21 @@ public class DsmlPropertiesFrame extends SingletonFrame {
             emptyLabel = null;
         }
 
-        // Create panels for each ancestor
-        for (BlockWithOwnHeight block : ancestors) {
-            BlockPropertiesPanel panel = createPanelFor(block);
-            panel.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
-            panels.add(panel);
+        // Create panels for each ancestor (root-first order via AncestorChain)
+        AncestorChain chain = pendingSoftPar.getAncestorChain();
+        for (AncestorChainItem item = chain.getFirst(); item != null; item = item.getNext()) {
+            if (item.block instanceof BlockWithOwnHeight bwh) {
+                BlockPropertiesPanel panel = createPanelFor(bwh);
+                panel.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+                panels.add(panel);
+            }
         }
 
         // Update scrolled composite
         panelContainer.layout(true, true);
         scrolledComposite.setMinSize(panelContainer.computeSize(SWT.DEFAULT, SWT.DEFAULT));
 
-        log.trace("Updated properties for {} blocks", ancestors.size());
+        log.trace("Updated properties for {} blocks", panels.size());
     }
 
     /**
