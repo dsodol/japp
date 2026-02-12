@@ -1,9 +1,14 @@
 package com.sodol.japp.dsml.properties_ui;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.FrameStateTransition;
+import com.sodol.japp.core.Global_UI_Utils;
 import com.sodol.japp.core.PanelName;
+import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.core.cfg.DS_Cfg;
+import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.dsml.core.AncestorChain;
 import com.sodol.japp.dsml.core.AncestorChainItem;
 import com.sodol.japp.dsml.core.BlockWithOwnHeight;
@@ -15,16 +20,15 @@ import com.sodol.japp.dsml.extended.Heading;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.ScrolledComposite;
 import org.eclipse.swt.graphics.Font;
-import org.eclipse.swt.layout.FillLayout;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
+import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Label;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import org.eclipse.swt.graphics.Font;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
@@ -37,7 +41,7 @@ import java.util.Map;
  * Singleton frame showing properties of all blocks in the selection's ancestor chain.
  * Each block gets its own panel, stacked vertically with root (Document) at top.
  */
-public class DsmlPropertiesFrame extends SingletonFrame {
+public class DsmlPropertiesFrame extends SingletonFrame implements DS_Cfg {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
@@ -56,6 +60,15 @@ public class DsmlPropertiesFrame extends SingletonFrame {
     private Label emptyLabel;
     private Font headerFont;
 
+    // Toolbar
+    private Button activeCheckbox;
+    @DS_ORM protected boolean active = true;
+
+    // Performance tracking
+    private int perfCallCount;
+    private long perfTotalNanos;
+    private long perfMaxNanos;
+
     private final List<BlockPropertiesPanel> panels = new ArrayList<>();
     private Runnable onPropertyChanged;
     private SoftPar pendingSoftPar;
@@ -67,9 +80,21 @@ public class DsmlPropertiesFrame extends SingletonFrame {
 
     @Override
     public void createContent() {
-        setLayout(new FillLayout());
+        setLayout(new GridLayout(1, false));
 
+        // Toolbar
+        SectionedBar3 toolbar = new SectionedBar3(this, getApp().getShell().getFont().getFontData()[0]);
+
+        activeCheckbox = new Button(toolbar.getSectionLeft().getComposite(), SWT.CHECK);
+        activeCheckbox.setText("Active");
+        activeCheckbox.setSelection(active);
+        activeCheckbox.addListener(SWT.Selection, this::onActiveChanged);
+
+        toolbar.getSectionLeft().addButton("Log perf", "Log accumulated performance stats", this::onLogPerfClick);
+
+        // Scrolled content
         scrolledComposite = new ScrolledComposite(this, SWT.V_SCROLL);
+        scrolledComposite.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
         scrolledComposite.setExpandHorizontal(true);
         scrolledComposite.setExpandVertical(true);
 
@@ -118,6 +143,11 @@ public class DsmlPropertiesFrame extends SingletonFrame {
         this.onPropertyChanged = onPropertyChanged;
         this.pendingSoftPar = focusedSoftPar;
 
+        if (!active) {
+            hasPendingUpdate = true;
+            return;
+        }
+
         if (!getFrameState().isVisible()) {
             hasPendingUpdate = true;
             return;
@@ -139,8 +169,11 @@ public class DsmlPropertiesFrame extends SingletonFrame {
      * Reuses existing panels where types match; only layouts when structure changes.
      */
     private void processUpdate() {
+        long startNanos = System.nanoTime();
+
         if (pendingSoftPar == null) {
             clear();
+            recordPerfStats(startNanos);
             return;
         }
 
@@ -203,7 +236,16 @@ public class DsmlPropertiesFrame extends SingletonFrame {
             scrolledComposite.setMinSize(panelContainer.computeSize(SWT.DEFAULT, SWT.DEFAULT));
         }
 
-        //log.trace("Updated properties: reused {}, created {}, layout={}", reuseCount, newBlocks.size() - reuseCount, layoutNeeded);
+        recordPerfStats(startNanos);
+    }
+
+    private void recordPerfStats(long startNanos) {
+        long elapsedNanos = System.nanoTime() - startNanos;
+        perfCallCount++;
+        perfTotalNanos += elapsedNanos;
+        if (elapsedNanos > perfMaxNanos) {
+            perfMaxNanos = elapsedNanos;
+        }
     }
 
     /**
@@ -257,5 +299,54 @@ public class DsmlPropertiesFrame extends SingletonFrame {
             }
         }
         return new BlockPropertiesPanel(panelContainer, block, headerFont, onPropertyChanged);
+    }
+
+    // --- Toolbar handlers ---
+
+    private void onActiveChanged(Event e) {
+        active = activeCheckbox.getSelection();
+        if (active) {
+            if (hasPendingUpdate) {
+                hasPendingUpdate = false;
+                processUpdate();
+            }
+        } else {
+            clear();
+        }
+    }
+
+    private void onLogPerfClick() {
+        if (perfCallCount == 0) {
+            log.info("DsmlPropertiesFrame perf: no updates recorded");
+        } else {
+            double avgMs = (perfTotalNanos / (double) perfCallCount) / 1_000_000.0;
+            double maxMs = perfMaxNanos / 1_000_000.0;
+            double totalMs = perfTotalNanos / 1_000_000.0;
+            log.info("DsmlPropertiesFrame perf: calls={}, total={}ms, avg={}ms, max={}ms",
+                    perfCallCount,
+                    String.format("%.2f", totalMs),
+                    String.format("%.2f", avgMs),
+                    String.format("%.2f", maxMs));
+        }
+        // Reset
+        perfCallCount = 0;
+        perfTotalNanos = 0;
+        perfMaxNanos = 0;
+    }
+
+    // --- Persistence ---
+
+    @Override
+    public ObjectNode getPersistenceSuffix() {
+        active = activeCheckbox.getSelection();
+        return super.getPersistenceSuffix();
+    }
+
+    @Override
+    public void loadPersistenceSuffix(ObjectNode suffix) {
+        super.loadPersistenceSuffix(suffix);
+        if (activeCheckbox != null && !activeCheckbox.isDisposed()) {
+            activeCheckbox.setSelection(active);
+        }
     }
 }
