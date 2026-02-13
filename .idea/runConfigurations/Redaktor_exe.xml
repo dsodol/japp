@@ -2,7 +2,7 @@
   <configuration default="false" name="Redaktor exe" type="Application" factoryName="Application">
     <option name="CUSTOM_JAVA_EXECUTABLE_ENABLED" value="true" />
     <option name="CUSTOM_JAVA_EXECUTABLE_PATH" value="C:\Users\dsodo\project\2026\japp\BaseApp.exe" />
-    <option name="MAIN_CLASS_NAME" value="com.sodol.japp.core.BaseApp" />
+    <option name="MAIN_CLASS_NAME" value="com.sodol.japp.apps.RedaktorApp" />
     <module name="japp" />
     <option name="PROGRAM_PARAMETERS" value="--no-ini --wd C:\Users\dsodo\project\2026\japp" />
     <option name="VM_PARAMETERS" value="--enable-native-access=ALL-UNNAMED" />
