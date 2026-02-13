@@ -341,7 +341,7 @@ public class CharBoxRange {
     }
 
     protected TextRun.CharBox deleteSingleSoftPar(SoftPar softPar) {
-// Split at boundaries first
+        // Split at boundaries first
         splitEndTextRunIfNeeded();
         splitStartTextRunIfNeeded();
 
@@ -366,15 +366,6 @@ public class CharBoxRange {
     }
 
     protected void deleteTailRuns(SoftPar softPar) {
-        TextRun run = start.getTextRun();
-        List<TextRun> toRemove = new ArrayList<>();
-        while (run != softPar.eol) {
-            toRemove.add(run);
-            run = run.next;
-        }
-        for (TextRun r : toRemove) {
-            softPar.textRuns.remove(r);
-        }
     }
 
     protected void deleteTopLevelBlocks() {
@@ -393,41 +384,10 @@ public class CharBoxRange {
     }
 
     protected void deleteHeadRuns(SoftPar softPar) {
-        TextRun endRun = end.getTextRun();
-        TextRun run = softPar.textRuns.first;
-        List<TextRun> toRemove = new ArrayList<>();
-        while (run != endRun) {
-            toRemove.add(run);
-            run = run.next;
-        }
-        toRemove.add(endRun);
-        for (TextRun r : toRemove) {
-            softPar.textRuns.remove(r);
-        }
     }
 
     protected TextRun.CharBox joinSoftPars(SoftPar startSoftPar, SoftPar endSoftPar) {
-        TextRun.CharBox newCaretBox = null;
-        TextRun run = endSoftPar.textRuns.first;
-        while (run != endSoftPar.eol) {
-            TextRun copy = run.copyTo(startSoftPar);
-            startSoftPar.addTextRun(copy);
-            if (newCaretBox == null) {
-                newCaretBox = copy.charBoxes.first;
-            }
-            run = run.next;
-        }
-
-        if (endSoftPar.parent instanceof StructuralBlock parent) {
-            parent.removeChild(endSoftPar, false);
-        }
-
-        if (start.prev != null) {
-            start.prev.next = newCaretBox != null ? newCaretBox : startSoftPar.eol.charBoxes.first;
-            (newCaretBox != null ? newCaretBox : startSoftPar.eol.charBoxes.first).prev = start.prev;
-        }
-
-        return newCaretBox != null ? newCaretBox : startSoftPar.eol.charBoxes.first;
+        return null;
     }
 
     @Override
