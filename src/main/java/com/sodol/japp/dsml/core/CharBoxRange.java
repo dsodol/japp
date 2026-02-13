@@ -341,28 +341,19 @@ public class CharBoxRange {
     }
 
     protected TextRun.CharBox deleteSingleSoftPar(SoftPar softPar) {
-        TextRun startRun = start.getTextRun();
-        TextRun endRun = end.getTextRun();
+// Split at boundaries first
+        splitEndTextRunIfNeeded();
+        splitStartTextRunIfNeeded();
 
-        // Collect runs to remove
-        List<TextRun> toRemove = new ArrayList<>();
-        TextRun run = startRun;
-        while (run != endRun) {
-            toRemove.add(run);
-            run = run.next;
-        }
-        toRemove.add(endRun);
-
-        // Remove them
-        for (TextRun r : toRemove) {
-            softPar.textRuns.remove(r);
+        // Remove runs from start to end
+        TextRun run = start.getTextRun();
+        TextRun stop = end.getTextRun().next;
+        while (run != stop) {
+            run = softPar.textRuns.remove(run);
         }
 
-        // Reconnect CharBox chain
-        if (start.prev != null) {
-            start.prev.next = nextAfterEnd;
-        }
-        nextAfterEnd.prev = start.prev;
+        // Reconnect bounds on adjacent remaining runs
+        stop.reconnectBounds();
 
         return nextAfterEnd;
     }

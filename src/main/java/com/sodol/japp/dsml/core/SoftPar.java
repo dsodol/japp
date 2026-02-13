@@ -513,6 +513,10 @@ public class SoftPar extends BlockWithOwnHeight {
         // Snapshot this SoftPar for undo BEFORE mutation
         getDocument().markContentChanged(this);
 
+        if (document.selectionRange != null && !document.selectionRange.isEmpty()) {
+            document.selectionRange.deleteSelection();
+        }
+
         TextRun inputTextRun = null;
         TextRun.CharBox charBoxToInsertAfter = null;
 
