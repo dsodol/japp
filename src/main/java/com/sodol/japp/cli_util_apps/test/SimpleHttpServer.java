@@ -101,8 +101,8 @@ public class SimpleHttpServer {
                     if (b == '\n' && buffer.size() >= 4) {
                         byte[] data = buffer.toByteArray();
                         int len = data.length;
-                        if (len >= 4 && data[len-4] == '\r' && data[len-3] == '\n'
-                                     && data[len-2] == '\r' && data[len-1] == '\n') {
+                        if (len >= 4 && data[len - 4] == '\r' && data[len - 3] == '\n'
+                                && data[len - 2] == '\r' && data[len - 1] == '\n') {
                             break;
                         }
                     }
