@@ -586,6 +586,7 @@ public class SoftPar extends BlockWithOwnHeight {
         }
 
         boolean shift = (event.stateMask & SWT.SHIFT) != 0;
+        boolean ctrl = (event.stateMask & SWT.CTRL) != 0;
 
         if (!shift) {
             document.clearSelection();
@@ -593,6 +594,18 @@ public class SoftPar extends BlockWithOwnHeight {
 
         if (shift && document.selectionAnchor == null) {
             document.selectionAnchor = caretBox;
+        }
+
+        // Ctrl+Arrow: word jumping
+        if (ctrl && event.keyCode == SWT.ARROW_RIGHT) {
+            handleCtrlArrowRight();
+            if (shift) document.updateSelection();
+            return;
+        }
+        if (ctrl && event.keyCode == SWT.ARROW_LEFT) {
+            handleCtrlArrowLeft();
+            if (shift) document.updateSelection();
+            return;
         }
 
         switch (event.keyCode) {
@@ -631,6 +644,52 @@ public class SoftPar extends BlockWithOwnHeight {
             parent.moveCaretUp(this, -1);
         }
 
+    }
+
+    private void handleCtrlArrowRight() {
+        if (caretBox == null) return;
+
+        UnbreakableSegment word = findWordAt(caretBox);
+        if (word != null) {
+            caretBox = word.lastCharBox;
+        }
+
+        while (caretBox != lastCharBox && caretBox.next != null) {
+            caretBox = caretBox.next;
+            if (findWordAt(caretBox) != null) {
+                return;
+            }
+        }
+
+        if (caretBox == lastCharBox) {
+            parent.moveCaretDown(this, 0);
+        }
+    }
+
+    private void handleCtrlArrowLeft() {
+        if (caretBox == null) return;
+
+        TextRun.CharBox firstBox = textRuns.first.charBoxes.first;
+        if (caretBox == firstBox) {
+            parent.moveCaretUp(this, -1);
+            return;
+        }
+
+        UnbreakableSegment word = findWordAt(caretBox);
+        boolean atWordStart = (word != null && caretBox == word.firstCharBox);
+
+        if (atWordStart || word == null) {
+            caretBox = caretBox.prev;
+        }
+
+        while (caretBox != firstBox && findWordAt(caretBox) == null) {
+            caretBox = caretBox.prev;
+        }
+
+        word = findWordAt(caretBox);
+        if (word != null) {
+            caretBox = word.firstCharBox;
+        }
     }
 
     private void handleArrowDown() {
