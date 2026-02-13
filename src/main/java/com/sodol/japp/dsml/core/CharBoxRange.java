@@ -130,7 +130,17 @@ public class CharBoxRange {
     }
 
     public TextRun.CharBox buildTextRuns(TextRun.CharBox selectionAnchor) {
+
         boolean isSelectionAnchorAtStart = selectionAnchor == start;
+
+        if (textRuns != null) {
+            if (isSelectionAnchorAtStart) {
+                return start;
+            } else {
+                return nextAfterEnd;
+            }
+        }
+
         TextRun.CharBox result = selectionAnchor;
 
         textRuns = new LinkedList<>();
