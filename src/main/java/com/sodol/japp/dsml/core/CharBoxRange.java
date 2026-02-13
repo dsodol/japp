@@ -3,9 +3,7 @@ package com.sodol.japp.dsml.core;
 import com.sodol.japp.dsml.core.cascading_text_style.CTS_Field_Enum;
 import com.sodol.japp.dsml.core.cascading_text_style.CascadingTextStyle;
 
-import java.util.ArrayList;
-import java.util.LinkedList;
-import java.util.List;
+import java.util.*;
 
 public class CharBoxRange {
 
@@ -296,6 +294,24 @@ public class CharBoxRange {
             cts.getFontStyle().setBooleanField(field, apply ? true : null);
             run.setCascadingTextStyle(cts);
         }
+    }
+
+    // returns top-level blocks from the blocks in between, that is,
+    // those whose parents are not in the blocks between
+    public Set<TextBlock> getTopLevelBlocks() {
+        Set<TextBlock> set = new HashSet<>(blocksInBetween);
+        Set<TextBlock> result = new HashSet<>();
+        for (TextBlock block : blocksInBetween) {
+            TextBlock parent = block.parent;
+            if (parent == null) {
+                result.add(block);
+            } else {
+                if (!set.contains(parent)) {
+                    result.add(block);
+                }
+            }
+        }
+        return result;
     }
 
     @Override
