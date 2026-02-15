@@ -995,4 +995,11 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
         return newCaretBox;
     }
 
+    public boolean deleteSelection() {
+        if (selectionRange != null && !selectionRange.isEmpty()) {
+            selectionRange.deleteSelection();
+            return true;
+        }
+        return false;
+    }
 }

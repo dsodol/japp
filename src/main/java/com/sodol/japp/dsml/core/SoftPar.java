@@ -513,9 +513,9 @@ public class SoftPar extends BlockWithOwnHeight {
         // Snapshot this SoftPar for undo BEFORE mutation
         getDocument().markContentChanged(this);
 
-        if (document.selectionRange != null && !document.selectionRange.isEmpty() && document.selectionRange.start.getSoftPar() == this && document.selectionRange.end.getSoftPar() == this) {
-            caretBox = document.selectionRange.deleteSelection();
-            document.selectionRange = null;
+        if (document.deleteSelection()) {
+            document.focusedSoftPar.handleTyping(ch);
+            return;
         }
 
         TextRun inputTextRun = null;
