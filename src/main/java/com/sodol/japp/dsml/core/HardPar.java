@@ -83,28 +83,10 @@ public class HardPar extends StructuralBlock {
                         //document.markContentChanged(softPar);
                         //document.prepareSnapshot(prevSoftPar);
 
-                        TextRun run = softPar.textRuns.first;
+                        document.focusedSoftPar = prevSoftPar;
+                        prevSoftPar.caretBox = document.joinSoftPars(softPar, prevSoftPar);
 
-                        TextRun.CharBox newCaretBox = null;
 
-                        // the last is EOL, no need to copy that
-                        while (run != softPar.textRuns.last) {
-                            TextRun newTextRun = run.copyTo(prevSoftPar);
-                            prevSoftPar.addTextRun(newTextRun);
-                            if (newCaretBox == null) {
-                                newCaretBox = newTextRun.charBoxes.first;
-                            }
-                            run = run.next;
-                        }
-
-                        this.removeChild(softPar, true);
-                        if (newCaretBox != null) {
-                            document.focusedSoftPar = prevSoftPar;
-                            prevSoftPar.caretBox = newCaretBox;
-                        } else {
-                            prevSoftPar.onFocusReceivedFromDown(-1);
-                        }
-                        document.markContentChanged(null);
                     }
 
                     return;

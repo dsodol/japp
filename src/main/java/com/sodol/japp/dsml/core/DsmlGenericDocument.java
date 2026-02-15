@@ -577,7 +577,7 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
         super.render();
 
         drawBlockBorder();
-        
+
         if (caretVisible && focusedSoftPar != null) {
             focusedSoftPar.drawCaret(rc);
         }
@@ -967,5 +967,32 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
         super.pullParentTextStyleForced();
     }
 
+    // joins content of the softPar into prevSoftPar and deletes the softPar
+    public TextRun.CharBox joinSoftPars(SoftPar prevSoftPar, SoftPar softPar) {
+        TextRun run = softPar.textRuns.first;
+
+        TextRun.CharBox newCaretBox = null;
+
+        // the last is EOL, no need to copy that
+        while (run != softPar.textRuns.last) {
+            TextRun newTextRun = run.copyTo(prevSoftPar);
+            prevSoftPar.addTextRun(newTextRun);
+            if (newCaretBox == null) {
+                newCaretBox = newTextRun.charBoxes.first;
+            }
+            run = run.next;
+        }
+
+        StructuralBlock parent = (StructuralBlock) softPar.getParent();
+        parent.removeChild(softPar, true);
+
+        if (newCaretBox == null) {
+            newCaretBox = prevSoftPar.lastCharBox;
+        }
+
+        document.markContentChanged(null);
+
+        return newCaretBox;
+    }
 
 }

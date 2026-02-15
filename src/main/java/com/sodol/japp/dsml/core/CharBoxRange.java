@@ -340,7 +340,13 @@ public class CharBoxRange {
         }
 
         // Cross-SoftPar case
-        return deleteCrossSoftPar();
+        DsmlGenericDocument document = startSoftPar.getDocument();
+        TextRun.CharBox result = deleteCrossSoftPar();
+
+        document.clearSelection();
+        document.focusedSoftPar = startSoftPar;
+        startSoftPar.caretBox = result;
+        return result;
     }
 
     protected TextRun.CharBox deleteSingleSoftPar(SoftPar softPar) {
@@ -362,19 +368,31 @@ public class CharBoxRange {
     }
 
     protected TextRun.CharBox deleteCrossSoftPar() {
+        SoftPar startSoftPar = start.getSoftPar();
+        SoftPar endSoftPar = end.getSoftPar();
+
         deleteTailInStartSoftPar();
         deleteTopLevelBlocks();
         deleteHeadInEndSoftRun();
-        return joinSoftPars();
+        //return startSoftPar.lastCharBox;
+        DsmlGenericDocument document = startSoftPar.getDocument();
+        return document.joinSoftPars(startSoftPar, endSoftPar);
     }
 
     protected void deleteTailInStartSoftPar() {
+
+        // it will update start field if split was done
+        splitStartTextRunIfNeeded();
+
         TextRun run = start.getTextRun();
         SoftPar startSoftPar = start.getSoftPar();
+
         while (run != startSoftPar.eol) {
             run = startSoftPar.textRuns.remove(run);
         }
+
         startSoftPar.eol.reconnectBounds();
+
     }
 
     protected void deleteTopLevelBlocks() {
@@ -399,10 +417,6 @@ public class CharBoxRange {
         while (run != stop) {
             run = end.getSoftPar().textRuns.remove(run);
         }
-    }
-
-    protected TextRun.CharBox joinSoftPars() {
-        return nextAfterEnd;
     }
 
     @Override
