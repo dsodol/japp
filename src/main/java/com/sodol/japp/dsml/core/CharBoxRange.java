@@ -321,7 +321,7 @@ public class CharBoxRange {
 
     /**
      * Deletes all content in the selection and joins remaining content.
-     * Returns the new caret position (at the join point).
+     * Returns the new caret position.
      */
     public TextRun.CharBox deleteSelection() {
         if (isEmpty()) {
@@ -340,7 +340,7 @@ public class CharBoxRange {
         }
 
         // Cross-SoftPar case
-        return deleteCrossSoftPar(startSoftPar, endSoftPar);
+        return deleteCrossSoftPar();
     }
 
     protected TextRun.CharBox deleteSingleSoftPar(SoftPar softPar) {
@@ -361,14 +361,14 @@ public class CharBoxRange {
         return nextAfterEnd;
     }
 
-    protected TextRun.CharBox deleteCrossSoftPar(SoftPar startSoftPar, SoftPar endSoftPar) {
-        deleteTailRuns(startSoftPar);
+    protected TextRun.CharBox deleteCrossSoftPar() {
+        deleteTailInStartSoftPar();
         deleteTopLevelBlocks();
-        deleteHeadRuns(endSoftPar);
-        return joinSoftPars(startSoftPar, endSoftPar);
+        deleteHeadInEndSoftRun();
+        return joinSoftPars();
     }
 
-    protected void deleteTailRuns(SoftPar softPar) {
+    protected void deleteTailInStartSoftPar() {
     }
 
     protected void deleteTopLevelBlocks() {
@@ -386,11 +386,17 @@ public class CharBoxRange {
         }
     }
 
-    protected void deleteHeadRuns(SoftPar softPar) {
+    protected void deleteHeadInEndSoftRun() {
+        splitEndTextRunIfNeeded();
+        TextRun stop = nextAfterEnd.getTextRun();
+        TextRun run = end.getSoftPar().textRuns.first;
+        while (run != stop) {
+            run = end.getSoftPar().textRuns.remove(run);
+        }
     }
 
-    protected TextRun.CharBox joinSoftPars(SoftPar startSoftPar, SoftPar endSoftPar) {
-        return null;
+    protected TextRun.CharBox joinSoftPars() {
+        return nextAfterEnd;
     }
 
     @Override
