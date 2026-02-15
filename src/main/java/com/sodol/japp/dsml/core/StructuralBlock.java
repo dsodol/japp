@@ -692,6 +692,12 @@ public class StructuralBlock extends BlockWithOwnHeight {
     @Override
     public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
 
+        if (event.keyCode == SWT.BS && document.selectionRange != null && !document.selectionRange.isEmpty() && document.focusedSoftPar.caretBox == document.selectionRange.nextAfterEnd) {
+            document.selectionRange.deleteSelection();
+            document.markContentChanged(null);
+            return;
+        }
+
         // join hard pars
         if (event.keyCode == SWT.BS &&
                 ancestorChainItem.beforeLast(2)

@@ -302,6 +302,9 @@ public class CharBoxRange {
         Set<TextBlock> set = new HashSet<>(blocksInBetween);
         Set<TextBlock> result = new HashSet<>();
         for (TextBlock block : blocksInBetween) {
+            if (block == end.getSoftPar()) {
+                continue;
+            }
             TextBlock parent = block.parent;
             if (parent == null) {
                 result.add(block);

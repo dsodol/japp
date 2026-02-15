@@ -3,6 +3,7 @@ package com.sodol.japp.core;
 import java.time.format.DateTimeFormatter;
 
 public class Globals {
+    // note 7080 is seafile port
     // demo mcp default port is 8079
     // redaktor mcp default port is 8081
     public static final String MAYAK_SECRET_DEFAULT = "mayak-secret-change-me";
