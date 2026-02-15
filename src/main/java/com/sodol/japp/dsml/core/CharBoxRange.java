@@ -369,6 +369,12 @@ public class CharBoxRange {
     }
 
     protected void deleteTailInStartSoftPar() {
+        TextRun run = start.getTextRun();
+        SoftPar startSoftPar = start.getSoftPar();
+        while (run != startSoftPar.eol) {
+            run = startSoftPar.textRuns.remove(run);
+        }
+        startSoftPar.eol.reconnectBounds();
     }
 
     protected void deleteTopLevelBlocks() {
