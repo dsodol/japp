@@ -334,14 +334,17 @@ public class CharBoxRange {
         // Snapshot for undo
         startSoftPar.getDocument().markContentChanged(null);
 
+        DsmlGenericDocument document = startSoftPar.getDocument();
+
+        TextRun.CharBox result;
+
         // Single SoftPar case
         if (startSoftPar == endSoftPar) {
-            return deleteSingleSoftPar(startSoftPar);
+            result = deleteSingleSoftPar(startSoftPar);
+        } else {
+            // Cross-SoftPar case
+            result = deleteCrossSoftPar();
         }
-
-        // Cross-SoftPar case
-        DsmlGenericDocument document = startSoftPar.getDocument();
-        TextRun.CharBox result = deleteCrossSoftPar();
 
         document.clearSelection();
         document.focusedSoftPar = startSoftPar;
