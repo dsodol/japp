@@ -26,6 +26,7 @@ import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Map;
 
 /*
@@ -39,6 +40,9 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected final DsmlIdGenerator dsmlIdGenerator = new DsmlIdGenerator();
+
+    protected final Map<String, TextBlock> idToBlockMap = new HashMap<>();
+
     protected final UndoStack undoStack = new UndoStack(this);
     //protected final DS_Canvas dsCanvas;
     //protected final CharGrid charGrid = new CharGrid();
@@ -55,13 +59,8 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
     // selection is empty: when the caret box == selectionAnchor
     // in selection mode == selectionAnchor!=null
     protected TextRun.CharBox selectionAnchor;
-    //protected TextRun.CharBox selectionStart;
-    //protected TextRun.CharBox selectionEnd;
 
     protected CharBoxRange selectionRange;
-
-    private final ArrayList<BlockWithOwnHeight> markedBlocks = new ArrayList<>();
-    private final ArrayList<SoftPar.PhysicalLine> markedLines = new ArrayList<>();
 
     /**
      * Single highlight result — the CharBox under the mouse. Cleared before each processMouseInput traversal.

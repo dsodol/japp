@@ -38,28 +38,9 @@ public class StructuralBlock extends BlockWithOwnHeight {
     }
 
     public BlockWithOwnHeight add(BlockWithOwnHeight child) {
-        return addInternal(child, true);
-    }
-
-    /**
-     * Internal add without undo entry. Used during undo operations.
-     */
-    protected BlockWithOwnHeight addInternal(BlockWithOwnHeight child, boolean createUndo) {
-        DsmlGenericDocument doc = getDocument();
-
-        // Capture caret BEFORE adding (so we can restore to position before add)
-        CaretPosition caret = createUndo ? CaretPosition.capture(doc, this) : null;
-        SelectionState sel = createUndo ? SelectionState.capture(doc, this) : null;
-
         child.indexInParentsChildren = children.size();
         children.add(child);
-
-        if (createUndo) {
-            doc.discardPendingSnapshot();  // Structural op supersedes content changes
-            BlockPath path = BlockPath.of(child);
-            doc.getUndoStack().push(new AddUndoEntry(path, caret, sel));
-            doc.setContentChanged(true);
-        }
+        document.idToBlockMap.put(child.getId(), child);
         return child;
     }
 
@@ -78,6 +59,8 @@ public class StructuralBlock extends BlockWithOwnHeight {
         SelectionState sel = createUndo ? SelectionState.capture(doc, this) : null;
 
         children.add(index, child);
+        document.idToBlockMap.put(child.getId(), child);
+
         if (recalcIndexInParentsChildren) {
             for (int i = index; i < children.size(); i++) {
                 children.get(i).indexInParentsChildren = i;
@@ -121,7 +104,10 @@ public class StructuralBlock extends BlockWithOwnHeight {
 
         doc.clearSelection();
         int removedIndex = child.indexInParentsChildren;
+
         children.remove(child);
+        document.idToBlockMap.remove(child.getId());
+
         if (recalcIndexInParentsChildren) {
             for (int i = removedIndex; i < children.size(); i++) {
                 children.get(i).indexInParentsChildren = i;
