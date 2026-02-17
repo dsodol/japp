@@ -14,7 +14,7 @@ public class UndoEntryWholeDocument extends UndoEntry {
     public UndoEntryWholeDocument(DsmlGenericDocument doc) {
         super(doc);
         docHtml = doc.toHtml();
-        log.info(docHtml);
+        //log.info(docHtml);
     }
 
     @Override
