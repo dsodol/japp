@@ -21,10 +21,7 @@ import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /*
     DSML (DS Markup Language) document - generic base for a family of DSML documents.
@@ -37,6 +34,10 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected final DsmlIdGenerator dsmlIdGenerator = new DsmlIdGenerator();
+
+    // set on any change; separate from "edited" status:
+    // can be a technical change, e.g. borders toggle, or undo, etc.
+    protected boolean recalcNeeded;
 
     protected IFontRef borderTitleFontRef;
 
@@ -55,7 +56,7 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
 
     protected final UndoStack undoStack = new UndoStack();
 
-    protected final List<EditAction> editActionsQueue = new ArrayList<>();
+    protected final ArrayDeque<EditAction> editActionsQueue = new ArrayDeque<>();
 
     /**
      * Single highlight result — the CharBox under the mouse. Cleared before each processMouseInput traversal.
@@ -120,7 +121,7 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
      */
     public void markContentChanged(TextBlock affectedBlock) {
         contentChanged = true;
-
+        recalcNeeded = true;
     }
 
     /**
@@ -407,17 +408,10 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
 
     public RenderContext calcDimensions() {
 
+        recalcNeeded = false;
+
         int availableWidth = drawingSurface.getPhysicalWidth();
         int h = drawingSurface.getPhysicalHeight();
-
-/*
-        rc = new RenderContext();
-        rc.width = w;
-        rc.height = h;
-        rc.y = 0;
-*/
-
-        //rc.charGrid = new CharGrid();
 
         try {
             long start = System.nanoTime();
@@ -430,12 +424,6 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
             if (availableWidth < minWidth) {
                 availableWidth = minWidth;
             }
-
-/*
-            if (rc.width < minWidth) {
-                rc.width = minWidth;
-            }
-*/
 
             start = System.nanoTime();
 
@@ -451,14 +439,12 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
             log.error("Cannot calc dimensions", e);
         }
 
-        contentChanged = false;
         return rc;
     }
 
     @Override
     public boolean renderClientArea() {
         return super.renderClientArea();
-        //drawingSurface.drawRect();
     }
 
     public boolean render() {
@@ -472,76 +458,6 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
         }
 
         return true;
-/*
-        if (rc == null) {
-            return;
-        }
-
-        long start = System.nanoTime();
-        try {
-            rc.x = -drawingSurface.getScrollX();
-
-            // Account for Document's border at top
-            int docBorderHeight = 0;
-            if (showBorder) {
-                docBorderHeight = getBorderLineThickness() + getBorderTitleHeight();
-            }
-
-            // Find first visible block (accounting for document border)
-            int y = docBorderHeight;
-            int startIndex = 0;
-            List<BlockWithOwnHeight> childList = getChildren();
-
-            for (int i = 0; i < childList.size(); i++) {
-                int h = childList.get(i).outerArea.getHeight();
-                if (y + h > drawingSurface.getScrollY()) {
-                    startIndex = i;
-                    break;
-                }
-                y += h;
-            }
-
-            // Create render context
-            //RenderContext rc = new RenderContext();
-            //rc.width = getDocument().getDrawingSurface().getPhysicalWidth();
-            //rc.height = drawingSurface.getPhysicalHeight();
-
-            // Draw Document's border and apply margins
-            if (showBorder) {
-                rc.y = -drawingSurface.getScrollY();
-                drawBlockBorder();
-                rc.pushLeft(getBorderLineThickness() + getLeftBorderMargin());
-                rc.pushRight(getBorderLineThickness() + getRightBorderMargin());
-            }
-
-            // Set y for first visible child
-            rc.y = y - drawingSurface.getScrollY();
-
-            // Render from first visible block, stop when below viewport
-            for (int i = startIndex; i < childList.size(); i++) {
-                childList.get(i).render();
-                if (rc.y > drawingSurface.getPhysicalHeight()) {
-                    break;
-                }
-            }
-
-            if (showBorder) {
-                rc.leftIndent.pop();
-                rc.rightIndent.pop();
-            }
-
-            if (caretVisible) {
-                rc.y = y - drawingSurface.getScrollY();
-                //focusedSoftPar.drawCaret(rc);
-            }
-
-        } catch (Exception e) {
-            log.error("Cannot render", e);
-        } finally {
-            totalRenderNanos += System.nanoTime() - start;
-            renderCount++;
-        }
-*/
     }
 
     public IFontRef getBorderTitleFontRef() {
@@ -597,16 +513,6 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
     }
 
     // ── Selection ──────────────────────────────────────────────────
-
-/*
-    public TextRun.CharBox getSelectionAnchor() {
-        if (selectionStart == null) {
-            return focusedSoftPar.caretBox;
-        }
-        TextRun.CharBox caret = focusedSoftPar.caretBox;
-        return (caret == selectionEnd) ? selectionStart : selectionEnd;
-    }
-*/
 
     public void updateSelection() {
 
@@ -916,18 +822,30 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
         UndoEntryWholeDocument entry = new UndoEntryWholeDocument(this);
         undoStack.push(entry);
 
-        editAction.apply();
+        addEditAction(editAction);
+
+        processEditActionsQueue();
 
     }
 
     public void processEditActionsQueue() {
-        for (EditAction editAction : editActionsQueue) {
-            edit(editAction);
+
+        while (!editActionsQueue.isEmpty()) {
+            EditAction editAction = editActionsQueue.removeFirst();
+            editAction.apply();
         }
-        editActionsQueue.clear();
+
     }
 
     public void addEditAction(EditAction editAction) {
         editActionsQueue.add(editAction);
+    }
+
+    public boolean isRecalcNeeded() {
+        return recalcNeeded;
+    }
+
+    public void setRecalcNeeded(boolean recalcNeeded) {
+        this.recalcNeeded = recalcNeeded;
     }
 }

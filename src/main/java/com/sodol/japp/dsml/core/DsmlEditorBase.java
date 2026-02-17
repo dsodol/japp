@@ -730,7 +730,7 @@ public class DsmlEditorBase extends DS_Canvas {
 
         boolean flag = false;
 
-        if (document.isContentChanged()) {
+        if (document.isContentChanged() || document.isRecalcNeeded()) {
             flag = true;
             calcDimensions();
             redraw();
