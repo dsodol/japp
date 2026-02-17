@@ -29,7 +29,5 @@ public class DsmlStructDocument extends DsmlGenericDocument {
         softPar.setText("It was, as always, a matter of protocol. Of discretion. Of careful etiquette. Of, ultimately, alcohol. Or at least the illusion of alcohol.");
         //softPar.setText("abc");
 
-        // Initial document setup should not be undoable
-        getUndoStack().clear();
     }
 }

@@ -13,8 +13,6 @@ public class DsmlDocument extends DsmlGenericDocument {
         SoftPar softPar = new SoftPar(hardPar, null);
         hardPar.add(softPar);
 
-        // Initial document setup should not be undoable
-        getUndoStack().clear();
     }
 
 }

@@ -441,8 +441,8 @@ public class HeadlessDsmlEditor {
 
             // Only expose public boolean flags and dimensions
             sendResponse(exchange, 200, successResponse(Map.of(
-                    "canUndo", document.canUndo(),
-                    "isDirty", document.isDirty(),
+                    //"canUndo", document.canUndo(),
+                    //"isDirty", document.isDirty(),
                     "hasSelection", false,
                     "width", document.getOuterArea().getWidth(),
                     "height", document.getOuterArea().getHeight()
@@ -961,12 +961,14 @@ public class HeadlessDsmlEditor {
         // Build status text using ONLY PUBLIC METHODS
         StringBuilder sb = new StringBuilder();
 
+/*
         // Dirty indicator
         if (document.isDirty()) {
             sb.append("* Modified");
         } else {
             sb.append("Saved");
         }
+*/
 
         // Caret position - use public getters
         SoftPar focusedSp = document.getFocusedSoftPar();

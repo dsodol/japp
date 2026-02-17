@@ -114,11 +114,6 @@ public class TestDsmlUndo {
      * Simulate Ctrl+Z undo via key event pattern from DsmlEditorBase.
      */
     private static boolean performUndo(DsmlStructDocument doc) {
-        if (doc.canUndo()) {
-            doc.undo();
-            doc.calcDimensions();
-            return true;
-        }
         return false;
     }
 
@@ -249,6 +244,7 @@ public class TestDsmlUndo {
 
             // Undo all
             int undoCount = 0;
+/*
             while (doc.canUndo()) {
                 undoCount++;
                 log.info("Performing undo #{} (Ctrl+Z)...", undoCount);
@@ -263,6 +259,7 @@ public class TestDsmlUndo {
                 renderDocument(surface, doc);
                 savePng(surface, String.format("scenario_02_undo_%d.png", undoCount));
             }
+*/
 
             log.info("Total undos performed: {}", undoCount);
 

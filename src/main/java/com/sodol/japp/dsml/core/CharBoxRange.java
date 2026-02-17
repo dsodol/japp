@@ -147,9 +147,6 @@ public class CharBoxRange {
             return result;
         }
 
-        // Prepare snapshot of the SoftPar being modified
-        start.getSoftPar().getDocument().prepareSnapshot(start.getSoftPar());
-
         // split end run FIRST if needed - update nextAfterEnd
         splitEndTextRunIfNeeded();
 

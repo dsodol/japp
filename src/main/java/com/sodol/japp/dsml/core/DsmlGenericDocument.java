@@ -10,11 +10,6 @@ import com.sodol.japp.ui.IDrawingSurface;
 import com.sodol.japp.ui.IFontRef;
 
 import com.sodol.japp.ui.FontStyle;
-import com.sodol.japp.dsml.core.undo.BlockPath;
-import com.sodol.japp.dsml.core.undo.CaretPosition;
-import com.sodol.japp.dsml.core.undo.ContentUndoEntry;
-import com.sodol.japp.dsml.core.undo.SelectionState;
-import com.sodol.japp.dsml.core.undo.UndoStack;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Event;
 import org.jsoup.nodes.Element;
@@ -40,12 +35,6 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected final DsmlIdGenerator dsmlIdGenerator = new DsmlIdGenerator();
-
-    protected final Map<String, TextBlock> idToBlockMap = new HashMap<>();
-
-    protected final UndoStack undoStack = new UndoStack(this);
-    //protected final DS_Canvas dsCanvas;
-    //protected final CharGrid charGrid = new CharGrid();
 
     protected IFontRef borderTitleFontRef;
 
@@ -116,58 +105,6 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
     // ── Content change tracking ──────────────────────────────────────
 
     private boolean contentChanged = false;
-    private ContentUndoEntry pendingUndoEntry = null;
-
-    /**
-     * Captures a snapshot before a potential mutation. Call at method start.
-     * The snapshot is held pending until commitContentChanged() is called.
-     * If no mutation occurs, the pending snapshot is simply discarded.
-     *
-     * @param affectedBlock the smallest subtree that may be modified
-     */
-    public void prepareSnapshot(TextBlock affectedBlock) {
-        // Skip if affected block is the Document itself (can't undo root-level changes)
-        if (affectedBlock == this) {
-            return;
-        }
-
-        // 1. Build path to affected block
-        BlockPath path = BlockPath.of(affectedBlock);
-
-        // 2. Capture caret position
-        CaretPosition caretPos = CaretPosition.capture(this, affectedBlock);
-
-        // 3. Capture selection state
-        SelectionState selState = SelectionState.capture(this, affectedBlock);
-
-        // 4. Serialize block to HTML
-        StringBuilder sb = new StringBuilder();
-        affectedBlock.toHtml(new ToHtmlContext(sb, 0, 1));
-        String htmlSnapshot = sb.toString();
-
-        // 5. Store as pending (will be pushed by commitContentChanged)
-        pendingUndoEntry = new ContentUndoEntry(path, htmlSnapshot, caretPos, selState);
-    }
-
-    /**
-     * Commits a pending snapshot to the undo stack (if any) and marks content as changed.
-     * Call this after mutation actually occurs.
-     */
-    public void commitContentChanged() {
-        if (pendingUndoEntry != null) {
-            undoStack.push(pendingUndoEntry);
-            pendingUndoEntry = null;
-        }
-        contentChanged = true;
-    }
-
-    /**
-     * Discards any pending snapshot. Called when structural operations
-     * supersede content changes.
-     */
-    public void discardPendingSnapshot() {
-        pendingUndoEntry = null;
-    }
 
     /**
      * Convenience method: prepares snapshot and immediately commits.
@@ -176,13 +113,7 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
      * @param affectedBlock the smallest subtree that will be modified, or null to just set the flag
      */
     public void markContentChanged(TextBlock affectedBlock) {
-        if (affectedBlock == null) {
-            // Just set flag (used by undo to signal change without creating entry)
-            contentChanged = true;
-            return;
-        }
-        prepareSnapshot(affectedBlock);
-        commitContentChanged();
+        contentChanged = true;
     }
 
     /**
@@ -208,45 +139,6 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
     public void clearContentChangedFlag() {
         contentChanged = false;
     }
-
-    // ── Undo ──────────────────────────────────────────────────────────
-
-    /**
-     * Returns true if there are undo entries.
-     */
-    public boolean canUndo() {
-        return undoStack.canUndo();
-    }
-
-    /**
-     * Performs undo, restoring the previous state.
-     */
-    public void undo() {
-        undoStack.undo();
-    }
-
-    /**
-     * Returns the undo stack (for advanced usage).
-     */
-    public UndoStack getUndoStack() {
-        return undoStack;
-    }
-
-    /**
-     * Returns true if the document has unsaved changes.
-     */
-    public boolean isDirty() {
-        return undoStack.isDirty();
-    }
-
-    /**
-     * Marks the current state as saved. Call after successful save.
-     */
-    public void markSaved() {
-        undoStack.markSaved();
-    }
-
-    // ─────────────────────────────────────────────────────────────────
 
     public DsmlGenericDocument(IDrawingSurface drawingSurface) {
         super(null, null);
@@ -430,9 +322,6 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
         boolean ctrl = (event.stateMask & SWT.CTRL) != 0;
 
         if (ctrl && event.keyCode == 'z') {
-            if (canUndo()) {
-                undo();
-            }
             return;
         }
 
@@ -823,7 +712,6 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
         boolean apply = selectionRange.shouldApplyStyle(field);
         selectionRange.applyStyle(field, apply);
 
-        commitContentChanged();  // Commit snapshot prepared by buildTextRuns
         return true;
     }
 
