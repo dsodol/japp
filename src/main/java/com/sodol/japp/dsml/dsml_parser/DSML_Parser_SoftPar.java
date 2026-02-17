@@ -32,7 +32,7 @@ public class DSML_Parser_SoftPar extends DSML_Parser {
                 parseChild(child);
             } else if (node instanceof TextNode textNode) {
                 String text = textNode.getWholeText();
-                if (!text.isEmpty()) {
+                if (!text.trim().isEmpty()) {
                     log.trace("Text node in SoftPar without TextRun wrapper: '{}'", text);
                 }
             }
