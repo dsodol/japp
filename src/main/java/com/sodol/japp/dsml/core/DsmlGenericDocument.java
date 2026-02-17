@@ -319,6 +319,7 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
         boolean ctrl = (event.stateMask & SWT.CTRL) != 0;
 
         if (ctrl && event.keyCode == 'z') {
+            undo();
             return;
         }
 
@@ -891,8 +892,19 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
         int i = 0;
         TextBlock result = this;
         while (i < path.path.size()) {
-            result = ((StructuralBlock) result).getChildren().get(i);
+            result = ((StructuralBlock) result).getChildren().get(path.path.get(i));
+            i++;
         }
         return result;
+    }
+
+    public boolean undo() {
+        if (undoStack.isEmpty()) {
+            return false;
+        }
+        UndoEntry entry = undoStack.pop();
+        entry.restore(this);
+        contentChanged = true;
+        return true;
     }
 }
