@@ -36,7 +36,7 @@ public class HardParPropertiesPanel extends BlockPropertiesPanel {
             HorizontalAlignment newAlign = HorizontalAlignment.values()[alignmentCombo.getSelectionIndex()];
             if (newAlign != hp.getHorizontalAlignment()) {
                 hp.setHorizontalAlignment(newAlign);
-                hp.getDocument().setContentChanged(true);
+                hp.getDocument().markContentChanged(hp);
                 notifyPropertyChanged();
             }
         });

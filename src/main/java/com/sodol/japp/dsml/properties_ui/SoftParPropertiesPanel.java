@@ -36,7 +36,7 @@ public class SoftParPropertiesPanel extends BlockPropertiesPanel {
             HorizontalAlignment newAlign = HorizontalAlignment.values()[alignmentCombo.getSelectionIndex()];
             if (newAlign != sp.getHorizontalAlignment()) {
                 sp.setHorizontalAlignment(newAlign);
-                sp.getDocument().setContentChanged(true);
+                sp.getDocument().markContentChanged(sp);
                 notifyPropertyChanged();
             }
         });

@@ -492,5 +492,10 @@ public class TextBlock {
     public String getDataAttribute(String name) {
         return dataAttributes != null ? dataAttributes.get(name) : null;
     }
-    
+
+    public BlockIndexPath getPath() {
+        AncestorChain ancestorChain = getAncestorChain();
+        BlockIndexPath blockIndexPath = new BlockIndexPath(ancestorChain);
+        return blockIndexPath;
+    }
 }

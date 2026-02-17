@@ -288,6 +288,10 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
             return this == getSoftPar().textRuns.first.charBoxes.first;
         }
 
+        public CharBoxLocation getLocation() {
+            return new CharBoxLocation(getSoftPar().getPath(), getIndexInSoftPar());
+        }
+
     } // CharBox
 
     public class NullCharBox extends CharBox {

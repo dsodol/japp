@@ -36,7 +36,7 @@ public class HeadingPropertiesPanel extends HardParPropertiesPanel {
             int newLevel = levelSpinner.getSelection();
             if (newLevel != h.getLevel()) {
                 h.setLevel(newLevel);
-                h.getDocument().setContentChanged(true);
+                h.getDocument().markContentChanged(h);
                 notifyPropertyChanged();
             }
         });

@@ -51,6 +51,8 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
 
     protected CharBoxRange selectionRange;
 
+    protected final UndoStack undoStack = new UndoStack();
+
     /**
      * Single highlight result — the CharBox under the mouse. Cleared before each processMouseInput traversal.
      */
@@ -114,6 +116,9 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
      */
     public void markContentChanged(TextBlock affectedBlock) {
         contentChanged = true;
+
+        UndoEntryWholeDocument entry = new UndoEntryWholeDocument(this);
+        undoStack.push(entry);
     }
 
     /**
@@ -121,14 +126,6 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
      */
     public boolean isContentChanged() {
         return contentChanged;
-    }
-
-    /**
-     * Sets the contentChanged flag directly. Used by structural operations
-     * that manage their own undo entries.
-     */
-    public void setContentChanged(boolean changed) {
-        this.contentChanged = changed;
     }
 
     /**
@@ -888,5 +885,14 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
             return true;
         }
         return false;
+    }
+
+    public TextBlock getByPath(BlockIndexPath path) {
+        int i = 0;
+        TextBlock result = this;
+        while (i < path.path.size()) {
+            result = ((StructuralBlock) result).getChildren().get(i);
+        }
+        return result;
     }
 }
