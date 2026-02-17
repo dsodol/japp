@@ -397,7 +397,11 @@ public class SoftPar extends BlockWithOwnHeight {
 
         PhysicalLine lastLine = physicalLines.get(physicalLines.size() - 1);
         lastCharBox.physicalLine = lastLine;
-        lastCharBox.indexInSoftPar = indexInSoftPar;
+
+        // if empty, the lastCharBox is processed in the line's complete
+        if (!isEmpty()) {
+            lastCharBox.indexInSoftPar = indexInSoftPar;
+        }
     }
 
     @Override

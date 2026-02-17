@@ -80,8 +80,7 @@ public class HardPar extends StructuralBlock {
                     int i = softPar.indexInParentsChildren;
                     if (i > 0 && children.get(i - 1) instanceof SoftPar prevSoftPar) {
 
-                        //document.markContentChanged(softPar);
-                        //document.prepareSnapshot(prevSoftPar);
+                        document.markContentChanged(null);
 
                         document.focusedSoftPar = prevSoftPar;
                         prevSoftPar.caretBox = document.joinSoftPars(softPar, prevSoftPar);
@@ -99,6 +98,8 @@ public class HardPar extends StructuralBlock {
                 add(newSoftPar);
                 document.focusedSoftPar = newSoftPar;
                 newSoftPar.onFocusReceived();
+
+                document.markContentChanged(null);
                 return;
             }
         }
