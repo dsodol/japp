@@ -3,6 +3,7 @@ package com.sodol.japp.dsml.core;
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.dsml.core.cascading_text_style.CTS_Field_Enum;
 import com.sodol.japp.dsml.core.cascading_text_style.CascadingTextStyle;
+import com.sodol.japp.dsml.core.edit_actions.EditAction;
 import com.sodol.japp.dsml.dsml_md.Blockquote;
 import com.sodol.japp.dsml.dsml_md.BulletedList;
 import com.sodol.japp.dsml.dsml_md.MdHeading;
@@ -22,6 +23,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /*
@@ -52,6 +54,8 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
     protected CharBoxRange selectionRange;
 
     protected final UndoStack undoStack = new UndoStack();
+
+    protected final List<EditAction> editActionsQueue = new ArrayList<>();
 
     /**
      * Single highlight result — the CharBox under the mouse. Cleared before each processMouseInput traversal.
@@ -117,8 +121,6 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
     public void markContentChanged(TextBlock affectedBlock) {
         contentChanged = true;
 
-        UndoEntryWholeDocument entry = new UndoEntryWholeDocument(this);
-        undoStack.push(entry);
     }
 
     /**
@@ -344,6 +346,7 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
 
         if (focusedSoftPar != null) {
             this.handleKeyEvent(focusedSoftPar.getAncestorChain().first, event);
+            processEditActionsQueue();
         }
     }
 
@@ -906,5 +909,25 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
         entry.restore(this);
         contentChanged = true;
         return true;
+    }
+
+    public void edit(EditAction editAction) {
+
+        UndoEntryWholeDocument entry = new UndoEntryWholeDocument(this);
+        undoStack.push(entry);
+
+        editAction.apply();
+
+    }
+
+    public void processEditActionsQueue() {
+        for (EditAction editAction : editActionsQueue) {
+            edit(editAction);
+        }
+        editActionsQueue.clear();
+    }
+
+    public void addEditAction(EditAction editAction) {
+        editActionsQueue.add(editAction);
     }
 }

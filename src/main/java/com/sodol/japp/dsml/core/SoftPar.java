@@ -1,6 +1,7 @@
 package com.sodol.japp.dsml.core;
 
 import com.sodol.infra.windows.GDI32;
+import com.sodol.japp.dsml.core.edit_actions.EA_TypeCharacter;
 import com.sodol.japp.ui.IDrawingSurface;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Event;
@@ -513,7 +514,7 @@ public class SoftPar extends BlockWithOwnHeight {
         return this;
     }
 
-    protected void handleTyping(char ch) {
+    public void handleTyping(char ch) {
         // Snapshot this SoftPar for undo BEFORE mutation
         getDocument().markContentChanged(this);
 
@@ -583,13 +584,15 @@ public class SoftPar extends BlockWithOwnHeight {
 
         // Alt+" -> smart double quote
         if ((event.stateMask & SWT.ALT) != 0 && event.character == '"') {
-            handleTyping(SpecialCharsTyping.getSmartDoubleQuote(this));
+            //handleTyping(SpecialCharsTyping.getSmartDoubleQuote(this));
+            document.addEditAction(new EA_TypeCharacter(document, SpecialCharsTyping.getSmartDoubleQuote(this)));
             return;
         }
 
         if (!isNavigation) {
             if (event.character >= 0x20 && event.character != 0x7F) {
-                handleTyping(event.character);
+                //handleTyping(event.character);
+                document.addEditAction(new EA_TypeCharacter(document, event.character));
             }
             return;
         }
