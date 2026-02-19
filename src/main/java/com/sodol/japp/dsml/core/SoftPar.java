@@ -636,7 +636,7 @@ public class SoftPar extends BlockWithOwnHeight {
         }
     }
 
-    private void handleArrowRight() {
+    public void handleArrowRight() {
         if (caretBox == null) {
             return;
         }
@@ -648,7 +648,7 @@ public class SoftPar extends BlockWithOwnHeight {
         }
     }
 
-    private void handleArrowLeft() {
+    public void handleArrowLeft() {
         if (caretBox == null) {
             return;
         }
@@ -660,7 +660,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
     }
 
-    private void handleCtrlArrowRight() {
+    public void handleCtrlArrowRight() {
         if (caretBox == null) return;
 
         UnbreakableSegment word = findWordAt(caretBox);
@@ -680,7 +680,7 @@ public class SoftPar extends BlockWithOwnHeight {
         }
     }
 
-    private void handleCtrlArrowLeft() {
+    public void handleCtrlArrowLeft() {
         if (caretBox == null) return;
 
         TextRun.CharBox firstBox = textRuns.first.charBoxes.first;
@@ -706,7 +706,7 @@ public class SoftPar extends BlockWithOwnHeight {
         }
     }
 
-    private void handleArrowDown() {
+    public void handleArrowDown() {
 
         int index = caretBox.physicalLine.index;
         if (index < physicalLines.size() - 1) {
@@ -718,7 +718,7 @@ public class SoftPar extends BlockWithOwnHeight {
 
     }
 
-    private void handleArrowUp() {
+    public void handleArrowUp() {
 
         int index = caretBox.physicalLine.index;
         if (index > 0) {
@@ -730,12 +730,12 @@ public class SoftPar extends BlockWithOwnHeight {
 
     }
 
-    private void handleHome() {
+    public void handleHome() {
         if (caretBox == null) return;
         caretBox = caretBox.physicalLine.get(0);
     }
 
-    private void handleEnd() {
+    public void handleEnd() {
         if (caretBox == null) return;
         int index = caretBox.physicalLine.index;
         if (index == physicalLines.size() - 1) {

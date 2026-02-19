@@ -1,6 +1,7 @@
 package com.sodol.japp.dsml.core.edit_actions;
 
 import com.sodol.japp.dsml.core.DsmlGenericDocument;
+import com.sodol.japp.dsml.core.SoftPar;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Event;
 
@@ -14,6 +15,14 @@ public class EA_KeyPress extends EditAction {
 
     @Override
     public void apply(EditContext editContext) {
+
+        SoftPar softPar = document.getFocusedSoftPar();
+
+        if (event.keyCode == SWT.ARROW_LEFT && (event.stateMask & SWT.SHIFT) == 0) {
+            document.clearSelection();
+            softPar.handleArrowLeft();
+            return;
+        }
 
         if (event.keyCode == SWT.BS) {
             EditAction ea = new EA_Backspace(document);
