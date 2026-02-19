@@ -524,6 +524,7 @@ public class SoftPar extends BlockWithOwnHeight {
             return;
         }
 */
+        document.setRecalcNeeded(true);
 
         TextRun inputTextRun = null;
         TextRun.CharBox charBoxToInsertAfter = null;

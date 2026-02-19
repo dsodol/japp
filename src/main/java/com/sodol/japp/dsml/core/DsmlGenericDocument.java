@@ -3,6 +3,7 @@ package com.sodol.japp.dsml.core;
 import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.dsml.core.cascading_text_style.CTS_Field_Enum;
 import com.sodol.japp.dsml.core.cascading_text_style.CascadingTextStyle;
+import com.sodol.japp.dsml.core.edit_actions.EA_KeyPress;
 import com.sodol.japp.dsml.core.edit_actions.EditAction;
 import com.sodol.japp.dsml.core.edit_actions.EditContext;
 import com.sodol.japp.dsml.dsml_md.Blockquote;
@@ -320,6 +321,10 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
     }
 
     public void handleKeyEvent(Event event) {
+
+        edit(new EA_KeyPress(this, event));
+
+        /*
         boolean ctrl = (event.stateMask & SWT.CTRL) != 0;
 
         if (ctrl && event.keyCode == 'z') {
@@ -349,6 +354,7 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
         if (focusedSoftPar != null) {
             this.handleKeyEvent(focusedSoftPar.getAncestorChain().first, event);
         }
+*/
     }
 
     private void handleCtrlHome(Event event) {
