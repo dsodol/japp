@@ -75,16 +75,11 @@ public class UndoEntry {
     }
 
     public void addUndoAction(UndoAction undoAction) {
+        if (undoActions.size() > 0 && undoActions.getLast() instanceof UndoActionWholeDocument) {
+            return;
+        }
         if (undoAction instanceof DefaultUndoAction) {
             undoAction = new UndoActionWholeDocument(document);
-        }
-        if (undoAction instanceof UndoActionWholeDocument) {
-            if (undoActions.size() == 1 && undoActions.getFirst() instanceof UndoActionWholeDocument) {
-                return;
-            } else {
-                undoActions.clear();
-                undoAction = new UndoActionWholeDocument(document);
-            }
         }
         undoActions.add(undoAction);
     }
