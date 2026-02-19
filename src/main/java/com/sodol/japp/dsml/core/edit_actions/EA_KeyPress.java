@@ -22,6 +22,12 @@ public class EA_KeyPress extends EditAction {
         }
 
         if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) == 0) {
+
+            if (document.hasSelection()) {
+                EditAction ea = new EA_DeleteSelection(document);
+                document.addEditAction(ea);
+            }
+
             EditAction ea = new EA_CR(document);
             document.addEditAction(ea);
             return;

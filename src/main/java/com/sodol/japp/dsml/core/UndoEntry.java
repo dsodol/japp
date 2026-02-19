@@ -84,10 +84,5 @@ public class UndoEntry {
         undoActions.add(undoAction);
     }
 
-    public void addDefaultUndoAction() {
-        UndoAction ua = new DefaultUndoAction();
-        addUndoAction(ua);
-    }
-
 
 }

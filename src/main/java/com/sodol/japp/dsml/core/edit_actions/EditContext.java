@@ -17,10 +17,12 @@ public class EditContext {
 
     public void addUndoAction(UndoAction undoAction) {
         undoEntry.addUndoAction(undoAction);
+        document.setRecalcNeeded(true);
     }
 
     public void addDefaultUndoAction() {
-        undoEntry.addDefaultUndoAction();
+        UndoAction ua = new DefaultUndoAction();
+        addUndoAction(ua);
     }
 
     public UndoEntry getUndoEntry() {

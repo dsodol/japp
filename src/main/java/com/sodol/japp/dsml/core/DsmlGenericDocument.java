@@ -847,6 +847,9 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
         while (!editActionsQueue.isEmpty()) {
             EditAction editAction = editActionsQueue.removeFirst();
             editAction.apply(editContext);
+            if (isRecalcNeeded()) {
+                calcDimensions();
+            }
         }
 
     }
