@@ -1,0 +1,21 @@
+package com.sodol.japp.dsml.core.edit_actions;
+
+import com.sodol.japp.dsml.core.DsmlGenericDocument;
+import org.eclipse.swt.widgets.Event;
+
+public class EA_KeyPress extends EditAction {
+    protected Event event;
+
+    public EA_KeyPress(DsmlGenericDocument document, Event event) {
+        super(document);
+        this.event = event;
+    }
+
+    @Override
+    public void apply(EditContext editContext) {
+        if (event.character >= 0x20) {
+            
+            document.addEditAction(new EA_TypingKeyPress(document, event.character));
+        }
+    }
+}

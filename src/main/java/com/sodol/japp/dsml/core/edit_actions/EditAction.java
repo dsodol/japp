@@ -10,7 +10,7 @@ public class EditAction {
         this.document = document;
     }
 
-    public void apply() {
+    public void apply(EditContext editContext) {
 
     }
 }

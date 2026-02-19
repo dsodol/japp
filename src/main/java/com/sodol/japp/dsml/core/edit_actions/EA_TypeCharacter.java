@@ -11,7 +11,8 @@ public class EA_TypeCharacter extends EditAction {
     }
 
     @Override
-    public void apply() {
+    public void apply(EditContext editContext) {
+        editContext.addDefaultUndoAction();
         document.getFocusedSoftPar().handleTyping(ch);
     }
 }

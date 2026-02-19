@@ -4,6 +4,7 @@ import com.sodol.infra.windows.GDI32;
 import com.sodol.japp.dsml.core.cascading_text_style.CTS_Field_Enum;
 import com.sodol.japp.dsml.core.cascading_text_style.CascadingTextStyle;
 import com.sodol.japp.dsml.core.edit_actions.EditAction;
+import com.sodol.japp.dsml.core.edit_actions.EditContext;
 import com.sodol.japp.dsml.dsml_md.Blockquote;
 import com.sodol.japp.dsml.dsml_md.BulletedList;
 import com.sodol.japp.dsml.dsml_md.MdHeading;
@@ -347,7 +348,6 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
 
         if (focusedSoftPar != null) {
             this.handleKeyEvent(focusedSoftPar.getAncestorChain().first, event);
-            processEditActionsQueue();
         }
     }
 
@@ -812,27 +812,30 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
             return false;
         }
         UndoEntry entry = undoStack.pop();
-        entry.restore(this);
+        entry.restore();
         contentChanged = true;
         return true;
     }
 
     public void edit(EditAction editAction) {
 
-        UndoEntryWholeDocument entry = new UndoEntryWholeDocument(this);
-        undoStack.push(entry);
+        EditContext editContext = new EditContext(this);
 
         addEditAction(editAction);
 
-        processEditActionsQueue();
+        processEditActionsQueue(editContext);
+
+        if (editContext.getUndoEntry().getUndoActions().size() > 0) {
+            undoStack.push(editContext.getUndoEntry());
+        }
 
     }
 
-    public void processEditActionsQueue() {
+    public void processEditActionsQueue(EditContext editContext) {
 
         while (!editActionsQueue.isEmpty()) {
             EditAction editAction = editActionsQueue.removeFirst();
-            editAction.apply();
+            editAction.apply(editContext);
         }
 
     }
@@ -847,5 +850,9 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
 
     public void setRecalcNeeded(boolean recalcNeeded) {
         this.recalcNeeded = recalcNeeded;
+    }
+
+    public CharBoxRange getSelectionRange() {
+        return selectionRange;
     }
 }
