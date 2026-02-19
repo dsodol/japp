@@ -322,15 +322,17 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
 
     public void handleKeyEvent(Event event) {
 
-        edit(new EA_KeyPress(this, event));
-
-        /*
         boolean ctrl = (event.stateMask & SWT.CTRL) != 0;
 
         if (ctrl && event.keyCode == 'z') {
             undo();
             return;
         }
+
+        edit(new EA_KeyPress(this, event));
+
+        /*
+
 
         if (ctrl && event.keyCode == 'b') {
             toggleStyleOnSelection(CTS_Field_Enum.BOLD);
@@ -814,12 +816,15 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
     }
 
     public boolean undo() {
+
         if (undoStack.isEmpty()) {
             return false;
         }
+
         UndoEntry entry = undoStack.pop();
         entry.restore();
-        contentChanged = true;
+
+        setRecalcNeeded(true);
         return true;
     }
 
