@@ -86,4 +86,15 @@ public class DoubleLinkedList<T extends DoubleLinkedListItem<T>> {
             return item.getNext();
         }
     }
+
+    public int getSize() {
+        int count = 0;
+        T current = first;
+        while (current != null) {
+            count++;
+            if (current == last) break;
+            current = current.getNext();
+        }
+        return count;
+    }
 }

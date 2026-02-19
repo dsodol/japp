@@ -623,6 +623,7 @@ public class StructuralBlock extends BlockWithOwnHeight {
         return ok;
     }
 
+    // deprecated, see edit actions
     @Override
     public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
 

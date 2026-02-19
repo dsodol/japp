@@ -1,6 +1,7 @@
 package com.sodol.japp.dsml.core.edit_actions;
 
 import com.sodol.japp.dsml.core.DsmlGenericDocument;
+import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Event;
 
 public class EA_KeyPress extends EditAction {
@@ -13,8 +14,14 @@ public class EA_KeyPress extends EditAction {
 
     @Override
     public void apply(EditContext editContext) {
+
+        if (event.keyCode == SWT.BS) {
+            EditAction ea = new EA_Backspace(document);
+            document.addEditAction(ea);
+            return;
+        }
+
         if (event.character >= 0x20) {
-            
             document.addEditAction(new EA_TypingKeyPress(document, event.character));
         }
     }

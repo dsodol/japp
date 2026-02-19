@@ -866,4 +866,8 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
     public CharBoxRange getSelectionRange() {
         return selectionRange;
     }
+
+    public boolean hasSelection() {
+        return selectionRange != null && !selectionRange.isEmpty();
+    }
 }
