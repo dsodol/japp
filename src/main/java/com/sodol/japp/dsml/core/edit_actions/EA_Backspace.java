@@ -54,6 +54,21 @@ public class EA_Backspace extends EditAction {
             }
         } // possibly join hard pars
 
+        // join soft pars
+        if (softPar.getCaretBox().isFirst() && softPar.getParent() instanceof HardPar hardPar) {
+            int i = softPar.getIndexInParentsChildren();
+
+            if (i > 0 && hardPar.getChildren().get(i - 1) instanceof SoftPar prevSoftPar) {
+
+                editContext.addDefaultUndoAction();
+
+                TextRun.CharBox box = document.joinSoftPars(softPar, prevSoftPar);
+                prevSoftPar.setCaretBox(box);
+
+            }
+
+            return;
+        } // possibly join soft pars
         
     }
 }

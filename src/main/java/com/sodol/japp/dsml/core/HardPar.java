@@ -70,6 +70,7 @@ public class HardPar extends StructuralBlock {
 */
     }
 
+    // deprecated, see edit actions
     @Override
     public void handleKeyEvent(AncestorChainItem ancestorChainItem, Event event) {
         if (ancestorChainItem.getNextBlock() instanceof SoftPar softPar && ancestorChainItem.beforeLast()) {
