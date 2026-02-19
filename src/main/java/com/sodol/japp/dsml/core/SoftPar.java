@@ -567,6 +567,7 @@ public class SoftPar extends BlockWithOwnHeight {
         }
     }
 
+    // deprecated, see edit actions
     public void handleKeyEvent(Event event) {
 
         if (event.keyCode == SWT.BS) {
