@@ -516,12 +516,14 @@ public class SoftPar extends BlockWithOwnHeight {
 
     public void handleTyping(char ch) {
         // Snapshot this SoftPar for undo BEFORE mutation
-        getDocument().markContentChanged(this);
+        //getDocument().markContentChanged(this);
 
+/*
         if (document.deleteSelection()) {
             document.focusedSoftPar.handleTyping(ch);
             return;
         }
+*/
 
         TextRun inputTextRun = null;
         TextRun.CharBox charBoxToInsertAfter = null;
@@ -562,7 +564,6 @@ public class SoftPar extends BlockWithOwnHeight {
         } else {
             inputTextRun.insertAfter(charBoxToInsertAfter, ch);
         }
-        // Snapshot already taken at method start
     }
 
     public void handleKeyEvent(Event event) {

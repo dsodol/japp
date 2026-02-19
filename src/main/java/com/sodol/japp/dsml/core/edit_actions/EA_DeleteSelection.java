@@ -6,4 +6,10 @@ public class EA_DeleteSelection extends EditAction {
     public EA_DeleteSelection(DsmlGenericDocument document) {
         super(document);
     }
+
+    @Override
+    public void apply(EditContext editContext) {
+        editContext.addDefaultUndoAction();
+        document.deleteSelection();
+    }
 }
