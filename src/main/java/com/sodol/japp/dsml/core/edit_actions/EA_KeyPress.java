@@ -21,6 +21,18 @@ public class EA_KeyPress extends EditAction {
             return;
         }
 
+        if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) == 0) {
+            EditAction ea = new EA_CR(document);
+            document.addEditAction(ea);
+            return;
+        }
+
+        if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) == 1) {
+            EditAction ea = new EA_CR_Shift(document);
+            document.addEditAction(ea);
+            return;
+        }
+
         if (event.character >= 0x20) {
             document.addEditAction(new EA_TypingKeyPress(document, event.character));
         }
