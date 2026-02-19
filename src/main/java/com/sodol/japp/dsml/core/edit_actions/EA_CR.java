@@ -32,11 +32,32 @@ public class EA_CR extends EditAction {
 
                 HardPar newHardPar = new HardPar(sb, null);
                 sb.insertChildAt(index + 1, newHardPar, true);
+
                 SoftPar newSoftPar = new SoftPar(newHardPar, null);
                 newHardPar.add(newSoftPar);
                 document.setFocusedSoftPar(newSoftPar);
                 newSoftPar.onFocusReceived();
-                return;
+
+                // the caret is at the very end of the hard par, just create a new empty hardpar
+                if (softPar.getIndexInParentsChildren() == hardPar.getChildren().size() - 1 && softPar.getCaretBox() == softPar.getLastCharBox()) {
+                    return;
+                }
+
+                if (softPar.getCaretBox() != softPar.getLastCharBox()) {
+                    softPar.split(softPar.getCaretBox(), newSoftPar);
+                    newSoftPar.onFocusReceived();
+                }
+
+                if (softPar.getIndexInParentsChildren() == hardPar.getChildren().size() - 1) {
+                    int i = hardPar.getChildren().size() - 1;
+                    for (; i > softPar.getIndexInParentsChildren(); i--) {
+                        TextBlock tb = hardPar.getChildren().get(i);
+                        hardPar.getChildren().remove(i);
+                        tb.setParent(newHardPar);
+                        newHardPar.add((BlockWithOwnHeight) tb);
+                    }
+                }
+
             }
         } // possibly add hard par
 

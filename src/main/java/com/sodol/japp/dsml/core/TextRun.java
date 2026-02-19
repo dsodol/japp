@@ -400,6 +400,8 @@ public class TextRun extends TextBlock implements DoubleLinkedListItem<TextRun> 
             copy.text = this.text;
         }
 
+        target.addTextRun(copy);
+
         return copy;
     }
 

@@ -1011,7 +1011,6 @@ public class SoftPar extends BlockWithOwnHeight {
     }
 
     public void split(TextRun.CharBox charBox, SoftPar target) {
-/*
         TextRun sourceRun = charBox.getTextRun();
 
         // Split at eol = nothing to move
@@ -1026,40 +1025,14 @@ public class SoftPar extends BlockWithOwnHeight {
         }
 
         // Collect runs to copy (from firstRunToCopy up to eol, exclusive)
-        ArrayList<TextRun> runsToCopy = new ArrayList<>();
         TextRun run = firstRunToCopy;
         while (run != eol) {
-            runsToCopy.add(run);
-            run = run.getNext();
-        }
-
-        // Copy each run into target
-        for (TextRun source : runsToCopy) {
-            TextRun newRun = new TextRun(target, null);
-
-            TextRun.CharBox box = source.charBoxes.first;
-            while (box != source.charBoxes.last) {
-                newRun.append(box.ch);
-                box = box.next;
-            }
-            newRun.append(box.ch);
-
-            if (source.cascadingTextStyle != CascadingTextStyle.EMPTY) {
-                newRun.setCascadingTextStyle(new CascadingTextStyle(source.cascadingTextStyle));
-            }
-
-            target.addTextRun(newRun);
-        }
-
-        // Remove source runs from this SoftPar
-        for (TextRun source : runsToCopy) {
-            textRuns.remove(source);
+            run.copyTo(target);
+            run = textRuns.remove(run);
         }
 
         // Reconnect CharBox chain in this SoftPar
         eol.reconnectBounds();
-        getDocument().markContentChanged();
-*/
     }
 
     @Override
@@ -1241,5 +1214,9 @@ public class SoftPar extends BlockWithOwnHeight {
             appendStyleProperty(result, "text-align: " + horizontalAlignment.name().toLowerCase() + ";");
         }
         return result;
+    }
+
+    public TextRun.CharBox getLastCharBox() {
+        return lastCharBox;
     }
 }
