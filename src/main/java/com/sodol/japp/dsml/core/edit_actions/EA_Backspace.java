@@ -62,13 +62,13 @@ public class EA_Backspace extends EditAction {
 
                 editContext.addDefaultUndoAction();
 
-                TextRun.CharBox box = document.joinSoftPars(softPar, prevSoftPar);
+                TextRun.CharBox box = document.joinSoftPars(prevSoftPar, softPar);
                 prevSoftPar.setCaretBox(box);
-
+                document.setFocusedSoftPar(prevSoftPar);
             }
 
             return;
         } // possibly join soft pars
-        
+
     }
 }

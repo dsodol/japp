@@ -48,7 +48,7 @@ public class EA_CR extends EditAction {
                     newSoftPar.onFocusReceived();
                 }
 
-                if (softPar.getIndexInParentsChildren() == hardPar.getChildren().size() - 1) {
+                if (softPar.getIndexInParentsChildren() < hardPar.getChildren().size() - 1) {
                     int i = hardPar.getChildren().size() - 1;
                     for (; i > softPar.getIndexInParentsChildren(); i--) {
                         TextBlock tb = hardPar.getChildren().get(i);

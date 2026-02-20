@@ -778,7 +778,6 @@ public class DsmlGenericDocument extends StructuredSemanticBlock {
         // the last is EOL, no need to copy that
         while (run != softPar.textRuns.last) {
             TextRun newTextRun = run.copyTo(prevSoftPar);
-            prevSoftPar.addTextRun(newTextRun);
             if (newCaretBox == null) {
                 newCaretBox = newTextRun.charBoxes.first;
             }
