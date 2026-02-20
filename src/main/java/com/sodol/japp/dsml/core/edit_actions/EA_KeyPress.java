@@ -46,7 +46,7 @@ public class EA_KeyPress extends EditAction {
             return;
         }
 
-        if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) == 1) {
+        if (event.keyCode == SWT.CR && (event.stateMask & SWT.SHIFT) != 0) {
             EditAction ea = new EA_CR_Shift(document);
             document.addEditAction(ea);
             return;
