@@ -74,7 +74,7 @@ public class TOCFrame extends SingletonFrame {
      * @param headings List of headings from MarkdownRenderer
      * @param source The FileViewerFrame that owns the content
      */
-    public void showTOC(List<MarkdownRenderer.Heading> headings, FileViewerFrame source) {
+    public void showTOC(List<MarkdownRenderer.HeadingInfo> headings, FileViewerFrame source) {
         if (tree == null || tree.isDisposed()) return;
 
         this.sourceFrame = source;
@@ -87,7 +87,7 @@ public class TOCFrame extends SingletonFrame {
             return;
         }
 
-        for (MarkdownRenderer.Heading h : headings) {
+        for (MarkdownRenderer.HeadingInfo h : headings) {
             TreeItem item = new TreeItem(tree, SWT.NONE);
             // Indent based on heading level: h1 = no indent, h2 = "  ", h3 = "    ", etc.
             String indent = "  ".repeat(Math.max(0, h.level - 1));

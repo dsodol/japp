@@ -1,11 +1,13 @@
 package com.sodol.japp.renderers;
 
-import org.commonmark.node.*;
-import org.commonmark.parser.Parser;
-import org.commonmark.renderer.html.AttributeProvider;
-import org.commonmark.renderer.html.AttributeProviderContext;
-import org.commonmark.renderer.html.AttributeProviderFactory;
-import org.commonmark.renderer.html.HtmlRenderer;
+import com.vladsch.flexmark.ast.Heading;
+import com.vladsch.flexmark.ext.tables.TablesExtension;
+import com.vladsch.flexmark.html.HtmlRenderer;
+import com.vladsch.flexmark.parser.Parser;
+import com.vladsch.flexmark.util.ast.Node;
+import com.vladsch.flexmark.util.ast.NodeVisitor;
+import com.vladsch.flexmark.util.ast.VisitHandler;
+import com.vladsch.flexmark.util.data.MutableDataSet;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.browser.Browser;
 import org.eclipse.swt.browser.BrowserFunction;
@@ -23,19 +25,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /**
- * Markdown renderer using CommonMark parser and embedded Browser widget.
+ * Markdown renderer using Flexmark parser and embedded Browser widget.
  *
  * Converts markdown to HTML and displays in a browser.
+ * Supports GFM tables via TablesExtension.
  * Reusable in any context - knows nothing about QuickView.
  */
 public class MarkdownRenderer extends Composite {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private final Browser browser;
-    private final List<Heading> headings = new ArrayList<>();
+    private final List<HeadingInfo> headings = new ArrayList<>();
     private HeadingSyncListener headingSyncListener;
     private BrowserFunction syncHeadingFunction;  // Keep reference to prevent GC
 
@@ -188,57 +190,23 @@ public class MarkdownRenderer extends Composite {
     }
 
     /**
-     * Convert markdown to HTML using CommonMark parser.
+     * Convert markdown to HTML using Flexmark parser.
      */
     private String convertToHtml(String markdown) {
-        Parser parser = Parser.builder().build();
+        MutableDataSet options = new MutableDataSet();
+        options.set(Parser.EXTENSIONS, List.of(TablesExtension.create()));
+        options.set(HtmlRenderer.GENERATE_HEADER_ID, true);
+
+        Parser parser = Parser.builder(options).build();
         Node document = parser.parse(markdown);
 
         // Extract headings for TOC support
         extractHeadings(document);
 
-        // Build renderer with AttributeProvider to add IDs to headings
-        HtmlRenderer renderer = HtmlRenderer.builder()
-                .attributeProviderFactory(new HeadingIdAttributeProviderFactory())
-                .build();
+        HtmlRenderer renderer = HtmlRenderer.builder(options).build();
         String body = renderer.render(document);
 
         return String.format(HTML_TEMPLATE, body);
-    }
-
-    /**
-     * Factory for creating HeadingIdAttributeProvider instances.
-     */
-    private static class HeadingIdAttributeProviderFactory implements AttributeProviderFactory {
-        @Override
-        public AttributeProvider create(AttributeProviderContext context) {
-            return new HeadingIdAttributeProvider();
-        }
-    }
-
-    /**
-     * Adds ID attributes to heading elements for TOC navigation.
-     */
-    private static class HeadingIdAttributeProvider implements AttributeProvider {
-        @Override
-        public void setAttributes(Node node, String tagName, Map<String, String> attributes) {
-            if (node instanceof org.commonmark.node.Heading heading) {
-                // Extract text from heading
-                StringBuilder text = new StringBuilder();
-                Node child = heading.getFirstChild();
-                while (child != null) {
-                    if (child instanceof Text) {
-                        text.append(((Text) child).getLiteral());
-                    }
-                    child = child.getNext();
-                }
-                // Generate ID (same logic as extractHeadings)
-                String id = text.toString().toLowerCase()
-                        .replaceAll("[^a-z0-9]+", "-")
-                        .replaceAll("^-|-$", "");
-                attributes.put("id", id);
-            }
-        }
     }
 
     /**
@@ -246,31 +214,24 @@ public class MarkdownRenderer extends Composite {
      */
     private void extractHeadings(Node document) {
         headings.clear();
-        document.accept(new AbstractVisitor() {
-            @Override
-            public void visit(org.commonmark.node.Heading heading) {
-                StringBuilder text = new StringBuilder();
-                Node child = heading.getFirstChild();
-                while (child != null) {
-                    if (child instanceof Text) {
-                        text.append(((Text) child).getLiteral());
-                    }
-                    child = child.getNext();
-                }
-                String headingText = text.toString();
-                String id = headingText.toLowerCase()
-                        .replaceAll("[^a-z0-9]+", "-")
-                        .replaceAll("^-|-$", "");
-                headings.add(new Heading(heading.getLevel(), headingText, id));
-                visitChildren(heading);
-            }
-        });
+        NodeVisitor visitor = new NodeVisitor(
+            new VisitHandler<>(Heading.class, this::visitHeading)
+        );
+        visitor.visit(document);
+    }
+
+    private void visitHeading(Heading heading) {
+        String text = heading.getText().toString();
+        String id = text.toLowerCase()
+                .replaceAll("[^a-z0-9]+", "-")
+                .replaceAll("^-|-$", "");
+        headings.add(new HeadingInfo(heading.getLevel(), text, id));
     }
 
     /**
      * Get list of headings for TOC integration.
      */
-    public List<Heading> getHeadings() {
+    public List<HeadingInfo> getHeadings() {
         return new ArrayList<>(headings);
     }
 
@@ -376,12 +337,12 @@ public class MarkdownRenderer extends Composite {
     /**
      * Heading information for TOC support.
      */
-    public static class Heading {
+    public static class HeadingInfo {
         public final int level;
         public final String text;
         public final String id;
 
-        public Heading(int level, String text, String id) {
+        public HeadingInfo(int level, String text, String id) {
             this.level = level;
             this.text = text;
             this.id = id;
