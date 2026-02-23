@@ -8,6 +8,15 @@ import com.vladsch.flexmark.util.ast.Node;
 import com.vladsch.flexmark.util.ast.NodeVisitor;
 import com.vladsch.flexmark.util.ast.VisitHandler;
 import com.vladsch.flexmark.util.data.MutableDataSet;
+import com.vladsch.flexmark.html.renderer.HeaderIdGenerator;
+import com.vladsch.flexmark.html.AttributeProvider;
+import com.vladsch.flexmark.html.AttributeProviderFactory;
+import com.vladsch.flexmark.html.renderer.AttributablePart;
+import com.vladsch.flexmark.html.renderer.LinkResolverContext;
+import com.vladsch.flexmark.util.html.MutableAttributes;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import java.util.Set;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.browser.Browser;
 import org.eclipse.swt.browser.BrowserFunction;
@@ -195,7 +204,6 @@ public class MarkdownRenderer extends Composite {
     private String convertToHtml(String markdown) {
         MutableDataSet options = new MutableDataSet();
         options.set(Parser.EXTENSIONS, List.of(TablesExtension.create()));
-        options.set(HtmlRenderer.GENERATE_HEADER_ID, true);
 
         Parser parser = Parser.builder(options).build();
         Node document = parser.parse(markdown);
@@ -203,10 +211,39 @@ public class MarkdownRenderer extends Composite {
         // Extract headings for TOC support
         extractHeadings(document);
 
-        HtmlRenderer renderer = HtmlRenderer.builder(options).build();
+        HtmlRenderer renderer = HtmlRenderer.builder(options)
+                .attributeProviderFactory(new HeadingIdAttributeProviderFactory())
+                .build();
         String body = renderer.render(document);
 
         return String.format(HTML_TEMPLATE, body);
+    }
+
+    private static class HeadingIdAttributeProviderFactory implements AttributeProviderFactory {
+        @Override
+        public @Nullable Set<Class<?>> getAfterDependents() { return null; }
+
+        @Override
+        public @Nullable Set<Class<?>> getBeforeDependents() { return null; }
+
+        @Override
+        public boolean affectsGlobalScope() { return false; }
+
+        @Override
+        public @NotNull AttributeProvider apply(@NotNull LinkResolverContext context) {
+            return new HeadingIdAttributeProvider();
+        }
+    }
+
+    private static class HeadingIdAttributeProvider implements AttributeProvider {
+        @Override
+        public void setAttributes(Node node, AttributablePart part, MutableAttributes attributes) {
+            if (node instanceof Heading heading) {
+                String text = heading.getText().toString();
+                String id = HeaderIdGenerator.generateId(text, null, false, true);
+                attributes.replaceValue("id", id);
+            }
+        }
     }
 
     /**
@@ -222,9 +259,7 @@ public class MarkdownRenderer extends Composite {
 
     private void visitHeading(Heading heading) {
         String text = heading.getText().toString();
-        String id = text.toLowerCase()
-                .replaceAll("[^a-z0-9]+", "-")
-                .replaceAll("^-|-$", "");
+        String id = HeaderIdGenerator.generateId(text, null, false, true);
         headings.add(new HeadingInfo(heading.getLevel(), text, id));
     }
 
