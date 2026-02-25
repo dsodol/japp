@@ -1,6 +1,10 @@
 package com.sodol.dscw.mcp.generic;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.slf4j.Logger;
@@ -10,6 +14,8 @@ import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -30,23 +36,120 @@ import java.util.stream.Collectors;
 public class McpOAuthHandler {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = new ObjectMapper()
+        .registerModule(new JavaTimeModule())
+        .setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL)
+        .enable(SerializationFeature.INDENT_OUTPUT)
+        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
     private final McpSettingsCfg settings;
     private final String logName;
+    private final Path filePath;  // null = in-memory mode
 
     // OAuth state
     private final Map<String, AuthCode> authCodes = new ConcurrentHashMap<>();
     private final Map<String, TokenInfo> accessTokens = new ConcurrentHashMap<>();
     private final Map<String, String> refreshTokens = new ConcurrentHashMap<>();
 
-    // Records
-    private record AuthCode(String clientId, String redirectUri, String codeChallenge, Instant expiry) {}
-    private record TokenInfo(String clientId, Instant expiry) {}
+    // Records for JSON serialization
+    public record AuthCode(String clientId, String redirectUri, String codeChallenge, Instant expiry) {}
+    public record TokenInfo(String clientId, Instant expiry) {}
 
+    /**
+     * Create OAuth handler in in-memory mode (no persistence).
+     */
     public McpOAuthHandler(McpSettingsCfg settings, String logName) {
+        this(settings, logName, null, null);
+    }
+
+    /**
+     * Create OAuth handler with optional persistence.
+     *
+     * @param configDirectory Directory for token file, or null for in-memory mode
+     * @param tokenFileName   Filename for tokens (e.g., "mayak_oauth_tokens.json")
+     */
+    public McpOAuthHandler(McpSettingsCfg settings, String logName, Path configDirectory, String tokenFileName) {
         this.settings = settings;
         this.logName = logName;
+        this.filePath = configDirectory != null ? configDirectory.resolve(tokenFileName) : null;
+    }
+
+    /**
+     * Load persisted tokens from file.
+     * Call after construction, before server starts.
+     * No-op in in-memory mode.
+     */
+    public void load() {
+        if (filePath == null || !Files.exists(filePath)) {
+            return;
+        }
+
+        try {
+            String content = Files.readString(filePath);
+            JsonNode root = JSON.readTree(content);
+            Instant now = Instant.now();
+
+            // Load auth codes (skip expired)
+            JsonNode codesNode = root.get("authCodes");
+            if (codesNode != null && codesNode.isObject()) {
+                for (var entry : (Iterable<Map.Entry<String, JsonNode>>) codesNode::fields) {
+                    AuthCode code = JSON.treeToValue(entry.getValue(), AuthCode.class);
+                    if (code.expiry().isAfter(now)) {
+                        authCodes.put(entry.getKey(), code);
+                    }
+                }
+            }
+
+            // Load access tokens (skip expired)
+            JsonNode accessNode = root.get("accessTokens");
+            if (accessNode != null && accessNode.isObject()) {
+                for (var entry : (Iterable<Map.Entry<String, JsonNode>>) accessNode::fields) {
+                    TokenInfo info = JSON.treeToValue(entry.getValue(), TokenInfo.class);
+                    if (info.expiry().isAfter(now)) {
+                        accessTokens.put(entry.getKey(), info);
+                    }
+                }
+            }
+
+            // Load refresh tokens (skip if access token was expired/removed)
+            JsonNode refreshNode = root.get("refreshTokens");
+            if (refreshNode != null && refreshNode.isObject()) {
+                for (var entry : (Iterable<Map.Entry<String, JsonNode>>) refreshNode::fields) {
+                    String accessToken = entry.getValue().asText();
+                    if (accessTokens.containsKey(accessToken)) {
+                        refreshTokens.put(entry.getKey(), accessToken);
+                    }
+                }
+            }
+
+            log.info("Loaded OAuth tokens: {} auth codes, {} access tokens, {} refresh tokens",
+                authCodes.size(), accessTokens.size(), refreshTokens.size());
+
+        } catch (Exception e) {
+            log.error("Failed to load OAuth tokens from {}: {}", filePath, e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Persist tokens to file.
+     * No-op in in-memory mode.
+     */
+    private void persist() {
+        if (filePath == null) return;
+
+        try {
+            Files.createDirectories(filePath.getParent());
+            Map<String, Object> data = Map.of(
+                "authCodes", authCodes,
+                "accessTokens", accessTokens,
+                "refreshTokens", refreshTokens
+            );
+            String content = JSON.writeValueAsString(data);
+            Files.writeString(filePath, content);
+            log.trace("Persisted OAuth tokens to {}", filePath);
+        } catch (IOException e) {
+            log.error("Failed to persist OAuth tokens to {}: {}", filePath, e.getMessage());
+        }
     }
 
     /**
@@ -126,6 +229,7 @@ public class McpOAuthHandler {
 
         String code = generateToken();
         authCodes.put(code, new AuthCode(clientId, redirectUri, codeChallenge, Instant.now().plusSeconds(600)));
+        persist();
         String location = redirectUri + "?code=" + code + (state != null ? "&state=" + state : "");
         ex.getResponseHeaders().add("Location", location);
         ex.sendResponseHeaders(302, -1);
@@ -168,6 +272,7 @@ public class McpOAuthHandler {
             String refreshToken = generateToken();
             accessTokens.put(accessToken, new TokenInfo(authCode.clientId, Instant.now().plusSeconds(3600)));
             refreshTokens.put(refreshToken, accessToken);
+            persist();
             sendJson(ex, 200, Map.of(
                 "access_token", accessToken,
                 "token_type", "Bearer",
@@ -185,6 +290,7 @@ public class McpOAuthHandler {
             String refreshToken = generateToken();
             accessTokens.put(accessToken, new TokenInfo("client", Instant.now().plusSeconds(3600)));
             refreshTokens.put(refreshToken, accessToken);
+            persist();
             sendJson(ex, 200, Map.of(
                 "access_token", accessToken,
                 "token_type", "Bearer",

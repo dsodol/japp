@@ -77,6 +77,8 @@ public class McpServerStandalone<S extends McpSettingsCfg> {
     protected final String serverName;
     protected final String serverVersion;
     protected final String instructions;
+    protected final Path oauthConfigDirectory;      // null = in-memory mode
+    protected final String oauthTokenFileName;
     protected ThreadFactory threadFactory;  // Not final - can be set before start()
 
     // Created in start(), null until then
@@ -100,35 +102,49 @@ public class McpServerStandalone<S extends McpSettingsCfg> {
 
     /**
      * Constructor without ThreadFactory — uses default daemon thread factory.
-     * For standalone/CLI servers.
+     * For standalone/CLI servers. OAuth tokens in-memory only.
      */
     public McpServerStandalone(S settings, String serverName, String serverVersion) {
-        this(settings, serverName, serverVersion, null, defaultThreadFactory(serverName));
+        this(settings, serverName, serverVersion, null, null, null, defaultThreadFactory(serverName));
     }
 
     /**
      * Constructor with instructions but no ThreadFactory — uses default.
-     * For standalone/CLI servers.
+     * For standalone/CLI servers. OAuth tokens in-memory only.
      */
     public McpServerStandalone(S settings, String serverName, String serverVersion,
                                String instructions) {
-        this(settings, serverName, serverVersion, instructions, defaultThreadFactory(serverName));
+        this(settings, serverName, serverVersion, instructions, null, null, defaultThreadFactory(serverName));
     }
 
     /**
      * Constructor with explicit ThreadFactory.
-     * For UI-hosted servers that want DSThread tracking.
+     * For UI-hosted servers that want DSThread tracking. OAuth tokens in-memory only.
      */
     public McpServerStandalone(S settings, String serverName, String serverVersion,
                                String instructions, ThreadFactory threadFactory) {
+        this(settings, serverName, serverVersion, instructions, null, null, threadFactory);
+    }
+
+    /**
+     * Full constructor with OAuth token persistence.
+     *
+     * @param oauthConfigDirectory Directory for OAuth token file, or null for in-memory mode
+     * @param oauthTokenFileName   Filename for OAuth tokens (e.g., "mayak_oauth_tokens.json")
+     */
+    public McpServerStandalone(S settings, String serverName, String serverVersion,
+                               String instructions, Path oauthConfigDirectory, String oauthTokenFileName,
+                               ThreadFactory threadFactory) {
         this.settings = settings;
         this.serverName = serverName;
         this.serverVersion = serverVersion;
         this.instructions = instructions != null ? instructions : serverName + " MCP Server";
+        this.oauthConfigDirectory = oauthConfigDirectory;
+        this.oauthTokenFileName = oauthTokenFileName;
         this.threadFactory = threadFactory;
 
         // Create handlers (HttpServer created in start())
-        this.oauthHandler = new McpOAuthHandler(settings, serverName);
+        this.oauthHandler = new McpOAuthHandler(settings, serverName, oauthConfigDirectory, oauthTokenFileName);
         this.loggingService = new McpHttpLoggingService(serverName);
         this.endpointHandler = new McpEndpointHandler(
             this, serverName, serverVersion, this.instructions,
@@ -346,6 +362,7 @@ public class McpServerStandalone<S extends McpSettingsCfg> {
         pendingEndpoints.clear();
 
         // 4. Register standard endpoints
+        oauthHandler.load();  // Load persisted tokens (no-op if in-memory mode)
         oauthHandler.registerEndpoints(httpServer);
         httpServer.createContext("/_health", this::handleHealth);
         httpServer.createContext("/", this::handleUnknownPath);

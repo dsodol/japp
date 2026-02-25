@@ -46,7 +46,8 @@ public class McpServerProxy extends McpServerStandalone<McpProxySettingsCfg> {
     private final HttpClient httpClient = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(5))
         .build();
-    private final Path workingDirectory;
+    private final Path configDirectory;
+    private final String registrationsFileName;
 
     private ProxyRegistrationStore registrationStore;
     private final Map<String, String> backendHealth = new ConcurrentHashMap<>();
@@ -56,11 +57,17 @@ public class McpServerProxy extends McpServerStandalone<McpProxySettingsCfg> {
     /**
      * Constructor without ThreadFactory — uses default.
      * For standalone/CLI servers.
+     *
+     * @param configDirectory Directory for config files, or null for in-memory mode
+     * @param registrationsFileName Filename for proxy registrations (e.g., "mayak_proxy_registrations.json")
+     * @param oauthTokenFileName Filename for OAuth tokens (e.g., "mayak_oauth_tokens.json")
      */
     public McpServerProxy(McpProxySettingsCfg settings, String serverName, String serverVersion,
-                          String instructions, Path workingDirectory) {
-        super(settings, serverName, serverVersion, instructions);
-        this.workingDirectory = workingDirectory;
+                          String instructions, Path configDirectory,
+                          String registrationsFileName, String oauthTokenFileName) {
+        super(settings, serverName, serverVersion, instructions, configDirectory, oauthTokenFileName, null);
+        this.configDirectory = configDirectory;
+        this.registrationsFileName = registrationsFileName;
         this.proxyLoggingService = new McpHttpLoggingService(serverName);
         initProxy();
     }
@@ -68,12 +75,18 @@ public class McpServerProxy extends McpServerStandalone<McpProxySettingsCfg> {
     /**
      * Constructor with explicit ThreadFactory.
      * For UI-hosted servers that want DSThread tracking.
+     *
+     * @param configDirectory Directory for config files, or null for in-memory mode
+     * @param registrationsFileName Filename for proxy registrations (e.g., "mayak_proxy_registrations.json")
+     * @param oauthTokenFileName Filename for OAuth tokens (e.g., "mayak_oauth_tokens.json")
      */
     public McpServerProxy(McpProxySettingsCfg settings, String serverName, String serverVersion,
-                          String instructions, Path workingDirectory,
+                          String instructions, Path configDirectory,
+                          String registrationsFileName, String oauthTokenFileName,
                           ThreadFactory threadFactory) {
-        super(settings, serverName, serverVersion, instructions, threadFactory);
-        this.workingDirectory = workingDirectory;
+        super(settings, serverName, serverVersion, instructions, configDirectory, oauthTokenFileName, threadFactory);
+        this.configDirectory = configDirectory;
+        this.registrationsFileName = registrationsFileName;
         this.proxyLoggingService = new McpHttpLoggingService(serverName);
         initProxy();
     }
@@ -130,7 +143,7 @@ public class McpServerProxy extends McpServerStandalone<McpProxySettingsCfg> {
     // ======================== Proxy Mode Initialization ========================
 
     private void initProxyMode() {
-        registrationStore = new ProxyRegistrationStore(workingDirectory);
+        registrationStore = new ProxyRegistrationStore(configDirectory, registrationsFileName);
     }
 
     /**

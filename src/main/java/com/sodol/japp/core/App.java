@@ -57,6 +57,8 @@ public interface App {
 
     public Path getWorkingDirectory();
 
+    public Path getConfigDirectory();
+
     public boolean isNoDebugApiFlag();
 
     public DebugApiServer getDebugApiServer();

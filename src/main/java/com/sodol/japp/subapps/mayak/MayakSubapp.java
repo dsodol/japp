@@ -68,7 +68,8 @@ public class MayakSubapp extends Subapp implements DS_SingleRowCfg {
 
         this.loadCfg();
 
-        this.server = new McpServerProxy(mayakProxySettingsCfg, "mayak", "1.0", "", app.getWorkingDirectory());
+        this.server = new McpServerProxy(mayakProxySettingsCfg, "mayak", "1.0", "",
+            app.getConfigDirectory(), "mayak_proxy_registrations.json", "mayak_oauth_tokens.json");
 
         // Create monitor frame (hidden in staging)
         createMonitorFrame();
@@ -153,7 +154,9 @@ public class MayakSubapp extends Subapp implements DS_SingleRowCfg {
                 "Mayak",
                 this.getApp().getBuildNumber(),
                 null,  // No instructions
-                this.getApp().getWorkingDirectory(),
+                this.getApp().getConfigDirectory(),
+                "mayak_proxy_registrations.json",
+                "mayak_oauth_tokens.json",
                 tf
             );
 

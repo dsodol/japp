@@ -35,7 +35,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ProxyRegistrationStore {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
-    private static final String FILENAME = "mcp_proxy_registrations.json";
 
     private static final ObjectMapper JSON = new ObjectMapper()
         .registerModule(new JavaTimeModule())
@@ -90,11 +89,12 @@ public class ProxyRegistrationStore {
     /**
      * Create a registration store.
      *
-     * @param workingDirectory The application's working directory, or null for in-memory mode
+     * @param configDirectory The config directory, or null for in-memory mode
+     * @param registrationsFileName The filename for registrations (e.g., "mayak_proxy_registrations.json")
      */
-    public ProxyRegistrationStore(Path workingDirectory) {
-        this.filePath = workingDirectory != null
-            ? workingDirectory.resolve("data_runtime").resolve(FILENAME)
+    public ProxyRegistrationStore(Path configDirectory, String registrationsFileName) {
+        this.filePath = configDirectory != null
+            ? configDirectory.resolve(registrationsFileName)
             : null;
     }
 

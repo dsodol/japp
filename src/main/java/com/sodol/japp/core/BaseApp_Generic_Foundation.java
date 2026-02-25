@@ -28,6 +28,7 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     protected Path workingDirectory;
+    protected Path configDirectory;
     protected boolean noDebugApiFlag;
     protected AppArgs appArgs;
 
@@ -100,7 +101,11 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
 
         // ------------------ AppCfg
 
-        AppCfgJson.init(getWorkingDirectory().resolve("data_runtime"), this.getClass());
+        String cfgSubdir = this.getClass().getName().replace('.', '_').replace('$', '_') + "__cfg";
+        this.configDirectory = getWorkingDirectory().resolve("data_runtime").resolve(cfgSubdir);
+        log.info("Config directory: {}", configDirectory);
+
+        AppCfgJson.init(configDirectory);
 
         ///////////////////////// Logging levels
 
@@ -133,6 +138,10 @@ public class BaseApp_Generic_Foundation implements DS_Cfg {
 
     public Path getWorkingDirectory() {
         return workingDirectory;
+    }
+
+    public Path getConfigDirectory() {
+        return configDirectory;
     }
 
     public String getAppName() {
