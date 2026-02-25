@@ -66,6 +66,75 @@ static void TrimEnd(char *str) {
     }
 }
 
+/* Verbose mode flag */
+static int verbose = 0;
+
+/* Debug log buffer */
+static char debugLog[16384];
+static int debugLogPos = 0;
+
+static void DebugLog(const char *fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    debugLogPos += vsnprintf(debugLog + debugLogPos,
+                             sizeof(debugLog) - debugLogPos,
+                             fmt, args);
+    va_end(args);
+}
+
+/* Verbose log path (shared between WriteVerboseLog and RedirectOutputToLog) */
+static char verboseLogPath[MAX_PATH];
+
+/* Write debug log to file next to exe */
+static void WriteVerboseLog(void) {
+    char exeDir[MAX_PATH];
+    FILE *f;
+
+    GetExeDirectory(exeDir, MAX_PATH);
+    snprintf(verboseLogPath, MAX_PATH, "%s\\{{EXE_NAME}}_launcher.log", exeDir);
+
+    f = fopen(verboseLogPath, "w");
+    if (f) {
+        fprintf(f, "%s", debugLog);
+        fclose(f);
+    }
+}
+
+/* Redirect stdout/stderr to the verbose log file (append).
+ * Call after WriteVerboseLog so JVM output goes into the same file. */
+static void RedirectOutputToLog(void) {
+    SECURITY_ATTRIBUTES sa = { sizeof(SECURITY_ATTRIBUTES), NULL, TRUE };
+    HANDLE hFile = CreateFileA(verboseLogPath,
+        GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+        OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (hFile == INVALID_HANDLE_VALUE) return;
+
+    /* Seek to end (append) */
+    SetFilePointer(hFile, 0, NULL, FILE_END);
+
+    SetStdHandle(STD_OUTPUT_HANDLE, hFile);
+    SetStdHandle(STD_ERROR_HANDLE, hFile);
+}
+
+/* Check for --verbose flag and remove it from argv */
+static int CheckAndRemoveVerboseFlag(int *argc, char **argv) {
+    int i, j;
+    int found = 0;
+
+    for (i = 1; i < *argc; i++) {
+        if (strcmp(argv[i], "--verbose") == 0) {
+            found = 1;
+            for (j = i; j < *argc - 1; j++) {
+                argv[j] = argv[j + 1];
+            }
+            (*argc)--;
+            argv[*argc] = NULL;
+            i--;
+        }
+    }
+    return found;
+}
+
 /* Read INI config file (new key=value format with backward compat) */
 static int ReadIniConfig(IniConfig *config) {
     char iniPath[MAX_PATH];
@@ -86,8 +155,14 @@ static int ReadIniConfig(IniConfig *config) {
         strcat(iniPath, ".ini");
     }
 
+    DebugLog("INI file: %s\n", iniPath);
+
     f = fopen(iniPath, "r");
-    if (!f) return 0;
+    if (!f) {
+        DebugLog("  NOT FOUND\n\n");
+        return 0;
+    }
+    DebugLog("  Found, reading...\n");
 
     while (fgets(line, sizeof(line), f)) {
         char *eq;
@@ -128,6 +203,8 @@ static int ReadIniConfig(IniConfig *config) {
     }
 
     fclose(f);
+    DebugLog("  jdk  = %s\n", config->jdkPath[0] ? config->jdkPath : "(empty)");
+    DebugLog("  args = %s\n\n", config->args[0] ? config->args : "(empty)");
     return 1;
 }
 
@@ -297,19 +374,6 @@ static void EnableConsole(void) {
     freopen("CONIN$", "r", stdin);
 }
 
-/* Debug log buffer */
-static char debugLog[16384];
-static int debugLogPos = 0;
-
-static void DebugLog(const char *fmt, ...) {
-    va_list args;
-    va_start(args, fmt);
-    debugLogPos += vsnprintf(debugLog + debugLogPos,
-                             sizeof(debugLog) - debugLogPos,
-                             fmt, args);
-    va_end(args);
-}
-
 /* Write detailed error to file and show message box */
 static void ShowJliError(void) {
     char errorFile[MAX_PATH];
@@ -461,10 +525,14 @@ int main(int argc, char **argv) {
 
     SetAppId();
 
-    /* Check for --no-ini flag first (on original command line) */
+    /* Check for --no-ini and --verbose flags first (on original command line) */
     skipIni = CheckAndRemoveNoIniFlag(&argc, argv);
+    verbose = CheckAndRemoveVerboseFlag(&argc, argv);
     cmdArgc = argc;
     cmdArgv = argv;
+
+    DebugLog("{{APP_TITLE}} launcher\n");
+    DebugLog("========================================\n\n");
 
     /* Initialize config */
     iniConfig.jdkPath[0] = '\0';
@@ -495,33 +563,58 @@ int main(int argc, char **argv) {
     }
 #endif
 
+    /* Log final argv */
+    {
+        int i;
+        DebugLog("Final argv (%d args):\n", argc);
+        for (i = 0; i < argc; i++) {
+            DebugLog("  [%d] %s\n", i, argv[i]);
+        }
+        DebugLog("\n");
+    }
+
     /* Load JLI - pass JDK path from INI (may be empty) */
     jli = LoadJLI(iniConfig.jdkPath);
     if (!jli) {
         ShowJliError();
+        if (verbose) WriteVerboseLog();
         return 1;
     }
 
     JLI_Launch = (JLI_Launch_t)GetProcAddress(jli, "JLI_Launch");
     if (!JLI_Launch) {
+        DebugLog("FAILED: JLI_Launch not found in jli.dll\n");
         MessageBoxA(NULL,
             "Failed to find JLI_Launch in jli.dll\n\n"
             "The jli.dll file may be corrupted or from an incompatible JDK version.",
             "{{APP_TITLE}}", MB_OK | MB_ICONERROR);
+        if (verbose) WriteVerboseLog();
         return 1;
     }
 
-    return JLI_Launch(
-        argc, argv,
-        0, NULL,
-        0, NULL,
-        "",
-        "",
-        "{{EXE_NAME}}",
-        "{{EXE_NAME}}",
-        0,
-        1,
-        isJavaw,
-        0
-    );
+    DebugLog("Calling JLI_Launch (isJavaw=%d)...\n", isJavaw);
+    if (verbose) {
+        WriteVerboseLog();
+        RedirectOutputToLog();
+    }
+
+    {
+        int result = JLI_Launch(
+            argc, argv,
+            0, NULL,
+            0, NULL,
+            "",
+            "",
+            "{{EXE_NAME}}",
+            "{{EXE_NAME}}",
+            0,
+            1,
+            isJavaw,
+            0
+        );
+
+        DebugLog("JLI_Launch returned: %d\n", result);
+        if (verbose) WriteVerboseLog();
+        return result;
+    }
 }
