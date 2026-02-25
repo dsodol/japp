@@ -188,8 +188,14 @@ public class McpServerStandalone<S extends McpSettingsCfg> {
             String path = n.isEmpty() ? "/mcp" : "/" + n + "/mcp";
             String ctxLogName = n.isEmpty() ? serverName : serverName + ":" + n;
             McpContext ctx = new McpContext(n, path, ctxLogName);
-            // HTTP endpoint registered in start(), not here
             log.debug("[{}] Created MCP context '{}' at path {}", serverName, name, path);
+
+            // If server already running, register HTTP endpoint immediately
+            if (running && httpServer != null) {
+                httpServer.createContext(path, ex -> endpointHandler.handleMcpRequest(ctx, ex));
+                log.debug("[{}] Registered HTTP endpoint for context '{}' at {}", serverName, name, path);
+            }
+
             return ctx;
         });
     }
