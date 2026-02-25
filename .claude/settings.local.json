@@ -17,7 +17,8 @@
       "WebFetch(domain:www.tabnine.com)",
       "WebFetch(domain:www.markdownguide.org)",
       "WebFetch(domain:coderanch.com)",
-      "WebFetch(domain:conemu.github.io)"
+      "WebFetch(domain:conemu.github.io)",
+      "WebFetch(domain:eclipse.dev)"
     ]
   }
 }

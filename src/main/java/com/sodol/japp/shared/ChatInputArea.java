@@ -9,7 +9,6 @@ import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.graphics.ImageData;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
-import org.eclipse.swt.custom.StyledText;
 import org.eclipse.swt.widgets.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,7 +25,7 @@ public class ChatInputArea extends Composite {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     // UI components
-    protected StyledText inputText;
+    protected Text inputText;
     protected Button sendButton;
     protected Button historyButton;
     protected Button blurbButton;
@@ -64,8 +63,8 @@ public class ChatInputArea extends Composite {
         layout.marginHeight = 5;
         setLayout(layout);
 
-        // Text input with word wrap and vertical scrollbar (StyledText for better font rendering)
-        inputText = new StyledText(this, SWT.BORDER | SWT.MULTI | SWT.WRAP | SWT.V_SCROLL);
+        // Text input with word wrap and vertical scrollbar
+        inputText = new Text(this, SWT.BORDER | SWT.MULTI | SWT.WRAP | SWT.V_SCROLL);
         inputText.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         // Apply editor font from app settings
@@ -302,7 +301,7 @@ public class ChatInputArea extends Composite {
     }
 
     public void insertAtCaret(String text) {
-        int caretPos = inputText.getCaretOffset();
+        int caretPos = inputText.getCaretPosition();
         String current = inputText.getText();
         String newText = current.substring(0, caretPos) + text + current.substring(caretPos);
         inputText.setText(newText);
@@ -310,7 +309,7 @@ public class ChatInputArea extends Composite {
         inputText.setFocus();
     }
 
-    public StyledText getInputText() {
+    public Text getInputText() {
         return inputText;
     }
 
