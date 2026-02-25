@@ -350,8 +350,11 @@ public class FileViewerFrame extends ContentFrame implements DS_SingleRowCfg {
                 findStatus.setText("");
                 return;
             }
-            boolean found = mr.find(text, false, false);
-            findStatus.setText(found ? "" : "Not found");
+            mr.find(text, false, false, found -> {
+                if (!findStatus.isDisposed()) {
+                    findStatus.setText(found ? "" : "Not found");
+                }
+            });
         }
     }
 
@@ -362,8 +365,11 @@ public class FileViewerFrame extends ContentFrame implements DS_SingleRowCfg {
                 findStatus.setText("");
                 return;
             }
-            boolean found = mr.find(text, false, true);
-            findStatus.setText(found ? "" : "Not found");
+            mr.find(text, false, true, found -> {
+                if (!findStatus.isDisposed()) {
+                    findStatus.setText(found ? "" : "Not found");
+                }
+            });
         }
     }
 
@@ -712,21 +718,28 @@ public class FileViewerFrame extends ContentFrame implements DS_SingleRowCfg {
     private void onFileChanged() {
         log.info("File changed, reloading: {}", filePath.getFileName());
 
-        // Save scroll position before reload
-        int savedScroll = 0;
-        if (currentRenderer instanceof TextRenderer tr && !tr.isDisposed()) {
-            savedScroll = tr.getScrollPosition();
-        } else if (currentRenderer instanceof HtmlRenderer hr && !hr.isDisposed()) {
-            savedScroll = hr.getScrollPosition();
-        } else if (currentRenderer instanceof MarkdownRenderer mr && !mr.isDisposed()) {
-            savedScroll = mr.getScrollPosition();
+        // Save scroll position before reload (async for MarkdownRenderer)
+        if (currentRenderer instanceof MarkdownRenderer mr && !mr.isDisposed()) {
+            mr.getScrollPosition(savedScroll -> reloadWithScroll(savedScroll));
+        } else {
+            int savedScroll = 0;
+            if (currentRenderer instanceof TextRenderer tr && !tr.isDisposed()) {
+                savedScroll = tr.getScrollPosition();
+            } else if (currentRenderer instanceof HtmlRenderer hr && !hr.isDisposed()) {
+                savedScroll = hr.getScrollPosition();
+            }
+            reloadWithScroll(savedScroll);
         }
+    }
 
+    /**
+     * Performs the actual reload and restores scroll position.
+     */
+    private void reloadWithScroll(int scrollToRestore) {
         disposeCurrentRenderer();
         renderFile();
 
         // Restore scroll position after reload
-        final int scrollToRestore = savedScroll;
         Display.getCurrent().asyncExec(() -> {
             if (currentRenderer instanceof TextRenderer tr && !tr.isDisposed()) {
                 int maxLine = Math.max(0, tr.getLineCount() - 1);

@@ -1,5 +1,6 @@
 package com.sodol.japp.renderers;
 
+import com.sodol.japp.webview2.DS_WebView2;
 import com.vladsch.flexmark.ast.Heading;
 import com.vladsch.flexmark.ext.tables.TablesExtension;
 import com.vladsch.flexmark.html.HtmlRenderer;
@@ -17,11 +18,9 @@ import com.vladsch.flexmark.util.html.MutableAttributes;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import java.util.Set;
+import java.util.function.Consumer;
+
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.browser.Browser;
-import org.eclipse.swt.browser.BrowserFunction;
-import org.eclipse.swt.browser.ProgressAdapter;
-import org.eclipse.swt.browser.ProgressEvent;
 import org.eclipse.swt.layout.FillLayout;
 import org.eclipse.swt.widgets.Composite;
 import org.slf4j.Logger;
@@ -36,19 +35,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Markdown renderer using Flexmark parser and embedded Browser widget.
+ * Markdown renderer using Flexmark parser and DS_WebView2.
  *
- * Converts markdown to HTML and displays in a browser.
+ * Converts markdown to HTML and displays using WebView2.
  * Supports GFM tables via TablesExtension.
- * Reusable in any context - knows nothing about QuickView.
+ * Reusable in any context - knows nothing about FileViewer.
  */
 public class MarkdownRenderer extends Composite {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    private final Browser browser;
+    private final DS_WebView2 webView;
     private final List<HeadingInfo> headings = new ArrayList<>();
     private HeadingSyncListener headingSyncListener;
-    private BrowserFunction syncHeadingFunction;  // Keep reference to prevent GC
+    private String currentHtml;  // Store for refresh
 
     private static final String HTML_TEMPLATE = """
         <!DOCTYPE html>
@@ -128,48 +127,72 @@ public class MarkdownRenderer extends Composite {
         super(parent, SWT.NONE);
         setLayout(new FillLayout());
 
-        browser = new Browser(this, SWT.NONE);
+        webView = new DS_WebView2(this, SWT.NONE);
 
-        // Register BrowserFunction for Ctrl+Click heading sync
-        syncHeadingFunction = new BrowserFunction(browser, "syncHeading") {
-            @Override
-            public Object function(Object[] arguments) {
-                log.debug("syncHeading called with {} args", arguments.length);
-                if (arguments.length > 0 && arguments[0] instanceof String headingId) {
+        // Allow Ctrl+C (copy) and Ctrl+A (select all)
+        webView.setAcceleratorKeyFilter((vk, ctrl, shift, alt) -> {
+            if (ctrl && !alt) {
+                return vk == 'C' || vk == 'A';
+            }
+            return false;
+        });
+
+        // Register message listener for Ctrl+Click heading sync
+        webView.addMessageListener(this::onWebMessage);
+
+        // Parse markdown synchronously - headings available immediately
+        try {
+            String markdown = Files.readString(file, StandardCharsets.UTF_8);
+            currentHtml = convertToHtml(markdown);
+        } catch (IOException e) {
+            currentHtml = "<html><body><p>Error reading file: " + e.getMessage() + "</p></body></html>";
+            log.error("Failed to read markdown file: {}", file, e);
+        }
+
+        // Display when WebView2 is ready
+        webView.onReady(() -> {
+            webView.navigateToString(currentHtml, this::onNavigationComplete);
+            log.trace("MarkdownRenderer displayed: {}", file.getFileName());
+        });
+    }
+
+    /**
+     * Called when navigation completes - inject the Ctrl+Click handler.
+     */
+    private void onNavigationComplete() {
+        injectCtrlClickHandler();
+    }
+
+    /**
+     * Handle messages from JavaScript (postMessage).
+     */
+    private void onWebMessage(String message) {
+        // Message format: {"type":"syncHeading","id":"heading-id"}
+        if (message == null) return;
+
+        // Simple JSON parsing - avoid dependency on Jackson here
+        if (message.contains("\"type\":\"syncHeading\"")) {
+            int idStart = message.indexOf("\"id\":\"");
+            if (idStart >= 0) {
+                idStart += 6;
+                int idEnd = message.indexOf("\"", idStart);
+                if (idEnd > idStart) {
+                    String headingId = message.substring(idStart, idEnd);
                     log.debug("syncHeading headingId: {}", headingId);
                     if (headingSyncListener != null) {
                         getDisplay().asyncExec(() -> headingSyncListener.onHeadingSync(headingId));
                     }
                 }
-                return null;
             }
-        };
-
-        // Inject click handler after page loads
-        browser.addProgressListener(new ProgressAdapter() {
-            @Override
-            public void completed(ProgressEvent event) {
-                injectCtrlClickHandler();
-            }
-        });
-
-        try {
-            String markdown = Files.readString(file, StandardCharsets.UTF_8);
-            String html = convertToHtml(markdown);
-            browser.setText(html);
-            log.trace("MarkdownRenderer created for: {}", file.getFileName());
-        } catch (IOException e) {
-            browser.setText("<html><body><p>Error reading file: " + e.getMessage() + "</p></body></html>");
-            log.error("Failed to read markdown file: {}", file, e);
         }
     }
 
     /**
      * Inject JavaScript to handle Ctrl+Click for TOC sync.
-     * Based on legacy ds_md_viewer implementation.
+     * Uses chrome.webview.postMessage for Java callback.
      */
     private void injectCtrlClickHandler() {
-        if (browser.isDisposed()) return;
+        if (webView.isDisposed()) return;
         String js = """
             document.body.onclick = function(e) {
                 if (e.ctrlKey) {
@@ -187,15 +210,15 @@ public class MarkdownRenderer extends Composite {
                         }
                     }
                     if (nearestHeading && nearestHeading.id) {
-                        syncHeading(nearestHeading.id);
+                        chrome.webview.postMessage(JSON.stringify({type:'syncHeading', id:nearestHeading.id}));
                     }
                     e.preventDefault();
                     return false;
                 }
             };
             """;
-        log.trace("Injected Ctrl+Click handler");
-        browser.execute(js);
+        log.trace("Injecting Ctrl+Click handler");
+        webView.executeScript(js, null);
     }
 
     /**
@@ -274,85 +297,103 @@ public class MarkdownRenderer extends Composite {
      * Scroll to a heading by ID.
      */
     public void scrollToHeading(String id) {
-        if (browser.isDisposed()) return;
-        browser.execute("document.getElementById('" + id + "')?.scrollIntoView()");
+        if (webView.isDisposed()) return;
+        webView.executeScript("document.getElementById('" + id + "')?.scrollIntoView()", null);
     }
 
     /**
-     * Find and select text in the document.
+     * Find and select text in the document (async).
      * Uses window.find() JavaScript API.
      *
      * @param text Text to search for
      * @param caseSensitive Whether search is case-sensitive
      * @param backwards Search backwards from current position
-     * @return true if text was found
+     * @param onResult Callback with true if text was found
      */
-    public boolean find(String text, boolean caseSensitive, boolean backwards) {
-        if (browser.isDisposed() || text == null || text.isEmpty()) return false;
+    public void find(String text, boolean caseSensitive, boolean backwards, Consumer<Boolean> onResult) {
+        if (webView.isDisposed() || text == null || text.isEmpty()) {
+            if (onResult != null) onResult.accept(false);
+            return;
+        }
         String escaped = text.replace("\\", "\\\\").replace("'", "\\'");
         String cs = caseSensitive ? "true" : "false";
         String bw = backwards ? "true" : "false";
-        Object result = browser.evaluate(
-            "return window.find('" + escaped + "', " + cs + ", " + bw + ");"
+        webView.executeScript(
+            "window.find('" + escaped + "', " + cs + ", " + bw + ")",
+            result -> {
+                boolean found = "true".equals(result);
+                if (onResult != null) onResult.accept(found);
+            }
         );
-        return Boolean.TRUE.equals(result);
     }
 
     /**
      * Clear any text selection in the document.
      */
     public void clearSelection() {
-        if (browser.isDisposed()) return;
-        browser.execute("window.getSelection().removeAllRanges();");
+        if (webView.isDisposed()) return;
+        webView.executeScript("window.getSelection().removeAllRanges()", null);
     }
 
     /**
      * Navigate back in browser history.
      */
     public void back() {
-        if (browser.isDisposed()) return;
-        browser.back();
+        if (webView.isDisposed()) return;
+        webView.executeScript("history.back()", null);
     }
 
     /**
-     * Check if back navigation is available.
+     * Check if back navigation is available (async).
+     * @param onResult Callback with true if back is available
      */
-    public boolean canGoBack() {
-        return !browser.isDisposed() && browser.isBackEnabled();
+    public void canGoBack(Consumer<Boolean> onResult) {
+        if (webView.isDisposed()) {
+            if (onResult != null) onResult.accept(false);
+            return;
+        }
+        webView.executeScript("history.length > 1", result -> {
+            boolean canGo = "true".equals(result);
+            if (onResult != null) onResult.accept(canGo);
+        });
     }
 
     /**
      * Refresh the content.
      */
     public void refresh() {
-        if (browser.isDisposed()) return;
-        browser.refresh();
+        if (webView.isDisposed() || currentHtml == null) return;
+        webView.navigateToString(currentHtml, this::onNavigationComplete);
     }
 
     /**
-     * Get current vertical scroll position (pixels from top).
+     * Get current vertical scroll position (async).
+     * @param onResult Callback with scroll position in pixels from top
      */
-    public int getScrollPosition() {
-        if (browser.isDisposed()) return 0;
-        Object result = browser.evaluate("return window.scrollY;");
-        return result instanceof Number ? ((Number) result).intValue() : 0;
+    public void getScrollPosition(Consumer<Integer> onResult) {
+        if (webView.isDisposed()) {
+            if (onResult != null) onResult.accept(0);
+            return;
+        }
+        webView.executeScript("window.scrollY", result -> {
+            int scrollY = 0;
+            if (result != null) {
+                try {
+                    scrollY = (int) Double.parseDouble(result);
+                } catch (NumberFormatException e) {
+                    log.trace("Failed to parse scrollY: {}", result);
+                }
+            }
+            if (onResult != null) onResult.accept(scrollY);
+        });
     }
 
     /**
      * Set vertical scroll position (pixels from top).
-     * Waits for page to finish loading before scrolling.
      */
     public void setScrollPosition(int scrollY) {
-        if (browser.isDisposed()) return;
-        browser.addProgressListener(new ProgressAdapter() {
-            @Override
-            public void completed(ProgressEvent event) {
-                browser.removeProgressListener(this);
-                if (!browser.isDisposed()) {
-                    browser.execute("window.scrollTo(0, " + scrollY + ");");
-                }
-            }
-        });
+        if (webView.isDisposed()) return;
+        webView.executeScript("window.scrollTo(0, " + scrollY + ")", null);
     }
 
     /**
