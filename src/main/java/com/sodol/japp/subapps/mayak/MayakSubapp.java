@@ -68,7 +68,7 @@ public class MayakSubapp extends Subapp implements DS_SingleRowCfg {
 
         this.loadCfg();
 
-        this.server = new McpServerProxy(mayakProxySettingsCfg, "mayak", "1.0", "",
+        this.server = new McpServerProxy(mayakProxySettingsCfg, "Mayak", app.getBuildNumber(), null,
             app.getConfigDirectory(), "mayak_proxy_registrations.json", "mayak_oauth_tokens.json");
 
         // Create monitor frame (hidden in staging)
@@ -144,21 +144,10 @@ public class MayakSubapp extends Subapp implements DS_SingleRowCfg {
         }
 
         try {
-
-            // Create thread factory for DSThread tracking
+            // Set thread factory before start (server was created in initSubapp)
             AtomicInteger counter = new AtomicInteger(1);
             ThreadFactory tf = r -> new DSThread(this, r, "Mayak-" + counter.getAndIncrement());
-
-            server = new McpServerProxy(
-                mayakProxySettingsCfg,
-                "Mayak",
-                this.getApp().getBuildNumber(),
-                null,  // No instructions
-                this.getApp().getConfigDirectory(),
-                "mayak_proxy_registrations.json",
-                "mayak_oauth_tokens.json",
-                tf
-            );
+            server.setThreadFactory(tf);
 
             server.start();
 
