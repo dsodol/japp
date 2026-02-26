@@ -25,9 +25,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * Virtual path format: /&lt;alias&gt;/&lt;relative_path&gt;
  * Example: "/docs/reports/2024.txt" where "docs" maps to "C:\Users\data\documents"
  *
- * Security: Uses Path.toRealPath() to resolve symlinks and normalize paths,
- * then startsWith() to verify the result stays within the root directory.
- * This prevents traversal attacks like "/docs/../../../etc/passwd".
+ * Security: Uses Path.toRealPath(NOFOLLOW_LINKS) to normalize paths without
+ * resolving junctions or symlinks, then startsWith() to verify the result
+ * stays within the root directory. This prevents traversal attacks like
+ * "/docs/../../../etc/passwd". Windows junctions are treated as regular directories.
  *
  * Thread-safe: Roots can be added/removed at runtime (UI configuration).
  *
@@ -62,7 +63,7 @@ public class SandboxRegistryVirtual implements SandboxRegistry {
             throw new IllegalArgumentException("Path is not a directory: " + realPath);
         }
         try {
-            Path canonicalPath = realPath.toRealPath();
+            Path canonicalPath = toRealPathLenient(realPath);
             roots.put(alias, canonicalPath);
             log.info("Added sandbox root: /{} -> {}", alias, canonicalPath);
         } catch (IOException e) {

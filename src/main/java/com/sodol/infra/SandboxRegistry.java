@@ -1,6 +1,7 @@
 package com.sodol.infra;
 
 import java.io.IOException;
+import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Map;
@@ -17,7 +18,9 @@ public interface SandboxRegistry {
 
     /**
      * Resolve path to its canonical form, whether or not the file exists.
-     * Uses toRealPath() which normalizes the path and resolves symlinks.
+     * Uses toRealPath(NOFOLLOW_LINKS) which normalizes the path without
+     * resolving junctions or symlinks. Windows junctions are treated as
+     * regular directories.
      * If the file doesn't exist, extracts the resolved path from the exception.
      *
      * @param path Path to resolve
@@ -26,7 +29,7 @@ public interface SandboxRegistry {
      */
     default Path toRealPathLenient(Path path) throws IOException {
         try {
-            return path.toRealPath();
+            return path.toRealPath(LinkOption.NOFOLLOW_LINKS);
         } catch (NoSuchFileException e) {
             return Path.of(e.getFile());
         }

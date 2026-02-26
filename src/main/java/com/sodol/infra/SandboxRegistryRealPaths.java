@@ -27,8 +27,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * - All resolved paths validated against registered roots
  * - Thread-safe: roots can be modified at runtime
  *
- * Security: Uses Path.toRealPath() to resolve symlinks and normalize paths,
- * then startsWith() to verify the result stays within a registered root.
+ * Security: Uses Path.toRealPath(NOFOLLOW_LINKS) to normalize paths without
+ * resolving junctions or symlinks, then startsWith() to verify the result
+ * stays within a registered root. Windows junctions are treated as regular directories.
  *
  * Usage:
  * <pre>
@@ -65,7 +66,7 @@ public class SandboxRegistryRealPaths implements SandboxRegistry {
                 throw new IllegalArgumentException("Not a directory: " + rootStr);
             }
             try {
-                Path canonical = root.toRealPath();
+                Path canonical = toRealPathLenient(root);
                 this.roots.put(canonical.toString(), canonical);
             } catch (IOException e) {
                 throw new IllegalArgumentException("Cannot resolve: " + rootStr, e);
@@ -78,7 +79,7 @@ public class SandboxRegistryRealPaths implements SandboxRegistry {
                 throw new IllegalArgumentException("Not a directory: " + currentDirectory);
             }
             try {
-                Path canonical = cwd.toRealPath();
+                Path canonical = toRealPathLenient(cwd);
                 if (!isUnderAnyRoot(canonical)) {
                     throw new IllegalArgumentException("currentDirectory not under any root: " + currentDirectory);
                 }
@@ -107,7 +108,7 @@ public class SandboxRegistryRealPaths implements SandboxRegistry {
             throw new IllegalArgumentException("Path is not a directory: " + realPath);
         }
         try {
-            Path canonicalPath = realPath.toRealPath();
+            Path canonicalPath = toRealPathLenient(realPath);
             roots.put(name, canonicalPath);
             log.info("Added sandbox root: {} -> {}", name, canonicalPath);
         } catch (IOException e) {
@@ -196,7 +197,7 @@ public class SandboxRegistryRealPaths implements SandboxRegistry {
             throw new IllegalArgumentException("Not a directory: " + dir);
         }
         try {
-            Path canonicalDir = dir.toRealPath();
+            Path canonicalDir = toRealPathLenient(dir);
             // Validate it's under a root
             if (!isUnderAnyRoot(canonicalDir)) {
                 throw new IllegalArgumentException("Directory not under any registered root: " + dir);
