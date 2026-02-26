@@ -143,7 +143,7 @@ public class ForwardingTool extends McpTool {
             return ToolResult.error("I am on coffee break. Come later.");
         } catch (java.net.http.HttpTimeoutException e) {
             log.trace("Backend {} timeout: {}", uri, e.getMessage());
-            return ToolResult.error("Backend is taking too long. Try again later.");
+            return ToolResult.error("I am on coffee break. Come later.");
         } catch (Exception e) {
             log.trace("Error forwarding to {}: {}", uri, e.getMessage(), e);
             return ToolResult.error("I am on coffee break. Come later. (" + e.getMessage() + ")");
