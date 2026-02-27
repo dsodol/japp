@@ -589,48 +589,63 @@ public class FileViewerFrame extends ContentFrame implements DS_SingleRowCfg {
     }
 
     private void showHtmlContent() {
-        HtmlRenderer hr = new HtmlRenderer(this, filePath);
-        hr.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-        currentRenderer = hr;
-        layout(true);
-        log.trace("Showing HTML: {}", filePath.getFileName());
+        try {
+            HtmlRenderer hr = new HtmlRenderer(this, filePath);
+            hr.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+            currentRenderer = hr;
+            layout(true);
+            log.trace("Showing HTML: {}", filePath.getFileName());
+        } catch (Exception e) {
+            log.error("Failed to show HTML: {}", filePath.getFileName(), e);
+            showError("Cannot display file: " + e.getMessage());
+        }
     }
 
     private void showMarkdownContent() {
-        MarkdownRenderer mr = new MarkdownRenderer(this, filePath);
-        mr.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        try {
+            MarkdownRenderer mr = new MarkdownRenderer(this, filePath);
+            mr.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        // Set up Ctrl+Click sync to TOC
-        mr.setHeadingSyncListener(headingId -> {
-            TOCFrame tocFrame = this.getApp().getdefaultSubapp().getTocFrame();
-            tocFrame.selectHeading(headingId);
-        });
+            // Set up Ctrl+Click sync to TOC
+            mr.setHeadingSyncListener(headingId -> {
+                TOCFrame tocFrame = this.getApp().getdefaultSubapp().getTocFrame();
+                tocFrame.selectHeading(headingId);
+            });
 
-        currentRenderer = mr;
-        layout(true);
-        log.trace("Showing Markdown: {}", filePath.getFileName());
+            currentRenderer = mr;
+            layout(true);
+            log.trace("Showing Markdown: {}", filePath.getFileName());
+        } catch (Exception e) {
+            log.error("Failed to show markdown: {}", filePath.getFileName(), e);
+            showError("Cannot display file: " + e.getMessage());
+        }
     }
 
     private void showImageContent() {
-        ImageRenderer ir = new ImageRenderer(this, filePath);
-        ir.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-        currentRenderer = ir;
+        try {
+            ImageRenderer ir = new ImageRenderer(this, filePath);
+            ir.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+            currentRenderer = ir;
 
-        // Restore zoom level
-        String zoomMode = settings.getImageZoomMode();
-        if ("FIT".equals(zoomMode)) {
-            ir.fitToWindow();
-        } else {
-            try {
-                int zoom = Integer.parseInt(zoomMode);
-                ir.setZoom(zoom);
-            } catch (NumberFormatException e) {
-                ir.fitToWindow();  // Default to fit
+            // Restore zoom level
+            String zoomMode = settings.getImageZoomMode();
+            if ("FIT".equals(zoomMode)) {
+                ir.fitToWindow();
+            } else {
+                try {
+                    int zoom = Integer.parseInt(zoomMode);
+                    ir.setZoom(zoom);
+                } catch (NumberFormatException e) {
+                    ir.fitToWindow();  // Default to fit
+                }
             }
-        }
 
-        layout(true);
-        log.trace("Showing image: {}", filePath.getFileName());
+            layout(true);
+            log.trace("Showing image: {}", filePath.getFileName());
+        } catch (Exception e) {
+            log.error("Failed to show image: {}", filePath.getFileName(), e);
+            showError("Cannot display file: " + e.getMessage());
+        }
     }
 
     private void showError(String message) {
@@ -716,6 +731,7 @@ public class FileViewerFrame extends ContentFrame implements DS_SingleRowCfg {
      * Called when file change is detected by FileChangeWatcher.
      */
     private void onFileChanged() {
+        if (isDisposed()) return;
         log.info("File changed, reloading: {}", filePath.getFileName());
 
         // Save scroll position before reload (async for MarkdownRenderer)
@@ -736,20 +752,35 @@ public class FileViewerFrame extends ContentFrame implements DS_SingleRowCfg {
      * Performs the actual reload and restores scroll position.
      */
     private void reloadWithScroll(int scrollToRestore) {
+        if (isDisposed()) {
+            log.debug("reloadWithScroll: frame disposed, skipping reload");
+            return;
+        }
+
         disposeCurrentRenderer();
-        renderFile();
+
+        try {
+            renderFile();
+        } catch (Exception e) {
+            log.error("reloadWithScroll: renderFile failed for {}", filePath.getFileName(), e);
+            showError("Reload failed: " + e.getMessage());
+        }
 
         // Restore scroll position after reload
-        Display.getCurrent().asyncExec(() -> {
-            if (currentRenderer instanceof TextRenderer tr && !tr.isDisposed()) {
-                int maxLine = Math.max(0, tr.getLineCount() - 1);
-                tr.setScrollPosition(Math.min(scrollToRestore, maxLine));
-            } else if (currentRenderer instanceof HtmlRenderer hr && !hr.isDisposed()) {
-                hr.setScrollPosition(scrollToRestore);
-            } else if (currentRenderer instanceof MarkdownRenderer mr && !mr.isDisposed()) {
-                mr.setScrollPosition(scrollToRestore);
-            }
-        });
+        Display display = Display.getCurrent();
+        if (display != null && !display.isDisposed()) {
+            display.asyncExec(() -> {
+                if (isDisposed()) return;
+                if (currentRenderer instanceof TextRenderer tr && !tr.isDisposed()) {
+                    int maxLine = Math.max(0, tr.getLineCount() - 1);
+                    tr.setScrollPosition(Math.min(scrollToRestore, maxLine));
+                } else if (currentRenderer instanceof HtmlRenderer hr && !hr.isDisposed()) {
+                    hr.setScrollPosition(scrollToRestore);
+                } else if (currentRenderer instanceof MarkdownRenderer mr && !mr.isDisposed()) {
+                    mr.setScrollPosition(scrollToRestore);
+                }
+            });
+        }
 
         if (statusHeader != null && !statusHeader.isDisposed()) {
             statusHeader.updateTimestamp(filePath);

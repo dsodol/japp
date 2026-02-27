@@ -147,10 +147,14 @@ public class MarkdownRenderer extends Composite {
         } catch (IOException e) {
             currentHtml = "<html><body><p>Error reading file: " + e.getMessage() + "</p></body></html>";
             log.error("Failed to read markdown file: {}", file, e);
+        } catch (Exception e) {
+            currentHtml = "<html><body><p>Error rendering markdown: " + e.getMessage() + "</p></body></html>";
+            log.error("Failed to render markdown: {}", file, e);
         }
 
         // Display when WebView2 is ready
         webView.onReady(() -> {
+            if (isDisposed() || webView.isDisposed()) return;
             webView.navigateToString(currentHtml, this::onNavigationComplete);
             log.trace("MarkdownRenderer displayed: {}", file.getFileName());
         });
@@ -168,7 +172,7 @@ public class MarkdownRenderer extends Composite {
      */
     private void onWebMessage(String message) {
         // Message format: {"type":"syncHeading","id":"heading-id"}
-        if (message == null) return;
+        if (message == null || isDisposed()) return;
 
         // Simple JSON parsing - avoid dependency on Jackson here
         if (message.contains("\"type\":\"syncHeading\"")) {
