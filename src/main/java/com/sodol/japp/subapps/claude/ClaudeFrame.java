@@ -15,8 +15,8 @@ import com.sodol.japp.shared.BlurbDialog;
 import com.sodol.japp.shared.BlurbStore;
 import com.sodol.japp.subapps.default_subapp.snippets.SnippetsFrame;
 import com.sodol.japp.core.swt.DS_SashForm;
+import com.sodol.japp.webview2.DS_WebView2;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.browser.Browser;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.widgets.Button;
@@ -31,6 +31,7 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Claude content frame with embedded browser for claude.ai,
@@ -50,9 +51,10 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
     private int displayNumber;
     private PanelName defaultPanel = PanelName.CENTER_LEFT;
     private DS_SashForm sashForm;
-    private Browser browser;
+    private DS_WebView2 webView;
     private ClaudeChatInputArea chatInputArea;
     private boolean isActive = false;
+    private String currentUrl = "";
     private final List<HistoryDialog.HistoryEntry> history = new ArrayList<>();
 
     // Input backup
@@ -113,40 +115,38 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
         // Add to history
         history.add(new HistoryDialog.HistoryEntry(message));
 
-        // Inject into Claude.ai's input and submit
-        boolean success = injectMessage(message);
-        if (success) {
-            chatInputArea.clearAndFocus();
-            log.debug("Message sent successfully");
-            // Start polling for processing state
-            startProcessingStatePolling();
-        } else {
-            log.warn("Failed to inject message into Claude.ai");
-        }
+        // Inject into Claude.ai's input and submit (async)
+        injectMessage(message, success -> {
+            if (isDisposed()) return;
+            if (success) {
+                chatInputArea.clearAndFocus();
+                log.debug("Message sent successfully");
+                startProcessingStatePolling();
+            } else {
+                log.warn("Failed to inject message into Claude.ai");
+            }
+        });
     }
 
     /**
      * Stop Claude.ai's response generation.
      */
     private void stopResponse() {
-        if (browser == null || browser.isDisposed()) {
+        if (webView == null || webView.isDisposed()) {
             return;
         }
 
         String script =
-            "return (function() {" +
+            "(function() {" +
             "  var btn = document.querySelector('button[aria-label=\"Stop response\"]');" +
             "  if (btn) { btn.click(); return 'stopped'; }" +
             "  return 'not found';" +
             "})()";
 
-        try {
-            Object result = browser.evaluate(script);
+        webView.executeScript(script, result -> {
             log.debug("Stop response: {}", result);
-            chatInputArea.setProcessingState(false);
-        } catch (Exception e) {
-            log.warn("Failed to stop response: {}", e.getMessage());
-        }
+            if (!isDisposed()) chatInputArea.setProcessingState(false);
+        });
     }
 
     /**
@@ -154,16 +154,17 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
      * Only polls when frame is visible and active.
      */
     private void startProcessingStatePolling() {
-        if (browser == null || browser.isDisposed()) {
+        if (webView == null || webView.isDisposed()) {
             return;
         }
 
         // Check immediately and then poll every 500ms
-        browser.getDisplay().timerExec(100, this::pollProcessingState);
+        getDisplay().timerExec(100, this::pollProcessingState);
     }
 
     private void pollProcessingState() {
-        if (browser == null || browser.isDisposed() || chatInputArea == null || chatInputArea.isDisposed()) {
+        if (isDisposed() || webView == null || webView.isDisposed()
+                || chatInputArea == null || chatInputArea.isDisposed()) {
             return;
         }
 
@@ -171,13 +172,13 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
         if (!isVisible() || !isActive) {
             // Frame not active - if we were processing, keep polling but less frequently
             if (chatInputArea.isProcessing()) {
-                browser.getDisplay().timerExec(2000, this::pollProcessingState);
+                getDisplay().timerExec(2000, this::pollProcessingState);
             }
             return;
         }
 
         String script =
-            "return (function() {" +
+            "(function() {" +
             "  var stopBtn = document.querySelector('button[aria-label=\"Stop response\"]') ||" +
             "                document.querySelector('button[aria-label=\"Stop\"]') ||" +
             "                document.querySelector('button[aria-label=\"Cancel\"]');" +
@@ -190,9 +191,10 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
             "  return false;" +
             "})()";
 
-        try {
-            Object result = browser.evaluate(script);
-            boolean isProcessing = Boolean.TRUE.equals(result);
+        webView.executeScript(script, result -> {
+            if (isDisposed() || chatInputArea == null || chatInputArea.isDisposed()) return;
+
+            boolean isProcessing = "true".equals(result);
 
             if (isProcessing != chatInputArea.isProcessing()) {
                 chatInputArea.setProcessingState(isProcessing);
@@ -201,62 +203,65 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
 
             // Continue polling if still processing
             if (isProcessing) {
-                browser.getDisplay().timerExec(500, this::pollProcessingState);
+                getDisplay().timerExec(500, this::pollProcessingState);
             }
-        } catch (Exception e) {
-            log.trace("Polling error: {}", e.getMessage());
-        }
+        });
     }
 
     /**
      * Inject message into Claude.ai's ProseMirror editor and submit.
+     * Async - calls onResult with true if text was injected and send was triggered.
      */
-    private boolean injectMessage(String message) {
-        try {
-            // Escape message for JavaScript string
-            String escapedMessage = message
-                .replace("\\", "\\\\")
-                .replace("'", "\\'")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r");
-
-            // Focus editor and insert text via execCommand
-            String insertScript =
-                "return (function() {" +
-                "  var editor = document.querySelector('div.tiptap.ProseMirror');" +
-                "  if (!editor) {" +
-                "    editor = document.querySelector('[contenteditable=\"true\"]');" +
-                "  }" +
-                "  if (!editor) {" +
-                "    return 'no editor';" +
-                "  }" +
-                "  editor.focus();" +
-                "  var result = document.execCommand('insertText', false, '" + escapedMessage + "');" +
-                "  return result ? 'ok' : 'execCommand failed';" +
-                "})()";
-
-            Object result = browser.evaluate(insertScript);
-            if (!"ok".equals(result)) {
-                log.warn("Failed to insert text: {}", result);
-                return false;
-            }
-
-            // Small delay then click send button
-            browser.getDisplay().timerExec(50, this::clickSendButton);
-
-            return true;
-        } catch (Exception e) {
-            log.error("Failed to inject message: {}", e.getMessage());
-            return false;
+    private void injectMessage(String message, Consumer<Boolean> onResult) {
+        if (webView == null || webView.isDisposed()) {
+            onResult.accept(false);
+            return;
         }
+
+        // Escape message for JavaScript string
+        String escapedMessage = message
+            .replace("\\", "\\\\")
+            .replace("'", "\\'")
+            .replace("\n", "\\n")
+            .replace("\r", "\\r");
+
+        // Focus editor and insert text via execCommand
+        String insertScript =
+            "(function() {" +
+            "  var editor = document.querySelector('div.tiptap.ProseMirror');" +
+            "  if (!editor) {" +
+            "    editor = document.querySelector('[contenteditable=\"true\"]');" +
+            "  }" +
+            "  if (!editor) {" +
+            "    return 'no editor';" +
+            "  }" +
+            "  editor.focus();" +
+            "  var result = document.execCommand('insertText', false, '" + escapedMessage + "');" +
+            "  return result ? 'ok' : 'execCommand failed';" +
+            "})()";
+
+        webView.executeScript(insertScript, result -> {
+            if (isDisposed()) return;
+            // WebView2 returns JSON strings with embedded quotes: "\"ok\""
+            if ("\"ok\"".equals(result)) {
+                // Small delay then click send button
+                getDisplay().timerExec(50, this::clickSendButton);
+                onResult.accept(true);
+            } else {
+                log.warn("Failed to insert text: {}", result);
+                onResult.accept(false);
+            }
+        });
     }
 
     /**
      * Click Claude's send button.
      */
     private void clickSendButton() {
+        if (webView == null || webView.isDisposed()) return;
+
         String clickScript =
-            "return (function() {" +
+            "(function() {" +
             "  try {" +
             "    var btn = document.querySelector('button[aria-label=\"Send message\"]');" +
             "    if (btn && !btn.disabled) {" +
@@ -269,16 +274,13 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
             "  }" +
             "})()";
 
-        try {
-            Object result = browser.evaluate(clickScript);
-            if ("clicked".equals(result)) {
+        webView.executeScript(clickScript, result -> {
+            if ("\"clicked\"".equals(result)) {
                 log.debug("Send button clicked");
             } else {
                 log.debug("Send button state: {}", result);
             }
-        } catch (Exception e) {
-            log.error("Failed to click send button: {}", e.getMessage());
-        }
+        });
     }
 
     /**
@@ -331,15 +333,15 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
      * Excavate messages from the current Claude.ai conversation.
      */
     private void excavateMessages() {
-        if (browser == null || browser.isDisposed()) {
-            log.warn("Browser not available for message excavation");
+        if (webView == null || webView.isDisposed()) {
+            log.warn("WebView not available for message excavation");
             return;
         }
 
         log.info("Excavating messages from conversation");
 
         String extractScript =
-            "return (function(){" +
+            "(function(){" +
             "  var msg = document.querySelector('[data-testid=\"user-message\"]');" +
             "  if (!msg) return JSON.stringify({error:'no messages'});" +
             "  var p = msg;" +
@@ -373,53 +375,56 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
             "  return JSON.stringify(result);" +
             "})()";
 
-        try {
-            Object result = browser.evaluate(extractScript);
-            if (result == null) {
-                log.warn("Extraction script returned null");
+        webView.executeScript(extractScript, result -> {
+            if (isDisposed() || result == null) {
+                if (result == null) log.warn("Extraction script returned null");
                 return;
             }
 
-            String jsonResult = result.toString();
-            log.debug("Extraction result: {} chars", jsonResult.length());
+            try {
+                // WebView2 returns JSON-encoded string: the JS JSON.stringify result
+                // is itself a string, so WebView2 wraps it in quotes. We need to unwrap.
+                String jsonResult = unquoteJson(result);
+                log.debug("Extraction result: {} chars", jsonResult.length());
 
-            // Parse JSON using Jackson
-            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-            com.fasterxml.jackson.databind.JsonNode root = mapper.readTree(jsonResult);
+                // Parse JSON using Jackson
+                com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                com.fasterxml.jackson.databind.JsonNode root = mapper.readTree(jsonResult);
 
-            // Check for error
-            if (root.has("error")) {
-                log.warn("Extraction error: {}", root.get("error").asText());
-                return;
-            }
-
-            // Parse messages
-            List<ExcavatedMessagesDialog.MessageEntry> messages = new ArrayList<>();
-            if (root.isArray()) {
-                for (com.fasterxml.jackson.databind.JsonNode node : root) {
-                    String role = node.get("role").asText();
-                    String text = node.get("text").asText();
-                    messages.add(new ExcavatedMessagesDialog.MessageEntry(role, text));
+                // Check for error
+                if (root.has("error")) {
+                    log.warn("Extraction error: {}", root.get("error").asText());
+                    return;
                 }
+
+                // Parse messages
+                List<ExcavatedMessagesDialog.MessageEntry> messages = new ArrayList<>();
+                if (root.isArray()) {
+                    for (com.fasterxml.jackson.databind.JsonNode node : root) {
+                        String role = node.get("role").asText();
+                        String text = node.get("text").asText();
+                        messages.add(new ExcavatedMessagesDialog.MessageEntry(role, text));
+                    }
+                }
+
+                log.info("Excavated {} messages", messages.size());
+
+                // Show dialog
+                ExcavatedMessagesDialog dialog = new ExcavatedMessagesDialog(sashForm.getShell(), messages, getApp());
+                dialog.open();
+
+            } catch (Exception e) {
+                log.error("Failed to excavate messages: {}", e.getMessage());
             }
-
-            log.info("Excavated {} messages", messages.size());
-
-            // Show dialog
-            ExcavatedMessagesDialog dialog = new ExcavatedMessagesDialog(sashForm.getShell(), messages, getApp());
-            dialog.open();
-
-        } catch (Exception e) {
-            log.error("Failed to excavate messages: {}", e.getMessage());
-        }
+        });
     }
 
     /**
      * Toggle visibility of the original Claude.ai input area in the browser.
      */
     private void toggleWebInputArea() {
-        if (browser == null || browser.isDisposed()) {
-            log.warn("Browser not available for toggle");
+        if (webView == null || webView.isDisposed()) {
+            log.warn("WebView not available for toggle");
             return;
         }
 
@@ -429,23 +434,20 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
             ? getHideWebInputScript()
             : getShowWebInputScript();
 
-        try {
-            Object result = browser.evaluate(script);
-            if ("not found".equals(result)) {
+        webView.executeScript(script, result -> {
+            if (isDisposed()) return;
+            if ("\"not found\"".equals(result)) {
                 log.warn("Could not find web input area to toggle");
                 webInputHidden = !webInputHidden;
                 return;
             }
             chatInputArea.setWebInputHidden(webInputHidden);
             log.debug("Web input area {}", webInputHidden ? "hidden" : "shown");
-        } catch (Exception e) {
-            log.warn("Failed to toggle web input area: {}", e.getMessage());
-            webInputHidden = !webInputHidden;
-        }
+        });
     }
 
     private String getHideWebInputScript() {
-        return "return (function() {" +
+        return "(function() {" +
                "  var editor = document.querySelector('div.tiptap.ProseMirror');" +
                "  if (!editor) return 'not found';" +
                "  var container = editor;" +
@@ -470,7 +472,7 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
     }
 
     private String getShowWebInputScript() {
-        return "return (function() {" +
+        return "(function() {" +
                "  var editor = document.querySelector('div.tiptap.ProseMirror');" +
                "  if (!editor) return 'not found';" +
                "  var container = editor;" +
@@ -507,18 +509,17 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
             log.trace("Claude frame activated");
             isActive = true;
 
-            // Check if browser lost its content (happens when control is reparented)
-            if (browser == null || browser.isDisposed()) {
-                log.trace("Browser is null or disposed");
+            // Check if WebView lost its content (happens when control is reparented)
+            if (webView == null || webView.isDisposed()) {
+                log.trace("WebView is null or disposed");
                 return;
             }
 
-            String currentUrl = browser.getUrl();
-            log.trace("Browser current URL: '{}'", currentUrl);
+            log.trace("Last known URL: '{}'", currentUrl);
 
-            if (currentUrl == null || currentUrl.isEmpty() || "about:blank".equals(currentUrl)) {
-                log.info("Browser content lost, re-navigating to {}", CLAUDE_URL);
-                browser.setUrl(CLAUDE_URL);
+            if (currentUrl.isEmpty() || "about:blank".equals(currentUrl)) {
+                log.info("WebView content lost, re-navigating to {}", CLAUDE_URL);
+                navigateAndTrack(CLAUDE_URL);
             }
         } else if (t.becameHidden()) {
             log.debug("Claude frame deactivated");
@@ -575,41 +576,41 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
     public void createContent() {
         log.info("Creating Claude frame");
 
-        // Set WebView2 data directory before creating Browser
+        // User data directory: persistent per-user session storage for cookies/login
         String localAppData = System.getenv("LOCALAPPDATA");
-        if (localAppData != null) {
-            Path dataDir = Path.of(localAppData, "DS_ClaudeClient", "WebView2");
-            System.setProperty("org.eclipse.swt.browser.EdgeDataDir", dataDir.toString());
-            log.info("Set browser data directory: {}", dataDir);
-        }
+        Path userDataPath = localAppData != null
+            ? Path.of(localAppData, "DS_ClaudeClient", "WebView2")
+            : Path.of("data_runtime/webview2_claude");
+        log.info("WebView2 user data directory: {}", userDataPath);
 
         // Create vertical SashForm (browser on top, input area on bottom)
         sashForm = new DS_SashForm(this, SWT.VERTICAL);
 
-        // Browser - wrap in try-catch for WebView2 initialization errors
-        try {
-            browser = new Browser(sashForm, SWT.EDGE);
-        } catch (org.eclipse.swt.SWTError e) {
-            log.error("Failed to create WebView2 browser: {} (code={})", e.getMessage(), e.code);
-            if (e.code == SWT.ERROR_NOT_IMPLEMENTED) {
-                log.error("WebView2 runtime not found or not properly configured");
-            }
-            throw e;
-        }
+        // DS_WebView2 with custom user data directory for persistent claude.ai session
+        webView = new DS_WebView2(sashForm, SWT.NONE, null, userDataPath);
 
-        // Log page load events
-        browser.addProgressListener(new org.eclipse.swt.browser.ProgressListener() {
-            @Override
-            public void changed(org.eclipse.swt.browser.ProgressEvent event) {
+        // Allow standard browser keyboard shortcuts through to WebView2
+        // (DS_WebView2 blocks all accelerator keys by default)
+        webView.setAcceleratorKeyFilter((vk, ctrl, shift, alt) -> {
+            if (ctrl && !alt) {
+                // Copy, Paste, Cut, Select All, Undo, Redo, Find
+                return vk == 'C' || vk == 'V' || vk == 'X'
+                    || vk == 'A' || vk == 'Z' || vk == 'Y'
+                    || vk == 'F';
             }
-            @Override
-            public void completed(org.eclipse.swt.browser.ProgressEvent event) {
-                log.info("Page loaded: {}", browser.getUrl());
+            // F5 (refresh), F12 (dev tools)
+            if (!ctrl && !alt) {
+                return vk == 0x74 || vk == 0x7B;
             }
+            return false;
         });
 
-        browser.setUrl(CLAUDE_URL);
-        log.info("Browser created, navigating to {}", CLAUDE_URL);
+        // Navigate when WebView2 is initialized
+        webView.onReady(() -> {
+            if (isDisposed() || webView.isDisposed()) return;
+            navigateAndTrack(CLAUDE_URL);
+            log.info("WebView2 created, navigating to {}", CLAUDE_URL);
+        });
 
         // ChatInputArea (text input + buttons)
         chatInputArea = new ClaudeChatInputArea(sashForm, SWT.NONE, getApp());
@@ -644,6 +645,39 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
         // Input backup: start timer on focus, stop on focus lost
         chatInputArea.getInputText().addListener(SWT.FocusIn, e -> startBackupTimer());
         chatInputArea.getInputText().addListener(SWT.FocusOut, e -> stopBackupTimer());
+    }
+
+    // =========================================================================
+    // WebView2 Helpers
+    // =========================================================================
+
+    /**
+     * Navigate to URL and update the tracked currentUrl field.
+     * DS_WebView2 has no getUrl(), so we track the last navigated URL manually.
+     */
+    private void navigateAndTrack(String url) {
+        currentUrl = url;
+        webView.navigate(url, () -> log.info("Page loaded: {}", url));
+    }
+
+    /**
+     * Unquote a JSON-encoded string result from WebView2's executeScript.
+     * WebView2 returns JS string values as JSON strings with embedded quotes,
+     * e.g. a JS string "hello" comes back as the Java string "\"hello\"".
+     * This method strips the outer quotes and unescapes JSON escapes.
+     */
+    private static String unquoteJson(String jsonString) {
+        if (jsonString == null) return null;
+        if (jsonString.startsWith("\"") && jsonString.endsWith("\"") && jsonString.length() >= 2) {
+            String inner = jsonString.substring(1, jsonString.length() - 1);
+            // Unescape common JSON escapes
+            return inner.replace("\\\"", "\"")
+                        .replace("\\\\", "\\")
+                        .replace("\\n", "\n")
+                        .replace("\\r", "\r")
+                        .replace("\\t", "\t");
+        }
+        return jsonString;
     }
 
     // =========================================================================

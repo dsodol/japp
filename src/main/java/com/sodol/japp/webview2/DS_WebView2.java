@@ -167,6 +167,11 @@ public class DS_WebView2 extends DS_CustomControl {
         }
     }
 
+    // ========== User Data Directory ==========
+
+    private static final Path DEFAULT_USER_DATA_PATH = Path.of("data_runtime/webview2_userdata");
+    private final Path userDataPath;
+
     // ========== Constructors ==========
 
     /**
@@ -174,7 +179,7 @@ public class DS_WebView2 extends DS_CustomControl {
      * Use {@link #onReady(Runnable)} to register a callback for when initialization completes.
      */
     public DS_WebView2(Composite parent, int style) {
-        this(parent, style, null);
+        this(parent, style, null, DEFAULT_USER_DATA_PATH);
     }
 
     /**
@@ -183,8 +188,21 @@ public class DS_WebView2 extends DS_CustomControl {
      * @param onReady callback invoked when WebView2 is ready (may be null)
      */
     public DS_WebView2(Composite parent, int style, Runnable onReady) {
+        this(parent, style, onReady, DEFAULT_USER_DATA_PATH);
+    }
+
+    /**
+     * Create a WebView2 control with a ready callback and custom user data directory.
+     * The user data directory stores cookies, cache, and session data.
+     * Different directories give independent sessions (separate logins, cookies, etc.).
+     *
+     * @param onReady callback invoked when WebView2 is ready (may be null)
+     * @param userDataPath directory for WebView2 user data (cookies, cache, sessions)
+     */
+    public DS_WebView2(Composite parent, int style, Runnable onReady, Path userDataPath) {
         super(parent, style);
         this.arena = Arena.ofShared();
+        this.userDataPath = userDataPath;
 
         addListener(SWT.Dispose, e -> releaseComObjects());
         addListener(SWT.Resize, e -> updateWebView2Bounds());
@@ -235,8 +253,7 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment envHandler = createEnvironmentCompletedHandler();
         // log.trace("[VW02] startWebView2Init: envHandler=0x{}", Long.toHexString(envHandler.address()));
 
-        Path userDataFolder = Path.of("data_runtime/webview2_userdata");
-        MemorySegment userDataPathSeg = toWideString(userDataFolder.toAbsolutePath().toString());
+        MemorySegment userDataPathSeg = toWideString(userDataPath.toAbsolutePath().toString());
         // log.trace("startWebView2Init: userDataFolder={}", userDataFolder.toAbsolutePath());
 
         int hr = WebView2.CreateCoreWebView2EnvironmentWithOptions(
