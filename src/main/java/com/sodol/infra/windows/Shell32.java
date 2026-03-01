@@ -100,9 +100,54 @@ public final class Shell32 {
     private static final long OFFSET_PTO = 24;
     private static final long OFFSET_FFLAGS = 32;
 
+    // Shell_NotifyIcon constants
+    public static final int NIM_ADD = 0x00000000;
+    public static final int NIM_MODIFY = 0x00000001;
+    public static final int NIM_DELETE = 0x00000002;
+    public static final int NIM_SETVERSION = 0x00000004;
+
+    public static final int NIF_MESSAGE = 0x00000001;
+    public static final int NIF_ICON = 0x00000002;
+    public static final int NIF_TIP = 0x00000004;
+    public static final int NIF_INFO = 0x00000010;
+
+    // NOTIFYICONDATAW struct size (V2 — supports szTip[128] and balloon fields)
+    // cbSize(4) + pad(4) + hWnd(8) + uID(4) + uFlags(4) + uCallbackMessage(4) + pad(4) + hIcon(8) +
+    // szTip[128](256) + dwState(4) + dwStateMask(4) + szInfo[256](512) + uVersion/uTimeout(4) + pad(4) +
+    // szInfoTitle[64](128) + dwInfoFlags(4) + pad(4) = 956
+    // Actually, let's use the exact NOTIFYICONDATAW_V2 size from Windows headers: 936 bytes
+    // (slightly different packing). Let's use the struct carefully:
+    // Offset 0: cbSize (DWORD, 4)
+    // Offset 4: pad (4) — align hWnd to 8
+    // Offset 8: hWnd (HWND, 8)
+    // Offset 16: uID (UINT, 4)
+    // Offset 20: uFlags (UINT, 4)
+    // Offset 24: uCallbackMessage (UINT, 4)
+    // Offset 28: pad (4) — align hIcon to 8
+    // Offset 32: hIcon (HICON, 8)
+    // Offset 40: szTip[128] (128 WCHAR = 256 bytes)
+    // Offset 296: dwState (DWORD, 4)
+    // Offset 300: dwStateMask (DWORD, 4)
+    // Offset 304: szInfo[256] (256 WCHAR = 512 bytes)
+    // Offset 816: uVersion/uTimeout (UINT, 4)
+    // Offset 820: pad (4)
+    // Offset 824: szInfoTitle[64] (64 WCHAR = 128 bytes)
+    // Offset 952: dwInfoFlags (DWORD, 4)
+    // Offset 956: pad to next 8 = 960
+    // We'll use 960 to be safe.
+    public static final int NOTIFYICONDATAW_SIZE = 960;
+    public static final int NID_OFFSET_CBSIZE = 0;
+    public static final int NID_OFFSET_HWND = 8;
+    public static final int NID_OFFSET_UID = 16;
+    public static final int NID_OFFSET_UFLAGS = 20;
+    public static final int NID_OFFSET_UCALLBACKMESSAGE = 24;
+    public static final int NID_OFFSET_HICON = 32;
+    public static final int NID_OFFSET_SZTIP = 40;
+
     private static final MethodHandle shFileOperationW;
     private static final MethodHandle shGetPropertyStoreForWindow;
     private static final MethodHandle coTaskMemAlloc;
+    private static final MethodHandle shellNotifyIconW;
 
     // IPropertyStore vtable method descriptors
     // vtable layout: QueryInterface(0), AddRef(1), Release(2), GetCount(3), GetAt(4), GetValue(5), SetValue(6), Commit(7)
@@ -157,6 +202,16 @@ public final class Shell32 {
             FunctionDescriptor.of(
                 ValueLayout.ADDRESS,    // LPVOID return
                 ValueLayout.JAVA_LONG   // SIZE_T cb
+            )
+        );
+
+        // BOOL Shell_NotifyIconW(DWORD dwMessage, PNOTIFYICONDATAW lpData)
+        shellNotifyIconW = LINKER.downcallHandle(
+            SHELL32.find("Shell_NotifyIconW").orElseThrow(),
+            FunctionDescriptor.of(
+                ValueLayout.JAVA_INT,   // BOOL return
+                ValueLayout.JAVA_INT,   // dwMessage (NIM_ADD, NIM_MODIFY, NIM_DELETE)
+                ValueLayout.ADDRESS     // lpData (NOTIFYICONDATAW*)
             )
         );
     }
@@ -321,6 +376,81 @@ public final class Shell32 {
      * @param appUserModelID The AppUserModelID to set
      * @return S_OK (0) on success, negative HRESULT on COM failure, positive code on other errors
      */
+    // ── Tray Icon (Shell_NotifyIcon) ────────────────────────────
+
+    /**
+     * Add a tray icon.
+     * @param hWnd           Window to receive callback messages
+     * @param iconId         Unique ID for this icon (within the window)
+     * @param callbackMsg    Custom message ID sent to hWnd on tray events (e.g., WM_APP+1)
+     * @param hIcon          Icon handle
+     * @param tooltip        Tooltip text (max 127 chars)
+     * @param arena          Arena for the NOTIFYICONDATAW struct (must outlive the icon)
+     * @return The allocated NOTIFYICONDATAW segment (needed for modify/delete), or null on failure
+     */
+    public static MemorySegment TrayIcon_Add(long hWnd, int iconId, int callbackMsg,
+                                              long hIcon, String tooltip, Arena arena) {
+        MemorySegment nid = arena.allocate(NOTIFYICONDATAW_SIZE);
+        nid.set(ValueLayout.JAVA_INT, NID_OFFSET_CBSIZE, NOTIFYICONDATAW_SIZE);
+        nid.set(ValueLayout.JAVA_LONG, NID_OFFSET_HWND, hWnd);
+        nid.set(ValueLayout.JAVA_INT, NID_OFFSET_UID, iconId);
+        nid.set(ValueLayout.JAVA_INT, NID_OFFSET_UFLAGS, NIF_MESSAGE | NIF_ICON | NIF_TIP);
+        nid.set(ValueLayout.JAVA_INT, NID_OFFSET_UCALLBACKMESSAGE, callbackMsg);
+        nid.set(ValueLayout.JAVA_LONG, NID_OFFSET_HICON, hIcon);
+
+        // Write tooltip (max 127 chars + null)
+        if (tooltip != null) {
+            byte[] tipBytes = tooltip.getBytes(StandardCharsets.UTF_16LE);
+            int maxBytes = Math.min(tipBytes.length, 127 * 2);
+            MemorySegment.copy(MemorySegment.ofArray(tipBytes), 0, nid, NID_OFFSET_SZTIP, maxBytes);
+        }
+
+        try {
+            int result = (int) shellNotifyIconW.invokeExact(NIM_ADD, nid);
+            return result != 0 ? nid : null;
+        } catch (Throwable t) {
+            throw new RuntimeException("Shell_NotifyIconW(NIM_ADD) failed", t);
+        }
+    }
+
+    /**
+     * Remove a tray icon.
+     * @param nid The NOTIFYICONDATAW segment returned by TrayIcon_Add
+     */
+    public static boolean TrayIcon_Delete(MemorySegment nid) {
+        try {
+            int result = (int) shellNotifyIconW.invokeExact(NIM_DELETE, nid);
+            return result != 0;
+        } catch (Throwable t) {
+            throw new RuntimeException("Shell_NotifyIconW(NIM_DELETE) failed", t);
+        }
+    }
+
+    /**
+     * Update the tooltip of a tray icon.
+     */
+    public static boolean TrayIcon_SetTooltip(MemorySegment nid, String tooltip) {
+        // Clear old tooltip
+        for (int i = 0; i < 256; i++) {
+            nid.set(ValueLayout.JAVA_BYTE, NID_OFFSET_SZTIP + i, (byte) 0);
+        }
+        // Write new tooltip
+        if (tooltip != null) {
+            byte[] tipBytes = tooltip.getBytes(StandardCharsets.UTF_16LE);
+            int maxBytes = Math.min(tipBytes.length, 127 * 2);
+            MemorySegment.copy(MemorySegment.ofArray(tipBytes), 0, nid, NID_OFFSET_SZTIP, maxBytes);
+        }
+        nid.set(ValueLayout.JAVA_INT, NID_OFFSET_UFLAGS, NIF_TIP);
+        try {
+            int result = (int) shellNotifyIconW.invokeExact(NIM_MODIFY, nid);
+            return result != 0;
+        } catch (Throwable t) {
+            throw new RuntimeException("Shell_NotifyIconW(NIM_MODIFY) failed", t);
+        }
+    }
+
+    // ── Window AppUserModelID ────────────────────────────────────
+
     public static int SetWindowAppUserModelID(MemorySegment hwnd, String appUserModelID) {
         if (hwnd == null || hwnd.address() == 0) {
             return ERR_NULL_HWND;

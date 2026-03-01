@@ -1,5 +1,7 @@
 package org.eclipse.swt.widgets;
 
+import org.eclipse.swt.internal.win32.LRESULT;
+
 /**
  * Base class for custom controls that need to extend SWT Composite from outside
  * the org.eclipse.swt.widgets package.
@@ -33,5 +35,31 @@ public class DS_CustomControl extends Composite {
     @Override
     protected void checkSubclass() {
         // Allow subclassing from any package
+    }
+
+    /**
+     * Intercepts the package-private WM_MOUSEACTIVATE and delegates
+     * to the protected handleMouseActivate so subclasses outside this
+     * package can control activation behavior.
+     */
+    @Override
+    LRESULT WM_MOUSEACTIVATE(long wParam, long lParam) {
+        return handleMouseActivate(wParam, lParam);
+    }
+
+    /**
+     * Called when the user clicks this control while its parent shell is inactive.
+     * Override to control whether the click activates the parent shell.
+     *
+     * <p>Return {@code null} for default behavior (shell activates normally).
+     * Return {@code new LRESULT(OS.MA_NOACTIVATE)} to prevent activation
+     * while still receiving the click.
+     *
+     * @param wParam handle to the top-level parent window
+     * @param lParam low word: hit-test value; high word: mouse message identifier
+     * @return LRESULT or null for default handling
+     */
+    protected LRESULT handleMouseActivate(long wParam, long lParam) {
+        return null;
     }
 }

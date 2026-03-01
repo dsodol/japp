@@ -196,6 +196,7 @@ public final class GDI32 {
     private static final MethodHandle getTextMetricsW;
     private static final MethodHandle setBkMode;
     private static final MethodHandle createPen;
+    private static final MethodHandle getObjectW;
 
     static {
         GDI32_LIB = SymbolLookup.libraryLookup("gdi32", Arena.global());
@@ -436,6 +437,17 @@ public final class GDI32 {
                         ValueLayout.JAVA_INT    // color (COLORREF)
                 )
         );
+
+        // int GetObjectW(HANDLE h, int c, LPVOID pv)
+        getObjectW = LINKER.downcallHandle(
+                GDI32_LIB.find("GetObjectW").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // int return (bytes written)
+                        ValueLayout.ADDRESS,    // h (GDI object handle)
+                        ValueLayout.JAVA_INT,   // c (buffer size)
+                        ValueLayout.ADDRESS     // pv (output buffer)
+                )
+        );
     }
 
     private GDI32() {}
@@ -626,6 +638,57 @@ public final class GDI32 {
         } catch (Throwable t) {
             throw new RuntimeException("DeleteObject failed", t);
         }
+    }
+
+    // LOGFONTW struct size and field offsets
+    public static final int LOGFONTW_SIZE = 92;
+    public static final int LF_HEIGHT = 0;
+    public static final int LF_WIDTH = 4;
+    public static final int LF_WEIGHT = 16;
+    public static final int LF_ITALIC = 20;
+    public static final int LF_FACENAME = 28;
+    public static final int LF_FACESIZE = 32; // max wchars including null
+
+    /**
+     * Query the LOGFONTW struct from an existing font handle.
+     *
+     * @param hFont   Font handle (HFONT as long)
+     * @param logFont Pre-allocated LOGFONTW buffer (at least 92 bytes)
+     * @return bytes written, or 0 on failure
+     */
+    public static int GetLogFont(long hFont, MemorySegment logFont) {
+        try {
+            return (int) getObjectW.invokeExact(
+                    MemorySegment.ofAddress(hFont),
+                    LOGFONTW_SIZE,
+                    logFont);
+        } catch (Throwable t) {
+            throw new RuntimeException("GetObjectW (LOGFONTW) failed", t);
+        }
+    }
+
+    /**
+     * Read the face name from a LOGFONTW struct.
+     */
+    public static String ReadLogFontFaceName(MemorySegment logFont) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < LF_FACESIZE; i++) {
+            char c = logFont.get(ValueLayout.JAVA_CHAR, LF_FACENAME + i * 2L);
+            if (c == 0) break;
+            sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Write a face name into a LOGFONTW struct at the lfFaceName offset.
+     */
+    public static void WriteLogFontFaceName(MemorySegment logFont, String name) {
+        int len = Math.min(name.length(), LF_FACESIZE - 1);
+        for (int i = 0; i < len; i++) {
+            logFont.set(ValueLayout.JAVA_CHAR, LF_FACENAME + i * 2L, name.charAt(i));
+        }
+        logFont.set(ValueLayout.JAVA_CHAR, LF_FACENAME + len * 2L, (char) 0);
     }
 
     /**

@@ -24,6 +24,11 @@ public class SnippetStore {
         log.info("Snippets file path: {}", snippetsFile);
     }
 
+    public SnippetStore(Path snippetsFile) {
+        this.snippetsFile = snippetsFile;
+        log.info("Snippets file path: {}", snippetsFile);
+    }
+
     /**
      * Load snippets from file.
      * @return List of snippets (empty if file doesn't exist or has errors)

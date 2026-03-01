@@ -33,6 +33,11 @@
     "mainClass": "com.sodol.japp.apps.DevMcpGuiApp",
     "description": "DevMcp with GUI workbench",
     "icon": "data/icons/dev_mcp_gui.ico"
+  },
+  "SnippetsApp": {
+    "mainClass": "com.sodol.japp.apps.SnippetsApp",
+    "description": "Snippet text injector",
+    "icon": "data/icons/snippets.ico"
   }
 
 }
