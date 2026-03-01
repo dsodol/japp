@@ -1,10 +1,12 @@
-package com.sodol.japp.core;
+package com.sodol.japp.snippets_app;
 
 import com.sodol.infra.AppLogger;
 import com.sodol.infra.buildnumber.BuildNumber;
 import com.sodol.infra.windows.GDI32;
 import com.sodol.infra.windows.Shell32;
 import com.sodol.infra.windows.User32;
+import com.sodol.japp.core.BaseApp_GUI_Foundation;
+import com.sodol.japp.core.BaseApp_Generic_Foundation;
 import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_No_UI_Gen;
 import com.sodol.japp.core.cfg.DS_ORM;
@@ -20,7 +22,7 @@ import java.lang.invoke.MethodType;
 /**
  * Base class for pure Win32 apps (no SWT).
  * Mirrors {@link BaseApp_GUI_Foundation} but uses Win32 via FFM instead of SWT.
- *
+ * <p>
  * Provides:
  * - Window creation with WS_OVERLAPPEDWINDOW
  * - DPI awareness
@@ -28,7 +30,7 @@ import java.lang.invoke.MethodType;
  * - Tray icon support (minimize to tray, minimize on close, start minimized)
  * - Message pump with dispatch to overridable methods
  * - Startup error dialog
- *
+ * <p>
  * Subclasses override:
  * - {@link #getWindowClassName()} — unique window class name
  * - {@link #getWindowExStyle()} — extended window style (e.g., add WS_EX_NOACTIVATE)
@@ -66,21 +68,43 @@ public class BaseApp_Win32_Foundation extends BaseApp_Generic_Foundation impleme
 
     // ── Persisted settings ──────────────────────────────────────
 
-    @DS_ORM @DS_No_UI_Gen protected int windowX = 100;
-    @DS_ORM @DS_No_UI_Gen protected int windowY = 100;
-    @DS_ORM @DS_No_UI_Gen protected int windowWidth = 450;
-    @DS_ORM @DS_No_UI_Gen protected int windowHeight = 500;
-    @DS_ORM @DS_No_UI_Gen protected boolean windowMaximized;
+    @DS_ORM
+    @DS_No_UI_Gen
+    protected int windowX = 100;
+    @DS_ORM
+    @DS_No_UI_Gen
+    protected int windowY = 100;
+    @DS_ORM
+    @DS_No_UI_Gen
+    protected int windowWidth = 450;
+    @DS_ORM
+    @DS_No_UI_Gen
+    protected int windowHeight = 500;
+    @DS_ORM
+    @DS_No_UI_Gen
+    protected boolean windowMaximized;
 
-    @DS_ORM protected boolean minimizeToTray;
-    @DS_ORM protected boolean minimizeOnClose;
-    @DS_ORM protected boolean startMinimized;
-    @DS_ORM protected boolean alwaysShowTrayIcon = true;
+    @DS_ORM
+    protected boolean minimizeToTray;
+    @DS_ORM
+    protected boolean minimizeOnClose;
+    @DS_ORM
+    protected boolean startMinimized;
+    @DS_ORM
+    protected boolean alwaysShowTrayIcon = true;
 
-    @DS_ORM @DS_No_UI_Gen protected String fontFaceName = "";
-    @DS_ORM @DS_No_UI_Gen protected int fontLfHeight;
-    @DS_ORM @DS_No_UI_Gen protected int fontWeight;
-    @DS_ORM @DS_No_UI_Gen protected boolean fontItalic;
+    @DS_ORM
+    @DS_No_UI_Gen
+    protected String fontFaceName = "";
+    @DS_ORM
+    @DS_No_UI_Gen
+    protected int fontLfHeight;
+    @DS_ORM
+    @DS_No_UI_Gen
+    protected int fontWeight;
+    @DS_ORM
+    @DS_No_UI_Gen
+    protected boolean fontItalic;
 
     // Runtime-only: tracks whether hDefaultFont is a custom font that needs deletion
     private boolean customFontActive;
@@ -128,7 +152,8 @@ public class BaseApp_Win32_Foundation extends BaseApp_Generic_Foundation impleme
         } catch (Throwable t) {
             try {
                 log.error("App failed: {}", t.getMessage(), t);
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
 
             if (System.console() != null) {
                 System.err.println("ERROR: " + t.getMessage());
@@ -311,25 +336,41 @@ public class BaseApp_Win32_Foundation extends BaseApp_Generic_Foundation impleme
         return User32.WS_OVERLAPPEDWINDOW;
     }
 
-    /** Called after window is created and shown. Create child controls here. */
-    protected void onWindowCreated() {}
+    /**
+     * Called after window is created and shown. Create child controls here.
+     */
+    protected void onWindowCreated() {
+    }
 
-    /** Called on WM_SIZE. Reposition child controls. */
-    protected void onSize(int width, int height) {}
+    /**
+     * Called on WM_SIZE. Reposition child controls.
+     */
+    protected void onSize(int width, int height) {
+    }
 
-    /** Called on WM_COMMAND. Handle button clicks and edit notifications. */
-    protected void onCommand(int id, int notifyCode, long controlHwnd) {}
+    /**
+     * Called on WM_COMMAND. Handle button clicks and edit notifications.
+     */
+    protected void onCommand(int id, int notifyCode, long controlHwnd) {
+    }
 
-    /** Called on WM_NOTIFY. Handle ListView notifications etc. */
-    protected void onNotify(int id, long nmhdrPtr) {}
+    /**
+     * Called on WM_NOTIFY. Handle ListView notifications etc.
+     */
+    protected void onNotify(int id, long nmhdrPtr) {
+    }
 
-    /** Called on WM_CLOSE. Default behavior: save state and destroy. */
+    /**
+     * Called on WM_CLOSE. Default behavior: save state and destroy.
+     */
     protected void onClose() {
         saveWindowState();
         User32.DestroyWindow(hwnd);
     }
 
-    /** Called on WM_DESTROY. Default: remove tray icon, clean up font, shutdown logging, post quit. */
+    /**
+     * Called on WM_DESTROY. Default: remove tray icon, clean up font, shutdown logging, post quit.
+     */
     protected void onDestroy() {
         removeTrayIcon();
         destroyCustomFont();
@@ -338,7 +379,9 @@ public class BaseApp_Win32_Foundation extends BaseApp_Generic_Foundation impleme
         User32.PostQuitMessage(0);
     }
 
-    /** Catch-all for unhandled messages. Default: DefWindowProc. */
+    /**
+     * Catch-all for unhandled messages. Default: DefWindowProc.
+     */
     protected long onMessage(long hWnd, int msg, long wParam, long lParam) {
         return User32.DefWindowProc(hWnd, msg, wParam, lParam);
     }
@@ -375,8 +418,11 @@ public class BaseApp_Win32_Foundation extends BaseApp_Generic_Foundation impleme
         }
     }
 
-    /** Called when General Options is selected. Override to show options dialog. */
-    protected void openGeneralOptions() {}
+    /**
+     * Called when General Options is selected. Override to show options dialog.
+     */
+    protected void openGeneralOptions() {
+    }
 
     // ── Tray icon ───────────────────────────────────────────────
 
@@ -523,8 +569,11 @@ public class BaseApp_Win32_Foundation extends BaseApp_Generic_Foundation impleme
         }
     }
 
-    /** Called after the font changes. Override to re-font controls and re-layout. */
-    protected void onFontChanged() {}
+    /**
+     * Called after the font changes. Override to re-font controls and re-layout.
+     */
+    protected void onFontChanged() {
+    }
 
     /**
      * Build a human-readable description of the current font.
@@ -543,28 +592,75 @@ public class BaseApp_Win32_Foundation extends BaseApp_Generic_Foundation impleme
 
     // ── Accessors ───────────────────────────────────────────────
 
-    public long getHwnd() { return hwnd; }
-    public double getDpiScaleX() { return dpiScaleX; }
-    public double getDpiScaleY() { return dpiScaleY; }
-    public long getDefaultFont() { return hDefaultFont; }
+    public long getHwnd() {
+        return hwnd;
+    }
 
-    public boolean isMinimizeToTray() { return minimizeToTray; }
-    public void setMinimizeToTray(boolean v) { this.minimizeToTray = v; }
+    public double getDpiScaleX() {
+        return dpiScaleX;
+    }
 
-    public boolean isMinimizeOnClose() { return minimizeOnClose; }
-    public void setMinimizeOnClose(boolean v) { this.minimizeOnClose = v; }
+    public double getDpiScaleY() {
+        return dpiScaleY;
+    }
 
-    public boolean isStartMinimized() { return startMinimized; }
-    public void setStartMinimized(boolean v) { this.startMinimized = v; }
+    public long getDefaultFont() {
+        return hDefaultFont;
+    }
 
-    public boolean isAlwaysShowTrayIcon() { return alwaysShowTrayIcon; }
-    public void setAlwaysShowTrayIcon(boolean v) { this.alwaysShowTrayIcon = v; }
+    public boolean isMinimizeToTray() {
+        return minimizeToTray;
+    }
 
-    public void setCloudStoragePathDir(String v) { this.cloudStoragePathDir = v; }
-    public void setPerMachineStoragePathDir(String v) { this.perMachineStoragePathDir = v; }
+    public void setMinimizeToTray(boolean v) {
+        this.minimizeToTray = v;
+    }
 
-    public String getFontFaceName() { return fontFaceName; }
-    public int getFontLfHeight() { return fontLfHeight; }
-    public int getFontWeight() { return fontWeight; }
-    public boolean isFontItalic() { return fontItalic; }
+    public boolean isMinimizeOnClose() {
+        return minimizeOnClose;
+    }
+
+    public void setMinimizeOnClose(boolean v) {
+        this.minimizeOnClose = v;
+    }
+
+    public boolean isStartMinimized() {
+        return startMinimized;
+    }
+
+    public void setStartMinimized(boolean v) {
+        this.startMinimized = v;
+    }
+
+    public boolean isAlwaysShowTrayIcon() {
+        return alwaysShowTrayIcon;
+    }
+
+    public void setAlwaysShowTrayIcon(boolean v) {
+        this.alwaysShowTrayIcon = v;
+    }
+
+    public void setCloudStoragePathDir(String v) {
+        this.cloudStoragePathDir = v;
+    }
+
+    public void setPerMachineStoragePathDir(String v) {
+        this.perMachineStoragePathDir = v;
+    }
+
+    public String getFontFaceName() {
+        return fontFaceName;
+    }
+
+    public int getFontLfHeight() {
+        return fontLfHeight;
+    }
+
+    public int getFontWeight() {
+        return fontWeight;
+    }
+
+    public boolean isFontItalic() {
+        return fontItalic;
+    }
 }

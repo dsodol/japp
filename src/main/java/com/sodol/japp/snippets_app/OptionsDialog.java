@@ -2,7 +2,6 @@ package com.sodol.japp.snippets_app;
 
 import com.sodol.infra.windows.Comdlg32;
 import com.sodol.infra.windows.User32;
-import com.sodol.japp.core.BaseApp_Win32_Foundation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

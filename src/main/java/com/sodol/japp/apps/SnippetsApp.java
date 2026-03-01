@@ -2,7 +2,7 @@ package com.sodol.japp.apps;
 
 import com.sodol.infra.windows.Comdlg32;
 import com.sodol.infra.windows.User32;
-import com.sodol.japp.core.BaseApp_Win32_Foundation;
+import com.sodol.japp.snippets_app.BaseApp_Win32_Foundation;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.snippets_app.OptionsDialog;
 import com.sodol.japp.snippets_app.SnippetEditDialog;
@@ -22,7 +22,7 @@ import java.util.Set;
 
 /**
  * Snippet text injector app. Pure Win32 via FFM — no SWT.
- *
+ * <p>
  * Creates a WS_EX_NOACTIVATE window that never steals focus.
  * Double-clicking a snippet sends its text as keystrokes via SendInput
  * to whatever application currently has focus.
