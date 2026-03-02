@@ -197,14 +197,11 @@ public class McpFileTransferHandler {
                 ex.close();
                 log.info("[{}] HEAD request for file: {} ({} bytes)", logName, virtualPath, fileSize);
             } else {
-                // GET: send file content, invalidate token
+                // GET: send file content (token remains valid until expiry)
                 byte[] content = Files.readAllBytes(realPath);
                 ex.sendResponseHeaders(200, content.length);
                 ex.getResponseBody().write(content);
                 ex.close();
-
-                // Invalidate token after successful download
-                fileTokens.remove(token);
 
                 if (listener != null) {
                     listener.onDownload(virtualPath, realPath, content.length);
