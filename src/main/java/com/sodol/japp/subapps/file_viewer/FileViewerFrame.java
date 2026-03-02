@@ -612,6 +612,9 @@ public class FileViewerFrame extends ContentFrame implements DS_SingleRowCfg {
                 tocFrame.selectHeading(headingId);
             });
 
+            // Enable Ctrl+F find bar
+            mr.setOnCtrlF(this::showFindBar);
+
             currentRenderer = mr;
             layout(true);
             log.trace("Showing Markdown: {}", filePath.getFileName());

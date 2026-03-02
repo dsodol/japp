@@ -47,6 +47,7 @@ public class MarkdownRenderer extends Composite {
     private final DS_WebView2 webView;
     private final List<HeadingInfo> headings = new ArrayList<>();
     private HeadingSyncListener headingSyncListener;
+    private Runnable onCtrlF;
     private String currentHtml;  // Store for refresh
 
     private static final String HTML_TEMPLATE = """
@@ -132,6 +133,10 @@ public class MarkdownRenderer extends Composite {
         // Allow Ctrl+C (copy) and Ctrl+A (select all)
         webView.setAcceleratorKeyFilter((vk, ctrl, shift, alt) -> {
             if (ctrl && !alt) {
+                if (vk == 'F' && onCtrlF != null) {
+                    getDisplay().asyncExec(onCtrlF);
+                    return false;
+                }
                 return vk == 'C' || vk == 'A';
             }
             return false;
@@ -405,6 +410,13 @@ public class MarkdownRenderer extends Composite {
      */
     public void setHeadingSyncListener(HeadingSyncListener listener) {
         this.headingSyncListener = listener;
+    }
+
+    /**
+     * Set callback for Ctrl+F keypress (intercepted from WebView2 accelerator keys).
+     */
+    public void setOnCtrlF(Runnable handler) {
+        this.onCtrlF = handler;
     }
 
     /**
