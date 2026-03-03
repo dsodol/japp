@@ -94,6 +94,12 @@ public class CompileTool extends McpTool implements EnvTool {
                 workingDir = registry.getCurrentDirectory();
             }
 
+            // Check for Ant build - if build.xml exists, delegate to Ant
+            Path buildXml = workingDir.resolve("build.xml");
+            if (Files.exists(buildXml)) {
+                return runAntBuild(workingDir);
+            }
+
             // Step 0: Clean out/ directory first
             log.info("Cleaning out/ directory...");
             output.append("=== Cleaning out/ ===\n");
@@ -302,5 +308,41 @@ public class CompileTool extends McpTool implements EnvTool {
         log.trace("runProcess: output={}", output);
 
         return new ProcessResult(exitCode, output.toString());
+    }
+
+    private ToolResult runAntBuild(Path workingDir) {
+        log.info("Found build.xml, running Ant...");
+        StringBuilder output = new StringBuilder();
+        output.append("=== Running Ant build ===\n");
+
+        try {
+            ProcessBuilder pb = new ProcessBuilder("ant");
+            pb.directory(workingDir.toFile());
+            pb.redirectErrorStream(true);
+
+            Process process = pb.start();
+
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    output.append(line).append("\n");
+                }
+            }
+
+            int exitCode = process.waitFor();
+
+            if (exitCode != 0) {
+                log.error("Ant build failed with exit code {}", exitCode);
+                return ToolResult.error("Ant build failed:\n" + output);
+            }
+
+            log.info("Ant build successful");
+            notifyExecuted();
+            return ToolResult.success(output.toString());
+
+        } catch (Exception e) {
+            log.error("Ant build error: {}", e.getMessage(), e);
+            return ToolResult.error("Ant build error: " + e.getMessage());
+        }
     }
 }
