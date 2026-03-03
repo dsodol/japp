@@ -316,12 +316,18 @@ public class CompileTool extends McpTool implements EnvTool {
         output.append("=== Running Ant build ===\n");
 
         try {
-            ProcessBuilder pb = new ProcessBuilder("ant");
+            // Create log file path
+            Path logDir = workingDir.resolve("logs");
+            Files.createDirectories(logDir);
+            Path logFile = logDir.resolve("ant_build.log");
+
+            ProcessBuilder pb = new ProcessBuilder("cmd", "/c", "ant", "-logfile", logFile.toString());
             pb.directory(workingDir.toFile());
             pb.redirectErrorStream(true);
 
             Process process = pb.start();
 
+            // Capture any stderr/stdout (should be minimal with -logfile)
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
@@ -331,14 +337,18 @@ public class CompileTool extends McpTool implements EnvTool {
 
             int exitCode = process.waitFor();
 
+            // Read log file for full output
+            String logContent = Files.readString(logFile);
+            output.append(logContent);
+
             if (exitCode != 0) {
                 log.error("Ant build failed with exit code {}", exitCode);
-                return ToolResult.error("Ant build failed:\n" + output);
+                return ToolResult.error("Ant build failed (log: " + logFile + "):\n" + output);
             }
 
             log.info("Ant build successful");
             notifyExecuted();
-            return ToolResult.success(output.toString());
+            return ToolResult.success("Ant build successful (log: " + logFile + ")\n" + output);
 
         } catch (Exception e) {
             log.error("Ant build error: {}", e.getMessage(), e);
