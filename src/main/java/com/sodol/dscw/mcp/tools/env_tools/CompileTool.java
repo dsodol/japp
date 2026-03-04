@@ -30,7 +30,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Update build number and compile all Java sources.
+ * Compiles a project. Supports multiple build systems: ds_build (direct javac),
+ * Ant (build.xml), and Gradle (build.gradle). Auto-detects by default.
  */
 public class CompileTool extends McpTool implements EnvTool {
 
@@ -53,12 +54,31 @@ public class CompileTool extends McpTool implements EnvTool {
         pathProp.put("type", "string");
         pathProp.put("description", "Project root path (required for remote connections, e.g. /ds_claude_workstation)");
 
+        ObjectNode modeProp = props.putObject("mode");
+        modeProp.put("type", "string");
+        modeProp.put("description",
+            "Build mode: auto, ds_build, ant, gradle. Default: auto. " +
+            "auto detects build system (gradle > ant > ds_build). " +
+            "ds_build uses direct javac with build number update. " +
+            "ant runs Apache Ant via build.xml. " +
+            "gradle runs Gradle via build.gradle/build.gradle.kts.");
+
+        ObjectNode taskProp = props.putObject("task");
+        taskProp.put("type", "string");
+        taskProp.put("description",
+            "Build task/target for ant or gradle (e.g. 'dist', 'compileJava'). " +
+            "Ant default: default target from build.xml. Gradle default: build. " +
+            "Not valid for ds_build mode.");
+
         ObjectNode inputSchema = JSON.createObjectNode();
         inputSchema.put("type", "object");
         inputSchema.set("properties", props);
 
         return new ToolSchema("compile",
-            "Updates build number and compiles all Java sources. Returns compilation output.",
+            "Compiles the project. Supports multiple build systems via 'mode' parameter: " +
+            "auto (default, detects gradle/ant/ds_build), ds_build (javac pipeline with build number), " +
+            "ant (Apache Ant), gradle (Gradle). " +
+            "Optional 'task' parameter specifies ant target or gradle task.",
             inputSchema);
     }
 
@@ -66,6 +86,12 @@ public class CompileTool extends McpTool implements EnvTool {
 
     @JsonProperty
     private String path;
+
+    @JsonProperty
+    private String mode;
+
+    @JsonProperty
+    private String task;
 
     public CompileTool(SandboxRegistryRealPaths registry, Consumer<McpTool> onExecuted) {
         super(onExecuted);
@@ -75,31 +101,80 @@ public class CompileTool extends McpTool implements EnvTool {
     @Override
     public ToolResult run() {
         log.trace("compile: starting");
+
+        try {
+            Path workingDir = resolveWorkingDir();
+
+            String effectiveMode = resolveMode(workingDir);
+            if (effectiveMode == null) {
+                return ToolResult.error("Invalid mode: '" + mode + "'. Valid values: auto, ds_build, ant, gradle");
+            }
+
+            // Validate task+mode combination
+            if (task != null && !task.isEmpty() && "ds_build".equals(effectiveMode)) {
+                return ToolResult.error("task parameter is not supported for ds_build mode");
+            }
+
+            log.info("Build mode: {}", effectiveMode);
+
+            return switch (effectiveMode) {
+                case "ds_build" -> runDsBuild(workingDir);
+                case "ant"      -> runAntBuild(workingDir);
+                case "gradle"   -> runGradleBuild(workingDir);
+                default         -> ToolResult.error("Unknown resolved mode: " + effectiveMode);
+            };
+
+        } catch (Exception e) {
+            log.error("Compile error: {}", e.getMessage(), e);
+            return ToolResult.error("Compile error: " + e.getMessage());
+        }
+    }
+
+    private Path resolveWorkingDir() throws IOException {
+        if (path != null && !path.isEmpty()) {
+            try {
+                Path workingDir = registry.resolve(path);
+                if (!Files.isDirectory(workingDir)) {
+                    throw new IOException("Path is not a directory: " + path);
+                }
+                log.debug("Using provided path: {}", workingDir);
+                return workingDir;
+            } catch (SandboxViolationException e) {
+                throw new IOException("Path not allowed: " + path + ". Must be under allowed roots.");
+            }
+        }
+        return registry.getCurrentDirectory();
+    }
+
+    private String resolveMode(Path workingDir) {
+        String m = (mode == null || mode.isEmpty()) ? "auto" : mode.trim().toLowerCase();
+        return switch (m) {
+            case "ds_build", "ant", "gradle" -> m;
+            case "auto" -> detectBuildSystem(workingDir);
+            default -> null;
+        };
+    }
+
+    private String detectBuildSystem(Path workingDir) {
+        if (Files.exists(workingDir.resolve("build.gradle")) ||
+            Files.exists(workingDir.resolve("build.gradle.kts"))) {
+            log.info("Auto-detected gradle (found build.gradle)");
+            return "gradle";
+        }
+        if (Files.exists(workingDir.resolve("build.xml"))) {
+            log.info("Auto-detected ant (found build.xml)");
+            return "ant";
+        }
+        log.info("Auto-detected ds_build (fallback)");
+        return "ds_build";
+    }
+
+    // ── ds_build mode ──────────────────────────────────────────────────
+
+    private ToolResult runDsBuild(Path workingDir) {
         StringBuilder output = new StringBuilder();
 
         try {
-            // Resolve working directory: use path parameter if provided, otherwise current directory
-            Path workingDir;
-            if (path != null && !path.isEmpty()) {
-                try {
-                    workingDir = registry.resolve(path);
-                    if (!Files.isDirectory(workingDir)) {
-                        return ToolResult.error("Path is not a directory: " + path);
-                    }
-                    log.debug("Using provided path: {}", workingDir);
-                } catch (SandboxViolationException e) {
-                    return ToolResult.error("Path not allowed: " + path + ". Must be under allowed roots.");
-                }
-            } else {
-                workingDir = registry.getCurrentDirectory();
-            }
-
-            // Check for Ant build - if build.xml exists, delegate to Ant
-            Path buildXml = workingDir.resolve("build.xml");
-            if (Files.exists(buildXml)) {
-                return runAntBuild(workingDir);
-            }
-
             // Step 0: Clean out/ directory first
             log.info("Cleaning out/ directory...");
             output.append("=== Cleaning out/ ===\n");
@@ -193,8 +268,8 @@ public class CompileTool extends McpTool implements EnvTool {
             return ToolResult.success(output.toString());
 
         } catch (Exception e) {
-            log.error("Compile error: {}", e.getMessage(), e);
-            return ToolResult.error("Compile error: " + e.getMessage() + "\n" + output);
+            log.error("ds_build error: {}", e.getMessage(), e);
+            return ToolResult.error("ds_build error: " + e.getMessage() + "\n" + output);
         }
     }
 
@@ -310,24 +385,38 @@ public class CompileTool extends McpTool implements EnvTool {
         return new ProcessResult(exitCode, output.toString());
     }
 
+    // ── ant mode ────────────────────────────────────────────────────
+
     private ToolResult runAntBuild(Path workingDir) {
-        log.info("Found build.xml, running Ant...");
+        log.info("Running Ant build...");
         StringBuilder output = new StringBuilder();
         output.append("=== Running Ant build ===\n");
 
         try {
-            // Create log file path
+            if (!Files.exists(workingDir.resolve("build.xml"))) {
+                return ToolResult.error("No build.xml found in " + workingDir);
+            }
+
             Path logDir = workingDir.resolve("logs");
             Files.createDirectories(logDir);
             Path logFile = logDir.resolve("ant_build.log");
 
-            ProcessBuilder pb = new ProcessBuilder("cmd", "/c", "ant", "-logfile", logFile.toString());
+            List<String> command = new ArrayList<>();
+            command.add("cmd");
+            command.add("/c");
+            command.add("ant");
+            command.add("-logfile");
+            command.add(logFile.toString());
+            if (task != null && !task.isEmpty()) {
+                command.add(task);
+            }
+
+            ProcessBuilder pb = new ProcessBuilder(command);
             pb.directory(workingDir.toFile());
             pb.redirectErrorStream(true);
 
             Process process = pb.start();
 
-            // Capture any stderr/stdout (should be minimal with -logfile)
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
@@ -337,7 +426,6 @@ public class CompileTool extends McpTool implements EnvTool {
 
             int exitCode = process.waitFor();
 
-            // Read log file for full output
             String logContent = Files.readString(logFile);
             output.append(logContent);
 
@@ -353,6 +441,74 @@ public class CompileTool extends McpTool implements EnvTool {
         } catch (Exception e) {
             log.error("Ant build error: {}", e.getMessage(), e);
             return ToolResult.error("Ant build error: " + e.getMessage());
+        }
+    }
+
+    // ── gradle mode ────────────────────────────────────────────────
+
+    private ToolResult runGradleBuild(Path workingDir) {
+        log.info("Running Gradle build...");
+        StringBuilder output = new StringBuilder();
+        output.append("=== Running Gradle build ===\n");
+
+        try {
+            boolean hasBuildFile = Files.exists(workingDir.resolve("build.gradle")) ||
+                                   Files.exists(workingDir.resolve("build.gradle.kts"));
+            if (!hasBuildFile) {
+                return ToolResult.error("No build.gradle or build.gradle.kts found in " + workingDir);
+            }
+
+            Path logDir = workingDir.resolve("logs");
+            Files.createDirectories(logDir);
+            Path logFile = logDir.resolve("gradle_build.log");
+
+            // Prefer wrapper if present
+            String gradleCmd;
+            if (Files.exists(workingDir.resolve("gradlew.bat"))) {
+                gradleCmd = workingDir.resolve("gradlew.bat").toString();
+            } else {
+                gradleCmd = "gradle";
+            }
+
+            String effectiveTask = (task != null && !task.isEmpty()) ? task : "build";
+
+            List<String> command = new ArrayList<>();
+            command.add("cmd");
+            command.add("/c");
+            command.add(gradleCmd);
+            command.add(effectiveTask);
+
+            ProcessBuilder pb = new ProcessBuilder(command);
+            pb.directory(workingDir.toFile());
+            pb.redirectErrorStream(true);
+
+            Process process = pb.start();
+
+            StringBuilder processOutput = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    processOutput.append(line).append("\n");
+                }
+            }
+
+            int exitCode = process.waitFor();
+
+            Files.writeString(logFile, processOutput.toString());
+            output.append(processOutput);
+
+            if (exitCode != 0) {
+                log.error("Gradle build failed with exit code {}", exitCode);
+                return ToolResult.error("Gradle build failed (log: " + logFile + "):\n" + output);
+            }
+
+            log.info("Gradle build successful");
+            notifyExecuted();
+            return ToolResult.success("Gradle build successful (log: " + logFile + ")\n" + output);
+
+        } catch (Exception e) {
+            log.error("Gradle build error: {}", e.getMessage(), e);
+            return ToolResult.error("Gradle build error: " + e.getMessage());
         }
     }
 }
