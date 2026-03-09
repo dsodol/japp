@@ -5,6 +5,7 @@ import com.sodol.dscw.mcp.generic.FileTransferListener;
 import com.sodol.dscw.mcp.generic.McpServerBackend;
 import com.sodol.dscw.mcp.generic.McpBackendSettingsCfg;
 import com.sodol.dscw.mcp.tools.McpTool;
+import com.sodol.dscw.mcp.tools.env_tools.CompileToolVirtual;
 import com.sodol.dscw.mcp.tools.file_tools.*;
 // Settings persistence removed - using hard-coded defaults
 import com.sodol.infra.SandboxRegistryVirtual;
@@ -83,6 +84,13 @@ public class RedaktorMCP extends McpServerBackend {
         ctx.addTool(() -> new MoveFileTool(reg, this::onToolExecuted), MoveFileTool.schema());
         ctx.addTool(() -> new RenameFileTool(reg, this::onToolExecuted), RenameFileTool.schema());
         ctx.addTool(() -> new ArchiveFileTool(reg, this::onToolExecuted), ArchiveFileTool.schema());
+
+        // Search tools
+        ctx.addTool(() -> new GlobTool(reg, this::onToolExecuted), GlobTool.schema());
+        ctx.addTool(() -> new GrepTool(reg, this::onToolExecuted), GrepTool.schema());
+
+        // Build tool
+        ctx.addTool(() -> new CompileToolVirtual(reg, this::onToolExecuted), CompileToolVirtual.schema());
 
         // Enable file transfer with sandbox validation
         enableFileTransfer(
