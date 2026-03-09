@@ -12,6 +12,7 @@ import java.time.Duration;
 public abstract class GitCommand {
     
     private Path workingDirectory;
+    private String workingDirectoryRaw;
     private Duration timeout;
     
     /**
@@ -20,6 +21,13 @@ public abstract class GitCommand {
     @SuppressWarnings("unchecked")
     public <T extends GitCommand> T workingDirectory(Path dir) {
         this.workingDirectory = dir;
+        return (T) this;
+    }
+
+    @SuppressWarnings("unchecked")
+    public <T extends GitCommand> T workingDirectoryRaw(String dir) {
+        this.workingDirectoryRaw = dir;
+        this.workingDirectory = Path.of(dir);
         return (T) this;
     }
     
@@ -33,6 +41,7 @@ public abstract class GitCommand {
     }
     
     public Path workingDirectory() { return workingDirectory; }
+    public String workingDirectoryRaw() { return workingDirectoryRaw; }
     public Duration timeout() { return timeout; }
     
     /**

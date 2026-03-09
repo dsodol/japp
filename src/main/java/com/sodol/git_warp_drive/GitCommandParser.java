@@ -42,13 +42,13 @@ public final class GitCommandParser {
         }
 
         // Parse global options (-C <path>)
-        Path workingDir = null;
+        String workingDirStr = null;
         while (!tokens.isEmpty() && tokens.get(0).equals("-C")) {
             tokens.remove(0);
             if (tokens.isEmpty()) {
                 throw new ParseException("-C requires a path");
             }
-            workingDir = Path.of(tokens.remove(0));
+            workingDirStr = tokens.remove(0);
         }
 
         if (tokens.isEmpty()) {
@@ -77,8 +77,8 @@ public final class GitCommandParser {
             default -> throw new ParseException("Unknown command: " + subcmd);
         };
 
-        if (workingDir != null) {
-            cmd.workingDirectory(workingDir);
+        if (workingDirStr != null) {
+            cmd.workingDirectoryRaw(workingDirStr);
         }
         return cmd;
     }

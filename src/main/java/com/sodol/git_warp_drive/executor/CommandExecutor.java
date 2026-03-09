@@ -58,11 +58,12 @@ public final class CommandExecutor {
         Path workDir = cmd.workingDirectory();
 
         // Resolve working directory through sandbox registry
-        if (workDir != null && config.pathSandbox() != null) {
+        if (workDir != null) {
+            String pathStr = cmd.workingDirectoryRaw();
             try {
-                workDir = config.pathSandbox().resolve(workDir.toString());
+                workDir = config.pathSandbox().resolve(pathStr);
             } catch (SandboxViolationException e) {
-                throw new GitExecutionException("Path not allowed: " + workDir, List.of(), e);
+                throw new GitExecutionException("Path not allowed: " + pathStr, List.of(), e);
             }
         }
 
