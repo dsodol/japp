@@ -7,6 +7,7 @@ import com.sodol.dscw.mcp.generic.McpBackendSettingsCfg;
 import com.sodol.dscw.mcp.tools.McpTool;
 import com.sodol.dscw.mcp.tools.env_tools.CompileToolVirtual;
 import com.sodol.dscw.mcp.tools.file_tools.*;
+import com.sodol.dscw.mcp.tools.git_tools.GitTool;
 // Settings persistence removed - using hard-coded defaults
 import com.sodol.infra.SandboxRegistryVirtual;
 import com.sodol.japp.ui.HttpLogPanel_HttpExchange;
@@ -91,6 +92,9 @@ public class RedaktorMCP extends McpServerBackend {
 
         // Build tool
         ctx.addTool(() -> new CompileToolVirtual(reg, this::onToolExecuted), CompileToolVirtual.schema());
+
+        // Git
+        ctx.addTool(() -> new GitTool(reg, this::onToolExecuted), GitTool.schema());
 
         // Enable file transfer with sandbox validation
         enableFileTransfer(

@@ -3,6 +3,7 @@ package com.sodol.git_warp_drive.executor;
 import com.sodol.git_warp_drive.GitResult;
 import com.sodol.git_warp_drive.command.*;
 import com.sodol.git_warp_drive.exception.*;
+import com.sodol.infra.SandboxViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.zeroturnaround.exec.ProcessExecutor;
@@ -55,7 +56,16 @@ public final class CommandExecutor {
 
         Duration timeout = cmd.timeout() != null ? cmd.timeout() : config.defaultTimeout();
         Path workDir = cmd.workingDirectory();
-        
+
+        // Resolve working directory through sandbox registry
+        if (workDir != null && config.pathSandbox() != null) {
+            try {
+                workDir = config.pathSandbox().resolve(workDir.toString());
+            } catch (SandboxViolationException e) {
+                throw new GitExecutionException("Path not allowed: " + workDir, List.of(), e);
+            }
+        }
+
         // Acquire per-repo lock if working directory specified
         ReentrantLock lock = null;
         if (workDir != null) {
