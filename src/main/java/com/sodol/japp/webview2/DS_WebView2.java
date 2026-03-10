@@ -102,8 +102,8 @@ public class DS_WebView2 extends DS_CustomControl {
     private final AtomicInteger acceleratorKeyHandlerRefCount = new AtomicInteger(1);
 
     /**
-     * Filter for accelerator keys. By default, ALL accelerators are BLOCKED.
-     * Return true from the filter to ALLOW a key through to the browser.
+     * Filter for accelerator keys. By default, all keys pass through to the browser.
+     * Set a filter to block specific keys the caller doesn't want the browser to handle.
      */
     @FunctionalInterface
     public interface AcceleratorKeyFilter {
@@ -113,7 +113,7 @@ public class DS_WebView2 extends DS_CustomControl {
          * @param ctrl true if Ctrl is held
          * @param shift true if Shift is held
          * @param alt true if Alt is held
-         * @return true to ALLOW key through to browser, false to BLOCK (default)
+         * @return true to ALLOW key through to browser, false to BLOCK
          */
         boolean allowKey(int virtualKey, boolean ctrl, boolean shift, boolean alt);
     }
@@ -514,8 +514,7 @@ public class DS_WebView2 extends DS_CustomControl {
      */
     /**
      * Set filter for accelerator keys (Ctrl+*, Alt+*, F-keys).
-     * By default, ALL accelerators are BLOCKED (no browser shortcuts work).
-     * The filter is called for each accelerator key - return true to ALLOW it through.
+     * By default all keys pass through. Use a filter to block specific keys.
      *
      * @param filter callback that returns true to ALLOW key, false to BLOCK
      */
@@ -1121,8 +1120,8 @@ public class DS_WebView2 extends DS_CustomControl {
      *   4: get_VirtualKey    -> int (Windows VK code)
      *   8: put_Handled       -> void (int handled)
      *
-     * Default behavior: BLOCK all accelerators.
-     * Filter can return true to ALLOW specific keys through.
+     * Default behavior: allow all keys through to the browser.
+     * When a filter is set, the filter's return value is the final decision.
      */
     @SuppressWarnings("unused")
     private int acceleratorKeyInvoke(MemorySegment self, MemorySegment sender, MemorySegment argsRaw) {
@@ -1156,8 +1155,7 @@ public class DS_WebView2 extends DS_CustomControl {
             boolean shift = isShiftDown();
             boolean alt = isAltDown();
 
-            // Default: BLOCK. Filter can return true to ALLOW.
-            boolean allow = false;
+            boolean allow = true;
             if (acceleratorKeyFilter != null) {
                 allow = acceleratorKeyFilter.allowKey(virtualKey, ctrl, shift, alt);
             }

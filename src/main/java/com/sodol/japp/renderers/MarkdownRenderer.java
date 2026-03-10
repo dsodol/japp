@@ -130,16 +130,13 @@ public class MarkdownRenderer extends Composite {
 
         webView = new DS_WebView2(this, SWT.NONE);
 
-        // Allow Ctrl+C (copy) and Ctrl+A (select all)
+        // Intercept Ctrl+F — run our find instead of browser's
         webView.setAcceleratorKeyFilter((vk, ctrl, shift, alt) -> {
-            if (ctrl && !alt) {
-                if (vk == 'F' && onCtrlF != null) {
-                    getDisplay().asyncExec(onCtrlF);
-                    return false;
-                }
-                return vk == 'C' || vk == 'A';
+            if (ctrl && !alt && vk == 'F' && onCtrlF != null) {
+                getDisplay().asyncExec(onCtrlF);
+                return false;
             }
-            return false;
+            return true;
         });
 
         // Register message listener for Ctrl+Click heading sync

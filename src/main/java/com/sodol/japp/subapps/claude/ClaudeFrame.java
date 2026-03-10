@@ -589,22 +589,6 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
         // DS_WebView2 with custom user data directory for persistent claude.ai session
         webView = new DS_WebView2(sashForm, SWT.NONE, null, userDataPath);
 
-        // Allow standard browser keyboard shortcuts through to WebView2
-        // (DS_WebView2 blocks all accelerator keys by default)
-        webView.setAcceleratorKeyFilter((vk, ctrl, shift, alt) -> {
-            if (ctrl && !alt) {
-                // Copy, Paste, Cut, Select All, Undo, Redo, Find
-                return vk == 'C' || vk == 'V' || vk == 'X'
-                    || vk == 'A' || vk == 'Z' || vk == 'Y'
-                    || vk == 'F';
-            }
-            // F5 (refresh), F12 (dev tools)
-            if (!ctrl && !alt) {
-                return vk == 0x74 || vk == 0x7B;
-            }
-            return false;
-        });
-
         // Navigate when WebView2 is initialized
         webView.onReady(() -> {
             if (isDisposed() || webView.isDisposed()) return;

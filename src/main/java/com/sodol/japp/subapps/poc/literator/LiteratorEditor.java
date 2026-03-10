@@ -147,30 +147,12 @@ public class LiteratorEditor extends Composite {
         log.info("WebView ready");
         webViewReady = true;
 
-        webView.setAcceleratorKeyFilter(this::filterAcceleratorKey);
         setupHost();
 
         if (pendingRefresh) {
             pendingRefresh = false;
             refresh();
         }
-    }
-
-    private boolean filterAcceleratorKey(int virtualKey, boolean ctrl, boolean shift, boolean alt) {
-        boolean isArrowKey = virtualKey == 0x25 || virtualKey == 0x26 ||
-                             virtualKey == 0x27 || virtualKey == 0x28;
-
-        // Plain arrow keys
-        if (!ctrl && !shift && !alt && isArrowKey) {
-            return true;
-        }
-
-        // Ctrl+arrow keys
-        if (ctrl && !shift && !alt && isArrowKey) {
-            return true;
-        }
-
-        return false;
     }
 
     private void setupHost() {

@@ -377,34 +377,11 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg, Edita
     }
 
     /**
-     * Filter accelerator keys from WebView2.
-     * Returns true to ALLOW key through to browser, false to BLOCK.
+     * Block Ctrl+S (JS handles save) and F5 (no page refresh). Everything else passes through.
      */
     private boolean filterAcceleratorKey(int virtualKey, boolean ctrl, boolean shift, boolean alt) {
-        // Ctrl+S handled by JS (calls saveRequested), but also block here
-        if (ctrl && !shift && !alt && virtualKey == 'S') {
-            return false;  // Block - JS handles it via hostObject
-        }
-
-        // Block F5 (refresh) - don't want browser refresh
-        if (!ctrl && !shift && !alt && virtualKey == 0x74) {
-            return false;
-        }
-
-        // Allow Ctrl+Z, Ctrl+Y, Ctrl+X, Ctrl+C, Ctrl+V through to editor
-        if (ctrl && !shift && !alt) {
-            if (virtualKey == 'Z' || virtualKey == 'Y' ||
-                virtualKey == 'X' || virtualKey == 'C' || virtualKey == 'V') {
-                return true;  // Let editor handle undo/redo/cut/copy/paste
-            }
-        }
-
-        // Block other accelerators to prevent shell conflicts
-        if (ctrl || alt) {
-            return false;
-        }
-
-        // Allow normal typing
+        if (ctrl && !alt && virtualKey == 'S') return false;
+        if (!ctrl && !alt && virtualKey == 0x74) return false;
         return true;
     }
 
