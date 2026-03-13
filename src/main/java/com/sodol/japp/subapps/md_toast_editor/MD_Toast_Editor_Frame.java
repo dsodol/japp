@@ -148,7 +148,8 @@ public class MD_Toast_Editor_Frame extends ContentFrame implements DS_Cfg, Edita
     }
 
     private void createWebView() {
-        webView = new DS_WebView2(this, SWT.NONE, this::onWebViewReady);
+        Path userDataPath = getApp().getWorkingDirectory().resolve("data_runtime/webview2_userdata");
+        webView = new DS_WebView2(this, SWT.NONE, this::onWebViewReady, userDataPath);
         webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         // Set up accelerator filter - let normal typing through, block shell accelerators

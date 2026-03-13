@@ -603,7 +603,8 @@ public class FileViewerFrame extends ContentFrame implements DS_SingleRowCfg {
 
     private void showMarkdownContent() {
         try {
-            MarkdownRenderer mr = new MarkdownRenderer(this, filePath);
+            Path webView2DataPath = getApp().getWorkingDirectory().resolve("data_runtime/webview2_userdata");
+            MarkdownRenderer mr = new MarkdownRenderer(this, filePath, webView2DataPath);
             mr.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
             // Set up Ctrl+Click sync to TOC

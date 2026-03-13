@@ -22,6 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.nio.file.Path;
 
 /**
  * POC frame for Literator editor.
@@ -138,7 +139,8 @@ public class LiteratorPoc_01_Frame extends SingletonFrame implements DS_Cfg {
      */
     private void createHeavyContent() {
         // Editor (contains WebView)
-        editor = new LiteratorEditor(mainSash, SWT.NONE);
+        Path webView2DataPath = getApp().getWorkingDirectory().resolve("data_runtime/webview2_userdata");
+        editor = new LiteratorEditor(mainSash, SWT.NONE, webView2DataPath);
 
         // DOMSourceView (debug - shows Java model)
         sourceView = new DOMSourceView(mainSash, SWT.BORDER);

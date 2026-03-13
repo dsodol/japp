@@ -14,6 +14,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.nio.file.Path;
 
 /**
  * VW_03_Frame - Test frame for DS_WebView2 control with local FFI bindings.
@@ -96,7 +97,8 @@ public class VW_03_Frame extends SingletonFrame {
         container.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         // DS_WebView2 control (borderless)
-        webView = new DS_WebView2(container, SWT.NONE);
+        Path userDataPath = getApp().getWorkingDirectory().resolve("data_runtime/webview2_userdata");
+        webView = new DS_WebView2(container, SWT.NONE, null, userDataPath);
         webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         log.debug("VW_03_Frame created");

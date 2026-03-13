@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 
 /**
  * VW_Interop_Test_02 - Resource Interception Test
@@ -154,7 +155,8 @@ public class VW_Interop_Test_02 extends SingletonFrame {
         container.setLayout(containerLayout);
         container.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        webView = new DS_WebView2(container, SWT.BORDER);
+        Path userDataPath = getApp().getWorkingDirectory().resolve("data_runtime/webview2_userdata");
+        webView = new DS_WebView2(container, SWT.BORDER, null, userDataPath);
         webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         log.debug("VW_Interop_Test_02 created");

@@ -17,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.nio.file.Path;
 
 /**
  * Reusable Literator editor component.
@@ -45,7 +46,7 @@ public class LiteratorEditor extends Composite {
 
     private LiteratorHostObject host;
 
-    public LiteratorEditor(Composite parent, int style) {
+    public LiteratorEditor(Composite parent, int style, Path webView2DataPath) {
         super(parent, style);
 
         GridLayout layout = new GridLayout(1, false);
@@ -64,7 +65,7 @@ public class LiteratorEditor extends Composite {
         toolbar.setLayout(toolbarLayout);
 
         // WebView filling the rest
-        webView = new DS_WebView2(this, SWT.NONE, this::onWebViewReady);
+        webView = new DS_WebView2(this, SWT.NONE, this::onWebViewReady, webView2DataPath);
         webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         // Tree with flush callback

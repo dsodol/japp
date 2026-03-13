@@ -123,12 +123,13 @@ public class MarkdownRenderer extends Composite {
      *
      * @param parent Parent composite
      * @param file   Markdown file to display
+     * @param webView2DataPath absolute path for WebView2 user data directory
      */
-    public MarkdownRenderer(Composite parent, Path file) {
+    public MarkdownRenderer(Composite parent, Path file, Path webView2DataPath) {
         super(parent, SWT.NONE);
         setLayout(new FillLayout());
 
-        webView = new DS_WebView2(this, SWT.NONE);
+        webView = new DS_WebView2(this, SWT.NONE, null, webView2DataPath);
 
         // Intercept Ctrl+F — run our find instead of browser's
         webView.setAcceleratorKeyFilter((vk, ctrl, shift, alt) -> {

@@ -169,38 +169,23 @@ public class DS_WebView2 extends DS_CustomControl {
 
     // ========== User Data Directory ==========
 
-    private static final Path DEFAULT_USER_DATA_PATH = Path.of("data_runtime/webview2_userdata");
     private final Path userDataPath;
 
     // ========== Constructors ==========
 
     /**
-     * Create a WebView2 control. Initialization starts automatically.
-     * Use {@link #onReady(Runnable)} to register a callback for when initialization completes.
-     */
-    public DS_WebView2(Composite parent, int style) {
-        this(parent, style, null, DEFAULT_USER_DATA_PATH);
-    }
-
-    /**
-     * Create a WebView2 control with a ready callback.
-     * Initialization starts automatically.
-     * @param onReady callback invoked when WebView2 is ready (may be null)
-     */
-    public DS_WebView2(Composite parent, int style, Runnable onReady) {
-        this(parent, style, onReady, DEFAULT_USER_DATA_PATH);
-    }
-
-    /**
-     * Create a WebView2 control with a ready callback and custom user data directory.
+     * Create a WebView2 control with a ready callback and user data directory.
      * The user data directory stores cookies, cache, and session data.
      * Different directories give independent sessions (separate logins, cookies, etc.).
      *
      * @param onReady callback invoked when WebView2 is ready (may be null)
-     * @param userDataPath directory for WebView2 user data (cookies, cache, sessions)
+     * @param userDataPath absolute directory for WebView2 user data (cookies, cache, sessions)
      */
     public DS_WebView2(Composite parent, int style, Runnable onReady, Path userDataPath) {
         super(parent, style);
+        if (!userDataPath.isAbsolute()) {
+            throw new IllegalArgumentException("userDataPath must be absolute: " + userDataPath);
+        }
         this.arena = Arena.ofShared();
         this.userDataPath = userDataPath;
 

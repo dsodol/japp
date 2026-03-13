@@ -13,6 +13,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.nio.file.Path;
 
 /**
  * VW_Interop_Test_04 - Host Objects Test (Phase 4)
@@ -88,7 +89,8 @@ public class VW_Interop_Test_04 extends SingletonFrame {
         resultText.setText("Click 'Register Host Object' first, then use buttons in the HTML page to test.\n");
 
         // WebView
-        webView = new DS_WebView2(this, SWT.BORDER);
+        Path userDataPath = getApp().getWorkingDirectory().resolve("data_runtime/webview2_userdata");
+        webView = new DS_WebView2(this, SWT.BORDER, null, userDataPath);
         webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
         webView.onReady(() -> {
             webViewReady = true;
