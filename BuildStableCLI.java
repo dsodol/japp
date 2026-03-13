@@ -17,6 +17,7 @@ import java.util.jar.Manifest;
 import java.util.stream.Stream;
 
 // Collections
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -91,11 +92,12 @@ public class BuildStableCLI {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    private static final Path WORKING_DIR = Path.of("").toAbsolutePath();
-    private static final Path APPS_JSON = WORKING_DIR.resolve("data/apps.json");
-    private static final Path OUT_DIR = WORKING_DIR.resolve("out");
-    private static final Path STABLE_DIR = WORKING_DIR.resolve("stable");
-    private static final Path LIB_DIR = WORKING_DIR.resolve("lib");
+    public static final Path WORKING_DIR = Path.of("").toAbsolutePath();
+    public static final Path APPS_JSON = WORKING_DIR.resolve("data/apps.json");
+    public static final Path OUT_DIR = WORKING_DIR.resolve("out");
+    public static final Path STABLE_DIR = WORKING_DIR.resolve("stable");
+    public static final Path LIB_DIR = WORKING_DIR.resolve("lib");
+    public static final Path DATA_DIR = WORKING_DIR.resolve("data");
 
     public static void main(String[] args) {
         AppLogger.initializeWithConsole(WORKING_DIR, BuildStableCLI.class, Level.INFO);
@@ -106,54 +108,54 @@ public class BuildStableCLI {
             System.exit(1);
         }
 
-        String appName = args[0];
-        log.info("Building stable version for: {}", appName);
-
         try {
-            // 1. Read apps.json and get app info
-            AppInfo appInfo = readAppInfo(appName);
-            log.info("Main class: {}", appInfo.mainClass);
-            log.info("Exe name: {}", appInfo.exeName);
-
-            // 2. Verify out/ exists
-            if (!Files.exists(OUT_DIR)) {
-                throw new RuntimeException("out/ directory does not exist. Run build.cmd first.");
-            }
-
-            // 3. Create stable/ dir
-            Files.createDirectories(STABLE_DIR);
-            log.info("Stable directory: {}", STABLE_DIR);
-
-            // 4. Package out/ into JAR
-            Path jarPath = STABLE_DIR.resolve(appInfo.mainClass + ".jar");
-            createJar(OUT_DIR, jarPath, appInfo.mainClass);
-            log.info("Created JAR: {}", jarPath);
-
-            // 5. Copy exe
-            Path srcExe = WORKING_DIR.resolve(appInfo.exeName + ".exe");
-            Path destExe = STABLE_DIR.resolve(appInfo.exeName + ".exe");
-            if (!Files.exists(srcExe)) {
-                throw new RuntimeException("Exe not found: " + srcExe + ". Run launcher_build/build.cmd first.");
-            }
-            Files.copy(srcExe, destExe, StandardCopyOption.REPLACE_EXISTING);
-            log.info("Copied exe: {}", destExe);
-
-            // 6. Generate ini
-            Path iniPath = STABLE_DIR.resolve(appInfo.exeName + ".ini");
-            String iniContent = generateIni(appInfo.mainClass, jarPath);
-            Files.writeString(iniPath, iniContent);
-            log.info("Generated ini: {}", iniPath);
-
+            AppInfo appInfo = readAppInfo(args[0]);
+            buildStable(appInfo);
             log.info("Stable build complete!");
             System.exit(0);
-
         } catch (Exception e) {
             log.error("Stable build failed: {}", e.getMessage(), e);
             System.exit(1);
         }
     }
 
-    private static AppInfo readAppInfo(String appName) throws Exception {
+    /**
+     * Build a stable version for the given app. Creates JAR, copies exe, generates ini in stable/.
+     */
+    public static void buildStable(AppInfo appInfo) throws Exception {
+        log.info("Building stable version for: {}", appInfo.exeName);
+        log.info("Main class: {}", appInfo.mainClass);
+
+        if (!Files.exists(OUT_DIR)) {
+            throw new RuntimeException("out/ directory does not exist. Run build.cmd first.");
+        }
+
+        Files.createDirectories(STABLE_DIR);
+
+        // Package out/ into JAR
+        Path jarPath = STABLE_DIR.resolve(appInfo.mainClass + ".jar");
+        createJar(OUT_DIR, jarPath, appInfo.mainClass);
+        log.info("Created JAR: {}", jarPath);
+
+        // Copy exe
+        Path srcExe = WORKING_DIR.resolve(appInfo.exeName + ".exe");
+        Path destExe = STABLE_DIR.resolve(appInfo.exeName + ".exe");
+        if (!Files.exists(srcExe)) {
+            throw new RuntimeException("Exe not found: " + srcExe + ". Run launcher_build/build.cmd first.");
+        }
+        Files.copy(srcExe, destExe, StandardCopyOption.REPLACE_EXISTING);
+        log.info("Copied exe: {}", destExe);
+
+        // Generate ini
+        Path iniPath = STABLE_DIR.resolve(appInfo.exeName + ".ini");
+        String libPath = LIB_DIR.toAbsolutePath().toString();
+        String jarAbsPath = jarPath.toAbsolutePath().toString();
+        String iniContent = generateIni(appInfo.mainClass, libPath, jarAbsPath, WORKING_DIR.toString(), "");
+        Files.writeString(iniPath, iniContent);
+        log.info("Generated ini: {}", iniPath);
+    }
+
+    public static AppInfo readAppInfo(String appName) throws Exception {
         if (!Files.exists(APPS_JSON)) {
             throw new RuntimeException("apps.json not found: " + APPS_JSON);
         }
@@ -162,6 +164,7 @@ public class BuildStableCLI {
         JsonNode root = mapper.readTree(Files.readString(APPS_JSON));
 
         // Try exact key match first
+        String matchedKey = appName;
         JsonNode appNode = root.get(appName);
 
         // If not found, search by simple class name
@@ -173,7 +176,8 @@ public class BuildStableCLI {
                 String mainClass = node.has("mainClass") ? node.get("mainClass").asText() : null;
                 if (mainClass != null && mainClass.endsWith("." + appName)) {
                     appNode = node;
-                    log.info("Matched by simple class name: {} -> {}", appName, entry.getKey());
+                    matchedKey = entry.getKey();
+                    log.info("Matched by simple class name: {} -> {}", appName, matchedKey);
                     break;
                 }
             }
@@ -188,13 +192,37 @@ public class BuildStableCLI {
             throw new RuntimeException("No mainClass defined for app: " + appName);
         }
 
-        // Exe name is the simple class name (last part of mainClass)
         String exeName = mainClass.substring(mainClass.lastIndexOf('.') + 1);
 
-        return new AppInfo(mainClass, exeName);
+        return new AppInfo(matchedKey, mainClass, exeName);
     }
 
-    private static void createJar(Path sourceDir, Path jarPath, String mainClass) throws Exception {
+    /**
+     * Read all apps from apps.json.
+     */
+    public static List<AppInfo> readAllAppInfos() throws Exception {
+        if (!Files.exists(APPS_JSON)) {
+            throw new RuntimeException("apps.json not found: " + APPS_JSON);
+        }
+
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode root = mapper.readTree(Files.readString(APPS_JSON));
+
+        List<AppInfo> apps = new ArrayList<>();
+        var fields = root.fields();
+        while (fields.hasNext()) {
+            var entry = fields.next();
+            JsonNode node = entry.getValue();
+            String mainClass = node.has("mainClass") ? node.get("mainClass").asText() : null;
+            if (mainClass != null && !mainClass.isEmpty()) {
+                String exeName = mainClass.substring(mainClass.lastIndexOf('.') + 1);
+                apps.add(new AppInfo(entry.getKey(), mainClass, exeName));
+            }
+        }
+        return apps;
+    }
+
+    public static void createJar(Path sourceDir, Path jarPath, String mainClass) throws Exception {
         Manifest manifest = new Manifest();
         manifest.getMainAttributes().putValue("Manifest-Version", "1.0");
         manifest.getMainAttributes().putValue("Main-Class", mainClass);
@@ -225,12 +253,15 @@ public class BuildStableCLI {
         log.info("Packaged {} files into JAR", fileCount);
     }
 
-    private static String generateIni(String mainClass, Path jarPath) {
-        String libPath = LIB_DIR.toAbsolutePath().toString();
-        String jarAbsPath = jarPath.toAbsolutePath().toString();
-        String wdPath = WORKING_DIR.toString();
-
-        // Detect JDK path from java.exe in PATH
+    /**
+     * Generate ini file content.
+     * @param mainClass fully qualified main class name
+     * @param libPath absolute path to lib directory
+     * @param jarAbsPath absolute path to the app JAR
+     * @param wdPath working directory path for --wd
+     * @param extraArgs additional args appended after --wd (e.g. "--no-debug-api"), empty string if none
+     */
+    public static String generateIni(String mainClass, String libPath, String jarAbsPath, String wdPath, String extraArgs) {
         String jdkPath = detectJdkPath();
 
         String args = String.format(
@@ -238,10 +269,14 @@ public class BuildStableCLI {
                 libPath, jarAbsPath, mainClass, wdPath
         );
 
+        if (extraArgs != null && !extraArgs.isEmpty()) {
+            args += " " + extraArgs;
+        }
+
         return "jdk=" + jdkPath + "\nargs=" + args;
     }
 
-    private static String detectJdkPath() {
+    public static String detectJdkPath() {
         // Find java.exe in PATH and return its parent's parent (jdk root)
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) return "";
@@ -257,7 +292,7 @@ public class BuildStableCLI {
         return "";
     }
 
-    private record AppInfo(String mainClass, String exeName) {}
+    public record AppInfo(String key, String mainClass, String exeName) {}
 
 
     /**
@@ -266,7 +301,7 @@ public class BuildStableCLI {
      * Format: [yyyy-MM-dd HH:mm:ss.fff] [LEVEL] Message
      * Rotation: keeps 3 files
      */
-    static class AppLogger {
+    public static class AppLogger {
 
         /**
          * Log detail level - controls how much location info appears in log lines.
