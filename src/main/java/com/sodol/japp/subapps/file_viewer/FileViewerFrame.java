@@ -740,7 +740,12 @@ public class FileViewerFrame extends ContentFrame implements DS_SingleRowCfg {
 
         // Save scroll position before reload (async for MarkdownRenderer)
         if (currentRenderer instanceof MarkdownRenderer mr && !mr.isDisposed()) {
-            mr.getScrollPosition(savedScroll -> reloadWithScroll(savedScroll));
+            mr.getScrollPosition(savedScroll -> {
+                Display display = Display.getCurrent();
+                if (display != null && !display.isDisposed()) {
+                    display.asyncExec(() -> reloadWithScroll(savedScroll));
+                }
+            });
         } else {
             int savedScroll = 0;
             if (currentRenderer instanceof TextRenderer tr && !tr.isDisposed()) {
