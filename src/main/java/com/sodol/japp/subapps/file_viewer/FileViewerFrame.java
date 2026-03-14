@@ -776,19 +776,24 @@ public class FileViewerFrame extends ContentFrame implements DS_SingleRowCfg {
         }
 
         // Restore scroll position after reload
-        Display display = Display.getCurrent();
-        if (display != null && !display.isDisposed()) {
-            display.asyncExec(() -> {
-                if (isDisposed()) return;
-                if (currentRenderer instanceof TextRenderer tr && !tr.isDisposed()) {
-                    int maxLine = Math.max(0, tr.getLineCount() - 1);
-                    tr.setScrollPosition(Math.min(scrollToRestore, maxLine));
-                } else if (currentRenderer instanceof HtmlRenderer hr && !hr.isDisposed()) {
-                    hr.setScrollPosition(scrollToRestore);
-                } else if (currentRenderer instanceof MarkdownRenderer mr && !mr.isDisposed()) {
-                    mr.setScrollPosition(scrollToRestore);
+        if (scrollToRestore > 0) {
+            if (currentRenderer instanceof MarkdownRenderer mr && !mr.isDisposed()) {
+                // MarkdownRenderer loads async via WebView2 — defer scroll to navigation complete
+                mr.setScrollPositionOnLoad(scrollToRestore);
+            } else {
+                Display display = Display.getCurrent();
+                if (display != null && !display.isDisposed()) {
+                    display.asyncExec(() -> {
+                        if (isDisposed()) return;
+                        if (currentRenderer instanceof TextRenderer tr && !tr.isDisposed()) {
+                            int maxLine = Math.max(0, tr.getLineCount() - 1);
+                            tr.setScrollPosition(Math.min(scrollToRestore, maxLine));
+                        } else if (currentRenderer instanceof HtmlRenderer hr && !hr.isDisposed()) {
+                            hr.setScrollPosition(scrollToRestore);
+                        }
+                    });
                 }
-            });
+            }
         }
 
         if (statusHeader != null && !statusHeader.isDisposed()) {

@@ -48,6 +48,7 @@ public class MarkdownRenderer extends Composite {
     private final List<HeadingInfo> headings = new ArrayList<>();
     private HeadingSyncListener headingSyncListener;
     private Runnable onCtrlF;
+    private int pendingScrollY = -1;
     private String currentHtml;  // Store for refresh
 
     private static final String HTML_TEMPLATE = """
@@ -168,6 +169,10 @@ public class MarkdownRenderer extends Composite {
      */
     private void onNavigationComplete() {
         injectCtrlClickHandler();
+        if (pendingScrollY > 0) {
+            setScrollPosition(pendingScrollY);
+            pendingScrollY = -1;
+        }
     }
 
     /**
@@ -401,6 +406,13 @@ public class MarkdownRenderer extends Composite {
     public void setScrollPosition(int scrollY) {
         if (webView.isDisposed()) return;
         webView.executeScript("window.scrollTo(0, " + scrollY + ")", null);
+    }
+
+    /**
+     * Set scroll position to restore after the next navigation completes.
+     */
+    public void setScrollPositionOnLoad(int scrollY) {
+        this.pendingScrollY = scrollY;
     }
 
     /**
