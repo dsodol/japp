@@ -41,6 +41,8 @@ public interface App {
 
     public FontDataCfg getDefaultEditorFontDataCfg();
 
+    public FontDataCfg getDefaultMonospacedFontDataCfg();
+
     public BaseAppMenu getMenu();
 
     public List<String> getAppClasses();

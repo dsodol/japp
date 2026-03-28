@@ -835,6 +835,10 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         return defaultEditorFontDataCfg;
     }
 
+    public FontDataCfg getDefaultMonospacedFontDataCfg() {
+        return defaultMonospacedFontDataCfg;
+    }
+
     public BaseAppMenu getAppMenu() {
         return appMenu;
     }
