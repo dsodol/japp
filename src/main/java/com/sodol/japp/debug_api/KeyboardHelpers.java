@@ -28,6 +28,10 @@ public class KeyboardHelpers {
                 keyCode = KeyEvent.VK_SEMICOLON;  // : is Shift+; on US keyboard
                 shift = true;
                 break;
+            case '_':
+                keyCode = KeyEvent.VK_MINUS;  // _ is Shift+- on US keyboard
+                shift = true;
+                break;
             default:
                 keyCode = KeyEvent.getExtendedKeyCodeForChar(c);
                 if (keyCode == KeyEvent.VK_UNDEFINED) {

@@ -95,9 +95,9 @@ public class DevMcp extends McpServerStdio {
 
         ctx.addTool(() -> new EchoTool(), EchoTool.schema());
 
-        // ═══════════════════════════════════════════════════════════════════
+        // ═══════════════════════════════════════════════════════════════════════
         // FILE TOOLS
-        // ═══════════════════════════════════════════════════════════════════
+        // ═══════════════════════════════════════════════════════════════════════
         ctx.addTool(() -> new ListDirTool(registry, false, null), ListDirTool.schema(registry));
         ctx.addTool(() -> new ReadFileTool(registry, null), ReadFileTool.schema());
         ctx.addTool(() -> new WriteFileTool(registry, null), WriteFileTool.schema());
@@ -113,14 +113,14 @@ public class DevMcp extends McpServerStdio {
         ctx.addTool(() -> new TailFileTool(registry, null), TailFileTool.schema());
         ctx.addTool(() -> new WebgetTool(registry, null), WebgetTool.schema());
 
-        // ═══════════════════════════════════════════════════════════════════
+        // ═══════════════════════════════════════════════════════════════════════
         // GIT TOOLS
-        // ═══════════════════════════════════════════════════════════════════
+        // ═══════════════════════════════════════════════════════════════════════
         ctx.addTool(() -> new GitTool(registry, null), GitTool.schema());
 
-        // ═══════════════════════════════════════════════════════════════════
+        // ═══════════════════════════════════════════════════════════════════════
         // ENV TOOLS
-        // ═══════════════════════════════════════════════════════════════════
+        // ═══════════════════════════════════════════════════════════════════════
 
         ctx.addTool(() -> new CompileTool(registry, null), CompileTool.schema());
         ctx.addTool(() -> new CleanTool(registry, null), CleanTool.schema());
@@ -133,9 +133,9 @@ public class DevMcp extends McpServerStdio {
         ctx.addTool(() -> new KillProcessTool(null), KillProcessTool.schema());
         ctx.addTool(() -> new HttpRequestTool(null), HttpRequestTool.schema());
 
-        // ═══════════════════════════════════════════════════════════════════
+        // ═══════════════════════════════════════════════════════════════════════
         // DEBUG TOOLS
-        // ═══════════════════════════════════════════════════════════════════
+        // ═══════════════════════════════════════════════════════════════════════
 
         ctx.addTool(() -> new DebugConnectTool(null), DebugConnectTool.schema());
 
@@ -158,9 +158,9 @@ public class DevMcp extends McpServerStdio {
         ctx.addTool(() -> new DebugEvalTool(null), DebugEvalTool.schema());
 
 
-        // ═══════════════════════════════════════════════════════════════════
+        // ═══════════════════════════════════════════════════════════════════════
         // CONVERSATION TOOLS
-        // ═══════════════════════════════════════════════════════════════════
+        // ═══════════════════════════════════════════════════════════════════════
 /*
         ctx.addTool(() -> new ConversationStartTool(registry, null), ConversationStartTool.schema());
         ctx.addTool(() -> new ConversationJoinTool(registry, null), ConversationJoinTool.schema());

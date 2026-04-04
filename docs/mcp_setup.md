@@ -1,3 +1,19 @@
+settings.json in proj dir:
+"hooks": {
+"PreToolUse": [
+{
+"matcher": "Read|Edit|Write|Glob|Grep|MultiEdit",
+"hooks": [
+{
+"type": "command",
+"command": "java --class-path \"C:/Users/dsodo/project/2026/japp/lib_light/*\" C:/Users/dsodo/project/2026/japp/src/main/java/com/sodol/japp/cli_util_apps/PathValidator.java --wd \"C:/Users/dsodo/project/2026/japp_tmc\" --roots \"C:/Users/dsodo/project/2026/japp_tmc\" \"C:/Users/dsodo/project/2026/japp\""
+}
+]
+}
+]
+},
+
+
 C:\Users\dsodo\.claude.json
 
 
