@@ -14,17 +14,22 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * GET /api/screenshot - capture window screenshot.
+ * GET /api/screenshot?fullscreen=true - capture full screen.
  * Returns single image with cursor overlay, mouse coordinates, and window bounds.
  */
 public class ScreenshotEndpoint {
     public static void handle(App app, HttpExchange exchange) throws IOException {
         if (!HttpHelpers.requireMethod(exchange, "GET")) return;
 
+        // Check for fullscreen parameter
+        String query = exchange.getRequestURI().getQuery();
+        boolean fullscreen = query != null && query.contains("fullscreen=true");
+
         Display display = app.getDisplay();
         Shell shell = app.getShell();
         AtomicReference<String> result = new AtomicReference<>();
         display.syncExec(() -> {
-            String screenshotPath = ScreenshotCapture.captureScreenshotData(app);
+            String screenshotPath = ScreenshotCapture.captureScreenshotData(app, fullscreen);
             if (screenshotPath == null) {
                 result.set(HttpHelpers.errorResponse("Screenshot failed"));
                 return;

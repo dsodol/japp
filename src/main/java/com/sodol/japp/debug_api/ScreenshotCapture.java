@@ -42,9 +42,24 @@ public class ScreenshotCapture {
      * Returns path to screenshot file, or null on error.
      */
     public static String captureScreenshotData(App app) {
+        return captureScreenshotData(app, false);
+    }
+
+    /**
+     * Capture screenshot of the application window or full screen.
+     * Must be called from display thread (inside syncExec).
+     * Returns path to screenshot file, or null on error.
+     */
+    public static String captureScreenshotData(App app, boolean fullscreen) {
         Display display = app.getDisplay();
         try {
-            Rectangle bounds = app.getShell().getBounds();
+            Rectangle bounds;
+            if (fullscreen) {
+                // Capture entire primary monitor
+                bounds = display.getPrimaryMonitor().getBounds();
+            } else {
+                bounds = app.getShell().getBounds();
+            }
             String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS"));
 
             Image image = new Image(display, bounds.width, bounds.height);
@@ -52,7 +67,7 @@ public class ScreenshotCapture {
             gc.copyArea(image, bounds.x, bounds.y);
             gc.dispose();
 
-            String filename = "screenshot_" + timestamp + ".png";
+            String filename = (fullscreen ? "fullscreen_" : "screenshot_") + timestamp + ".png";
             Path screenshotPath = screenshotsDir.resolve(filename);
             ImageLoader loader = new ImageLoader();
             loader.data = new ImageData[]{image.getImageData()};
