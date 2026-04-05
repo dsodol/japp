@@ -118,7 +118,11 @@ public class MenuClickEndpoint {
             int centerX = itemBounds.x + itemBounds.width / 2;
             int centerY = itemBounds.y + itemBounds.height / 2;
 
-            MouseHelpers.animateTo(app, robot, centerX, centerY);
+            if (segmentIndex == 0) {
+                MouseHelpers.animateTo(app, robot, centerX, centerY);
+            } else {
+                MouseHelpers.animateLShape(app, robot, centerX, centerY);
+            }
 
             var itemInfo = new java.util.LinkedHashMap<String, Object>();
             itemInfo.put("text", segment);

@@ -141,4 +141,45 @@ public class MouseHelpers {
         int[] logicalTarget = toLogical(app, physicalTargetX, physicalTargetY);
         robot.mouseMove(logicalTarget[0], logicalTarget[1]);
     }
+
+    /**
+     * Animate mouse in an L-shape: first vertically to target Y, then horizontally to target X.
+     * Used for menu navigation to avoid crossing adjacent menu bar items.
+     */
+    public static void animateLShape(App app, Robot robot, int physicalTargetX, int physicalTargetY) throws InterruptedException {
+        int[] start = com.sodol.infra.windows.User32.GetPhysicalCursorPos();
+        if (start == null) {
+            int[] logical = toLogical(app, physicalTargetX, physicalTargetY);
+            robot.mouseMove(logical[0], logical[1]);
+            return;
+        }
+
+        int startX = start[0];
+        int startY = start[1];
+
+        int stepsPerLeg = 25;
+        int sleepMs = 10;  // 250ms per leg, 500ms total
+
+        // Leg 1: move vertically (keep startX, interpolate Y)
+        for (int i = 1; i <= stepsPerLeg; i++) {
+            double t = (double) i / stepsPerLeg;
+            int physY = (int) (startY + t * (physicalTargetY - startY));
+            int[] logical = toLogical(app, startX, physY);
+            robot.mouseMove(logical[0], logical[1]);
+            Thread.sleep(sleepMs);
+        }
+
+        // Leg 2: move horizontally (keep targetY, interpolate X)
+        for (int i = 1; i <= stepsPerLeg; i++) {
+            double t = (double) i / stepsPerLeg;
+            int physX = (int) (startX + t * (physicalTargetX - startX));
+            int[] logical = toLogical(app, physX, physicalTargetY);
+            robot.mouseMove(logical[0], logical[1]);
+            Thread.sleep(sleepMs);
+        }
+
+        // Ensure exact final position
+        int[] logicalTarget = toLogical(app, physicalTargetX, physicalTargetY);
+        robot.mouseMove(logicalTarget[0], logicalTarget[1]);
+    }
 }
