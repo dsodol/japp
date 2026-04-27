@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -54,6 +55,18 @@ public class CompileToolVirtual extends McpTool implements EnvTool {
             "Ant default: default target from build.xml. Gradle default: build. " +
             "Not valid for ds_build mode.");
 
+        {
+            ObjectNode propsField = props.putObject("props");
+            propsField.put("type", "object");
+            propsField.put("description",
+                "Ant -D properties (mode=ant only). Each key/value becomes -Dkey=value on the ant command line. " +
+                "Example for invoking a 'run' target: {\"mainclass\": \"com.sodol.foo.Bar\", \"runargs\": \"--wd C:\\\\path\"}. " +
+                "Note: <arg line=\"${runargs}\"/> in build.xml whitespace-tokenizes runargs, so paths with spaces still split. " +
+                "Rejected for ds_build and gradle modes.");
+            ObjectNode propsAdditional = propsField.putObject("additionalProperties");
+            propsAdditional.put("type", "string");
+        }
+
         ObjectNode inputSchema = JSON.createObjectNode();
         inputSchema.put("type", "object");
         inputSchema.set("properties", props);
@@ -64,7 +77,8 @@ public class CompileToolVirtual extends McpTool implements EnvTool {
             "Compiles the project. Supports multiple build systems via 'mode' parameter: " +
             "auto (default, detects gradle/ant/ds_build), ds_build (javac pipeline with build number), " +
             "ant (Apache Ant), gradle (Gradle). " +
-            "Optional 'task' parameter specifies ant target or gradle task.",
+            "Optional 'task' parameter specifies ant target or gradle task. " +
+            "Optional 'props' parameter passes -D properties to ant (ant mode only).",
             inputSchema);
     }
 
@@ -78,6 +92,9 @@ public class CompileToolVirtual extends McpTool implements EnvTool {
 
     @JsonProperty
     private String task;
+
+    @JsonProperty
+    private Map<String, String> props;
 
     public CompileToolVirtual(SandboxRegistry registry, Consumer<McpTool> onExecuted) {
         super(onExecuted);
@@ -94,7 +111,7 @@ public class CompileToolVirtual extends McpTool implements EnvTool {
             }
 
             Path workingDir = resolveWorkingDir();
-            ToolResult result = new ProjectBuilder().build(workingDir, mode, task);
+            ToolResult result = new ProjectBuilder().build(workingDir, mode, task, props);
             if (result.success()) {
                 notifyExecuted();
             }

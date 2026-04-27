@@ -16,6 +16,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -41,9 +42,10 @@ public class ProjectBuilder {
      * @param workingDir resolved real filesystem path to the project root
      * @param mode       build mode: auto, ds_build, ant, gradle (null or empty = auto)
      * @param task       build task/target for ant or gradle (null = default)
+     * @param props      Ant -D properties (ant mode only; null or empty = none)
      * @return build result
      */
-    public ToolResult build(Path workingDir, String mode, String task) {
+    public ToolResult build(Path workingDir, String mode, String task, Map<String, String> props) {
         try {
             String effectiveMode = resolveMode(workingDir, mode);
             if (effectiveMode == null) {
@@ -54,11 +56,15 @@ public class ProjectBuilder {
                 return ToolResult.error("task parameter is not supported for ds_build mode");
             }
 
+            if (props != null && !props.isEmpty() && !"ant".equals(effectiveMode)) {
+                return ToolResult.error("props parameter is only supported for ant mode");
+            }
+
             log.info("Build mode: {}", effectiveMode);
 
             return switch (effectiveMode) {
                 case "ds_build" -> runDsBuild(workingDir);
-                case "ant"      -> runAntBuild(workingDir, task);
+                case "ant"      -> runAntBuild(workingDir, task, props);
                 case "gradle"   -> runGradleBuild(workingDir, task);
                 default         -> ToolResult.error("Unknown resolved mode: " + effectiveMode);
             };
@@ -309,7 +315,7 @@ public class ProjectBuilder {
 
     // ── ant mode ────────────────────────────────────────────────────
 
-    private ToolResult runAntBuild(Path workingDir, String task) {
+    private ToolResult runAntBuild(Path workingDir, String task, Map<String, String> props) {
         log.info("Running Ant build...");
         StringBuilder output = new StringBuilder();
         output.append("=== Running Ant build ===\n");
@@ -331,6 +337,11 @@ public class ProjectBuilder {
             command.add(logFile.toString());
             if (task != null && !task.isEmpty()) {
                 command.add(task);
+            }
+            if (props != null) {
+                for (Map.Entry<String, String> e : props.entrySet()) {
+                    command.add("-D" + e.getKey() + "=" + e.getValue());
+                }
             }
 
             ProcessBuilder pb = new ProcessBuilder(command);
