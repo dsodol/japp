@@ -12,7 +12,9 @@ import java.util.List;
 
 /**
  * Handles persistence of blurbs to JSON file using ORM.
- * File location: {cloudStoragePath}/blurbs.json
+ * File location: {cloudStoragePath}/{fileName} — defaults to blurbs.json for the
+ * shared store; callers may pass an alternate file name to keep their blurbs
+ * separate from the shared pool.
  */
 public class BlurbStore {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -20,7 +22,11 @@ public class BlurbStore {
     private final Path blurbsFile;
 
     public BlurbStore(App app) {
-        blurbsFile = Path.of(app.getCloudStoragePath()).resolve("blurbs.json");
+        this(app, "blurbs.json");
+    }
+
+    public BlurbStore(App app, String fileName) {
+        blurbsFile = Path.of(app.getCloudStoragePath()).resolve(fileName);
         log.info("Blurbs file path: {}", blurbsFile);
     }
 

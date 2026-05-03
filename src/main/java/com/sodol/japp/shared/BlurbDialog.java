@@ -55,10 +55,18 @@ public class BlurbDialog extends Dialog {
     }
 
     public BlurbDialog(Shell parent, org.eclipse.swt.graphics.Point anchorPoint, App app) {
+        this(parent, anchorPoint, app, new BlurbStore(app));
+    }
+
+    public BlurbDialog(Shell parent, org.eclipse.swt.graphics.Point anchorPoint, App app, String fileName) {
+        this(parent, anchorPoint, app, new BlurbStore(app, fileName));
+    }
+
+    private BlurbDialog(Shell parent, org.eclipse.swt.graphics.Point anchorPoint, App app, BlurbStore store) {
         super(parent, SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL);
         this.anchorPoint = anchorPoint;
         this.app = app;
-        this.store = new BlurbStore(app);
+        this.store = store;
         this.blurbs = new ArrayList<>(store.load());
     }
 
