@@ -7,6 +7,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.BufferedReader;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.lang.invoke.MethodHandles;
@@ -234,8 +236,11 @@ public class DevMcpUtils2 {
      * @param handler Takes parsed JsonNode request, returns JsonNode response (or null for notifications)
      */
     public static void runStdioLoopWithHandler(Function<JsonNode, JsonNode> handler) {
-        // Capture stdout for JSON-RPC responses
-        PrintStream stdout = System.out;
+        // Capture stdout for JSON-RPC responses. Wrap FileDescriptor.out with a UTF-8
+        // PrintStream so non-ASCII codepoints survive the wire (Windows System.out
+        // defaults to the OS console codepage and mangles them to '?').
+        PrintStream stdout = new PrintStream(
+                new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8);
         System.setOut(System.err);
 
         AtomicLong lastInputTime = new AtomicLong(System.currentTimeMillis());

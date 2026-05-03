@@ -10,6 +10,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.BufferedReader;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.lang.invoke.MethodHandles;
@@ -116,10 +118,13 @@ public class DevMcpUtils {
 
     /**
      * Capture stdout and redirect System.out to stderr.
-     * Returns the original stdout for JSON-RPC responses.
+     * Returns a UTF-8 PrintStream over raw stdout for JSON-RPC responses.
+     * On Windows, System.out defaults to the OS console codepage, which mangles non-ASCII;
+     * wrapping FileDescriptor.out with a UTF-8 PrintStream guarantees byte-level UTF-8.
      */
     public static PrintStream captureStdout() {
-        PrintStream stdout = System.out;
+        PrintStream stdout = new PrintStream(
+                new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8);
         System.setOut(System.err);
         return stdout;
     }
