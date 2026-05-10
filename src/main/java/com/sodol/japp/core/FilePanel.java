@@ -535,6 +535,11 @@ public class FilePanel extends Composite {
             copyPath.setText("Copy Path");
             copyPath.addListener(SWT.Selection, evt -> copyPathToClipboard(file));
 
+            // Copy File Name
+            MenuItem copyName = new MenuItem(menu, SWT.PUSH);
+            copyName.setText("Copy File Name");
+            copyName.addListener(SWT.Selection, evt -> copyNameToClipboard(file));
+
             // Add to Favorites (directories only, not "..")
             if (file.isDirectory() && !file.getName().equals("..")) {
                 MenuItem addFavorite = new MenuItem(menu, SWT.PUSH);
@@ -827,6 +832,16 @@ public class FilePanel extends Composite {
         );
         clipboard.dispose();
         log.debug("Copied path: {}", file.getAbsolutePath());
+    }
+
+    private void copyNameToClipboard(File file) {
+        Clipboard clipboard = new Clipboard(getDisplay());
+        clipboard.setContents(
+            new Object[] { file.getName() },
+            new Transfer[] { TextTransfer.getInstance() }
+        );
+        clipboard.dispose();
+        log.debug("Copied file name: {}", file.getName());
     }
 
     private void openInSystem(File file) {
