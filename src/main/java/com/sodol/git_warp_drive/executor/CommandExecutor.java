@@ -191,10 +191,20 @@ public final class CommandExecutor {
         }
     }
     
-    private void buildCommitArgs(CommitCommand cmd, List<String> args) {
-        if (cmd.message() != null) {
+    private void buildCommitArgs(CommitCommand cmd, List<String> args) throws GitException {
+        for (String paragraph : cmd.messages()) {
             args.add("-m");
-            args.add(cmd.message());
+            args.add(paragraph);
+        }
+        if (cmd.messageFile() != null) {
+            Path resolved;
+            try {
+                resolved = config.pathSandbox().resolve(cmd.messageFile());
+            } catch (SandboxViolationException e) {
+                throw new GitExecutionException("Path not allowed: " + cmd.messageFile(), List.of(), e);
+            }
+            args.add("-F");
+            args.add(resolved.toString());
         }
         if (cmd.isAll()) args.add("--all");
         if (cmd.isAmend()) args.add("--amend");

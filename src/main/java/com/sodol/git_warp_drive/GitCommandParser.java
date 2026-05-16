@@ -219,6 +219,9 @@ public final class GitCommandParser {
             } else if (!token.startsWith("-")) {
                 // Positional argument: ref
                 cmd.ref(token);
+            } else if (token.matches("^-\\d+$")) {
+                // -<N> shorthand for -n <N> (e.g. -1, -3)
+                cmd.maxCount(Integer.parseInt(token.substring(1)));
             } else {
                 throw new ParseException("Unknown log option: " + token);
             }
@@ -332,6 +335,7 @@ public final class GitCommandParser {
             String token = it.next();
             switch (token) {
                 case "-m", "--message" -> cmd.message(requireNext(it, "-m"));
+                case "-F", "--file" -> cmd.messageFile(requireNext(it, "-F"));
                 case "-a", "--all" -> cmd.all();
                 case "--amend" -> cmd.amend();
                 case "--allow-empty" -> cmd.allowEmpty();
@@ -339,11 +343,16 @@ public final class GitCommandParser {
                 case "-n", "--no-verify" -> cmd.noVerify();
                 case "--author" -> cmd.author(requireNext(it, "--author"));
                 default -> {
-                    if (token.startsWith("-m")) {
+                    if (token.startsWith("-m") && token.length() > 2) {
                         // -m"message" format
                         cmd.message(token.substring(2));
                     } else if (token.startsWith("--message=")) {
                         cmd.message(token.substring("--message=".length()));
+                    } else if (token.startsWith("-F") && token.length() > 2) {
+                        // -F<path> format
+                        cmd.messageFile(token.substring(2));
+                    } else if (token.startsWith("--file=")) {
+                        cmd.messageFile(token.substring("--file=".length()));
                     } else if (token.startsWith("--author=")) {
                         cmd.author(token.substring("--author=".length()));
                     } else {

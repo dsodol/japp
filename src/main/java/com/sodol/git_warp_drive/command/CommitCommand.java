@@ -1,31 +1,48 @@
 package com.sodol.git_warp_drive.command;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Git commit command.
  */
 public final class CommitCommand extends GitCommand {
-    
-    private String message;
+
+    private final List<String> messageParagraphs = new ArrayList<>();
+    private String messageFile;
     private boolean all;
     private boolean amend;
     private boolean allowEmpty;
     private boolean allowEmptyMessage;
     private boolean noVerify;
     private String author;
-    
+
     @Override
     public String subcommand() {
         return "commit";
     }
-    
+
     /**
-     * Commit message.
+     * Append a commit message paragraph. Real git's {@code -m} flag is repeatable;
+     * each call adds another paragraph separated by a blank line in the final message.
+     * Null is ignored.
      */
-    public CommitCommand message(String message) {
-        this.message = message;
+    public CommitCommand message(String paragraph) {
+        if (paragraph != null) {
+            this.messageParagraphs.add(paragraph);
+        }
         return this;
     }
-    
+
+    /**
+     * Read commit message from a file (git's {@code -F} / {@code --file}).
+     * The path is sandbox-resolved at execution time.
+     */
+    public CommitCommand messageFile(String path) {
+        this.messageFile = path;
+        return this;
+    }
+
     /**
      * Stage all modified and deleted files before committing.
      */
@@ -33,7 +50,7 @@ public final class CommitCommand extends GitCommand {
         this.all = true;
         return this;
     }
-    
+
     /**
      * Amend the previous commit.
      */
@@ -41,7 +58,7 @@ public final class CommitCommand extends GitCommand {
         this.amend = true;
         return this;
     }
-    
+
     /**
      * Allow creating a commit with no changes.
      */
@@ -49,7 +66,7 @@ public final class CommitCommand extends GitCommand {
         this.allowEmpty = true;
         return this;
     }
-    
+
     /**
      * Allow empty commit message.
      */
@@ -57,7 +74,7 @@ public final class CommitCommand extends GitCommand {
         this.allowEmptyMessage = true;
         return this;
     }
-    
+
     /**
      * Bypass pre-commit and commit-msg hooks.
      */
@@ -65,7 +82,7 @@ public final class CommitCommand extends GitCommand {
         this.noVerify = true;
         return this;
     }
-    
+
     /**
      * Override the author.
      */
@@ -73,8 +90,9 @@ public final class CommitCommand extends GitCommand {
         this.author = author;
         return this;
     }
-    
-    public String message() { return message; }
+
+    public List<String> messages() { return messageParagraphs; }
+    public String messageFile() { return messageFile; }
     public boolean isAll() { return all; }
     public boolean isAmend() { return amend; }
     public boolean isAllowEmpty() { return allowEmpty; }
