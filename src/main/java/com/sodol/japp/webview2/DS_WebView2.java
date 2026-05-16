@@ -507,6 +507,25 @@ public class DS_WebView2 extends DS_CustomControl {
         this.acceleratorKeyFilter = filter;
     }
 
+    /**
+     * Move OS focus into the embedded browser document.
+     * Calls ICoreWebView2Controller::MoveFocus with reason=PROGRAMMATIC.
+     * SWT's setFocus()/forceFocus() only set focus on the OLE host HWND;
+     * this transfers focus into the WebView2 child HWND where the document lives.
+     */
+    public void setFocusInBrowser() {
+        long ctrlAddr = this.controllerAddr;
+        if (ctrlAddr == 0) return;
+
+        MemorySegment ctrl = MemorySegment.ofAddress(ctrlAddr)
+                .reinterpret(ICoreWebView2Controller.layout().byteSize(), arena, null);
+
+        MemorySegment vtblPtr = ctrl.get(ValueLayout.ADDRESS, 0);
+        MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2ControllerVtbl.layout().byteSize());
+        MemorySegment fn = ICoreWebView2ControllerVtbl.MoveFocus(vtbl);
+        ICoreWebView2ControllerVtbl.MoveFocus.invoke(fn, ctrl, 0);  // 0 = PROGRAMMATIC
+    }
+
     // ========== Static: Modifier Key State ==========
 
     /**
