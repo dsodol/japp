@@ -1,12 +1,18 @@
 package com.sodol.japp.subapps.terminal;
 
 import com.sodol.infra.windows.GDI32;
+import com.sodol.infra.windows.User32;
 import com.sodol.japp.ui.DS_Canvas;
 import com.sodol.japp.ui.FontStyle;
 import com.sodol.japp.ui.IFontRef;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.dnd.Clipboard;
+import org.eclipse.swt.dnd.TextTransfer;
+import org.eclipse.swt.dnd.Transfer;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Event;
+import org.eclipse.swt.widgets.Menu;
+import org.eclipse.swt.widgets.MenuItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,6 +46,16 @@ public class TerminalCanvas extends DS_Canvas {
      */
     private boolean stickToBottom = true;
 
+    // Selection, in ABSOLUTE buffer coordinates (col, line) so it survives
+    // scrolling. -1 line means "no selection".
+    private int selAnchorCol, selAnchorLine = -1;
+    private int selEndCol, selEndLine = -1;
+    private boolean selecting;
+
+    // Cell metrics + top line from the last paint, so mouse->cell mapping (which
+    // happens outside paint) uses the same geometry that was rendered.
+    private int lastCellW = 1, lastCellH = 1, lastFirstLine;
+
     public TerminalCanvas(Composite parent, TerminalEngine engine, FontStyle fontStyle,
                           double dpiScaleX, double dpiScaleY) {
         super(parent, SWT.V_SCROLL, fontStyle, dpiScaleX, dpiScaleY);
@@ -47,13 +63,15 @@ public class TerminalCanvas extends DS_Canvas {
         this.buffer = engine.getBuffer();
         this.fontStyle = fontStyle;
 
-        // Input: keystrokes -> shell. Click to focus so the canvas receives keys.
+        // Input: keystrokes -> shell.
         addListener(SWT.KeyDown, this::onKeyDown);
-        addListener(SWT.MouseDown, e -> {
-            if (!isFocusControl()) {
-                setFocus();
-            }
-        });
+
+        // Mouse: left button starts/extends a text selection; also click-to-focus.
+        addListener(SWT.MouseDown, this::onMouseDown);
+        addListener(SWT.MouseMove, this::onMouseMove);
+        addListener(SWT.MouseUp, this::onMouseUp);
+
+        setMenu(buildContextMenu());
 
         // Vertical scrollbar: dragging / wheel changes selection -> repaint.
         // Track whether the user parked at the bottom (follow output) or scrolled
@@ -131,8 +149,28 @@ public class TerminalCanvas extends DS_Canvas {
         if (!engine.isRunning()) {
             return;
         }
+
+        boolean ctrl = (e.stateMask & SWT.CTRL) != 0;
+        boolean shift = (e.stateMask & SWT.SHIFT) != 0;
+        int kc = Character.toLowerCase(e.keyCode);
+
+        // Ctrl+C: copy if there is a selection, otherwise fall through to send the
+        // interrupt byte (0x03) like a normal terminal.
+        if (ctrl && kc == 'c' && hasSelection()) {
+            copySelection();
+            e.doit = false;
+            return;
+        }
+        // Ctrl+V or Shift+Insert: paste.
+        if ((ctrl && kc == 'v') || (shift && e.keyCode == SWT.INSERT)) {
+            paste();
+            e.doit = false;
+            return;
+        }
+
         String toSend = translateKeyToAnsi(e.keyCode, e.character, e.stateMask);
         if (toSend != null) {
+            clearSelection();
             stickToBottom = true;  // typing returns to the live (bottom) view
             engine.write(toSend);
             e.doit = false;  // we handled it; stop SWT default (e.g. Tab traversal)
@@ -211,11 +249,16 @@ public class TerminalCanvas extends DS_Canvas {
             int firstLine = updateScrollbar(total, visibleRows);
             int lastLine = Math.min(total, firstLine + visibleRows);
 
+            // Remember geometry for mouse->cell mapping (done outside paint).
+            lastCellW = cellW;
+            lastCellH = cellH;
+            lastFirstLine = firstLine;
+
             for (int line = firstLine; line < lastLine; line++) {
                 TerminalLine tl = buffer.getLine(line);
                 if (tl == null) continue;
                 int y = (line - firstLine) * cellH;
-                paintLine(tl, y, cols, cellW, cellH, font);
+                paintLine(tl, line, y, cols, cellW, cellH, font);
             }
 
             paintCursor(firstLine, lastLine, cols, cellW, cellH, font, theme);
@@ -252,7 +295,7 @@ public class TerminalCanvas extends DS_Canvas {
         return firstLine;
     }
 
-    private void paintLine(TerminalLine tl, int y, int cols, int cellW, int cellH, IFontRef font) {
+    private void paintLine(TerminalLine tl, int absLine, int y, int cols, int cellW, int cellH, IFontRef font) {
         char[] chars = tl.getChars();
         int[] fg = tl.getFgColors();
         int[] bg = tl.getBgColors();
@@ -275,6 +318,13 @@ public class TerminalCanvas extends DS_Canvas {
 
             int fgRgb = buffer.getColorRgb(fgIdx);
             int bgRgb = buffer.getColorRgb(bgIdx);
+
+            // Selection inverts fg/bg.
+            if (isSelected(col, absLine)) {
+                int t = fgRgb;
+                fgRgb = bgRgb;
+                bgRgb = t;
+            }
 
             // Cell background (only when it differs from the page bg, but cheap
             // enough to always draw — keeps reverse-video / coloured bg correct).
@@ -320,5 +370,198 @@ public class TerminalCanvas extends DS_Canvas {
         if (c != ' ' && c != '\0') {
             drawChar(x, y, c, bgRgb, font);
         }
+    }
+
+    // =========================================================================
+    // Mouse selection
+    // =========================================================================
+
+    private void onMouseDown(Event e) {
+        if (!isFocusControl()) {
+            setFocus();
+        }
+        if (e.button != 1) {
+            return;  // right button -> context menu; middle ignored
+        }
+        int[] cell = mouseToCell();
+        selAnchorCol = cell[0];
+        selAnchorLine = cell[1];
+        selEndCol = cell[0];
+        selEndLine = cell[1];
+        selecting = true;
+        redraw();
+    }
+
+    private void onMouseMove(Event e) {
+        if (!selecting || (e.stateMask & SWT.BUTTON1) == 0) {
+            return;
+        }
+        int[] cell = mouseToCell();
+        if (cell[0] != selEndCol || cell[1] != selEndLine) {
+            selEndCol = cell[0];
+            selEndLine = cell[1];
+            redraw();
+        }
+    }
+
+    private void onMouseUp(Event e) {
+        if (e.button == 1) {
+            selecting = false;
+        }
+    }
+
+    /** Map the current physical mouse position to an absolute (col, line). */
+    private int[] mouseToCell() {
+        int x = 0, y = 0;
+        int[] screen = User32.GetPhysicalCursorPos();
+        if (screen != null) {
+            int[] client = User32.ScreenToClient(handle, screen[0], screen[1]);
+            if (client != null) {
+                x = client[0];
+                y = client[1];
+            }
+        }
+        int col = lastCellW > 0 ? x / lastCellW : 0;
+        int row = lastCellH > 0 ? y / lastCellH : 0;
+        int line = lastFirstLine + row;
+
+        int cols = buffer.getCols();
+        int total = buffer.getTotalLines();
+        if (col < 0) col = 0;
+        if (col > cols) col = cols;          // allow one past end (line-end select)
+        if (line < 0) line = 0;
+        if (line > total - 1) line = Math.max(0, total - 1);
+        return new int[]{col, line};
+    }
+
+    // =========================================================================
+    // Selection model
+    // =========================================================================
+
+    private boolean hasSelection() {
+        return selAnchorLine >= 0 && selEndLine >= 0
+                && !(selAnchorCol == selEndCol && selAnchorLine == selEndLine);
+    }
+
+    private void clearSelection() {
+        if (selAnchorLine >= 0 || selEndLine >= 0) {
+            selAnchorLine = -1;
+            selEndLine = -1;
+            redraw();
+        }
+    }
+
+    /** True if the cell (col, absLine) lies within the normalized selection. */
+    private boolean isSelected(int col, int absLine) {
+        if (!hasSelection()) return false;
+
+        int sLine = selAnchorLine, sCol = selAnchorCol;
+        int eLine = selEndLine, eCol = selEndCol;
+        // Normalize so (sLine,sCol) is before (eLine,eCol).
+        if (sLine > eLine || (sLine == eLine && sCol > eCol)) {
+            int tl = sLine; sLine = eLine; eLine = tl;
+            int tc = sCol; sCol = eCol; eCol = tc;
+        }
+
+        if (absLine < sLine || absLine > eLine) return false;
+        if (sLine == eLine) return col >= sCol && col < eCol;
+        if (absLine == sLine) return col >= sCol;
+        if (absLine == eLine) return col < eCol;
+        return true;  // fully selected middle line
+    }
+
+    /** Selected text as plain string; lines joined with '\n', trailing spaces trimmed. */
+    private String getSelectedText() {
+        if (!hasSelection()) return "";
+
+        int sLine = selAnchorLine, sCol = selAnchorCol;
+        int eLine = selEndLine, eCol = selEndCol;
+        if (sLine > eLine || (sLine == eLine && sCol > eCol)) {
+            int tl = sLine; sLine = eLine; eLine = tl;
+            int tc = sCol; sCol = eCol; eCol = tc;
+        }
+
+        StringBuilder sb = new StringBuilder();
+        synchronized (buffer) {
+            int cols = buffer.getCols();
+            for (int line = sLine; line <= eLine; line++) {
+                TerminalLine tl = buffer.getLine(line);
+                if (tl == null) continue;
+                char[] chars = tl.getChars();
+                int from = (line == sLine) ? sCol : 0;
+                int to = (line == eLine) ? eCol : cols;     // exclusive
+                from = Math.max(0, Math.min(from, chars.length));
+                to = Math.max(from, Math.min(to, chars.length));
+
+                int end = to;
+                while (end > from && chars[end - 1] == ' ') end--;  // trim trailing spaces
+                sb.append(chars, from, end - from);
+                if (line < eLine) sb.append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
+    // =========================================================================
+    // Clipboard
+    // =========================================================================
+
+    private void copySelection() {
+        String text = getSelectedText();
+        if (text.isEmpty()) return;
+        Clipboard clipboard = new Clipboard(getDisplay());
+        try {
+            clipboard.setContents(new Object[]{text}, new Transfer[]{TextTransfer.getInstance()});
+            log.debug("Copied {} chars to clipboard", text.length());
+        } finally {
+            clipboard.dispose();
+        }
+    }
+
+    private void paste() {
+        if (!engine.isRunning()) return;
+        Clipboard clipboard = new Clipboard(getDisplay());
+        try {
+            String text = (String) clipboard.getContents(TextTransfer.getInstance());
+            if (text != null && !text.isEmpty()) {
+                stickToBottom = true;
+                engine.write(text);
+                log.debug("Pasted {} chars from clipboard", text.length());
+            }
+        } finally {
+            clipboard.dispose();
+        }
+    }
+
+    // =========================================================================
+    // Theme
+    // =========================================================================
+
+    private void setTheme(TerminalTheme theme) {
+        engine.setTheme(theme);  // engine fires onUpdate -> async redraw
+    }
+
+    private Menu buildContextMenu() {
+        Menu menu = new Menu(this);
+
+        MenuItem copy = new MenuItem(menu, SWT.PUSH);
+        copy.setText("Copy\tCtrl+C");
+        copy.addListener(SWT.Selection, e -> copySelection());
+
+        MenuItem paste = new MenuItem(menu, SWT.PUSH);
+        paste.setText("Paste\tCtrl+V");
+        paste.addListener(SWT.Selection, e -> paste());
+
+        new MenuItem(menu, SWT.SEPARATOR);
+
+        MenuItem light = new MenuItem(menu, SWT.PUSH);
+        light.setText("Light theme");
+        light.addListener(SWT.Selection, e -> setTheme(TerminalTheme.LIGHT));
+
+        MenuItem dark = new MenuItem(menu, SWT.PUSH);
+        dark.setText("Dark theme");
+        dark.addListener(SWT.Selection, e -> setTheme(TerminalTheme.DARK));
+
+        return menu;
     }
 }

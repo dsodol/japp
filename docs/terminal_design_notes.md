@@ -121,8 +121,12 @@ preferred abstraction.
   canvas resize → engine/PTY resize; `becameVisible` → focus the canvas.
   Keyboard input translated to VT bytes and written to the engine. Scrolling
   via the vertical scrollbar + wheel. See section 8.
-- [ ] **Step 4 — Selection/clipboard (copy/paste), persistence (restore pinned
-  terminals), theme toggle UI, multi-instance restore.**
+- [x] **Step 4 — Selection + clipboard + theme switch.** Left-drag selection
+  (absolute buffer coords, survives scrolling), inverted rendering; Copy
+  (Ctrl+C with selection, else 0x03 interrupt) / Paste (Ctrl+V, Shift+Insert);
+  right-click context menu (Copy/Paste + Light/Dark theme). See section 9.
+  Persistence intentionally OUT of scope (per user: a terminal can't restore a
+  dead shell).
 
 ## 6. Open questions / decisions
 
@@ -213,3 +217,32 @@ mutates it.
   the buffer is assertable headlessly. So an on-screen glitch can be split into
   "engine/buffer wrong" (check the headless test + TRACE) vs. "paint math wrong"
   (cellW/cellH, firstLine, cursor position).
+
+## 9. Selection, clipboard, theme switch (`TerminalCanvas`) — Step 4
+
+- **Selection model:** stored as two endpoints in ABSOLUTE buffer coordinates
+  `(col, line)` (not screen rows) so it stays anchored to its text while
+  scrolling / as new output arrives. `selAnchorLine == -1` means none.
+  `isSelected(col, absLine)` normalizes the two endpoints and tests membership;
+  `paintLine` inverts fg/bg for selected cells.
+- **Mouse:** left `MouseDown` sets anchor=end at the cell under the cursor and
+  starts selecting; `MouseMove` with button 1 extends; `MouseUp` ends.
+  `paint()` stashes `lastCellW/H/FirstLine`; `mouseToCell()` maps the physical
+  mouse position (`User32.GetPhysicalCursorPos` + `ScreenToClient` — physical
+  pixels, per the DS_Canvas "don't use SWT for mouse coords" rule) to
+  `(col, absLine)`.
+- **Clipboard (standard SWT):** `copySelection()` →
+  `Clipboard.setContents({text}, {TextTransfer})`; `paste()` →
+  `getContents(TextTransfer)` then `engine.write(text)`. `getSelectedText()`
+  joins selected lines with `\n`, trimming trailing spaces per line.
+- **Key bindings:** `Ctrl+C` copies IF there is a selection, otherwise falls
+  through to send 0x03 (interrupt) — the standard terminal disambiguation.
+  `Ctrl+V` / `Shift+Insert` paste. Typing clears the selection and snaps to
+  bottom.
+- **Theme switch:** right-click context menu (`setMenu(buildContextMenu())`)
+  with Copy / Paste / Light theme / Dark theme. Theme items call
+  `engine.setTheme(...)`; the engine fires onUpdate → async redraw. Both themes
+  render correctly thanks to the sentinel default-colour model (§6).
+- **Headless-test limitation:** selection lives in the canvas (needs SWT/GUI),
+  so it is verified visually, not by the CLI util. The pieces it builds on
+  (engine `setTheme`, the buffer/colour model) are covered headlessly.
