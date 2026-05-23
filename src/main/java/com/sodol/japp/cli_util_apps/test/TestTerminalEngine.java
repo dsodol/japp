@@ -2,6 +2,7 @@ package com.sodol.japp.cli_util_apps.test;
 
 import ch.qos.logback.classic.Level;
 import com.sodol.infra.AppLogger;
+import com.sodol.japp.subapps.terminal.TerminalBuffer;
 import com.sodol.japp.subapps.terminal.TerminalEngine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,6 +45,23 @@ public class TestTerminalEngine {
             check("engine running after start", engine.isRunning());
 
             // ----------------------------------------------------------------
+            // T1b: default-cell colors resolve to the LIGHT theme's fg/bg, not
+            //      to ANSI palette index 0/7. (Regression guard for the
+            //      light/dark default-color fix.)
+            // ----------------------------------------------------------------
+            TerminalBuffer buffer = engine.getBuffer();
+            synchronized (buffer) {
+                int defaultBgRgb = buffer.getColorRgb(TerminalBuffer.DEFAULT_BG);
+                int defaultFgRgb = buffer.getColorRgb(TerminalBuffer.DEFAULT_FG);
+                check("LIGHT default bg resolves to white (0xFFFFFF), got 0x"
+                                + Integer.toHexString(defaultBgRgb),
+                        defaultBgRgb == 0xFFFFFF);
+                check("LIGHT default fg resolves to black (0x000000), got 0x"
+                                + Integer.toHexString(defaultFgRgb),
+                        defaultFgRgb == 0x000000);
+            }
+
+            // ----------------------------------------------------------------
             // T2: a command we send is echoed/executed and its output lands in
             //     the buffer
             // ----------------------------------------------------------------
@@ -57,6 +75,23 @@ public class TestTerminalEngine {
             engine.write("echo SECOND_LINE_OK\r");
             boolean sawSecond = waitForText(engine, "SECOND_LINE_OK", 3000);
             check("buffer contains second command output 'SECOND_LINE_OK'", sawSecond);
+
+            // ----------------------------------------------------------------
+            // T3b: backspace diagnostic — type a word at the prompt (no Enter),
+            //      then send ONE backspace (0x08) and observe how many chars the
+            //      buffer loses. The prompt line should lose exactly one char.
+            // ----------------------------------------------------------------
+            engine.write("ABCDEFGH");
+            sleep(400);
+            String beforeBs = promptLine(engine);
+            engine.write("");  // DEL (0x7f) — try as backspace key byte
+            sleep(400);
+            String afterBs = promptLine(engine);
+            log.info("DEL(0x7f): BEFORE=[{}]  AFTER=[{}]", beforeBs, afterBs);
+            int delta = beforeBs.length() - afterBs.length();
+            check("single DEL(0x7f) removes exactly 1 char (delta=" + delta + ")", delta == 1);
+            engine.write("\r");  // clear the prompt line
+            sleep(200);
 
             // ----------------------------------------------------------------
             // T4: resize keeps the engine running and updates buffer dimensions
@@ -101,6 +136,17 @@ public class TestTerminalEngine {
             sleep(50);
         }
         return false;
+    }
+
+    /** Last non-empty line of the buffer (the current prompt/input line). */
+    private static String promptLine(TerminalEngine engine) {
+        String[] lines = engine.snapshotLines();
+        for (int i = lines.length - 1; i >= 0; i--) {
+            if (!lines[i].isEmpty()) {
+                return lines[i];
+            }
+        }
+        return "";
     }
 
     private static void dumpSnapshot(TerminalEngine engine) {

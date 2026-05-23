@@ -20,9 +20,9 @@ public class TerminalLine {
         chars = new char[cols];
         Arrays.fill(chars, ' ');
         fgColors = new int[cols];
-        Arrays.fill(fgColors, 7);  // Default foreground: white
+        Arrays.fill(fgColors, TerminalBuffer.DEFAULT_FG);  // theme default fg
         bgColors = new int[cols];
-        Arrays.fill(bgColors, 0);  // Default background: black
+        Arrays.fill(bgColors, TerminalBuffer.DEFAULT_BG);  // theme default bg
         attrs = new int[cols];
     }
 

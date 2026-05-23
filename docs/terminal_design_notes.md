@@ -112,22 +112,27 @@ preferred abstraction.
   `TestTerminalEngine` CLI util driving a real `cmd.exe` (7/7 pass): banner +
   two `echo` commands land in the buffer, resize updates dims, clean stop. See
   section 7. Default theme: LIGHT.
-- [ ] **Step 3 — Wire canvas to engine.** `TerminalFrame` owns a
-  `TerminalEngine`; `TerminalCanvas.paint()` draws the engine's buffer cells
-  (fg/bg per cell) via `drawChar`/`fillRect`; `engine.setOnUpdate` →
-  `display.asyncExec(canvas::redraw)`. Resolve default fg/bg → theme bg/fg
-  (see section 6).
-- [ ] **Step 4 — Input (key translation), resize on canvas resize,
-  selection/clipboard, persistence.**
+- [x] **Step 3 — Wire canvas to engine + render + input + scrolling.**
+  `TerminalFrame` owns a `TerminalEngine`; `TerminalCanvas` (extends DS_Canvas,
+  `SWT.V_SCROLL`) renders the engine's buffer cell-by-cell (`fillRect` bg +
+  `drawChar` glyph, reverse-video/underline/strike, block cursor) using
+  `getColorRgb` (default fg/bg sentinels → theme fg/bg, fixed and verified
+  headlessly). `engine.setOnUpdate` → `display.asyncExec(canvas::redraw)`;
+  canvas resize → engine/PTY resize; `becameVisible` → focus the canvas.
+  Keyboard input translated to VT bytes and written to the engine. Scrolling
+  via the vertical scrollbar + wheel. See section 8.
+- [ ] **Step 4 — Selection/clipboard (copy/paste), persistence (restore pinned
+  terminals), theme toggle UI, multi-instance restore.**
 
 ## 6. Open questions / decisions
 
-- Default theme must be **LIGHT** (user requirement). Legacy color model maps
-  ANSI index 0→black, 7→white-in-dark/black-in-light, and fills default cells
-  with bg index 0 (black) — this looked correct only in the dark theme. The
-  Step 3 rendering must resolve "default fg/bg" to the theme's background/
-  foreground rather than ANSI palette index 0/7, so LIGHT renders correctly.
-  (To be designed and verified in Step 3, the rendering step.)
+- **[RESOLVED in Step 3]** Default theme is **LIGHT**. The legacy color model
+  filled default cells with ANSI index 0 (hard-black) / index 7, which only
+  looked right on a dark background. Fixed with **sentinel default colors**:
+  `TerminalBuffer.DEFAULT_FG = -1`, `DEFAULT_BG = -2`; cells/`currentFg/Bg`
+  default to these; SGR reset/39/49 set them; `getColorRgb()` resolves -1 →
+  `theme.getForeground()`, -2 → `theme.getBackground()`. Verified headlessly
+  (`TestTerminalEngine`): LIGHT default bg → `0xFFFFFF`, fg → `0x000000`.
 - Keep `TerminalWidget`-style separation (reusable terminal engine vs. frame
   identity) only if another frame needs to embed a terminal; user stated the
   terminal "can be used in other frames", so keep the rendering/engine reusable.
@@ -167,3 +172,44 @@ plain CLI util without a window.
 - Run via MCP `runJavaUtilityClassWithoutCompilation` (separate JVM, picks up
   fresh `out/` classes). `TestTerminalEngine` spawns a real `cmd.exe` — safe,
   short-lived.
+
+## 8. Rendering, input, scrolling (`TerminalCanvas`) — Step 3
+
+`TerminalCanvas extends DS_Canvas` (created with `SWT.V_SCROLL`). It only reads
+the engine's buffer (synchronized on the buffer); the engine's reader thread
+mutates it.
+
+- **Wiring (`TerminalFrame`):** owns `TerminalEngine` + `TerminalCanvas`.
+  `engine.setOnUpdate(this::redrawAsync)` — engine fires on the reader thread, so
+  `redrawAsync` marshals `canvas.redraw()` via `display.asyncExec`. Canvas
+  `SWT.Resize` → `engine.resize(cols,rows)` so the PTY matches the visible grid.
+  `onFrameStateChanged` `becameVisible()` → `canvas.setFocus()` so the user can
+  type immediately. `handleCloseRequest()` stops the engine then disposes.
+- **`paint()`:** font via `getOrCreateFontRef(fontStyle)`; `cellH =
+  getCellHeight()`, `cellW = getTextWidth("M")` (monospace). Page fill =
+  `theme.getBackground()`. Per cell: `fillRect` background (colours via
+  `buffer.getColorRgb`), `drawChar` glyph; reverse-video swaps fg/bg; underline/
+  strike via `drawLine`. Block cursor = `fillRect(fg)` + glyph in bg.
+- **Scrolling (whole-line, bottom-aligned):** scroll in LINE units, not pixels —
+  a character grid must align to cells, and line-unit scrolling prevents the
+  bottom row being clipped. `visibleRows = physicalHeight / cellH` (whole rows
+  only). Vertical bar: maximum = total lines, thumb = visibleRows, increment = 1,
+  page = visibleRows; selection = top line index. `firstLine = total -
+  visibleRows` when sticking to bottom, so the last line is flush at the bottom
+  and fully visible. SWT routes the mouse wheel to the bar automatically.
+  - **Follow vs. freeze:** `stickToBottom` flag — at bottom, new output follows;
+    scrolled up, view freezes on history; typing snaps back to bottom.
+- **Input (`translateKeyToAnsi` → `engine.write`):** Enter→`\r`, Tab→`\t`,
+  Esc→ESC; arrows→`ESC[`/`ESCO` (the latter in application-cursor-keys mode);
+  Home/End/PgUp/PgDn/Ins/Del→CSI; Ctrl+A..Z→control bytes 0x01..0x1a.
+  `e.doit=false` after sending so SWT doesn't also process the key (Tab
+  traversal). Click-to-focus on `SWT.MouseDown`.
+  - **Backspace = DEL (0x7f), NOT BS (0x08).** Windows ConPTY/cmd.exe treats
+    0x08 as "erase the whole input region"; 0x7f deletes one char. Proven by the
+    TRACE byte trace + a permanent regression check in `TestTerminalEngine`
+    (`ABCDEFGH` + Backspace → `ABCDEFG`, delta=1). The legacy sent `\b` and was
+    wrong here — a case where "redesign, don't copy legacy" mattered.
+- **Diagnosing render bugs:** the engine logs every PTY read/write at TRACE, and
+  the buffer is assertable headlessly. So an on-screen glitch can be split into
+  "engine/buffer wrong" (check the headless test + TRACE) vs. "paint math wrong"
+  (cellW/cellH, firstLine, cursor position).

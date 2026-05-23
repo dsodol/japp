@@ -39,9 +39,18 @@ public class TerminalBuffer {
     private int scrollTop = 0;
     private int scrollBottom;
 
+    // Sentinel color indices meaning "use the theme's default", resolved at
+    // render time to theme.getForeground() / theme.getBackground(). Keeping
+    // default cells as sentinels (rather than ANSI index 7/0) makes the terminal
+    // render correctly in BOTH light and dark themes: ANSI index 0 is hard-black
+    // in every palette, so filling default cells with index 0 only looked right
+    // on a dark background.
+    public static final int DEFAULT_FG = -1;
+    public static final int DEFAULT_BG = -2;
+
     // Current text attributes
-    private int currentFg = 7;   // White
-    private int currentBg = 0;   // Black
+    private int currentFg = DEFAULT_FG;
+    private int currentBg = DEFAULT_BG;
     private int currentAttr = 0;
 
     // Terminal modes
@@ -561,8 +570,8 @@ public class TerminalBuffer {
             int p = params[i];
             switch (p) {
                 case 0:  // Reset
-                    currentFg = 7;
-                    currentBg = 0;
+                    currentFg = DEFAULT_FG;
+                    currentBg = DEFAULT_BG;
                     currentAttr = 0;
                     break;
                 case 1:  // Bold
@@ -628,7 +637,7 @@ public class TerminalBuffer {
                     }
                     break;
                 case 39:
-                    currentFg = 7;
+                    currentFg = DEFAULT_FG;
                     break;
                 case 40: case 41: case 42: case 43:
                 case 44: case 45: case 46: case 47:
@@ -647,7 +656,7 @@ public class TerminalBuffer {
                     }
                     break;
                 case 49:
-                    currentBg = 0;
+                    currentBg = DEFAULT_BG;
                     break;
                 case 90: case 91: case 92: case 93:
                 case 94: case 95: case 96: case 97:
@@ -716,6 +725,13 @@ public class TerminalBuffer {
      * Convert color index to RGB value.
      */
     public int getColorRgb(int colorIndex) {
+        // Sentinel "default" colors resolve to the theme's fg/bg.
+        if (colorIndex == DEFAULT_FG) {
+            return theme.getForeground();
+        }
+        if (colorIndex == DEFAULT_BG) {
+            return theme.getBackground();
+        }
         int[] ansiColors = theme.getAnsiColors();
         if (colorIndex < 16) {
             return ansiColors[colorIndex];
