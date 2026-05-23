@@ -125,3 +125,13 @@ public class Test {
 
 Installed at "C:\Program Files (x86)\Windows Kits\10"
 
+
+## Tone and language rules:
+- Use precise, literal language. Avoid idioms, metaphors, and 
+  colloquialisms (e.g. "smoking gun", "low-hanging fruit", 
+  "moving the needle", "boil the ocean", "rabbit hole", 
+  "silver bullet", "elephant in the room").
+- Avoid filler openings and sycophancy: no "Great question",
+  "Absolutely", "I'd be happy to", "Certainly". Start with the
+  answer.
+
