@@ -66,6 +66,15 @@ public class TerminalCanvas extends DS_Canvas {
         // Input: keystrokes -> shell.
         addListener(SWT.KeyDown, this::onKeyDown);
 
+        // Stop SWT from consuming Tab / Shift+Tab as focus traversal — the
+        // terminal needs them (e.g. Claude Code uses Shift+Tab). Cancelling
+        // traversal lets the keys arrive at KeyDown.
+        addListener(SWT.Traverse, e -> {
+            if (e.detail == SWT.TRAVERSE_TAB_NEXT || e.detail == SWT.TRAVERSE_TAB_PREVIOUS) {
+                e.doit = false;
+            }
+        });
+
         // Mouse: left button starts/extends a text selection; also click-to-focus.
         addListener(SWT.MouseDown, this::onMouseDown);
         addListener(SWT.MouseMove, this::onMouseMove);
@@ -184,6 +193,7 @@ public class TerminalCanvas extends DS_Canvas {
      */
     private String translateKeyToAnsi(int keyCode, char character, int stateMask) {
         boolean ctrl = (stateMask & SWT.CTRL) != 0;
+        boolean shift = (stateMask & SWT.SHIFT) != 0;
         boolean appCursor = buffer.isApplicationCursorKeys();
         String csi = appCursor ? ESC + "O" : ESC + "[";
 
@@ -191,7 +201,7 @@ public class TerminalCanvas extends DS_Canvas {
             case SWT.CR:
             case SWT.LF:        return "\r";
             case SWT.BS:        return DEL;   // 0x7f — cmd.exe expects DEL, not BS
-            case SWT.TAB:       return "\t";
+            case SWT.TAB:       return shift ? ESC + "[Z" : "\t";  // Shift+Tab = back-tab (CBT)
             case SWT.ESC:       return ESC;
             case SWT.ARROW_UP:    return csi + "A";
             case SWT.ARROW_DOWN:  return csi + "B";
@@ -295,6 +305,18 @@ public class TerminalCanvas extends DS_Canvas {
         return firstLine;
     }
 
+    /**
+     * Fill one character cell with a solid colour, with NO seam between adjacent
+     * cells. The shared GdiDrawingSurface.fillRect uses GDI Rectangle() with a
+     * NULL_PEN, which fills the interior up to (but excluding) the right/bottom
+     * edge — leaving a 1px gap between cells (visible on selection / coloured
+     * backgrounds). We compensate here, in terminal code, by extending the fill
+     * by 1px on each axis so neighbouring cells abut exactly.
+     */
+    private void fillCell(int x, int y, int cellW, int cellH, int colorRef) {
+        fillRect(x, y, cellW + 1, cellH + 1, colorRef);
+    }
+
     private void paintLine(TerminalLine tl, int absLine, int y, int cols, int cellW, int cellH, IFontRef font) {
         char[] chars = tl.getChars();
         int[] fg = tl.getFgColors();
@@ -302,8 +324,24 @@ public class TerminalCanvas extends DS_Canvas {
         int[] attr = tl.getAttrs();
 
         int n = Math.min(cols, chars.length);
-        for (int col = 0; col < n; col++) {
+        int col = 0;
+        while (col < n) {
+            char c = chars[col];
+
+            // Width of this cell's glyph. A '\0' spacer (the trailing half of a
+            // wide char) should never start a run — skip it (it was already
+            // covered by the preceding wide glyph).
+            if (c == '\0') {
+                col++;
+                continue;
+            }
+            int cw = CharWidth.of(c);
+            if (cw == 2 && col + 1 >= n) {
+                cw = 1;  // no room for the second half at the right edge
+            }
+
             int x = col * cellW;
+            int spanW = cellW * cw;
 
             int fgIdx = fg[col];
             int bgIdx = bg[col];
@@ -319,30 +357,32 @@ public class TerminalCanvas extends DS_Canvas {
             int fgRgb = buffer.getColorRgb(fgIdx);
             int bgRgb = buffer.getColorRgb(bgIdx);
 
-            // Selection inverts fg/bg.
+            // Selection inverts fg/bg (test the leading cell of the glyph).
             if (isSelected(col, absLine)) {
                 int t = fgRgb;
                 fgRgb = bgRgb;
                 bgRgb = t;
             }
 
-            // Cell background (only when it differs from the page bg, but cheap
-            // enough to always draw — keeps reverse-video / coloured bg correct).
-            fillRect(x, y, cellW, cellH, bgRgb);
+            // Background spans the full glyph width (1 or 2 cells).
+            fillCell(x, y, spanW, cellH, bgRgb);
 
-            char c = chars[col];
-            if (c != ' ' && c != '\0') {
-                drawChar(x, y, c, fgRgb, font);
+            if (c != ' ') {
+                // Fit-to-cell: a fallback (symbol/emoji) glyph may be wider than
+                // the monospace cell; shrink it so it stays within its span.
+                drawCharFit(x, y, c, fgRgb, font, spanW, cellH);
             }
 
             if ((a & ATTR_UNDERLINE) != 0) {
                 int uy = y + cellH - 2;
-                drawLine(x, uy, x + cellW, uy, fgRgb);
+                drawLine(x, uy, x + spanW, uy, fgRgb);
             }
             if ((a & ATTR_STRIKE) != 0) {
                 int sy = y + cellH / 2;
-                drawLine(x, sy, x + cellW, sy, fgRgb);
+                drawLine(x, sy, x + spanW, sy, fgRgb);
             }
+
+            col += cw;
         }
     }
 
@@ -364,7 +404,7 @@ public class TerminalCanvas extends DS_Canvas {
         // Block cursor: fill with foreground, draw the glyph in background colour.
         int fgRgb = theme.getForeground();
         int bgRgb = theme.getBackground();
-        fillRect(x, y, cellW, cellH, fgRgb);
+        fillCell(x, y, cellW, cellH, fgRgb);
 
         char c = buffer.getCharAt(buffer.getCursorRow(), col);
         if (c != ' ' && c != '\0') {

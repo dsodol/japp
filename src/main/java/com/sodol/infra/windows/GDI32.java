@@ -184,6 +184,7 @@ public final class GDI32 {
     private static final MethodHandle deleteObject;
     private static final MethodHandle extTextOutW;
     private static final MethodHandle getTextExtentPoint32W;
+    private static final MethodHandle getGlyphIndicesW;
     private static final MethodHandle getDeviceCaps;
     private static final MethodHandle moveToEx;
     private static final MethodHandle lineTo;
@@ -304,6 +305,19 @@ public final class GDI32 {
                         ValueLayout.ADDRESS,    // lpString (wchar_t*)
                         ValueLayout.JAVA_INT,   // c (char count)
                         ValueLayout.ADDRESS     // psizl (SIZE* - out param)
+                )
+        );
+
+        // DWORD GetGlyphIndicesW(HDC hdc, LPCWSTR lpstr, int c, LPWORD pgi, DWORD fl)
+        getGlyphIndicesW = LINKER.downcallHandle(
+                GDI32_LIB.find("GetGlyphIndicesW").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // returns glyph count or GDI_ERROR
+                        ValueLayout.ADDRESS,    // hdc
+                        ValueLayout.ADDRESS,    // lpstr (wchar_t*)
+                        ValueLayout.JAVA_INT,   // c (char count)
+                        ValueLayout.ADDRESS,    // pgi (WORD* out)
+                        ValueLayout.JAVA_INT    // fl (flags)
                 )
         );
 
@@ -735,6 +749,36 @@ public final class GDI32 {
             return result != 0;
         } catch (Throwable t) {
             throw new RuntimeException("ExtTextOutW failed", t);
+        }
+    }
+
+    /** Flag for GetGlyphIndicesW: report missing glyphs as 0xFFFF (notdef). */
+    public static final int GGI_MARK_NONEXISTING_GLYPHS = 0x0001;
+
+    /**
+     * Whether the font currently selected into {@code hdc} contains a glyph for
+     * the given UTF-16 code unit. Uses GetGlyphIndicesW: a missing glyph comes
+     * back as index 0xFFFF.
+     *
+     * @param hdc       device context with the target font selected
+     * @param ch        the character to test
+     * @param charBuf   a reusable 1-wchar buffer
+     * @param glyphOut  a reusable 1-WORD (short) output buffer
+     * @return true if the font has a real glyph for {@code ch}
+     */
+    public static boolean HasGlyph(MemorySegment hdc, char ch,
+                                   MemorySegment charBuf, MemorySegment glyphOut) {
+        charBuf.set(ValueLayout.JAVA_CHAR, 0, ch);
+        try {
+            int result = (int) getGlyphIndicesW.invokeExact(
+                    hdc, charBuf, 1, glyphOut, GGI_MARK_NONEXISTING_GLYPHS);
+            if (result == -1) {  // GDI_ERROR
+                return true;     // can't tell — assume present, draw with primary
+            }
+            int glyph = glyphOut.get(ValueLayout.JAVA_SHORT, 0) & 0xFFFF;
+            return glyph != 0xFFFF;
+        } catch (Throwable t) {
+            throw new RuntimeException("GetGlyphIndicesW failed", t);
         }
     }
 

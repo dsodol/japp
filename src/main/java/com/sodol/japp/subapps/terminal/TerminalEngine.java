@@ -35,6 +35,7 @@ public class TerminalEngine {
     private volatile boolean running = false;
 
     private volatile Runnable onUpdate;
+    private volatile java.util.function.Consumer<String> onTitleChanged;
     private volatile String currentWorkingDirectory;
 
     public TerminalEngine() {
@@ -45,7 +46,7 @@ public class TerminalEngine {
         this.buffer = new TerminalBuffer(cols, rows);
         this.parser = new AnsiParser(buffer);
         this.parser.setOnWorkingDirectoryChanged(this::handleWorkingDirectoryChanged);
-        this.parser.setOnTitleChanged(title -> log.debug("Shell set title: {}", title));
+        this.parser.setOnTitleChanged(this::handleTitleChanged);
         log.debug("TerminalEngine created: {}x{}", cols, rows);
     }
 
@@ -183,6 +184,11 @@ public class TerminalEngine {
         this.onUpdate = onUpdate;
     }
 
+    /** Called (on the reader thread) when the shell sets its window title (OSC). */
+    public void setOnTitleChanged(java.util.function.Consumer<String> onTitleChanged) {
+        this.onTitleChanged = onTitleChanged;
+    }
+
     /**
      * Render the current buffer (scrollback + screen) to an array of lines, one
      * String per buffer line, trailing spaces trimmed. For tests and dumps.
@@ -256,6 +262,14 @@ public class TerminalEngine {
     private void handleWorkingDirectoryChanged(String path) {
         log.debug("CWD changed: {}", path);
         this.currentWorkingDirectory = path;
+    }
+
+    private void handleTitleChanged(String title) {
+        log.debug("Shell set title: {}", title);
+        java.util.function.Consumer<String> cb = onTitleChanged;
+        if (cb != null) {
+            cb.accept(title);
+        }
     }
 
     // =========================================================================

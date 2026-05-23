@@ -127,6 +127,13 @@ preferred abstraction.
   right-click context menu (Copy/Paste + Light/Dark theme). See section 9.
   Persistence intentionally OUT of scope (per user: a terminal can't restore a
   dead shell).
+- [x] **Step 5 — Reusable control + interactive-app (Claude Code) support.**
+  Extracted `TerminalControl` (reusable Composite owning engine+canvas+font);
+  `TerminalFrame` (cmd) and `ClaudeTerminalFrame` (claude) are thin hosts.
+  Interactive-app hardening: Shift+Tab (back-tab `ESC[Z` + traversal cancel),
+  real alternate-screen swap, multi-font glyph fallback, wide-char width table,
+  fit-to-cell glyph shrink, and a terminal-side cell-fill seam fix. See
+  section 10.
 
 ## 6. Open questions / decisions
 
@@ -246,3 +253,58 @@ mutates it.
 - **Headless-test limitation:** selection lives in the canvas (needs SWT/GUI),
   so it is verified visually, not by the CLI util. The pieces it builds on
   (engine `setTheme`, the buffer/colour model) are covered headlessly.
+
+## 10. Reusable control + interactive-app support — Step 5
+
+### Reusable control
+- **`TerminalControl extends Composite`** is the unit of reuse: owns one
+  `TerminalEngine` + `TerminalCanvas`, the monospaced font (app cfg + DPI, live
+  updates), output→async-redraw, canvas-resize→PTY-resize, focus, an optional
+  title callback, and stops the engine on dispose. Construct with
+  `new TerminalControl(parent, app, command)`.
+- Frames are thin hosts: **`TerminalFrame`** runs `"cmd.exe"` (always cmd);
+  **`ClaudeTerminalFrame`** runs `"claude"`. `TerminalSubapp` offers both
+  (toolbar buttons `>_` / `✶`, File→New items). Shell command is per-frame-type
+  (an abstract/literal command), deliberately NOT a subapp setting.
+- `TerminalEngine.setOnTitleChanged(...)` exposes the shell's OSC title.
+
+### Interactive-app (Claude Code) support
+- **Shift+Tab:** SWT consumed Tab/Shift+Tab as focus traversal before KeyDown.
+  A `SWT.Traverse` listener cancels `TRAVERSE_TAB_NEXT/PREVIOUS`; Shift+Tab then
+  sends back-tab `ESC[Z` (plain Tab → `\t`). Verified live (Claude cycles modes).
+- **Alternate screen (the key TUI fix):** `setAlternateScreen(true)` saves the
+  primary screen+scrollback and switches to a fresh blank screen with NO
+  scrollback; `(false)` restores the primary exactly. Full-screen scroll on the
+  alt screen drops the top line instead of growing scrollback. Verified
+  headlessly (5 checks): primary preserved across an alt-screen session.
+- **Multi-font glyph fallback:** `GdiDrawingSurface.drawChar` resolves a
+  per-glyph font — if the primary font lacks the glyph (`GDI32.HasGlyph` via
+  `GetGlyphIndicesW`, cached per char), it draws with the first fallback face
+  that has it (`Segoe UI Symbol` → `Emoji` → `Historic`). Proven: JetBrains Mono
+  lacks `⏵`/`⏸` (matches the official JetBrains symbol list); Segoe UI Symbol
+  has both.
+- **Wide characters (`CharWidth`):** East-Asian Wide/Fullwidth + emoji-
+  presentation ranges are width 2 (cursor advances 2, trailing `'\0'` spacer,
+  renderer draws across 2 cells, skips the spacer). Verified headlessly
+  (`A⏸B` → cells `['A','⏸','\0','B']`, cursor +4). **Important:** the
+  Misc-Technical media-control block (U+23E9..U+23FA, incl. `⏵`/`⏸`) is
+  East-Asian-Ambiguous and is treated as **width 1** — Claude positions following
+  text assuming one cell, so making it wide corrupts the status line.
+- **Fit-to-cell glyph shrink:** a fallback glyph can be wider than the mono cell
+  (measured: JetBrains Mono cell ≈10px, Segoe UI Symbol `⏸`/`⏵` ≈16px at the
+  same height). `drawCharFit(x,y,c,color,font,cellW,cellH)` shrinks the point
+  size toward the cell and centres the glyph, with a **0.8 minimum scale** floor
+  (the raw advance ratio over-shrinks because of side bearings; a little overflow
+  into the usually-blank neighbour cell beats a tiny glyph). Plain `drawChar`
+  delegates with no shrink, so other DS_Canvas users are unaffected.
+- **Cell-fill seam fix (terminal-side):** the shared `GdiDrawingSurface.fillRect`
+  uses GDI `Rectangle`+NULL_PEN, which fills 1px short, leaving a hairline gap
+  between cells (visible on selection). The terminal's `fillCell()` compensates
+  by filling `width+1 × height+1`. Kept in terminal code (shared `fillRect`
+  unchanged) per requirement.
+
+### Diagnostic util
+- `TestFontGlyphCoverage` (CLI) proves glyph presence (`GetGlyphIndicesW`) and
+  advance widths for a face — used to confirm JetBrains Mono lacks `⏵`/`⏸` and
+  to size the fit-to-cell shrink. Note: pass face names in code, not as MCP args
+  (whitespace tokenization splits multi-word names like "JetBrains Mono").

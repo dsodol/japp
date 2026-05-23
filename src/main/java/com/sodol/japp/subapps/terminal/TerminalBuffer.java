@@ -60,6 +60,13 @@ public class TerminalBuffer {
     private boolean applicationCursorKeys = false;
     private boolean alternateScreen = false;
 
+    // Saved primary screen while the alternate screen is active. A full-screen
+    // TUI (e.g. Claude Code, vim) switches to the alternate screen to draw; on
+    // exit the primary screen + scrollback must reappear unchanged.
+    private List<TerminalLine> savedPrimaryLines;
+    private int savedPrimaryCursorRow;
+    private int savedPrimaryCursorCol;
+
     // Theme for color mapping
     private TerminalTheme theme = TerminalTheme.LIGHT;
 
@@ -272,6 +279,8 @@ public class TerminalBuffer {
     public void putChar(char c) {
         if (c == '\0') return;
 
+        int width = CharWidth.of(c);
+
         if (cursorCol >= viewportCols) {
             if (autoWrap) {
                 cursorCol = 0;
@@ -281,11 +290,29 @@ public class TerminalBuffer {
             }
         }
 
+        // A wide (2-cell) char that would straddle the right edge wraps first so
+        // it isn't split across two rows.
+        if (width == 2 && cursorCol == viewportCols - 1) {
+            if (autoWrap) {
+                cursorCol = 0;
+                lineFeed();
+            } else {
+                // No room and no wrap: drop to a single cell.
+                width = 1;
+            }
+        }
+
         TerminalLine line = getScreenLine(cursorRow);
         if (line != null) {
             line.setChar(cursorCol, c, currentFg, currentBg, currentAttr);
+            if (width == 2 && cursorCol + 1 < viewportCols) {
+                // Trailing spacer cell of a wide char: null glyph, same colours.
+                // The renderer draws the wide glyph across both cells and skips
+                // this one.
+                line.setChar(cursorCol + 1, '\0', currentFg, currentBg, currentAttr);
+            }
         }
-        cursorCol++;
+        cursorCol += width;
         markDirty();
     }
 
@@ -528,9 +555,19 @@ public class TerminalBuffer {
                 lines.add(insertIndex, new TerminalLine(viewportCols));
             }
         } else {
-            // Full screen scroll - just add new lines
+            // Full screen scroll.
             for (int i = 0; i < n; i++) {
-                lines.add(new TerminalLine(viewportCols));
+                if (alternateScreen) {
+                    // Alt screen is fixed-size with NO scrollback: drop the top
+                    // line and add a blank one at the bottom.
+                    if (!lines.isEmpty()) {
+                        lines.remove(start);
+                    }
+                    lines.add(new TerminalLine(viewportCols));
+                } else {
+                    // Primary screen: appended line pushes the top into scrollback.
+                    lines.add(new TerminalLine(viewportCols));
+                }
             }
         }
         markDirty();
@@ -702,10 +739,42 @@ public class TerminalBuffer {
     }
 
     public void setAlternateScreen(boolean alt) {
-        if (alt != alternateScreen) {
-            alternateScreen = alt;
-            clear();
+        if (alt == alternateScreen) {
+            return;
         }
+        alternateScreen = alt;
+
+        if (alt) {
+            // Enter: save the primary screen + scrollback, switch to a fresh
+            // blank screen with NO scrollback (alt screen never scrolls back).
+            savedPrimaryLines = new ArrayList<>(lines);
+            savedPrimaryCursorRow = cursorRow;
+            savedPrimaryCursorCol = cursorCol;
+
+            lines.clear();
+            for (int i = 0; i < viewportRows; i++) {
+                lines.add(new TerminalLine(viewportCols));
+            }
+            cursorRow = 0;
+            cursorCol = 0;
+        } else {
+            // Leave: discard the alt screen, restore the primary screen exactly.
+            if (savedPrimaryLines != null) {
+                lines.clear();
+                lines.addAll(savedPrimaryLines);
+                savedPrimaryLines = null;
+                // Re-fit restored content to the current viewport size.
+                for (TerminalLine line : lines) {
+                    line.resize(viewportCols, currentFg, currentBg);
+                }
+                while (lines.size() < viewportRows) {
+                    lines.add(new TerminalLine(viewportCols));
+                }
+                cursorRow = Math.min(savedPrimaryCursorRow, viewportRows - 1);
+                cursorCol = Math.min(savedPrimaryCursorCol, viewportCols - 1);
+            }
+        }
+        markDirty();
     }
 
     // =========================================================================

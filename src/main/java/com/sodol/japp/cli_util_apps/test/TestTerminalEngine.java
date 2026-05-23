@@ -2,8 +2,11 @@ package com.sodol.japp.cli_util_apps.test;
 
 import ch.qos.logback.classic.Level;
 import com.sodol.infra.AppLogger;
+import com.sodol.japp.subapps.terminal.AnsiParser;
+import com.sodol.japp.subapps.terminal.CharWidth;
 import com.sodol.japp.subapps.terminal.TerminalBuffer;
 import com.sodol.japp.subapps.terminal.TerminalEngine;
+import com.sodol.japp.subapps.terminal.TerminalLine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -110,6 +113,18 @@ public class TestTerminalEngine {
             // Dump a snapshot of what the shell produced (for the report)
             dumpSnapshot(engine);
 
+            // ----------------------------------------------------------------
+            // T6: alternate screen (interactive-app support) — deterministic,
+            //     parser-level (no ConPTY). A TUI switches to the alt screen,
+            //     draws, then exits; the primary screen must be restored.
+            // ----------------------------------------------------------------
+            checkAlternateScreen();
+
+            // ----------------------------------------------------------------
+            // T7: wide-character handling (interactive-app support)
+            // ----------------------------------------------------------------
+            checkWideChars();
+
         } finally {
             if (engine.isRunning()) {
                 engine.stop();
@@ -136,6 +151,77 @@ public class TestTerminalEngine {
             sleep(50);
         }
         return false;
+    }
+
+    /**
+     * Deterministic alternate-screen check at the parser/buffer level (no PTY).
+     * Verifies a full-screen app's draw is isolated and the primary screen is
+     * restored on exit — the core requirement for interactive TUIs.
+     */
+    private static void checkAlternateScreen() {
+        String esc = String.valueOf((char) 0x1b);
+        TerminalBuffer buffer = new TerminalBuffer(40, 10);
+        AnsiParser parser = new AnsiParser(buffer);
+
+        // Draw on the primary screen.
+        parser.process("PRIMARY-LINE");
+        boolean primaryThere = bufferText(buffer).contains("PRIMARY-LINE");
+
+        // Enter alternate screen and draw something else.
+        parser.process(esc + "[?1049h");
+        parser.process("ALT-SCREEN-CONTENT");
+        String altText = bufferText(buffer);
+        boolean altShown = altText.contains("ALT-SCREEN-CONTENT");
+        boolean primaryHiddenOnAlt = !altText.contains("PRIMARY-LINE");
+
+        // Leave alternate screen — primary must come back, alt content gone.
+        parser.process(esc + "[?1049l");
+        String restored = bufferText(buffer);
+        boolean primaryRestored = restored.contains("PRIMARY-LINE");
+        boolean altGone = !restored.contains("ALT-SCREEN-CONTENT");
+
+        check("alt-screen: primary drawn before switch", primaryThere);
+        check("alt-screen: alt content shown on alt screen", altShown);
+        check("alt-screen: primary hidden while on alt screen", primaryHiddenOnAlt);
+        check("alt-screen: primary restored after leaving alt screen", primaryRestored);
+        check("alt-screen: alt content gone after leaving alt screen", altGone);
+    }
+
+    /**
+     * Wide characters occupy two cells: the cursor advances by 2 and the
+     * trailing cell is a '\0' spacer. Parser/buffer level, deterministic.
+     */
+    private static void checkWideChars() {
+        TerminalBuffer buffer = new TerminalBuffer(20, 3);
+        AnsiParser parser = new AnsiParser(buffer);
+
+        // 'A' (narrow) then ⏸ U+23F8 (wide) then 'B'.
+        parser.process("A⏸B");
+
+        TerminalLine line = buffer.getLine(buffer.getTotalLines() - buffer.getRows());
+        char[] cs = line.getChars();
+        check("wide: cell 0 is 'A'", cs[0] == 'A');
+        check("wide: cell 1 is the wide char ⏸", cs[1] == '⏸');
+        check("wide: cell 2 is the spacer (\\0)", cs[2] == '\0');
+        check("wide: cell 3 is 'B' (after the 2-cell wide char)", cs[3] == 'B');
+        check("wide: cursor advanced by 4 columns total (1+2+1)", buffer.getCursorCol() == 4);
+
+        check("narrow: CharWidth.of('A')==1", CharWidth.of('A') == 1);
+        check("wide: CharWidth.of(U+23F8)==2", CharWidth.of('⏸') == 2);
+        check("wide: CharWidth.of(U+23F5)==2", CharWidth.of('⏵') == 2);
+    }
+
+    private static String bufferText(TerminalBuffer buffer) {
+        StringBuilder sb = new StringBuilder();
+        synchronized (buffer) {
+            int total = buffer.getTotalLines();
+            for (int i = 0; i < total; i++) {
+                TerminalLine line = buffer.getLine(i);
+                if (line != null) sb.append(line.getChars());
+                sb.append('\n');
+            }
+        }
+        return sb.toString();
     }
 
     /** Last non-empty line of the buffer (the current prompt/input line). */

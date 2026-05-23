@@ -128,6 +128,11 @@ public class DS_Canvas extends Canvas implements IDrawingSurface {
         gdiDrawingSurface.drawChar(x, y, c, colorRef, fontRef);
     }
 
+    /** Draw a char shrunk to fit a cell of {@code cellW}×{@code cellH} (centred). */
+    public void drawCharFit(int x, int y, char c, int colorRef, IFontRef fontRef, int cellW, int cellH) {
+        gdiDrawingSurface.drawCharFit(x, y, c, colorRef, fontRef, cellW, cellH);
+    }
+
     @Override
     public void drawText(int x, int y, String s, int colorRef, IFontRef fontRef) {
         gdiDrawingSurface.drawText(x, y, s, colorRef, fontRef);
