@@ -134,4 +134,6 @@ Installed at "C:\Program Files (x86)\Windows Kits\10"
 - Avoid filler openings and sycophancy: no "Great question",
   "Absolutely", "I'd be happy to", "Certainly". Start with the
   answer.
+- CRITICAL: AVOID WORD "HONEST" WHEN YOU REFER TO YOUR ANSWERS AND CONCLUSIONS. NO ONE NEEDS YOUR MORAL JUDGEMENT IN THIS PROJECT.
+
 
