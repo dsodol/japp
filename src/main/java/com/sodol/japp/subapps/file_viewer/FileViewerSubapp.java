@@ -5,11 +5,20 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.ui.options.CfgUI;
 import org.eclipse.swt.SWT;
 import com.sodol.japp.subapps.default_subapp.FileBrowser2Frame;
+import org.eclipse.swt.events.SelectionAdapter;
+import org.eclipse.swt.events.SelectionEvent;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.Button;
+import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.FileDialog;
+import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.MenuItem;
+import org.eclipse.swt.widgets.Text;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -48,6 +57,7 @@ public class FileViewerSubapp extends Subapp {
     @Override
     public void initSubapp() {
         subappSettings = new FileViewerSubappSettings();
+        subappSettings.loadCfg();
 
         // Add menu item
         createMenuItem();
@@ -93,8 +103,14 @@ public class FileViewerSubapp extends Subapp {
         if (path != null && Files.isRegularFile(path)) {
             String name = path.getFileName().toString().toLowerCase();
             if (name.endsWith(".dsml")) return;
+            if (!subappSettings.isOpenEnabled(extensionOf(name))) return;
             openFile(path);
         }
+    }
+
+    private static String extensionOf(String lowercaseName) {
+        int dot = lowercaseName.lastIndexOf('.');
+        return dot > 0 ? lowercaseName.substring(dot) : "";
     }
 
     // =========================================================================
@@ -169,15 +185,89 @@ public class FileViewerSubapp extends Subapp {
     // Options UI
     // =========================================================================
 
-/*
+    /**
+     * Custom Options UI: a checkbox per configured extension controlling
+     * whether the FileViewer opens that type, plus a field to add a new
+     * extension. Changes write through to the settings model immediately;
+     * onOptionsDlgApply persists them.
+     */
     @Override
-    public Control createOptionsPage(Composite parent, DS_Settings workCopy) {
-        return null;  // No options for now
+    public CfgUI createOptionsDlgCfgUI(Composite parent) {
+        Composite panel = new Composite(parent, SWT.NONE);
+        panel.setLayout(new GridLayout(2, false));
+
+        Label heading = new Label(panel, SWT.NONE);
+        heading.setText("Open these file types in the File Viewer:");
+        heading.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false, 2, 1));
+
+        for (ExtensionRowCfg row : subappSettings.getOpenExtensions().values()) {
+            addExtensionCheckbox(panel, row);
+        }
+
+        Label addLabel = new Label(panel, SWT.NONE);
+        addLabel.setText("Add extension (e.g. .json):");
+
+        Composite addRow = new Composite(panel, SWT.NONE);
+        addRow.setLayout(new GridLayout(2, false));
+        Text addText = new Text(addRow, SWT.BORDER);
+        addText.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        Button addButton = new Button(addRow, SWT.PUSH);
+        addButton.setText("Add");
+        addButton.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                String ext = normalizeExtension(addText.getText());
+                if (ext.isEmpty()) return;
+                Map<String, ExtensionRowCfg> map = subappSettings.getOpenExtensions();
+                if (!map.containsKey(ext)) {
+                    ExtensionRowCfg row = new ExtensionRowCfg(ext, true);
+                    map.put(ext, row);
+                    addExtensionCheckbox(panel, row);
+                    panel.layout(true, true);
+                }
+                addText.setText("");
+            }
+        });
+
+        return new CfgUI(panel) {};
     }
-*/
+
+    private void addExtensionCheckbox(Composite panel, ExtensionRowCfg row) {
+        Button checkbox = new Button(panel, SWT.CHECK);
+        checkbox.setText(row.getExtension());
+        checkbox.setSelection(row.isEnabled());
+        checkbox.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false, 2, 1));
+        checkbox.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                row.setEnabled(checkbox.getSelection());
+            }
+        });
+    }
+
+    private static String normalizeExtension(String raw) {
+        String ext = raw.trim().toLowerCase();
+        if (ext.isEmpty()) return "";
+        if (!ext.startsWith(".")) ext = "." + ext;
+        return ext;
+    }
+
+    @Override
+    public void onOptionsDlgApply(CfgUI cfgUI) {
+        super.onOptionsDlgApply(cfgUI);
+        subappSettings.saveCfg();
+        log.debug("FileViewer extension settings saved");
+    }
 
     public FileViewerSubappSettings getSubappSettings() {
         return subappSettings;
+    }
+
+    @Override
+    public void saveSubapp() {
+        if (subappSettings != null) {
+            subappSettings.saveCfg();
+        }
     }
 
     @Override
