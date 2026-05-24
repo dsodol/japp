@@ -49,8 +49,20 @@ public final class CommandExecutor {
     // ==================== EXECUTE ====================
     
     public GitResult execute(GitCommand cmd) throws GitException {
+        return execute(cmd, true);
+    }
+
+    /**
+     * Execute a command.
+     *
+     * @param logReadOnlyOps if false, suppresses the execution trace log for
+     *        read-only commands (see {@link GitCommand#isReadOnly()}). Write
+     *        commands are logged regardless. Frequent callers (e.g. a status
+     *        poll) pass false to avoid flooding the log.
+     */
+    public GitResult execute(GitCommand cmd, boolean logReadOnlyOps) throws GitException {
         Objects.requireNonNull(cmd, "command required");
-        
+
         // Convert to args based on command type
         List<String> args = buildArgs(cmd);
 
@@ -73,9 +85,10 @@ public final class CommandExecutor {
             lock = config.lockFor(workDir);
             lock.lock();
         }
-        
+
+        boolean log = logReadOnlyOps || !cmd.isReadOnly();
         try {
-            return doExecute(args, workDir, timeout);
+            return doExecute(args, workDir, timeout, log);
         } finally {
             if (lock != null) {
                 lock.unlock();
@@ -592,8 +605,10 @@ public final class CommandExecutor {
     
     // ==================== EXECUTION ====================
     
-    private GitResult doExecute(List<String> args, Path workDir, Duration timeout) throws GitException {
-        log.trace("Executing: {}", String.join(" ", args));
+    private GitResult doExecute(List<String> args, Path workDir, Duration timeout, boolean logExecution) throws GitException {
+        if (logExecution) {
+            log.trace("Executing: {}", String.join(" ", args));
+        }
         
         ByteArrayOutputStream stdout = new ByteArrayOutputStream();
         ByteArrayOutputStream stderr = new ByteArrayOutputStream();

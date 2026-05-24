@@ -63,6 +63,16 @@ public final class Warp {
     public GitResult execute(GitCommand cmd) throws GitException {
         return executor.execute(cmd);
     }
+
+    /**
+     * Execute a git command, optionally suppressing the execution log for
+     * read-only commands.
+     *
+     * @param logReadOnlyOps if false, read-only commands are not trace-logged
+     */
+    public GitResult execute(GitCommand cmd, boolean logReadOnlyOps) throws GitException {
+        return executor.execute(cmd, logReadOnlyOps);
+    }
     
     /**
      * Check if git is available.

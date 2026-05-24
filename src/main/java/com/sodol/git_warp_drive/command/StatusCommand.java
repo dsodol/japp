@@ -15,6 +15,11 @@ public final class StatusCommand extends GitCommand {
     public String subcommand() {
         return "status";
     }
+
+    @Override
+    public boolean isReadOnly() {
+        return true;
+    }
     
     /**
      * Show output in short format.

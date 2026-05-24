@@ -27,6 +27,11 @@ public final class DiffCommand extends GitCommand {
     public String subcommand() {
         return "diff";
     }
+
+    @Override
+    public boolean isReadOnly() {
+        return true;
+    }
     
     /**
      * Diff between working tree and HEAD (or specified commit).

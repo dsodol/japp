@@ -7,6 +7,9 @@ import com.sodol.infra.SandboxRegistryAllAllowed;
 import com.sodol.japp.core.App;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
+import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.core.cfg.DS_Label;
+import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.ui.ToolbarButton;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.Menu;
@@ -31,12 +34,20 @@ import java.util.ArrayList;
  * per-repository lock, so sharing one instance serializes operations on the same
  * repository automatically while letting different repositories run concurrently.
  */
-public class GitUiSubapp extends Subapp {
+public class GitUiSubapp extends Subapp implements DS_SingleRowCfg {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
+    /** Minimum poll interval, to keep a stray small value from busy-looking. */
+    private static final int MIN_AUTO_REFRESH_SECONDS = 1;
+
     private ToolbarButton toolbarButton;
     private MenuItem menuItem;
+
+    /** How often each visible Git view re-runs git status. Editable in Options. */
+    @DS_ORM
+    @DS_Label("Auto-refresh interval (seconds)")
+    protected int autoRefreshSeconds = 1;
 
     /**
      * Shared git executor. The user picks repositories through a directory dialog,
@@ -61,11 +72,20 @@ public class GitUiSubapp extends Subapp {
         return warp;
     }
 
+    /**
+     * Poll interval in milliseconds for visible Git views, clamped to a minimum.
+     */
+    public int getAutoRefreshMillis() {
+        int seconds = Math.max(MIN_AUTO_REFRESH_SECONDS, autoRefreshSeconds);
+        return seconds * 1000;
+    }
+
     @Override
     public void initSubapp() {
+        loadCfg();
         createToolbarButton();
         createMenuItem();
-        log.debug("GitUiSubapp initialized");
+        log.debug("GitUiSubapp initialized (autoRefreshSeconds={})", autoRefreshSeconds);
     }
 
     // =========================================================================
@@ -135,8 +155,14 @@ public class GitUiSubapp extends Subapp {
     }
 
     @Override
+    public void saveSubapp() {
+        saveCfg();
+    }
+
+    @Override
     public void stopSubapp() {
         log.debug("Stopping GitUiSubapp");
+        saveCfg();
 
         for (ContentFrame frame : new ArrayList<>(frames)) {
             getApp().removeFrame(frame);

@@ -28,6 +28,11 @@ public final class LogCommand extends GitCommand {
     public String subcommand() {
         return "log";
     }
+
+    @Override
+    public boolean isReadOnly() {
+        return true;
+    }
     
     public LogCommand maxCount(int n) {
         this.maxCount = n;

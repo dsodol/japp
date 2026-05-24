@@ -48,4 +48,13 @@ public abstract class GitCommand {
      * The git subcommand name (e.g., "clone", "push", "commit").
      */
     public abstract String subcommand();
+
+    /**
+     * Whether this command only reads repository state (no writes).
+     * Read-only commands can have their execution logging suppressed by callers
+     * that run them frequently (e.g. a status poll). Default: false.
+     */
+    public boolean isReadOnly() {
+        return false;
+    }
 }

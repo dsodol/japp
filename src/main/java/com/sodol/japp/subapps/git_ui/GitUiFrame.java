@@ -60,13 +60,23 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
     /** Default commit message for the per-file Quick push action. */
     private static final String QUICK_PUSH_MESSAGE = "Quick push";
 
-    /** The currently selected repository directory. Null means none selected yet. */
+    /** The currently selected repository directory. Null means none selected yet.
+     *  Volatile: written on the UI thread, read by the poll worker. */
     @DS_ORM
-    private Path repoPath;
+    private volatile Path repoPath;
 
     private Text repoPathField;
     private Label branchLabel;
     private Tree statusTree;
+
+    // Context-menu items, created once and enabled per right-clicked row.
+    private MenuItem addToGitItem;
+    private MenuItem addAllItem;
+    private MenuItem quickPushItem;
+    private MenuItem quickPushAllItem;
+    /** Tag of the row right-clicked, captured at MenuDetect. The action handlers use
+     *  this rather than the tree selection, which the 1s poll refresh would clear. */
+    private RowTag contextRowTag;
 
     /** Dark blue for changed (tracked-modified) files. */
     private Color changedColor;
@@ -75,6 +85,11 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
 
     /** Most recent parsed status, for whole-group operations. */
     private GitStatus lastStatus;
+
+    /** Single long-lived poll worker; runs only while the frame is visible. */
+    private DSThread pollThread;
+    /** Loop guard for the poll worker. Volatile: written on UI thread, read on worker. */
+    private volatile boolean polling;
 
     /** Which status group a tree row belongs to. */
     private enum Group { STAGED, CHANGED, UNTRACKED }
@@ -144,7 +159,10 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
         // Row colors (native resources — disposed with the frame).
         changedColor = new Color(getDisplay(), 0, 0, 160);     // dark blue
         untrackedColor = new Color(getDisplay(), 160, 0, 0);   // dark red
-        addDisposeListener(e -> disposeColors());
+        addDisposeListener(e -> {
+            stopAutoRefresh();
+            disposeColors();
+        });
 
         // Render whatever repoPath currently holds. For a restored pinned frame,
         // loadPersistenceSuffix runs after createContent and triggers a refresh.
@@ -157,7 +175,54 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
     @Override
     public void onFrameStateChanged(FrameStateTransition t) {
         if (t.becameVisible()) {
-            refreshStatus();
+            // The poll loop runs status immediately on its first iteration.
+            startAutoRefresh();
+        }
+        if (t.becameHidden()) {
+            stopAutoRefresh();
+        }
+    }
+
+    // =========================================================================
+    // Auto-refresh (single poll worker, only while the frame is visible)
+    // =========================================================================
+
+    /**
+     * Start the poll worker if not already running. One long-lived thread loops:
+     * run status, sleep the configured interval, repeat — until stopped or disposed.
+     * This avoids spawning a fresh thread per poll.
+     */
+    private void startAutoRefresh() {
+        if (polling) {
+            return;
+        }
+        polling = true;
+        pollThread = new DSThread(this, this::pollLoop, "git status poll");
+        pollThread.start();
+    }
+
+    /** Stop the poll worker; interrupt so a sleeping loop wakes and exits at once. */
+    private void stopAutoRefresh() {
+        polling = false;
+        if (pollThread != null) {
+            pollThread.interrupt();
+            pollThread = null;
+        }
+    }
+
+    /** Runs on the poll worker thread. */
+    private void pollLoop() {
+        while (polling && !isDisposed()) {
+            Path repo = repoPath;
+            if (repo != null) {
+                runStatusOnce(repo, false);  // poll: do not log read-only ops
+            }
+            try {
+                Thread.sleep(getOwnerSubapp().getAutoRefreshMillis());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;  // stopAutoRefresh interrupted us
+            }
         }
     }
 
@@ -166,62 +231,78 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
     // =========================================================================
 
     /**
-     * Context menu on the status tree. Items are rebuilt each time the menu shows,
-     * based on the selected row's {@link RowTag}:
+     * Context menu on the status tree. The four possible items are created ONCE here
+     * with permanent Selection listeners; {@code onMenuDetect} selects the right-clicked
+     * row and shows only the item appropriate for that row:
      * <ul>
      *   <li>Untracked file → "Add to git"</li>
      *   <li>Untracked group → "Add all"</li>
      *   <li>Changed file → "Quick push"</li>
      *   <li>Changed group → "Quick push all"</li>
      * </ul>
-     * Staged rows and the clean node get no items.
+     * Building items once (rather than rebuilding on each show) keeps each item's
+     * Selection listener intact, so clicking always fires.
      */
     private void createStatusContextMenu() {
         Menu menu = new Menu(statusTree);
-        menu.addListener(SWT.Show, e -> rebuildContextMenu(menu));
         statusTree.setMenu(menu);
+
+        addToGitItem = addMenuItem(menu, "Add to git", this::onAddFile);
+        addAllItem = addMenuItem(menu, "Add all", this::onAddAll);
+        quickPushItem = addMenuItem(menu, "Quick push", this::onQuickPushFile);
+        quickPushAllItem = addMenuItem(menu, "Quick push all", this::onQuickPushAll);
+
+        statusTree.addListener(SWT.MenuDetect, e -> onMenuDetect(e.x, e.y));
     }
 
-    private void rebuildContextMenu(Menu menu) {
-        for (MenuItem item : menu.getItems()) {
-            item.dispose();
-        }
+    private MenuItem addMenuItem(Menu menu, String text, Runnable handler) {
+        MenuItem item = new MenuItem(menu, SWT.PUSH);
+        item.setText(text);
+        item.addListener(SWT.Selection, e -> {
+            log.debug("Menu item clicked: {}", text);
+            handler.run();
+        });
+        return item;
+    }
 
-        RowTag tag = selectedTag();
-        if (tag == null) {
+    /**
+     * Select the right-clicked row and set which menu items are visible for it.
+     * Returns whether any item is visible (SWT still shows an empty menu otherwise,
+     * but with all items hidden it appears as nothing).
+     */
+    private void onMenuDetect(int screenX, int screenY) {
+        // Default: hide everything, forget any prior right-clicked row.
+        contextRowTag = null;
+        addToGitItem.setEnabled(false);
+        addAllItem.setEnabled(false);
+        quickPushItem.setEnabled(false);
+        quickPushAllItem.setEnabled(false);
+
+        org.eclipse.swt.graphics.Point local = statusTree.toControl(screenX, screenY);
+        TreeItem row = statusTree.getItem(local);
+        if (row == null) {
+            statusTree.deselectAll();
+            log.debug("Right-click on empty area (no row)");
             return;
         }
+        statusTree.setSelection(row);
+
+        Object data = row.getData();
+        log.debug("Right-click on row: text='{}', tag={}", row.getText(), data);
+        if (!(data instanceof RowTag tag)) {
+            return;
+        }
+        // Capture now — a poll refresh may rebuild the tree before the click lands.
+        contextRowTag = tag;
         boolean isGroup = tag.path() == null;
 
         if (tag.group() == Group.UNTRACKED) {
-            if (isGroup) {
-                addMenuItem(menu, "Add all", this::onAddAll);
-            } else {
-                addMenuItem(menu, "Add to git", this::onAddFile);
-            }
+            addAllItem.setEnabled(isGroup);
+            addToGitItem.setEnabled(!isGroup);
         } else if (tag.group() == Group.CHANGED) {
-            if (isGroup) {
-                addMenuItem(menu, "Quick push all", this::onQuickPushAll);
-            } else {
-                addMenuItem(menu, "Quick push", this::onQuickPushFile);
-            }
+            quickPushAllItem.setEnabled(isGroup);
+            quickPushItem.setEnabled(!isGroup);
         }
-    }
-
-    private void addMenuItem(Menu menu, String text, Runnable handler) {
-        MenuItem item = new MenuItem(menu, SWT.PUSH);
-        item.setText(text);
-        item.addListener(SWT.Selection, e -> handler.run());
-    }
-
-    /** The tag of the selected row, or null if nothing taggable is selected. */
-    private RowTag selectedTag() {
-        TreeItem[] sel = statusTree.getSelection();
-        if (sel.length == 0) {
-            return null;
-        }
-        Object data = sel[0].getData();
-        return data instanceof RowTag rt ? rt : null;
     }
 
     // =========================================================================
@@ -229,7 +310,7 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
     // =========================================================================
 
     private void onAddFile() {
-        RowTag tag = selectedTag();
+        RowTag tag = contextRowTag;
         if (tag == null || tag.path() == null || repoPath == null) {
             return;
         }
@@ -247,7 +328,7 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
     }
 
     private void onQuickPushFile() {
-        RowTag tag = selectedTag();
+        RowTag tag = contextRowTag;
         if (tag == null || tag.path() == null || repoPath == null) {
             return;
         }
@@ -373,8 +454,9 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
     // =========================================================================
 
     /**
-     * Run rev-parse (validate work tree) then status on a worker thread; apply the
-     * parsed result on the UI thread. No-op if no repository is selected.
+     * One-shot status refresh on its own worker thread, for infrequent triggers
+     * (Refresh button, repo selection, after an add/quick push). The periodic poll
+     * uses the long-lived loop in {@link #pollLoop()}, not this.
      */
     private void refreshStatus() {
         if (repoPath == null) {
@@ -382,21 +464,25 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
             clearTree();
             return;
         }
-
         Path repo = repoPath;
-        setBranchText("Loading...");
-
-        DSThread worker = new DSThread(this, () -> runStatus(repo), "git status");
+        if (lastStatus == null) {
+            setBranchText("Loading...");
+        }
+        DSThread worker = new DSThread(this, () -> runStatusOnce(repo, true), "git status");
         worker.start();
     }
 
-    /** Runs on the worker thread. */
-    private void runStatus(Path repo) {
+    /**
+     * Runs rev-parse + status and posts the result. Safe to call on any worker thread.
+     *
+     * @param logReadOnly false to suppress execution logging (used by the poll)
+     */
+    private void runStatusOnce(Path repo, boolean logReadOnly) {
         Warp warp = getOwnerSubapp().getWarp();
         try {
             GitResult check = warp.execute(new RevParseCommand()
                     .checkInsideWorkTree()
-                    .workingDirectoryRaw(repo.toString()));
+                    .workingDirectoryRaw(repo.toString()), logReadOnly);
             if (!check.isSuccess() || !check.stdout().trim().equals("true")) {
                 postNotARepo();
                 return;
@@ -406,7 +492,7 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
                     .porcelain()
                     .branch()
                     .untrackedFiles()
-                    .workingDirectoryRaw(repo.toString()));
+                    .workingDirectoryRaw(repo.toString()), logReadOnly);
             if (!status.isSuccess()) {
                 postError(status.stderr().isBlank() ? status.stdout() : status.stderr());
                 return;
@@ -439,41 +525,176 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
         runOnUi(() -> applyStatus(status));
     }
 
-    /** Runs on the UI thread. */
+    /**
+     * Runs on the UI thread. Updates the tree IN PLACE to match the new status —
+     * the tree is never wiped, so selection, expansion and the open context menu's
+     * row survive a poll. Only rows that actually changed are touched.
+     */
     private void applyStatus(GitStatus status) {
         this.lastStatus = status;
         setBranchText(formatBranch(status));
-        clearTree();
+
+        // Remember the selected row's identity so we can restore it after reconciling.
+        RowTag selected = currentSelectionTag();
 
         if (status.isClean()) {
-            TreeItem clean = new TreeItem(statusTree, SWT.NONE);
-            clean.setText("Working tree clean");
-            return;
+            showCleanNode();
+        } else {
+            removeCleanNode();
+            reconcileGroup("Staged", Group.STAGED, status.staged(), null);
+            reconcileGroup("Changed", Group.CHANGED, status.changed(), changedColor);
+            reconcileGroup("Untracked", Group.UNTRACKED, status.untracked(), untrackedColor);
+            orderGroups();
         }
 
-        addGroup("Staged", Group.STAGED, status.staged(), null);                  // default foreground
-        addGroup("Changed", Group.CHANGED, status.changed(), changedColor);       // dark blue
-        addGroup("Untracked", Group.UNTRACKED, status.untracked(), untrackedColor); // dark red
+        restoreSelection(selected);
     }
 
-    private void addGroup(String name, Group group, List<GitStatus.Entry> entries, Color fileColor) {
-        if (entries.isEmpty()) {
+    /** The RowTag of the currently selected tree row, or null. */
+    private RowTag currentSelectionTag() {
+        TreeItem[] sel = statusTree.getSelection();
+        if (sel.length == 0) {
+            return null;
+        }
+        return sel[0].getData() instanceof RowTag rt ? rt : null;
+    }
+
+    /** Re-select a row matching the given tag, if it still exists. */
+    private void restoreSelection(RowTag tag) {
+        if (tag == null) {
             return;
         }
-        TreeItem groupItem = new TreeItem(statusTree, SWT.NONE);
-        groupItem.setText(name + " (" + entries.size() + ")");
-        // Tag the group node so the context menu can act on the whole group.
-        groupItem.setData(new RowTag(group, null));
-        for (GitStatus.Entry entry : entries) {
-            TreeItem item = new TreeItem(groupItem, SWT.NONE);
-            item.setText(entry.code() + "  " + entry.path());
-            if (fileColor != null) {
-                item.setForeground(fileColor);
-            }
-            // Tag the file row with its group + repo-relative path.
-            item.setData(new RowTag(group, entry.path()));
+        TreeItem match = findRow(tag);
+        if (match != null) {
+            statusTree.setSelection(match);
         }
-        groupItem.setExpanded(true);
+    }
+
+    private TreeItem findRow(RowTag tag) {
+        for (TreeItem group : statusTree.getItems()) {
+            if (tag.equals(group.getData())) {
+                return group;
+            }
+            for (TreeItem child : group.getItems()) {
+                if (tag.equals(child.getData())) {
+                    return child;
+                }
+            }
+        }
+        return null;
+    }
+
+    // ---- Clean node ----
+
+    private void showCleanNode() {
+        // Remove the group nodes (if any), show a single clean node.
+        for (TreeItem item : statusTree.getItems()) {
+            if (item.getData() instanceof RowTag) {
+                item.dispose();
+            }
+        }
+        if (findCleanNode() == null) {
+            TreeItem clean = new TreeItem(statusTree, SWT.NONE);
+            clean.setText("Working tree clean");
+            // no RowTag — not actionable
+        }
+    }
+
+    private void removeCleanNode() {
+        TreeItem clean = findCleanNode();
+        if (clean != null) {
+            clean.dispose();
+        }
+    }
+
+    private TreeItem findCleanNode() {
+        for (TreeItem item : statusTree.getItems()) {
+            if (item.getData() == null) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    // ---- Group reconciliation ----
+
+    /** Find the existing group node for a group, or null. */
+    private TreeItem findGroupNode(Group group) {
+        for (TreeItem item : statusTree.getItems()) {
+            if (item.getData() instanceof RowTag rt && rt.group() == group && rt.path() == null) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Reconcile one group's node and its file children to match {@code entries}.
+     * Empty group → node removed. Otherwise the node is created if missing, its
+     * label updated, and children added/updated/removed by path — untouched rows stay.
+     */
+    private void reconcileGroup(String name, Group group, List<GitStatus.Entry> entries, Color fileColor) {
+        TreeItem groupItem = findGroupNode(group);
+
+        if (entries.isEmpty()) {
+            if (groupItem != null) {
+                groupItem.dispose();
+            }
+            return;
+        }
+
+        boolean expanded;
+        if (groupItem == null) {
+            groupItem = new TreeItem(statusTree, SWT.NONE);
+            groupItem.setData(new RowTag(group, null));
+            expanded = true;  // new groups default to expanded
+        } else {
+            // Preserve the user's expand/collapse choice across the reconcile.
+            expanded = groupItem.getExpanded();
+        }
+        groupItem.setText(name + " (" + entries.size() + ")");
+
+        // Index existing child rows by path.
+        java.util.Map<String, TreeItem> existing = new java.util.HashMap<>();
+        for (TreeItem child : groupItem.getItems()) {
+            if (child.getData() instanceof RowTag rt && rt.path() != null) {
+                existing.put(rt.path(), child);
+            }
+        }
+
+        java.util.Set<String> wanted = new java.util.HashSet<>();
+        for (GitStatus.Entry entry : entries) {
+            wanted.add(entry.path());
+            String label = entry.code() + "  " + entry.path();
+            TreeItem child = existing.get(entry.path());
+            if (child == null) {
+                child = new TreeItem(groupItem, SWT.NONE);
+                child.setData(new RowTag(group, entry.path()));
+            }
+            if (!label.equals(child.getText())) {
+                child.setText(label);  // code may have changed (e.g. M -> MM)
+            }
+            if (fileColor != null) {
+                child.setForeground(fileColor);
+            }
+        }
+
+        // Remove children no longer present.
+        for (java.util.Map.Entry<String, TreeItem> e : existing.entrySet()) {
+            if (!wanted.contains(e.getKey())) {
+                e.getValue().dispose();
+            }
+        }
+
+        // Re-assert expansion: adding/removing children can reset the node's state.
+        groupItem.setExpanded(expanded);
+    }
+
+    /** Keep group nodes in a stable order: Staged, Changed, Untracked. */
+    private void orderGroups() {
+        // SWT Tree has no reorder API; order is creation order. Since groups are only
+        // created when first non-empty and disposed when empty, a group that reappears
+        // lands at the end. Acceptable: the three groups are clearly labeled. (No-op.)
     }
 
     private void disposeColors() {

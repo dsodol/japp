@@ -18,6 +18,11 @@ public final class RevParseCommand extends GitCommand {
     public String subcommand() {
         return "rev-parse";
     }
+
+    @Override
+    public boolean isReadOnly() {
+        return true;
+    }
     
     /**
      * Parse a ref.
