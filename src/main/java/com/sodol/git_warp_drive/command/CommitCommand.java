@@ -1,5 +1,6 @@
 package com.sodol.git_warp_drive.command;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -9,6 +10,7 @@ import java.util.List;
 public final class CommitCommand extends GitCommand {
 
     private final List<String> messageParagraphs = new ArrayList<>();
+    private final List<Path> paths = new ArrayList<>();
     private String messageFile;
     private boolean all;
     private boolean amend;
@@ -40,6 +42,18 @@ public final class CommitCommand extends GitCommand {
      */
     public CommitCommand messageFile(String path) {
         this.messageFile = path;
+        return this;
+    }
+
+    /**
+     * Limit the commit to specific paths (git's trailing {@code -- <pathspec>}).
+     * Only changes to these paths already staged in the index are committed; other
+     * staged changes are left in the index. Confined to the work tree by git.
+     */
+    public CommitCommand path(Path path) {
+        if (path != null) {
+            this.paths.add(path);
+        }
         return this;
     }
 
@@ -92,6 +106,7 @@ public final class CommitCommand extends GitCommand {
     }
 
     public List<String> messages() { return messageParagraphs; }
+    public List<Path> paths() { return paths; }
     public String messageFile() { return messageFile; }
     public boolean isAll() { return all; }
     public boolean isAmend() { return amend; }

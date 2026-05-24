@@ -2,6 +2,9 @@ package com.sodol.japp.subapps.git_ui;
 
 import com.sodol.git_warp_drive.GitResult;
 import com.sodol.git_warp_drive.Warp;
+import com.sodol.git_warp_drive.command.AddCommand;
+import com.sodol.git_warp_drive.command.CommitCommand;
+import com.sodol.git_warp_drive.command.PushCommand;
 import com.sodol.git_warp_drive.command.RevParseCommand;
 import com.sodol.git_warp_drive.command.StatusCommand;
 import com.sodol.japp.core.ContentFrame;
@@ -12,12 +15,16 @@ import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.layout.RowData;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.DirectoryDialog;
 import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.Menu;
+import org.eclipse.swt.widgets.MenuItem;
+import org.eclipse.swt.widgets.MessageBox;
 import org.eclipse.swt.widgets.Text;
 import org.eclipse.swt.widgets.Tree;
 import org.eclipse.swt.widgets.TreeItem;
@@ -50,6 +57,9 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
 
     private static final String NO_REPO_TITLE = "(no repo)";
 
+    /** Default commit message for the per-file Quick push action. */
+    private static final String QUICK_PUSH_MESSAGE = "Quick push";
+
     /** The currently selected repository directory. Null means none selected yet. */
     @DS_ORM
     private Path repoPath;
@@ -57,6 +67,12 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
     private Text repoPathField;
     private Label branchLabel;
     private Tree statusTree;
+    private MenuItem quickPushItem;
+
+    /** Dark blue for changed (tracked-modified) files. */
+    private Color changedColor;
+    /** Dark red for untracked (new, not in repo) files. */
+    private Color untrackedColor;
 
     public GitUiFrame(GitUiSubapp subapp) {
         super(subapp);
@@ -114,6 +130,12 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
 
         statusTree = new Tree(content, SWT.BORDER | SWT.SINGLE);
         statusTree.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        createStatusContextMenu();
+
+        // Row colors (native resources — disposed with the frame).
+        changedColor = new Color(getDisplay(), 0, 0, 160);     // dark blue
+        untrackedColor = new Color(getDisplay(), 160, 0, 0);   // dark red
+        addDisposeListener(e -> disposeColors());
 
         // Render whatever repoPath currently holds. For a restored pinned frame,
         // loadPersistenceSuffix runs after createContent and triggers a refresh.
@@ -128,6 +150,90 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
         if (t.becameVisible()) {
             refreshStatus();
         }
+    }
+
+    // =========================================================================
+    // Context menu
+    // =========================================================================
+
+    /**
+     * Context menu on the status tree. Its single "Quick push" item is enabled only
+     * when a file row (one carrying a repo-relative path via setData) is selected.
+     */
+    private void createStatusContextMenu() {
+        Menu menu = new Menu(statusTree);
+
+        quickPushItem = new MenuItem(menu, SWT.PUSH);
+        quickPushItem.setText("Quick push");
+        quickPushItem.addListener(SWT.Selection, e -> onQuickPush());
+
+        // Decide enablement just before the menu shows, based on the selected row.
+        menu.addListener(SWT.Show, e -> quickPushItem.setEnabled(selectedFilePath() != null));
+
+        statusTree.setMenu(menu);
+    }
+
+    /** The repo-relative path of the selected file row, or null if not a file row. */
+    private String selectedFilePath() {
+        TreeItem[] sel = statusTree.getSelection();
+        if (sel.length == 0) {
+            return null;
+        }
+        Object data = sel[0].getData();
+        return data instanceof String s ? s : null;
+    }
+
+    private void onQuickPush() {
+        String relPath = selectedFilePath();
+        if (relPath == null || repoPath == null) {
+            return;
+        }
+        Path repo = repoPath;
+        log.info("Quick push: {} in {}", relPath, repo);
+        DSThread worker = new DSThread(this, () -> runQuickPush(repo, relPath), "quick push");
+        worker.start();
+    }
+
+    /** Runs on the worker thread: add the one file, commit only it, push. */
+    private void runQuickPush(Path repo, String relPath) {
+        Warp warp = getOwnerSubapp().getWarp();
+        try {
+            warp.execute(new AddCommand()
+                    .path(Path.of(relPath))
+                    .workingDirectoryRaw(repo.toString()))
+                    .assertSuccess();
+
+            warp.execute(new CommitCommand()
+                    .message(QUICK_PUSH_MESSAGE)
+                    .path(Path.of(relPath))
+                    .workingDirectoryRaw(repo.toString()))
+                    .assertSuccess();
+
+            warp.execute(new PushCommand()
+                    .workingDirectoryRaw(repo.toString()))
+                    .assertSuccess();
+
+            log.info("Quick push succeeded: {}", relPath);
+            postStatusRefresh();
+
+        } catch (Exception ex) {
+            log.error("Quick push failed for {} in {}", relPath, repo, ex);
+            postQuickPushError(relPath, ex.getMessage());
+        }
+    }
+
+    private void postStatusRefresh() {
+        runOnUi(this::refreshStatus);
+    }
+
+    private void postQuickPushError(String relPath, String message) {
+        runOnUi(() -> {
+            MessageBox mb = new MessageBox(getShell(), SWT.ICON_ERROR | SWT.OK);
+            mb.setText("Quick push failed");
+            mb.setMessage("Quick push failed for " + relPath + ":\n\n" + message);
+            mb.open();
+            refreshStatus();
+        });
     }
 
     // =========================================================================
@@ -241,12 +347,12 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
             return;
         }
 
-        addGroup("Staged", status.staged());
-        addGroup("Changed", status.changed());
-        addGroup("Untracked", status.untracked());
+        addGroup("Staged", status.staged(), null);                  // default foreground
+        addGroup("Changed", status.changed(), changedColor);        // dark blue
+        addGroup("Untracked", status.untracked(), untrackedColor);  // dark red
     }
 
-    private void addGroup(String name, List<GitStatus.Entry> entries) {
+    private void addGroup(String name, List<GitStatus.Entry> entries, Color fileColor) {
         if (entries.isEmpty()) {
             return;
         }
@@ -255,8 +361,22 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
         for (GitStatus.Entry entry : entries) {
             TreeItem item = new TreeItem(group, SWT.NONE);
             item.setText(entry.code() + "  " + entry.path());
+            if (fileColor != null) {
+                item.setForeground(fileColor);
+            }
+            // Stash the repo-relative path so the context menu can act on this file.
+            item.setData(entry.path());
         }
         group.setExpanded(true);
+    }
+
+    private void disposeColors() {
+        if (changedColor != null && !changedColor.isDisposed()) {
+            changedColor.dispose();
+        }
+        if (untrackedColor != null && !untrackedColor.isDisposed()) {
+            untrackedColor.dispose();
+        }
     }
 
     private String formatBranch(GitStatus status) {

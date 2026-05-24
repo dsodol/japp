@@ -215,6 +215,13 @@ public final class CommandExecutor {
             args.add("--author");
             args.add(cmd.author());
         }
+        // Pathspec must come last, after "--". Confines the commit to these paths.
+        if (!cmd.paths().isEmpty()) {
+            args.add("--");
+            for (Path p : cmd.paths()) {
+                args.add(p.toString());
+            }
+        }
     }
     
     private void buildPushArgs(PushCommand cmd, List<String> args) throws RepositoryNotAllowedException {
