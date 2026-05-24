@@ -67,12 +67,21 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
     private Text repoPathField;
     private Label branchLabel;
     private Tree statusTree;
-    private MenuItem quickPushItem;
 
     /** Dark blue for changed (tracked-modified) files. */
     private Color changedColor;
     /** Dark red for untracked (new, not in repo) files. */
     private Color untrackedColor;
+
+    /** Most recent parsed status, for whole-group operations. */
+    private GitStatus lastStatus;
+
+    /** Which status group a tree row belongs to. */
+    private enum Group { STAGED, CHANGED, UNTRACKED }
+
+    /** Marker stored on each tree row. {@code path} is null for a group node. */
+    private record RowTag(Group group, String path) {
+    }
 
     public GitUiFrame(GitUiSubapp subapp) {
         super(subapp);
@@ -157,68 +166,162 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
     // =========================================================================
 
     /**
-     * Context menu on the status tree. Its single "Quick push" item is enabled only
-     * when a file row (one carrying a repo-relative path via setData) is selected.
+     * Context menu on the status tree. Items are rebuilt each time the menu shows,
+     * based on the selected row's {@link RowTag}:
+     * <ul>
+     *   <li>Untracked file → "Add to git"</li>
+     *   <li>Untracked group → "Add all"</li>
+     *   <li>Changed file → "Quick push"</li>
+     *   <li>Changed group → "Quick push all"</li>
+     * </ul>
+     * Staged rows and the clean node get no items.
      */
     private void createStatusContextMenu() {
         Menu menu = new Menu(statusTree);
-
-        quickPushItem = new MenuItem(menu, SWT.PUSH);
-        quickPushItem.setText("Quick push");
-        quickPushItem.addListener(SWT.Selection, e -> onQuickPush());
-
-        // Decide enablement just before the menu shows, based on the selected row.
-        menu.addListener(SWT.Show, e -> quickPushItem.setEnabled(selectedFilePath() != null));
-
+        menu.addListener(SWT.Show, e -> rebuildContextMenu(menu));
         statusTree.setMenu(menu);
     }
 
-    /** The repo-relative path of the selected file row, or null if not a file row. */
-    private String selectedFilePath() {
+    private void rebuildContextMenu(Menu menu) {
+        for (MenuItem item : menu.getItems()) {
+            item.dispose();
+        }
+
+        RowTag tag = selectedTag();
+        if (tag == null) {
+            return;
+        }
+        boolean isGroup = tag.path() == null;
+
+        if (tag.group() == Group.UNTRACKED) {
+            if (isGroup) {
+                addMenuItem(menu, "Add all", this::onAddAll);
+            } else {
+                addMenuItem(menu, "Add to git", this::onAddFile);
+            }
+        } else if (tag.group() == Group.CHANGED) {
+            if (isGroup) {
+                addMenuItem(menu, "Quick push all", this::onQuickPushAll);
+            } else {
+                addMenuItem(menu, "Quick push", this::onQuickPushFile);
+            }
+        }
+    }
+
+    private void addMenuItem(Menu menu, String text, Runnable handler) {
+        MenuItem item = new MenuItem(menu, SWT.PUSH);
+        item.setText(text);
+        item.addListener(SWT.Selection, e -> handler.run());
+    }
+
+    /** The tag of the selected row, or null if nothing taggable is selected. */
+    private RowTag selectedTag() {
         TreeItem[] sel = statusTree.getSelection();
         if (sel.length == 0) {
             return null;
         }
         Object data = sel[0].getData();
-        return data instanceof String s ? s : null;
+        return data instanceof RowTag rt ? rt : null;
     }
 
-    private void onQuickPush() {
-        String relPath = selectedFilePath();
-        if (relPath == null || repoPath == null) {
+    // =========================================================================
+    // Actions
+    // =========================================================================
+
+    private void onAddFile() {
+        RowTag tag = selectedTag();
+        if (tag == null || tag.path() == null || repoPath == null) {
             return;
         }
+        addPaths(List.of(tag.path()));
+    }
+
+    private void onAddAll() {
+        if (lastStatus == null || repoPath == null) {
+            return;
+        }
+        List<String> paths = lastStatus.untracked().stream().map(GitStatus.Entry::path).toList();
+        if (!paths.isEmpty()) {
+            addPaths(paths);
+        }
+    }
+
+    private void onQuickPushFile() {
+        RowTag tag = selectedTag();
+        if (tag == null || tag.path() == null || repoPath == null) {
+            return;
+        }
+        quickPush(List.of(tag.path()));
+    }
+
+    private void onQuickPushAll() {
+        if (lastStatus == null || repoPath == null) {
+            return;
+        }
+        List<String> paths = lastStatus.changed().stream().map(GitStatus.Entry::path).toList();
+        if (!paths.isEmpty()) {
+            quickPush(paths);
+        }
+    }
+
+    /** Stage the given paths (git add), then refresh. */
+    private void addPaths(List<String> relPaths) {
         Path repo = repoPath;
-        log.info("Quick push: {} in {}", relPath, repo);
-        DSThread worker = new DSThread(this, () -> runQuickPush(repo, relPath), "quick push");
+        log.info("Add {} path(s) in {}", relPaths.size(), repo);
+        DSThread worker = new DSThread(this, () -> runAdd(repo, relPaths), "git add");
         worker.start();
     }
 
-    /** Runs on the worker thread: add the one file, commit only it, push. */
-    private void runQuickPush(Path repo, String relPath) {
+    /** Add the given paths, commit only them, then push; then refresh. */
+    private void quickPush(List<String> relPaths) {
+        Path repo = repoPath;
+        log.info("Quick push {} path(s) in {}", relPaths.size(), repo);
+        DSThread worker = new DSThread(this, () -> runQuickPush(repo, relPaths), "quick push");
+        worker.start();
+    }
+
+    /** Runs on the worker thread. */
+    private void runAdd(Path repo, List<String> relPaths) {
         Warp warp = getOwnerSubapp().getWarp();
         try {
-            warp.execute(new AddCommand()
-                    .path(Path.of(relPath))
-                    .workingDirectoryRaw(repo.toString()))
-                    .assertSuccess();
+            AddCommand add = new AddCommand().workingDirectoryRaw(repo.toString());
+            for (String rel : relPaths) {
+                add.path(Path.of(rel));
+            }
+            warp.execute(add).assertSuccess();
 
-            warp.execute(new CommitCommand()
-                    .message(QUICK_PUSH_MESSAGE)
-                    .path(Path.of(relPath))
-                    .workingDirectoryRaw(repo.toString()))
-                    .assertSuccess();
-
-            warp.execute(new PushCommand()
-                    .workingDirectoryRaw(repo.toString()))
-                    .assertSuccess();
-
-            log.info("Quick push succeeded: {}", relPath);
+            log.info("Add succeeded: {} path(s)", relPaths.size());
             postStatusRefresh();
 
         } catch (Exception ex) {
-            log.error("Quick push failed for {} in {}", relPath, repo, ex);
-            postQuickPushError(relPath, ex.getMessage());
+            log.error("Add failed in {}", repo, ex);
+            postError("Add failed", ex.getMessage());
+        }
+    }
+
+    /** Runs on the worker thread: add the paths, commit only them, push. */
+    private void runQuickPush(Path repo, List<String> relPaths) {
+        Warp warp = getOwnerSubapp().getWarp();
+        try {
+            AddCommand add = new AddCommand().workingDirectoryRaw(repo.toString());
+            CommitCommand commit = new CommitCommand()
+                    .message(QUICK_PUSH_MESSAGE)
+                    .workingDirectoryRaw(repo.toString());
+            for (String rel : relPaths) {
+                add.path(Path.of(rel));
+                commit.path(Path.of(rel));
+            }
+
+            warp.execute(add).assertSuccess();
+            warp.execute(commit).assertSuccess();
+            warp.execute(new PushCommand().workingDirectoryRaw(repo.toString())).assertSuccess();
+
+            log.info("Quick push succeeded: {} path(s)", relPaths.size());
+            postStatusRefresh();
+
+        } catch (Exception ex) {
+            log.error("Quick push failed in {}", repo, ex);
+            postError("Quick push failed", ex.getMessage());
         }
     }
 
@@ -226,11 +329,11 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
         runOnUi(this::refreshStatus);
     }
 
-    private void postQuickPushError(String relPath, String message) {
+    private void postError(String title, String message) {
         runOnUi(() -> {
             MessageBox mb = new MessageBox(getShell(), SWT.ICON_ERROR | SWT.OK);
-            mb.setText("Quick push failed");
-            mb.setMessage("Quick push failed for " + relPath + ":\n\n" + message);
+            mb.setText(title);
+            mb.setMessage(title + ":\n\n" + message);
             mb.open();
             refreshStatus();
         });
@@ -338,6 +441,7 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
 
     /** Runs on the UI thread. */
     private void applyStatus(GitStatus status) {
+        this.lastStatus = status;
         setBranchText(formatBranch(status));
         clearTree();
 
@@ -347,27 +451,29 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
             return;
         }
 
-        addGroup("Staged", status.staged(), null);                  // default foreground
-        addGroup("Changed", status.changed(), changedColor);        // dark blue
-        addGroup("Untracked", status.untracked(), untrackedColor);  // dark red
+        addGroup("Staged", Group.STAGED, status.staged(), null);                  // default foreground
+        addGroup("Changed", Group.CHANGED, status.changed(), changedColor);       // dark blue
+        addGroup("Untracked", Group.UNTRACKED, status.untracked(), untrackedColor); // dark red
     }
 
-    private void addGroup(String name, List<GitStatus.Entry> entries, Color fileColor) {
+    private void addGroup(String name, Group group, List<GitStatus.Entry> entries, Color fileColor) {
         if (entries.isEmpty()) {
             return;
         }
-        TreeItem group = new TreeItem(statusTree, SWT.NONE);
-        group.setText(name + " (" + entries.size() + ")");
+        TreeItem groupItem = new TreeItem(statusTree, SWT.NONE);
+        groupItem.setText(name + " (" + entries.size() + ")");
+        // Tag the group node so the context menu can act on the whole group.
+        groupItem.setData(new RowTag(group, null));
         for (GitStatus.Entry entry : entries) {
-            TreeItem item = new TreeItem(group, SWT.NONE);
+            TreeItem item = new TreeItem(groupItem, SWT.NONE);
             item.setText(entry.code() + "  " + entry.path());
             if (fileColor != null) {
                 item.setForeground(fileColor);
             }
-            // Stash the repo-relative path so the context menu can act on this file.
-            item.setData(entry.path());
+            // Tag the file row with its group + repo-relative path.
+            item.setData(new RowTag(group, entry.path()));
         }
-        group.setExpanded(true);
+        groupItem.setExpanded(true);
     }
 
     private void disposeColors() {
