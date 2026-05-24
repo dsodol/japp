@@ -1,7 +1,7 @@
 package com.sodol.japp.subapps.file_viewer;
 
-import com.sodol.japp.core.cfg.DS_Cfg;
 import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -15,7 +15,7 @@ import java.util.Map;
  * that type (e.g. the TinyMCE editor for .html). Extensions not present in the
  * list keep opening as before (FileViewer is the fallback opener).
  */
-public class FileViewerSubappSettings implements DS_Cfg {
+public class FileViewerSubappSettings implements DS_SingleRowCfg {
 
     @DS_ORM(elementClass = ExtensionRowCfg.class)
     private Map<String, ExtensionRowCfg> openExtensions = defaultExtensions();
