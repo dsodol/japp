@@ -11,7 +11,6 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -34,32 +33,35 @@ public class BrowserScriptEndpoint {
             }
             String script = root.get("script").asText();
 
-            AtomicReference<String> result = new AtomicReference<>();
-            app.getDisplay().syncExec(() -> {
-                Supplier<DebuggableFrame> supplier = DebugApiUtils.getDebuggableFrameSupplier();
-                if (supplier == null) {
-                    result.set(HttpHelpers.errorResponse("No debuggable frame configured"));
-                    return;
-                }
+            // Run on this HTTP worker thread, NOT the SWT UI thread. The frame's
+            // executeScript launches the async WebView2 call on the UI thread and
+            // blocks this worker thread on its result, so the UI thread stays free
+            // to deliver the WebView2 completion. Waiting on the UI thread here
+            // (the old syncExec) would deadlock against the async backend.
+            Supplier<DebuggableFrame> supplier = DebugApiUtils.getDebuggableFrameSupplier();
+            if (supplier == null) {
+                HttpHelpers.sendResponse(exchange, 200, HttpHelpers.errorResponse("No debuggable frame configured"));
+                return;
+            }
 
-                DebuggableFrame frame = supplier.get();
-                if (frame == null) {
-                    result.set(HttpHelpers.errorResponse("Debuggable frame not available"));
-                    return;
-                }
+            DebuggableFrame frame = supplier.get();
+            if (frame == null) {
+                HttpHelpers.sendResponse(exchange, 200, HttpHelpers.errorResponse("Debuggable frame not available"));
+                return;
+            }
 
-                try {
-                    Object scriptResult = frame.executeScript(script);
-                    var data = new java.util.LinkedHashMap<String, Object>();
-                    data.put("result", scriptResult);
-                    result.set(HttpHelpers.successResponse(data));
-                } catch (Exception e) {
-                    log.error("Script execution failed: {}", e.getMessage(), e);
-                    result.set(HttpHelpers.errorResponse("Script execution failed: " + e.getMessage()));
-                }
-            });
+            String response;
+            try {
+                Object scriptResult = frame.executeScript(script);
+                var data = new java.util.LinkedHashMap<String, Object>();
+                data.put("result", scriptResult);
+                response = HttpHelpers.successResponse(data);
+            } catch (Exception e) {
+                log.error("Script execution failed: {}", e.getMessage(), e);
+                response = HttpHelpers.errorResponse("Script execution failed: " + e.getMessage());
+            }
 
-            HttpHelpers.sendResponse(exchange, 200, result.get());
+            HttpHelpers.sendResponse(exchange, 200, response);
         } catch (Exception e) {
             HttpHelpers.sendBadRequest(exchange, e);
         }

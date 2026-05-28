@@ -10,6 +10,8 @@ import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
+import com.sodol.japp.debug_api.DebugApiServer;
+import com.sodol.japp.debug_api.DebuggableFrame;
 import com.sodol.japp.shared.Blurb;
 import com.sodol.japp.shared.BlurbDialog;
 import com.sodol.japp.shared.BlurbStore;
@@ -24,6 +26,7 @@ import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Text;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,16 +38,46 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
 /**
  * Claude content frame with embedded browser for claude.ai,
  * text input area, and message history.
  */
-public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
+public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg, DebuggableFrame {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private static final String CLAUDE_URL = "https://claude.ai";
+
+    // Max wait for a debug-API script result before giving up (browser/script endpoint).
+    private static final int SCRIPT_TIMEOUT_SECONDS = 10;
+
+    // Send-button click: poll until the composer enables the button after insertText.
+    // ProseMirror updates its internal state (which gates the button) slightly after the
+    // DOM insert, later than any single fixed delay would reliably catch.
+    private static final int SEND_MAX_ATTEMPTS = 20;
+    private static final int SEND_RETRY_MS = 120;
+
+    // The composer differs by page: claude.ai chat uses aria-label "Send message",
+    // Claude Code on the web uses "Send". Try both; report whether it was clicked,
+    // found-but-disabled, or not present.
+    private static final String SEND_CLICK_SCRIPT =
+        "(function() {" +
+        "  try {" +
+        "    var btn = document.querySelector('button[aria-label=\"Send message\"]')" +
+        "           || document.querySelector('button[aria-label=\"Send\"]');" +
+        "    if (!btn) return 'notfound';" +
+        "    if (btn.disabled) return 'disabled';" +
+        "    btn.click();" +
+        "    return 'clicked';" +
+        "  } catch (e) {" +
+        "    return 'error: ' + e;" +
+        "  }" +
+        "})()";
 
     // ORM-persisted settings
     @DS_ORM protected String frameUuid;
@@ -263,31 +296,36 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
 
     /**
      * Click Claude's send button.
+     * <p>
+     * After {@code injectMessage} inserts text, the editor (ProseMirror) enables the send
+     * button only once its own state updates, which can lag the DOM insert. So instead of a
+     * single fixed-delay click, poll the button's own disabled flag and click when it clears.
      */
     private void clickSendButton() {
-        if (webView == null || webView.isDisposed()) return;
+        clickSendButtonAttempt(0);
+    }
 
-        String clickScript =
-            "(function() {" +
-            "  try {" +
-            "    var btn = document.querySelector('button[aria-label=\"Send message\"]');" +
-            "    if (btn && !btn.disabled) {" +
-            "      btn.click();" +
-            "      return 'clicked';" +
-            "    }" +
-            "    return 'disabled';" +
-            "  } catch (e) {" +
-            "    return 'error: ' + e;" +
-            "  }" +
-            "})()";
+    private void clickSendButtonAttempt(int attempt) {
+        if (webView == null || webView.isDisposed()) {
+            return;
+        }
+        webView.executeScript(SEND_CLICK_SCRIPT, result -> onSendClickResult(result, attempt));
+    }
 
-        webView.executeScript(clickScript, result -> {
-            if ("\"clicked\"".equals(result)) {
-                log.debug("Send button clicked");
-            } else {
-                log.debug("Send button state: {}", result);
-            }
-        });
+    private void onSendClickResult(String result, int attempt) {
+        if (isDisposed()) {
+            return;
+        }
+        if ("\"clicked\"".equals(result)) {
+            log.debug("Send button clicked (attempt {})", attempt + 1);
+            return;
+        }
+        if (attempt + 1 >= SEND_MAX_ATTEMPTS) {
+            log.warn("Send button not clickable after {} attempts: {}", attempt + 1, result);
+            return;
+        }
+        // 'disabled' (composer not ready yet) or 'notfound' — retry shortly.
+        getDisplay().timerExec(SEND_RETRY_MS, () -> clickSendButtonAttempt(attempt + 1));
     }
 
     /**
@@ -529,6 +567,9 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
             log.trace("Claude frame activated");
             isActive = true;
 
+            // Make this the target for /api/browser/script DOM inspection while it is the visible frame.
+            DebugApiServer.setDebuggableFrameSupplier(() -> this);
+
             // Check if WebView lost its content (happens when control is reparented)
             if (webView == null || webView.isDisposed()) {
                 log.trace("WebView is null or disposed");
@@ -719,6 +760,113 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
                         .replace("\\t", "\t");
         }
         return jsonString;
+    }
+
+    // =========================================================================
+    // DebuggableFrame (debug API: POST /api/browser/script)
+    // =========================================================================
+
+    /**
+     * Execute JavaScript in the embedded WebView and return its result.
+     * <p>
+     * MUST be called off the SWT UI thread (the debug API's HTTP worker thread).
+     * The WebView2 script call is asynchronous and its completion is delivered on
+     * the UI thread; this method launches the call via {@code asyncExec} and blocks
+     * the calling thread on the result. Calling it on the UI thread would block the
+     * very thread that must deliver the completion, deadlocking.
+     *
+     * @return the WebView2 result as a JSON-encoded string, or an error marker string
+     */
+    @Override
+    public Object executeScript(String script) {
+        if (webView == null || webView.isDisposed()) {
+            return "\"WebView not available\"";
+        }
+        if (getDisplay() == Display.getCurrent()) {
+            log.error("executeScript called on the UI thread; refusing (would deadlock)");
+            return "\"executeScript must be called off the UI thread\"";
+        }
+
+        CompletableFuture<String> future = new CompletableFuture<>();
+        getDisplay().asyncExec(() -> runScriptOnUiThread(script, future));
+        try {
+            return future.get(SCRIPT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            log.warn("executeScript timed out after {}s", SCRIPT_TIMEOUT_SECONDS);
+            return "\"script timed out\"";
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return "\"interrupted\"";
+        } catch (ExecutionException e) {
+            log.error("executeScript failed: {}", e.getMessage());
+            return "\"error\"";
+        }
+    }
+
+    /** Runs on the UI thread: issue the async WebView2 call, completing the future when it returns. */
+    private void runScriptOnUiThread(String script, CompletableFuture<String> future) {
+        if (isDisposed() || webView == null || webView.isDisposed()) {
+            future.complete("\"WebView not available\"");
+            return;
+        }
+        webView.executeScript(script, future::complete);
+    }
+
+    @Override
+    public String getDomTree() {
+        String script =
+            "(function(){" +
+            "  function tree(el, depth){" +
+            "    if(!el || depth > 4) return null;" +
+            "    var o = { tag: el.tagName };" +
+            "    if(el.id) o.id = el.id;" +
+            "    if(el.className) o.cls = String(el.className).substring(0,60);" +
+            "    if(el.getAttribute){ var a = el.getAttribute('aria-label'); if(a) o.aria = a; }" +
+            "    if(el.contentEditable === 'true') o.editable = true;" +
+            "    if(el.children && el.children.length && depth < 4){" +
+            "      o.children = [];" +
+            "      for(var i=0;i<Math.min(el.children.length,15);i++){" +
+            "        var c = tree(el.children[i], depth+1); if(c) o.children.push(c);" +
+            "      }" +
+            "    }" +
+            "    return o;" +
+            "  }" +
+            "  return JSON.stringify(tree(document.body, 0));" +
+            "})()";
+        Object result = executeScript(script);
+        return result == null ? "null" : result.toString();
+    }
+
+    @Override
+    public int highlightElement(String selector) {
+        String escaped = selector.replace("\\", "\\\\").replace("'", "\\'");
+        String script =
+            "(function(){" +
+            "  document.querySelectorAll('.ds-debug-highlight').forEach(function(el){" +
+            "    el.style.outline = el.dataset.dsOutline || '';" +
+            "    el.classList.remove('ds-debug-highlight');" +
+            "  });" +
+            "  var els = document.querySelectorAll('" + escaped + "');" +
+            "  els.forEach(function(el){" +
+            "    el.dataset.dsOutline = el.style.outline;" +
+            "    el.style.outline = '3px solid red';" +
+            "    el.classList.add('ds-debug-highlight');" +
+            "  });" +
+            "  return els.length;" +
+            "})()";
+        Object result = executeScript(script);
+        if (result == null) {
+            return 0;
+        }
+        String digits = result.toString().replaceAll("[^0-9]", "");
+        if (digits.isEmpty()) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(digits);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     // =========================================================================

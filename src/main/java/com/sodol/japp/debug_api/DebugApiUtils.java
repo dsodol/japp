@@ -32,7 +32,8 @@ public class DebugApiUtils {
 
     // Shared state
     private static Shell markerShell;
-    private static Supplier<DebuggableFrame> debuggableFrameSupplier;
+    // Written on the SWT UI thread (frame focus), read on the HTTP worker thread; volatile for visibility.
+    private static volatile Supplier<DebuggableFrame> debuggableFrameSupplier;
     private static boolean cursorActivated = false;
 
 
