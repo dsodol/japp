@@ -121,6 +121,23 @@ public class ClaudeSubapp extends Subapp implements DS_SingleRowCfg {
     }
 
     /**
+     * Open a Claude frame showing {@code url}. If a frame is already navigated to that exact
+     * URL, activate it instead of opening a duplicate; otherwise create a new frame and
+     * navigate it there.
+     */
+    public ClaudeFrame openAtUrl(String url) {
+        for (ClaudeFrame f : openFrames.values()) {
+            if (url.equals(f.getCurrentUrl())) {
+                app.activate(f);
+                return f;
+            }
+        }
+        ClaudeFrame frame = createNew();
+        frame.navigateTo(url);
+        return frame;
+    }
+
+    /**
      * Get the configured default panel for new instances.
      */
     public PanelName getDefaultPanel() {

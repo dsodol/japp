@@ -730,6 +730,24 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg, Debugg
     }
 
     /**
+     * Navigate this frame to {@code url}. If the WebView2 is not yet initialized, the URL is
+     * remembered as {@link #currentUrl} and the onReady handler navigates to it once ready.
+     */
+    public void navigateTo(String url) {
+        if (webView == null || webView.isDisposed()) {
+            currentUrl = url;
+            updateUrlBar();
+            return;
+        }
+        navigateAndTrack(url);
+    }
+
+    /** The last URL this frame navigated to (or was tracked at), or null. */
+    public String getCurrentUrl() {
+        return currentUrl;
+    }
+
+    /**
      * Called by the WebView2 SourceChanged listener whenever the URL changes,
      * including same-page (single-page) navigation within claude.ai.
      */

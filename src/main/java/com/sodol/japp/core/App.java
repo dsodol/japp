@@ -112,6 +112,9 @@ public interface App {
 
     DefaultSubapp getdefaultSubapp();
 
+    /** Return the single subapp instance of the given type, or null if none is registered. */
+    <T extends Subapp> T getSubapp(Class<T> type);
+
     void setSaveHandler(Runnable handler);
 
     void openLoggingOptions(String initialFilter);
