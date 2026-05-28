@@ -95,6 +95,16 @@ public class DS_WebView2 extends DS_CustomControl {
     private final AtomicInteger navigationCompletedHandlerRefCount = new AtomicInteger(1);
     private MemorySegment navigationCompletedToken;
 
+    // ========== SourceChanged callback ==========
+    // Persistent listener for URL changes. Fires for full navigations and
+    // same-document history changes. Registered once when the controller is
+    // ready; the callback is read live on each event (null = no-op).
+    private volatile Consumer<String> sourceChangedCallback;
+    private MemorySegment sourceChangedHandlerInstance;
+    private MemorySegment sourceChangedHandlerVtbl;
+    private final AtomicInteger sourceChangedHandlerRefCount = new AtomicInteger(1);
+    private MemorySegment sourceChangedToken;
+
     // ========== AcceleratorKeyPressed handler ==========
     private AcceleratorKeyFilter acceleratorKeyFilter;
     private MemorySegment acceleratorKeyHandlerInstance;
@@ -361,6 +371,53 @@ public class DS_WebView2 extends DS_CustomControl {
 
     public void addMessageListener(Consumer<String> listener) {
         messageListeners.add(listener);
+    }
+
+    /**
+     * Register a listener for source (URL) changes.
+     * <p>
+     * Fires for both full document navigations and same-document history
+     * changes (single-page navigation). The new URL is delivered on the SWT
+     * UI thread. Only one listener is supported; a later call replaces it.
+     * Pass null to stop receiving updates.
+     *
+     * @param onUrl callback receiving the new URL, or null to clear
+     */
+    public void setSourceChangedListener(Consumer<String> onUrl) {
+        this.sourceChangedCallback = onUrl;
+    }
+
+    /**
+     * Get the WebView's current source URL.
+     * <p>
+     * Synchronous COM getter; must be called on the UI thread.
+     *
+     * @return the current URL, or null if the WebView is not ready or has no source
+     */
+    public String getSource() {
+        long wvAddr = this.webviewAddr;
+        if (wvAddr == 0) {
+            return null;
+        }
+
+        MemorySegment wv = MemorySegment.ofAddress(wvAddr)
+                .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
+        MemorySegment vtblPtr = wv.get(ValueLayout.ADDRESS, 0);
+        MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
+        MemorySegment fn = ICoreWebView2Vtbl.get_Source(vtbl);
+
+        MemorySegment urlOut = arena.allocate(ValueLayout.ADDRESS);
+        int hr = ICoreWebView2Vtbl.get_Source.invoke(fn, wv, urlOut);
+        if (hr != 0) {
+            log.warn("getSource: hr=0x{}", Integer.toHexString(hr));
+            return null;
+        }
+
+        MemorySegment urlPtr = urlOut.get(ValueLayout.ADDRESS, 0);
+        if (urlPtr.address() == 0) {
+            return null;
+        }
+        return fromWideString(urlPtr);
     }
 
     /**
@@ -657,6 +714,7 @@ public class DS_WebView2 extends DS_CustomControl {
         this.webviewAddr = wv.address();
 
         registerWebMessageHandler(wv, wvVtbl);
+        registerSourceChangedHandler(wv, wvVtbl);
         registerAcceleratorKeyHandler(ctrl, ctrlVtbl);
 
         // log.trace("[VW02] onControllerCreated: about to call asyncExec, display={}, isDisposed={}", getDisplay(), isDisposed());
@@ -678,6 +736,24 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment addFn = ICoreWebView2Vtbl.add_WebMessageReceived(wvVtbl);
         int hr = ICoreWebView2Vtbl.add_WebMessageReceived.invoke(addFn, wv, webMessageHandlerInstance, tokenOut);
         // log.info("registerWebMessageHandler: hr=0x{}", Integer.toHexString(hr));
+    }
+
+    private void registerSourceChangedHandler(MemorySegment wv, MemorySegment wvVtbl) {
+        // Reuse WebMessageReceivedEventHandler layout - same structure (4 pointers:
+        // QueryInterface, AddRef, Release, Invoke).
+        sourceChangedHandlerVtbl = arena.allocate(ICoreWebView2WebMessageReceivedEventHandlerVtbl.layout());
+        ICoreWebView2WebMessageReceivedEventHandlerVtbl.QueryInterface(sourceChangedHandlerVtbl, createQueryInterfaceStub());
+        ICoreWebView2WebMessageReceivedEventHandlerVtbl.AddRef(sourceChangedHandlerVtbl, createAddRefStub(sourceChangedHandlerRefCount));
+        ICoreWebView2WebMessageReceivedEventHandlerVtbl.Release(sourceChangedHandlerVtbl, createReleaseStub(sourceChangedHandlerRefCount));
+        ICoreWebView2WebMessageReceivedEventHandlerVtbl.Invoke(sourceChangedHandlerVtbl, createSourceChangedInvokeStub());
+
+        sourceChangedHandlerInstance = arena.allocate(ICoreWebView2WebMessageReceivedEventHandler.layout());
+        sourceChangedHandlerInstance.set(ValueLayout.ADDRESS, 0, sourceChangedHandlerVtbl);
+
+        sourceChangedToken = arena.allocate(EventRegistrationToken.layout());
+        MemorySegment addFn = ICoreWebView2Vtbl.add_SourceChanged(wvVtbl);
+        int hr = ICoreWebView2Vtbl.add_SourceChanged.invoke(addFn, wv, sourceChangedHandlerInstance, sourceChangedToken);
+        log.info("registerSourceChangedHandler: hr=0x{}", Integer.toHexString(hr));
     }
 
     private void registerAcceleratorKeyHandler(MemorySegment ctrl, MemorySegment ctrlVtbl) {
@@ -1356,6 +1432,39 @@ public class DS_WebView2 extends DS_CustomControl {
             }
         } catch (Throwable t) {
             log.error("navigationCompletedInvoke: EXCEPTION", t);
+        }
+        return 0;
+    }
+
+    private MemorySegment createSourceChangedInvokeStub() {
+        try {
+            MethodHandle mh = MethodHandles.lookup()
+                    .findVirtual(this.getClass(), "sourceChangedInvoke",
+                            MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class, MemorySegment.class))
+                    .bindTo(this);
+            return Linker.nativeLinker().upcallStub(mh,
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT,
+                            ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS),
+                    arena);
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private int sourceChangedInvoke(MemorySegment self, MemorySegment sender, MemorySegment argsRaw) {
+        try {
+            Consumer<String> callback = this.sourceChangedCallback;
+            if (callback == null || isDisposed()) {
+                return 0;
+            }
+            // Native callback runs on the UI thread (STA), so get_Source is safe here.
+            String url = getSource();
+            if (url != null) {
+                getDisplay().asyncExec(() -> callback.accept(url));
+            }
+        } catch (Throwable t) {
+            log.error("sourceChangedInvoke: EXCEPTION", t);
         }
         return 0;
     }

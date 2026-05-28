@@ -16,11 +16,15 @@ import com.sodol.japp.shared.BlurbStore;
 import com.sodol.japp.subapps.default_subapp.snippets.SnippetsFrame;
 import com.sodol.japp.core.swt.DS_SashForm;
 import com.sodol.japp.webview2.DS_WebView2;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Image;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Text;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,14 +51,17 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
     @DS_ORM protected int browserWeight = 80;
     @DS_ORM protected int inputWeight = 20;
     @DS_ORM protected boolean webInputHidden = false;
+    // Last URL shown in the browser. Persisted so a pinned frame reopens where
+    // it was. Kept live by the WebView2 SourceChanged listener.
+    @DS_ORM protected String currentUrl = "";
 
     private int displayNumber;
     private PanelName defaultPanel = PanelName.CENTER_LEFT;
+    private Text urlBar;
     private DS_SashForm sashForm;
     private DS_WebView2 webView;
     private ClaudeChatInputArea chatInputArea;
     private boolean isActive = false;
-    private String currentUrl = "";
     private final List<HistoryDialog.HistoryEntry> history = new ArrayList<>();
 
     // Input backup
@@ -504,6 +511,19 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
     }
 
     @Override
+    public ObjectNode getPersistenceSuffix() {
+        // Capture the live URL into the persisted field before serialization,
+        // so a pinned frame reopens at the last shown page.
+        if (webView != null && !webView.isDisposed()) {
+            String liveUrl = webView.getSource();
+            if (liveUrl != null && !liveUrl.isBlank()) {
+                currentUrl = liveUrl;
+            }
+        }
+        return super.getPersistenceSuffix();
+    }
+
+    @Override
     public void onFrameStateChanged(FrameStateTransition t) {
         if (t.becameVisible()) {
             log.trace("Claude frame activated");
@@ -583,17 +603,34 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
             : Path.of("data_runtime/webview2_claude");
         log.info("WebView2 user data directory: {}", userDataPath);
 
+        // Frame layout: URL bar on top, sash (browser + input) fills the rest
+        GridLayout frameLayout = new GridLayout(1, false);
+        frameLayout.marginWidth = 0;
+        frameLayout.marginHeight = 0;
+        frameLayout.verticalSpacing = 2;
+        setLayout(frameLayout);
+
+        // Read-only URL bar showing the browser's current address (selectable, copyable)
+        urlBar = new Text(this, SWT.READ_ONLY | SWT.SINGLE | SWT.BORDER);
+        urlBar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+        urlBar.setText(currentUrl == null ? "" : currentUrl);
+
         // Create vertical SashForm (browser on top, input area on bottom)
         sashForm = new DS_SashForm(this, SWT.VERTICAL);
+        sashForm.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         // DS_WebView2 with custom user data directory for persistent claude.ai session
         webView = new DS_WebView2(sashForm, SWT.NONE, null, userDataPath);
 
-        // Navigate when WebView2 is initialized
+        // Track the live URL: full navigations and single-page route changes
+        webView.setSourceChangedListener(this::onSourceChanged);
+
+        // Navigate when WebView2 is initialized: restored URL if present, else Claude home
         webView.onReady(() -> {
             if (isDisposed() || webView.isDisposed()) return;
-            navigateAndTrack(CLAUDE_URL);
-            log.info("WebView2 created, navigating to {}", CLAUDE_URL);
+            String target = (currentUrl != null && !currentUrl.isBlank()) ? currentUrl : CLAUDE_URL;
+            navigateAndTrack(target);
+            log.info("WebView2 ready, navigating to {}", target);
         });
 
         // ChatInputArea (text input + buttons)
@@ -623,9 +660,6 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
         // Set weights from settings
         sashForm.setWeights(new int[]{browserWeight, inputWeight});
 
-        // Set fill layout so sashForm fills the frame
-        setLayout(new org.eclipse.swt.layout.FillLayout());
-
         // Input backup: start timer on focus, stop on focus lost
         chatInputArea.getInputText().addListener(SWT.FocusIn, e -> startBackupTimer());
         chatInputArea.getInputText().addListener(SWT.FocusOut, e -> stopBackupTimer());
@@ -641,7 +675,30 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg {
      */
     private void navigateAndTrack(String url) {
         currentUrl = url;
+        updateUrlBar();
         webView.navigate(url, () -> log.info("Page loaded: {}", url));
+    }
+
+    /**
+     * Called by the WebView2 SourceChanged listener whenever the URL changes,
+     * including same-page (single-page) navigation within claude.ai.
+     */
+    private void onSourceChanged(String url) {
+        if (isDisposed() || url == null) {
+            return;
+        }
+        currentUrl = url;
+        updateUrlBar();
+        log.trace("Source changed: {}", url);
+    }
+
+    /**
+     * Reflect the tracked URL in the read-only URL bar.
+     */
+    private void updateUrlBar() {
+        if (urlBar != null && !urlBar.isDisposed()) {
+            urlBar.setText(currentUrl == null ? "" : currentUrl);
+        }
     }
 
     /**
