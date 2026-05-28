@@ -491,17 +491,31 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg, Debugg
         });
     }
 
+    // Finds the page's native composer container so it can be hidden/shown.
+    // Claude Code on the web wraps the composer in .epitaxy-prompt (no sticky/form ancestor).
+    // claude.ai chat has no such class, so fall back to the nearest sticky element or form.
+    // Both hide and show use this so they always target the same element.
+    private static final String COMPOSER_FINDER_JS =
+        "function dsFindComposer(){" +
+        "  var editor = document.querySelector('div.tiptap.ProseMirror') || document.querySelector('[contenteditable=\"true\"]');" +
+        "  if (!editor) return null;" +
+        "  var code = editor.closest('.epitaxy-prompt');" +
+        "  if (code) return code;" +
+        "  var c = editor;" +
+        "  for (var i = 0; i < 8; i++) {" +
+        "    c = c.parentElement;" +
+        "    if (!c) return null;" +
+        "    var s = window.getComputedStyle(c);" +
+        "    if (s.position === 'sticky' || c.tagName === 'FORM') return c;" +
+        "  }" +
+        "  return null;" +
+        "}";
+
     private String getHideWebInputScript() {
         return "(function() {" +
-               "  var editor = document.querySelector('div.tiptap.ProseMirror');" +
-               "  if (!editor) return 'not found';" +
-               "  var container = editor;" +
-               "  for (var i = 0; i < 8; i++) {" +
-               "    container = container.parentElement;" +
-               "    if (!container) return 'not found';" +
-               "    var style = window.getComputedStyle(container);" +
-               "    if (style.position === 'sticky' || container.tagName === 'FORM') break;" +
-               "  }" +
+               COMPOSER_FINDER_JS +
+               "  var container = dsFindComposer();" +
+               "  if (!container) return 'not found';" +
                "  container.dataset.dsOriginalStyles = JSON.stringify({" +
                "    opacity: container.style.opacity || ''," +
                "    position: container.style.position || ''," +
@@ -518,14 +532,9 @@ public class ClaudeFrame extends ContentFrame implements DS_SingleRowCfg, Debugg
 
     private String getShowWebInputScript() {
         return "(function() {" +
-               "  var editor = document.querySelector('div.tiptap.ProseMirror');" +
-               "  if (!editor) return 'not found';" +
-               "  var container = editor;" +
-               "  for (var i = 0; i < 8; i++) {" +
-               "    container = container.parentElement;" +
-               "    if (!container) return 'not found';" +
-               "    if (container.dataset.dsOriginalStyles) break;" +
-               "  }" +
+               COMPOSER_FINDER_JS +
+               "  var container = dsFindComposer();" +
+               "  if (!container) return 'not found';" +
                "  var orig = JSON.parse(container.dataset.dsOriginalStyles || '{}');" +
                "  container.style.opacity = orig.opacity || '';" +
                "  container.style.position = orig.position || '';" +
