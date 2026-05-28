@@ -18,7 +18,9 @@
       "WebFetch(domain:www.markdownguide.org)",
       "WebFetch(domain:coderanch.com)",
       "WebFetch(domain:conemu.github.io)",
-      "WebFetch(domain:eclipse.dev)"
+      "WebFetch(domain:eclipse.dev)",
+      "mcp__hr-mcp__compile",
+      "mcp__hr-mcp__git"
     ]
   }
 }
