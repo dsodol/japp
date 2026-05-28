@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.nio.file.Path;
 import java.util.function.Consumer;
 
 /**
@@ -41,6 +42,7 @@ public class TerminalControl extends Composite {
 
     private final App app;
     private final String command;
+    private final Path workingDir;
     private final TerminalEngine engine;
     private final TerminalCanvas canvas;
 
@@ -52,9 +54,20 @@ public class TerminalControl extends Composite {
      * @param command the command to run (e.g. "cmd.exe", "claude")
      */
     public TerminalControl(Composite parent, App app, String command) {
+        this(parent, app, command, null);
+    }
+
+    /**
+     * @param parent     parent composite
+     * @param app        the application (for font config + DPI scale)
+     * @param command    the command to run (e.g. "cmd.exe", "claude")
+     * @param workingDir working directory for the command (null = inherit from parent)
+     */
+    public TerminalControl(Composite parent, App app, String command, Path workingDir) {
         super(parent, SWT.NONE);
         this.app = app;
         this.command = command;
+        this.workingDir = workingDir;
 
         setLayout(new FillLayout());
 
@@ -77,8 +90,8 @@ public class TerminalControl extends Composite {
      * parent (the first canvas resize corrects the PTY size to the real area).
      */
     public void start() {
-        log.info("TerminalControl starting command: {}", command);
-        engine.start(command);
+        log.info("TerminalControl starting command: {} (workingDir={})", command, workingDir);
+        engine.start(command, workingDir);
     }
 
     /** Give the terminal canvas keyboard focus. */

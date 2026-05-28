@@ -62,7 +62,15 @@ public class TerminalEngine {
         start(shell, buffer.getCols(), buffer.getRows());
     }
 
+    public void start(String shell, java.nio.file.Path workingDir) {
+        start(shell, buffer.getCols(), buffer.getRows(), workingDir);
+    }
+
     public synchronized void start(String shell, int cols, int rows) {
+        start(shell, cols, rows, null);
+    }
+
+    public synchronized void start(String shell, int cols, int rows, java.nio.file.Path workingDir) {
         if (running || conPty != null) {
             log.debug("start(): already running, stopping first");
             stop();
@@ -75,14 +83,14 @@ public class TerminalEngine {
 
         try {
             conPty = new ConPty();
-            conPty.start(shell, (short) cols, (short) rows);
+            conPty.start(shell, (short) cols, (short) rows, workingDir);
             running = true;
 
             readerThread = new Thread(this::readLoop, "TerminalEngine-Reader");
             readerThread.setDaemon(true);
             readerThread.start();
 
-            log.info("TerminalEngine started: shell={}, {}x{}", shell, cols, rows);
+            log.info("TerminalEngine started: shell={}, {}x{}, workingDir={}", shell, cols, rows, workingDir);
         } catch (ConPty.ConPtyException e) {
             log.error("Failed to start terminal engine", e);
             synchronized (buffer) {
