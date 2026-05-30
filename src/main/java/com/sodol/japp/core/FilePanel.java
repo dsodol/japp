@@ -756,14 +756,70 @@ public class FilePanel extends Composite {
     // File Operations
     // =========================================================================
 
+    /**
+     * Self-contained modal text prompt. Returns the entered string, or null if
+     * cancelled. (There is no shared input dialog in core/ui to reuse, and core
+     * must not depend on a subapp's dialog.)
+     */
+    private String promptForName(String title, String message, String initial) {
+        Shell dlg = new Shell(getShell(), SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL);
+        dlg.setText(title);
+        dlg.setLayout(new GridLayout(1, false));
+
+        new Label(dlg, SWT.NONE).setText(message);
+
+        Text input = new Text(dlg, SWT.BORDER | SWT.SINGLE);
+        input.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        input.setText(initial != null ? initial : "");
+        input.selectAll();
+
+        Composite buttonBar = new Composite(dlg, SWT.NONE);
+        buttonBar.setLayoutData(new GridData(SWT.RIGHT, SWT.CENTER, false, false));
+        buttonBar.setLayout(new GridLayout(2, true));
+
+        String[] result = new String[1];
+
+        Button okBtn = new Button(buttonBar, SWT.PUSH);
+        okBtn.setText("OK");
+        okBtn.setLayoutData(new GridData(80, SWT.DEFAULT));
+        okBtn.addListener(SWT.Selection, e -> {
+            result[0] = input.getText();
+            dlg.close();
+        });
+
+        Button cancelBtn = new Button(buttonBar, SWT.PUSH);
+        cancelBtn.setText("Cancel");
+        cancelBtn.setLayoutData(new GridData(80, SWT.DEFAULT));
+        cancelBtn.addListener(SWT.Selection, e -> dlg.close());
+
+        // Enter in the text field submits
+        input.addListener(SWT.DefaultSelection, e -> {
+            result[0] = input.getText();
+            dlg.close();
+        });
+
+        dlg.setDefaultButton(okBtn);
+        dlg.pack();
+        if (dlg.getSize().x < 320) dlg.setSize(320, dlg.getSize().y);
+
+        Rectangle pb = getShell().getBounds();
+        Point ds = dlg.getSize();
+        dlg.setLocation(pb.x + (pb.width - ds.x) / 2, pb.y + (pb.height - ds.y) / 2);
+
+        dlg.open();
+        Display display = getShell().getDisplay();
+        while (!dlg.isDisposed()) {
+            if (!display.readAndDispatch()) display.sleep();
+        }
+        return result[0];
+    }
+
     private void createNewFolder() {
-/*
         if (currentDirectory == null) {
             return;
         }
 
-        InputDialog dialog = new InputDialog(getShell(), "New Folder", "Enter folder name:", "New Folder");
-        String folderName = dialog.open();
+        String folderName = promptForName("New Folder", "Enter folder name:", "New Folder");
         if (folderName == null || folderName.trim().isEmpty()) {
             return;
         }
@@ -787,17 +843,14 @@ public class FilePanel extends Composite {
             msg.setMessage("Failed to create folder.");
             msg.open();
         }
-*/
     }
 
     private void renameFile(File file) {
-/*
         if (file == null || currentDirectory == null) {
             return;
         }
 
-        InputDialog dialog = new InputDialog(getShell(), "Rename", "Enter new name:", file.getName());
-        String newName = dialog.open();
+        String newName = promptForName("Rename", "Enter new name:", file.getName());
         if (newName == null || newName.trim().isEmpty() || newName.equals(file.getName())) {
             return;
         }
@@ -821,7 +874,6 @@ public class FilePanel extends Composite {
             msg.setMessage("Failed to rename.");
             msg.open();
         }
-*/
     }
 
     private void copyPathToClipboard(File file) {
