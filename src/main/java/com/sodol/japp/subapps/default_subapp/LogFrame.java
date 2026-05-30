@@ -163,6 +163,14 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
             }
         });
 
+        // Double-click a row to inspect the full log record
+        logTable.getTable().addListener(SWT.MouseDoubleClick, e -> {
+            LogDisplayRow row = logTable.getSelection();
+            if (row != null) {
+                openMessageDetails(row.getEvent());
+            }
+        });
+
         // Load log font from settings
         loadLogFont();
 
@@ -264,6 +272,15 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         Menu contextMenu = new Menu(logTable.getTable());
         logTable.getTable().setMenu(contextMenu);
 
+        MenuItem detailsItem = new MenuItem(contextMenu, SWT.PUSH);
+        detailsItem.setText("Details...");
+        detailsItem.addListener(SWT.Selection, e -> {
+            LogDisplayRow row = logTable.getSelection();
+            if (row != null) {
+                openMessageDetails(row.getEvent());
+            }
+        });
+
         MenuItem findItem = new MenuItem(contextMenu, SWT.PUSH);
         findItem.setText("Find...\tCtrl+F");
         findItem.addListener(SWT.Selection, e -> openFindDialog());
@@ -304,6 +321,94 @@ public class LogFrame extends SingletonFrame implements UIAppender.LogListener, 
         MenuItem configureLoggingItem = new MenuItem(contextMenu, SWT.PUSH);
         configureLoggingItem.setText("Configure Logging...");
         configureLoggingItem.addListener(SWT.Selection, e -> getApp().openLoggingOptions(null));
+    }
+
+    /**
+     * Build a full, settings-independent dump of every field of a log record.
+     */
+    private String formatEventDetails(ILoggingEvent event) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Time    : ").append(formatTimestamp(event)).append('\n');
+        sb.append("Level   : ").append(event.getLevel()).append('\n');
+        sb.append("Logger  : ").append(event.getLoggerName()).append('\n');
+        sb.append("Thread  : ").append(event.getThreadName()).append('\n');
+        sb.append("Source  : ").append(getClassName(event)).append('.')
+                .append(getMethodName(event)).append(':').append(getLineNumber(event)).append('\n');
+
+        var markers = event.getMarkerList();
+        sb.append("Markers : ").append(markers == null || markers.isEmpty() ? "(none)" : markers.toString()).append('\n');
+
+        Map<String, String> mdc = event.getMDCPropertyMap();
+        if (mdc == null || mdc.isEmpty()) {
+            sb.append("MDC     : (none)\n");
+        } else {
+            StringBuilder m = new StringBuilder();
+            for (Map.Entry<String, String> en : mdc.entrySet()) {
+                if (m.length() > 0) m.append(", ");
+                m.append(en.getKey()).append('=').append(en.getValue());
+            }
+            sb.append("MDC     : ").append(m).append('\n');
+        }
+
+        sb.append('\n').append("Message:\n").append(event.getFormattedMessage()).append('\n');
+
+        IThrowableProxy throwableProxy = event.getThrowableProxy();
+        sb.append('\n').append("Stack trace:\n");
+        sb.append(throwableProxy != null ? formatThrowable(throwableProxy) : "(none)");
+
+        return sb.toString();
+    }
+
+    /**
+     * Open a modal dialog showing every field of a single log record.
+     */
+    private void openMessageDetails(ILoggingEvent event) {
+        if (event == null) return;
+
+        Shell shell = new Shell(getShell(), SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL | SWT.RESIZE);
+        shell.setText("Log Message");
+        shell.setLayout(new GridLayout(1, false));
+
+        Text details = new Text(shell, SWT.BORDER | SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL);
+        details.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        details.setText(formatEventDetails(event));
+        if (logFont != null && !logFont.isDisposed()) {
+            details.setFont(logFont);
+        }
+
+        Composite buttons = new Composite(shell, SWT.NONE);
+        buttons.setLayoutData(new GridData(SWT.RIGHT, SWT.CENTER, false, false));
+        buttons.setLayout(new GridLayout(2, true));
+
+        Button copyBtn = new Button(buttons, SWT.PUSH);
+        copyBtn.setText("Copy");
+        copyBtn.setLayoutData(new GridData(80, SWT.DEFAULT));
+        copyBtn.addListener(SWT.Selection, e -> {
+            Clipboard clipboard = new Clipboard(getDisplay());
+            clipboard.setContents(
+                    new Object[]{details.getText()},
+                    new Transfer[]{TextTransfer.getInstance()});
+            clipboard.dispose();
+        });
+
+        Button closeBtn = new Button(buttons, SWT.PUSH);
+        closeBtn.setText("Close");
+        closeBtn.setLayoutData(new GridData(80, SWT.DEFAULT));
+        closeBtn.addListener(SWT.Selection, e -> shell.close());
+
+        shell.setDefaultButton(closeBtn);
+        shell.pack();
+        shell.setSize(Math.max(600, shell.getSize().x), Math.max(400, shell.getSize().y));
+
+        var pb = getShell().getBounds();
+        var ds = shell.getSize();
+        shell.setLocation(pb.x + (pb.width - ds.x) / 2, pb.y + (pb.height - ds.y) / 2);
+
+        shell.open();
+        Display display = getShell().getDisplay();
+        while (!shell.isDisposed()) {
+            if (!display.readAndDispatch()) display.sleep();
+        }
     }
 
     /**
