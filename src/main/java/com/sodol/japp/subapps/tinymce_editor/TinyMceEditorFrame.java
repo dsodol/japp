@@ -1,0 +1,657 @@
+package com.sodol.japp.subapps.tinymce_editor;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sodol.japp.core.*;
+import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.core.cfg.DS_SingleRowCfg;
+import com.sodol.japp.subapps.default_subapp.snippets.SnippetsFrame;
+import com.sodol.japp.webview2.DS_WebView2;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.SashForm;
+import org.eclipse.swt.custom.StyledText;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.FileDialog;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.lang.invoke.MethodHandles;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.function.Consumer;
+
+public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg, EditableFrame {
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+    private static final ObjectMapper mapper = new ObjectMapper();
+
+    private static final String VIRTUAL_BASE = "https://virtual.local/tinymce/";
+
+    private static final Map<String, String> MIME_TYPES = Map.ofEntries(
+            Map.entry(".html", "text/html"),
+            Map.entry(".htm", "text/html"),
+            Map.entry(".js", "application/javascript"),
+            Map.entry(".css", "text/css"),
+            Map.entry(".svg", "image/svg+xml"),
+            Map.entry(".png", "image/png"),
+            Map.entry(".gif", "image/gif"),
+            Map.entry(".jpg", "image/jpeg"),
+            Map.entry(".jpeg", "image/jpeg"),
+            Map.entry(".woff", "font/woff"),
+            Map.entry(".woff2", "font/woff2"),
+            Map.entry(".ttf", "font/ttf"),
+            Map.entry(".json", "application/json"),
+            Map.entry(".ts", "text/plain")
+    );
+
+    private static int untitledCounter = 0;
+
+    private static final int BACKUP_INTERVAL_MS = 30_000;
+
+    private final TinyMceEditorSubapp subapp;
+    private SectionedBar3 toolbar;
+    private SashForm sashForm;
+    private DS_WebView2 webView;
+    private StyledText sourceText;
+    private boolean sourceVisible;
+    private boolean dirty;
+    private boolean editorReady;
+    private long constructTime;
+    private long webViewReadyTime;
+
+    private final Runnable backupTick = this::onBackupTick;
+    private boolean backupTimerScheduled;
+    private String lastBackupContent;
+
+    @DS_ORM private int sashWeightEditor = 60;
+    @DS_ORM private int sashWeightSource = 40;
+
+    @DS_ORM private Path filePath;
+    @DS_ORM private int untitledNumber;
+
+    public TinyMceEditorFrame(TinyMceEditorSubapp subapp, Path filePath) {
+        super(subapp);
+        this.constructTime = System.currentTimeMillis();
+        this.subapp = subapp;
+        this.filePath = filePath;
+        if (filePath == null) {
+            this.untitledNumber = ++untitledCounter;
+        }
+    }
+
+    public Path getFilePath() {
+        return filePath;
+    }
+
+    public void updateTOC(TinyMceTocFrame toc) {
+        if (toc == null) return;
+        if (!editorReady) {
+            toc.showEmpty("Editor not ready.");
+            return;
+        }
+        String script = """
+            (function() {
+                if (typeof tinymce === 'undefined' || !tinymce.activeEditor) return '[]';
+                var body = tinymce.activeEditor.getBody();
+                var hs = body.querySelectorAll('h2,h3,h4,h5,h6');
+                var out = [];
+                for (var i = 0; i < hs.length; i++) {
+                    out.push({
+                        index: i,
+                        level: parseInt(hs[i].tagName.substring(1)),
+                        text: hs[i].innerText || hs[i].textContent || ''
+                    });
+                }
+                return JSON.stringify(out);
+            })()
+            """;
+        webView.executeScript(script, result -> {
+            if (result == null) return;
+            getDisplay().asyncExec(() -> {
+                if (isDisposed()) return;
+                try {
+                    String headingsJson = mapper.readValue(result, String.class);
+                    JsonNode arr = mapper.readTree(headingsJson);
+                    java.util.List<TocEntry> entries = new java.util.ArrayList<>();
+                    for (JsonNode h : arr) {
+                        entries.add(new TocEntry(
+                                h.get("index").asInt(),
+                                h.get("level").asInt(),
+                                h.get("text").asText()));
+                    }
+                    String sourceName = filePath != null
+                            ? filePath.getFileName().toString()
+                            : "Untitled-" + untitledNumber;
+                    toc.setEntries(sourceName, entries);
+                } catch (Exception e) {
+                    log.error("updateTOC: failed to parse headings", e);
+                }
+            });
+        });
+    }
+
+    public void scrollToHeading(int index) {
+        if (!editorReady || index < 0) return;
+        String script = "(function(){var hs=tinymce.activeEditor.getBody().querySelectorAll('h2,h3,h4,h5,h6');"
+                + "var i=" + index + ";if(i<hs.length){hs[i].scrollIntoView({block:'center'});}})()";
+        webView.executeScript(script, null);
+    }
+
+    @Override
+    public boolean acceptsSnippets() {
+        return true;
+    }
+
+    @Override
+    public void insertSnippet(String text) {
+        if (!editorReady || text == null) return;
+        String escaped = escapeForJs(text);
+        webView.executeScript("insertSnippet('" + escaped + "')", result -> {
+            getDisplay().asyncExec(() -> {
+                if (isDisposed()) return;
+                getApp().activate(this);
+                webView.setFocusInBrowser();
+            });
+        });
+    }
+
+    @Override
+    public String getTitle() {
+        String name = filePath != null ? filePath.getFileName().toString() : "Untitled-" + untitledNumber;
+        return dirty ? "*" + name : name;
+    }
+
+    @Override
+    public PanelName getDefaultPanel() {
+        return PanelName.CENTER_LEFT;
+    }
+
+    @Override
+    public void createContent() {
+        GridLayout layout = new GridLayout(1, false);
+        layout.marginWidth = 0;
+        layout.marginHeight = 0;
+        layout.verticalSpacing = 0;
+        setLayout(layout);
+
+        createToolbar();
+        createMainContent();
+    }
+
+    private void createToolbar() {
+        toolbar = new SectionedBar3(this, getApp().getAppFontDataCfg().toFontData());
+
+        // Left: source toggle + ID gen + auto-number
+        toolbar.getSectionLeft().addButton("Source", "Toggle HTML source view", this::toggleSourceView);
+        toolbar.getSectionLeft().addButton("ID Gen", "Assign data-id to elements without one", this::assignDataIds);
+        toolbar.getSectionLeft().addButton("Auto #", "Generate/update heading auto-numbers (H2+)", this::autoNumberHeadings);
+
+        // Center: refresh source
+        toolbar.getSectionCenter().addButton("Refresh Source \u2192", "Pull editor content into source view", this::refreshSource);
+
+        // Right: Save As... \u2014 safety backup while the app is in development; menu items
+        // are sometimes updated incorrectly during work, this button is a reliable fallback.
+        toolbar.getSectionRight().addButton("Save As...", "Save document under a new name (backup for File menu)", this::saveAs);
+
+        toolbar.requestLayout();
+    }
+
+    private void createMainContent() {
+        sashForm = new SashForm(this, SWT.HORIZONTAL);
+        sashForm.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+
+        Path userDataPath = getApp().getWorkingDirectory().resolve("data_runtime/webview2_tinymce");
+        webView = new DS_WebView2(sashForm, SWT.NONE, this::onWebViewReady, userDataPath);
+
+        sourceText = new StyledText(sashForm, SWT.MULTI | SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER | SWT.READ_ONLY);
+        sourceText.setWordWrap(false);
+
+        sashForm.setWeights(new int[]{sashWeightEditor, sashWeightSource});
+        sashForm.setMaximizedControl(webView);  // source hidden by default
+    }
+
+    // =========================================================================
+    // Source View
+    // =========================================================================
+
+    private void toggleSourceView() {
+        if (sourceVisible) {
+            // Save weights before hiding
+            int[] weights = sashForm.getWeights();
+            sashWeightEditor = weights[0];
+            sashWeightSource = weights[1];
+            sashForm.setMaximizedControl(webView);
+            sourceVisible = false;
+        } else {
+            sashForm.setMaximizedControl(null);
+            sashForm.setWeights(new int[]{sashWeightEditor, sashWeightSource});
+            sourceVisible = true;
+        }
+    }
+
+    private void refreshSource() {
+        if (!editorReady) return;
+
+        webView.executeScript("getContent()", result -> {
+            if (result == null) return;
+            getDisplay().asyncExec(() -> {
+                try {
+                    String html = mapper.readValue(result, String.class);
+                    sourceText.setText(html);
+                } catch (Exception e) {
+                    log.error("Failed to refresh source", e);
+                }
+            });
+        });
+    }
+
+    private void assignDataIds() {
+        if (!editorReady) return;
+
+        String script = """
+            (function() {
+                var body = tinymce.activeEditor.getBody();
+                var all = body.querySelectorAll('*');
+                var maxId = 0;
+                all.forEach(function(el) {
+                    var id = el.getAttribute('data-id');
+                    if (id) {
+                        var n = parseInt(id.substring(1));
+                        if (!isNaN(n) && n >= maxId) maxId = n + 1;
+                    }
+                });
+                var count = 0;
+                all.forEach(function(el) {
+                    if (!el.getAttribute('data-id')) {
+                        el.setAttribute('data-id', 'e' + maxId);
+                        maxId++;
+                        count++;
+                    }
+                });
+                return count;
+            })()
+            """;
+
+        webView.executeScript(script, result -> {
+            log.debug("Assigned data-id to {} elements", result);
+        });
+    }
+
+    private void autoNumberHeadings() {
+        if (!editorReady) return;
+
+        String script = """
+            (function() {
+                var ed = tinymce.activeEditor;
+                var body = ed.getBody();
+                var bookmark = ed.selection.getBookmark(2, true);
+                var headingCount = 0;
+                var spanCount = 0;
+                ed.undoManager.transact(function() {
+                    var headings = body.querySelectorAll('h2,h3,h4,h5,h6');
+                    var counters = [0, 0, 0, 0, 0];
+                    headings.forEach(function(h) {
+                        var level = parseInt(h.tagName.substring(1));
+                        var idx = level - 2;
+                        counters[idx]++;
+                        for (var i = idx + 1; i < counters.length; i++) counters[i] = 0;
+                        var parts = [];
+                        for (var i = 0; i <= idx; i++) parts.push(counters[i]);
+                        var label = parts.join('.') + '. ';
+                        var spans = h.querySelectorAll('span[data-an]');
+                        if (spans.length === 0) {
+                            var span = ed.getDoc().createElement('span');
+                            span.setAttribute('data-an', '');
+                            span.textContent = label;
+                            h.insertBefore(span, h.firstChild);
+                            spanCount++;
+                        } else {
+                            spans.forEach(function(s) {
+                                s.textContent = label;
+                                spanCount++;
+                            });
+                        }
+                        headingCount++;
+                    });
+                });
+                ed.selection.moveToBookmark(bookmark);
+                ed.setDirty(true);
+                return headingCount + ':' + spanCount;
+            })()
+            """;
+
+        webView.executeScript(script, result -> {
+            log.debug("Auto-numbered headings (headings:spans) = {}", result);
+        });
+    }
+
+    private void onWebViewReady() {
+        webViewReadyTime = System.currentTimeMillis();
+        log.debug("WebView2 ready for TinyMCE editor ({}ms since construct)", webViewReadyTime - constructTime);
+
+        // Set up resource interception for TinyMCE files
+        webView.addWebResourceRequestedFilter(VIRTUAL_BASE + "*", 0);
+        webView.addWebResourceRequested(this::handleResourceRequest);
+
+        // Listen for bridge messages from JS
+        webView.addMessageListener(this::handleMessage);
+
+        // Handle accelerator keys in Java
+        webView.setAcceleratorKeyFilter((virtualKey, ctrl, shift, alt) -> {
+            if (ctrl && virtualKey == 'S') {
+                getDisplay().asyncExec(this::save);
+                return false;
+            }
+            // Block browser reload accelerators (Ctrl+R, F5) so the editor
+            // page is not navigated away and unsaved edits are not lost.
+            if (ctrl && virtualKey == 'R') return false;
+            if (virtualKey == 0x74) return false;
+            return true;
+        });
+
+        // Navigate to editor page
+        log.trace("Navigating to {}", VIRTUAL_BASE + "editor.html");
+        webView.navigate(VIRTUAL_BASE + "editor.html");
+    }
+
+    // =========================================================================
+    // Resource Interception
+    // =========================================================================
+
+    private void handleResourceRequest(DS_WebView2.WebResourceRequestInfo request) {
+        long t0 = System.nanoTime();
+        String uri = request.getUri();
+        if (!uri.startsWith(VIRTUAL_BASE)) return;
+
+        String relativePath = uri.substring(VIRTUAL_BASE.length());
+        // Strip query string if present
+        int queryIdx = relativePath.indexOf('?');
+        if (queryIdx >= 0) relativePath = relativePath.substring(0, queryIdx);
+
+        Path tinymceDir = subapp.getTinymceSrcDir();
+        Path localFile = tinymceDir.resolve(relativePath).normalize();
+
+        // Security: ensure path stays within tinymce dir
+        if (!localFile.startsWith(tinymceDir)) {
+            log.warn("Blocked path traversal attempt: {}", relativePath);
+            request.setResponse(403, "Forbidden", "text/plain", "Forbidden".getBytes());
+            return;
+        }
+
+        if (!Files.exists(localFile)) {
+            log.trace("RESOURCE 404: {} ({}ms since ready)", relativePath, System.currentTimeMillis() - webViewReadyTime);
+            request.setResponse(404, "Not Found", "text/plain", ("Not found: " + relativePath).getBytes());
+            return;
+        }
+
+        try {
+            byte[] body = Files.readAllBytes(localFile);
+            String mimeType = getMimeType(relativePath);
+            request.setResponse(200, "OK", mimeType, body);
+            long elapsed = (System.nanoTime() - t0) / 1_000_000;
+            log.trace("RESOURCE 200: {} ({} bytes, {}ms read, {}ms since ready)", relativePath, body.length, elapsed, System.currentTimeMillis() - webViewReadyTime);
+        } catch (IOException e) {
+            log.error("Failed to read resource: {}", localFile, e);
+            request.setResponse(500, "Error", "text/plain", ("Error: " + e.getMessage()).getBytes());
+        }
+    }
+
+    private String getMimeType(String path) {
+        int dotIdx = path.lastIndexOf('.');
+        if (dotIdx >= 0) {
+            String ext = path.substring(dotIdx).toLowerCase();
+            String mime = MIME_TYPES.get(ext);
+            if (mime != null) return mime;
+        }
+        return "application/octet-stream";
+    }
+
+    // =========================================================================
+    // JS -> Java Bridge Messages
+    // =========================================================================
+
+    private void handleMessage(String message) {
+        try {
+            JsonNode msg = mapper.readTree(message);
+            String type = msg.has("type") ? msg.get("type").asText() : "";
+
+            switch (type) {
+                case "ready" -> onEditorReady();
+                case "dirty" -> onDirtyChanged(msg.has("value") && msg.get("value").asBoolean());
+                case "save" -> onSaveRequested();
+                default -> log.debug("Unknown bridge message: {}", type);
+            }
+        } catch (Exception e) {
+            log.error("Failed to parse bridge message: {}", message, e);
+        }
+    }
+
+    private void onEditorReady() {
+        long now = System.currentTimeMillis();
+        log.debug("TinyMCE editor ready ({}ms since WebView2 ready, {}ms total)", now - webViewReadyTime, now - constructTime);
+        editorReady = true;
+        getDisplay().asyncExec(() -> {
+            loadFileContent();
+            subapp.getTocFrame().refreshFor(this);
+        });
+    }
+
+    private void onDirtyChanged(boolean newDirty) {
+        getDisplay().asyncExec(() -> {
+            if (dirty != newDirty) {
+                dirty = newDirty;
+                updateTabText();
+                if (dirty) {
+                    startBackupTimer();
+                } else {
+                    stopBackupTimer();
+                }
+            }
+        });
+    }
+
+    private void startBackupTimer() {
+        if (backupTimerScheduled) return;
+        backupTimerScheduled = true;
+        getDisplay().timerExec(BACKUP_INTERVAL_MS, backupTick);
+    }
+
+    private void stopBackupTimer() {
+        if (!backupTimerScheduled) return;
+        backupTimerScheduled = false;
+        getDisplay().timerExec(-1, backupTick);
+    }
+
+    private void onBackupTick() {
+        backupTimerScheduled = false;
+        if (isDisposed()) return;
+        if (!dirty) return;
+        writeBackup();
+        startBackupTimer();
+    }
+
+    private void writeBackup() {
+        if (filePath == null) return;
+        if (!editorReady) return;
+        webView.executeScript("getContentForSave()", result -> {
+            if (result == null) return;
+            getDisplay().asyncExec(() -> {
+                if (isDisposed()) return;
+                try {
+                    String body = mapper.readValue(result, String.class);
+                    if (body.equals(lastBackupContent)) {
+                        log.trace("Backup skipped, content unchanged: {}", filePath);
+                        return;
+                    }
+                    TinyMceBackup.write(getApp().getWorkingDirectory(), filePath, body);
+                    lastBackupContent = body;
+                } catch (Exception e) {
+                    log.error("Backup failed for {}", filePath, e);
+                }
+            });
+        });
+    }
+
+    private void onSaveRequested() {
+        getDisplay().asyncExec(this::save);
+    }
+
+    // =========================================================================
+    // File Operations
+    // =========================================================================
+
+    private void loadFileContent() {
+        if (filePath == null || !Files.exists(filePath)) return;
+
+        try {
+            String fileContent = Files.readString(filePath);
+            String body = TinyMceEnvelope.unwrap(fileContent);
+            String escaped = escapeForJs(body);
+            webView.executeScript("setContent('" + escaped + "')", null);
+            log.trace("Loaded file: {}", filePath);
+            TinyMceBackup.write(getApp().getWorkingDirectory(), filePath, body);
+            lastBackupContent = body;
+        } catch (IOException e) {
+            log.error("Failed to load file: {}", filePath, e);
+        }
+    }
+
+    private void save() {
+        save(() -> {});
+    }
+
+    @Override
+    public void save(Runnable onComplete) {
+        log.debug("save() called, filePath={}", filePath);
+        if (filePath == null) {
+            Path chosen = promptForSavePath("Untitled-" + untitledNumber + ".html", null);
+            if (chosen == null) {
+                onComplete.run();
+                return;
+            }
+            filePath = chosen;
+            subapp.onPathAssigned(this, filePath);
+            updateTabText();
+            writeToDisk(true, onComplete);
+        } else {
+            writeToDisk(false, onComplete);
+        }
+    }
+
+    private Path promptForSavePath(String defaultName, Path defaultDir) {
+        FileDialog dialog = new FileDialog(getApp().getShell(), SWT.SAVE);
+        dialog.setOverwrite(true);
+        dialog.setFilterNames(new String[]{"HTML Files", "All Files"});
+        dialog.setFilterExtensions(new String[]{"*.html;*.htm", "*.*"});
+        dialog.setFileName(defaultName);
+        if (defaultDir != null) dialog.setFilterPath(defaultDir.toString());
+        String result = dialog.open();
+        return result == null ? null : Path.of(result);
+    }
+
+    private void writeToDisk(boolean isNewPath, Runnable onComplete) {
+        webView.executeScript("getContentForSave()", result -> {
+            if (result == null) {
+                log.error("getContentForSave() returned null");
+                getDisplay().asyncExec(onComplete);
+                return;
+            }
+
+            getDisplay().asyncExec(() -> {
+                try {
+                    String body = mapper.readValue(result, String.class);
+                    Files.writeString(filePath, TinyMceEnvelope.wrap(body));
+                    dirty = false;
+                    updateTabText();
+                    webView.executeScript("setDirty(false)", null);
+                    log.info("Saved file: {}", filePath);
+                    if (isNewPath) {
+                        TinyMceBackup.write(getApp().getWorkingDirectory(), filePath, body);
+                        lastBackupContent = body;
+                    }
+                    subapp.getTocFrame().refreshFor(this);
+                } catch (Exception e) {
+                    log.error("Failed to save file: {}", filePath, e);
+                } finally {
+                    onComplete.run();
+                }
+            });
+        });
+    }
+
+    @Override
+    public boolean isDirty() {
+        return dirty;
+    }
+
+    @Override
+    public void revertToSaved() {
+        if (filePath != null && Files.exists(filePath)) {
+            loadFileContent();
+        } else {
+            webView.executeScript("setContent('')", null);
+        }
+        dirty = false;
+        updateTabText();
+    }
+
+    // =========================================================================
+    // Lifecycle
+    // =========================================================================
+
+    @Override
+    public void onFrameStateChanged(FrameStateTransition t) {
+        if (t.gainedFocus()) {
+            getApp().setSaveHandler(this::save);
+            getApp().getMenu().setSaveAsHandler(this::saveAs);
+            subapp.getTocFrame().register(this);
+            SnippetsFrame.registerSnippetTarget(this);
+        }
+        if (t.lostFocus()) {
+            getApp().setSaveHandler(null);
+            getApp().getMenu().setSaveAsHandler(null);
+        }
+    }
+
+    @Override
+    public void handleCloseRequest() {
+        // Framework's canClose() (ContentFrame.java:196) handles the unsaved-changes
+        // prompt via UnsavedChangesDialog for EditableFrame implementers.
+        // App-shutdown path goes through prepareForExit() (ContentFrame.java:241).
+        // By the time we get here, the close has already been approved.
+        stopBackupTimer();
+        subapp.getTocFrame().deregister(this);
+        if (SnippetsFrame.getSnippetTarget() == this) {
+            SnippetsFrame.registerSnippetTarget(null);
+        }
+        dispose();
+    }
+
+    private void saveAs() {
+        String defaultName = filePath != null
+                ? filePath.getFileName().toString()
+                : "Untitled-" + untitledNumber + ".html";
+        Path defaultDir = filePath != null ? filePath.getParent() : null;
+        Path chosen = promptForSavePath(defaultName, defaultDir);
+        if (chosen == null) return;
+
+        boolean isNewPath = !chosen.equals(filePath);
+        if (isNewPath) {
+            filePath = chosen;
+            subapp.onPathAssigned(this, filePath);
+            updateTabText();
+        }
+        writeToDisk(isNewPath, () -> {});
+    }
+
+    private static String escapeForJs(String s) {
+        return s.replace("\\", "\\\\")
+                .replace("'", "\\'")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("\t", "\\t");
+    }
+}
