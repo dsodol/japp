@@ -47,6 +47,7 @@ public class TerminalControl extends Composite {
     private final TerminalCanvas canvas;
 
     private Consumer<String> onTitleChanged;
+    private Runnable onOutput;
 
     /**
      * @param parent  parent composite
@@ -75,8 +76,8 @@ public class TerminalControl extends Composite {
         canvas = new TerminalCanvas(this, engine, monospacedFontStyle(),
                 app.getDpiScaleX(), app.getDpiScaleY());
 
-        // Engine output (reader thread) -> repaint on the SWT thread.
-        engine.setOnUpdate(this::redrawAsync);
+        // Engine output (reader thread) -> repaint on the SWT thread, then notify the observer.
+        engine.setOnUpdate(this::onEngineUpdate);
         // Reflect the shell's title (OSC) to an optional embedder callback.
         engine.setOnTitleChanged(this::handleTitleChanged);
         // Match the PTY/buffer size to the visible canvas area.
@@ -133,6 +134,19 @@ public class TerminalControl extends Composite {
         this.onTitleChanged = callback;
     }
 
+    /**
+     * Set an observer notified (on the reader thread) after each chunk of terminal output is
+     * parsed — e.g. to scan the buffer and auto-respond to a known prompt.
+     */
+    public void setOnOutput(Runnable onOutput) {
+        this.onOutput = onOutput;
+    }
+
+    /** Set an observer notified when the user types into the terminal. */
+    public void setOnUserInput(Runnable onUserInput) {
+        if (canvas != null) canvas.setOnUserInput(onUserInput);
+    }
+
     // =========================================================================
     // Internals
     // =========================================================================
@@ -147,6 +161,12 @@ public class TerminalControl extends Composite {
                 cb.accept(title);
             }
         });
+    }
+
+    private void onEngineUpdate() {
+        redrawAsync();
+        Runnable cb = onOutput;
+        if (cb != null) cb.run();
     }
 
     private void redrawAsync() {

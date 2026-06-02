@@ -154,6 +154,14 @@ public class TerminalCanvas extends DS_Canvas {
      */
     private static final String DEL = String.valueOf((char) 0x7f);
 
+    /** Optional observer fired when the user sends input (a keystroke) into the terminal. */
+    private Runnable onUserInput;
+
+    /** Set an observer notified when the user types into this terminal. */
+    public void setOnUserInput(Runnable onUserInput) {
+        this.onUserInput = onUserInput;
+    }
+
     private void onKeyDown(Event e) {
         if (!engine.isRunning()) {
             return;
@@ -183,6 +191,8 @@ public class TerminalCanvas extends DS_Canvas {
             stickToBottom = true;  // typing returns to the live (bottom) view
             engine.write(toSend);
             e.doit = false;  // we handled it; stop SWT default (e.g. Tab traversal)
+            Runnable cb = onUserInput;
+            if (cb != null) cb.run();
         }
     }
 
