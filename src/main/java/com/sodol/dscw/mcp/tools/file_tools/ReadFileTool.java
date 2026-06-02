@@ -20,7 +20,12 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * Read file contents with optional offset and limit.
+ * Read file contents as exact bytes, with optional line offset/limit.
+ *
+ * By default the output is the raw file content (CRLF and trailing newline preserved),
+ * so it can be used verbatim as the old_string for the {@code edit} tool. Set
+ * line_numbers to prefix each line with its 1-based number for navigation; numbered
+ * output is NOT byte-exact and must not be used to build an edit old_string.
  */
 public class ReadFileTool extends McpTool implements FileReadTool {
 
@@ -48,13 +53,20 @@ public class ReadFileTool extends McpTool implements FileReadTool {
         limitProp.put("type", "integer");
         limitProp.put("description", "Max lines to read");
 
+        ObjectNode lineNumbersProp = props.putObject("line_numbers");
+        lineNumbersProp.put("type", "boolean");
+        lineNumbersProp.put("description", "Prefix each line with its 1-based number "
+            + "(for navigation only; numbered output is NOT byte-exact and must not be "
+            + "used as an edit old_string). Default false.");
+
         ObjectNode inputSchema = JSON.createObjectNode();
         inputSchema.put("type", "object");
         inputSchema.set("properties", props);
         inputSchema.putArray("required").add("path");
 
         return new ToolSchema("read_file",
-            "Read file contents. Optional offset and limit for large files.",
+            "Read file contents as exact bytes (CRLF preserved). Optional offset and "
+                + "limit (by line) for large files. Optional line_numbers for navigation.",
             inputSchema);
     }
 
@@ -77,16 +89,18 @@ public class ReadFileTool extends McpTool implements FileReadTool {
     @JsonPropertyDescription("Max lines to read")
     private Integer limit;
 
+    @JsonProperty("line_numbers")
+    @JsonPropertyDescription("Prefix each line with its 1-based number (navigation only)")
+    private Boolean line_numbers;
+
     @Override
     public ToolResult run() {
-        log.trace("read_file: path={}, offset={}, limit={}", path, offset, limit);
+        boolean numbered = line_numbers != null && line_numbers;
+        log.trace("read_file: path={}, offset={}, limit={}, line_numbers={}", path, offset, limit, numbered);
 
         if (registry == null) {
             return ToolResult.error("No sandbox registry configured.");
         }
-
-        int off = offset != null ? offset : 0;
-        int lim = limit != null ? limit : Integer.MAX_VALUE;
 
         try {
             Path realPath = registry.resolve(path);
@@ -98,12 +112,38 @@ public class ReadFileTool extends McpTool implements FileReadTool {
                 return ToolResult.error("Path is a directory: " + path);
             }
 
-            List<String> lines = Files.readAllLines(realPath);
-            int end = Math.min(off + lim, lines.size());
-            List<String> subset = lines.subList(Math.min(off, lines.size()), end);
+            String fileContent = Files.readString(realPath);
 
-            String content = String.join("\n", subset);
-            log.trace("read_file: read {} lines", subset.size());
+            boolean sliced = offset != null || limit != null;
+            String content;
+            if (!sliced && !numbered) {
+                // Fast path: return raw bytes verbatim, the edit-matchable form.
+                content = fileContent;
+                log.trace("read_file: read {} bytes (raw)", fileContent.length());
+            } else {
+                // Split keeping each line's terminator attached, so CRLF survives slicing.
+                // A trailing empty element (no final newline) is dropped to avoid a phantom line.
+                String[] parts = fileContent.split("(?<=\n)", -1);
+                int total = parts.length;
+                if (total > 0 && parts[total - 1].isEmpty()) {
+                    total--; // file ended with a newline; ignore the empty tail
+                }
+
+                int off = offset != null ? offset : 0;
+                int lim = limit != null ? limit : Integer.MAX_VALUE;
+                int start = Math.min(Math.max(off, 0), total);
+                int end = (lim == Integer.MAX_VALUE) ? total : Math.min(start + lim, total);
+
+                StringBuilder sb = new StringBuilder();
+                for (int i = start; i < end; i++) {
+                    if (numbered) {
+                        sb.append(i + 1).append('\t');
+                    }
+                    sb.append(parts[i]);
+                }
+                content = sb.toString();
+                log.trace("read_file: read {} lines [{}, {}) of {}, numbered={}", end - start, start, end, total, numbered);
+            }
 
             notifyExecuted();
             return ToolResult.success(content);
