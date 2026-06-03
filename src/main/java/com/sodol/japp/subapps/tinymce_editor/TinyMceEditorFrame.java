@@ -89,6 +89,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     private FileChangeWatcher fileWatcher; // auto-reload on disk change, in MCP/read-only modes
     private FileStatusHeader statusHeader;  // file timestamp + reload indicator
     @DS_ORM private String notifyTargetId;  // chosen HeadlessRider session to notify
+    private String lastNotifiedContent;     // file content at the last "updated" notification (change detection)
 
     public TinyMceEditorFrame(TinyMceEditorSubapp subapp, Path filePath) {
         super(subapp);
@@ -228,7 +229,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
 
         // Notify a HeadlessRider session that this document changed (decoupled via SessionNotifier).
         toolbar.getSectionRight().addButton("Notify...", "Choose a HeadlessRider session to notify", this::chooseNotifyTarget);
-        toolbar.getSectionRight().addButton("Send Update", "Tell the chosen session this file was updated", this::sendUpdateNotification);
+        toolbar.getSectionRight().addButton("Send Update", "Tell the chosen session this file was updated", this::maybeSendUpdate);
 
         createEditModeSelector();
 
@@ -270,6 +271,10 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         editMode = mode;
         saveCfg();
         applyEditMode();
+        // Handing the file to MCP: tell the CC session it changed (auto-target, only-if-changed, silent).
+        if (mode == EditMode.MCP) {
+            maybeSendUpdate();
+        }
     }
 
     /** Sync the {@link GlobalsSharedBetweenSubapps} protected-file set and the editor's editability to the current mode. */
@@ -400,13 +405,54 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         }
     }
 
-    private void sendUpdateNotification() {
+    /**
+     * Notify a CC session that this file changed — silently, and only when there is something to
+     * tell. Used by the "Send Update" button and by the automatic switch to MCP mode.
+     * <ul>
+     *   <li>Target: the single open session if there is exactly one, else the saved choice if it
+     *       is still open, else none (skip).</li>
+     *   <li>Sends only if the file content actually changed since the last notification.</li>
+     *   <li>No dialogs — the outcome is logged.</li>
+     * </ul>
+     */
+    private void maybeSendUpdate() {
         SessionNotifier n = notifier();
-        if (n == null) { info("No notification service is available."); return; }
-        if (notifyTargetId == null) { info("Pick a target session first (Notify...)."); return; }
-        if (filePath == null) { info("Save the document to a file first."); return; }
-        n.notifyTarget(notifyTargetId, "file " + filePath.toAbsolutePath() + " is updated");
-        info("Notification sent.");
+        if (n == null || filePath == null) return;
+
+        String target = resolveNotifyTarget(n);
+        if (target == null) {
+            log.debug("No notification target resolved for {}; nothing sent", filePath);
+            return;
+        }
+
+        String content = currentFileContent();
+        if (content == null || content.equals(lastNotifiedContent)) {
+            log.info("File {} unchanged since last notification - no message sent", filePath);
+            return;
+        }
+
+        n.notifyTarget(target, "file " + filePath.toAbsolutePath() + " is updated");
+        lastNotifiedContent = content;
+        log.info("Sent 'file updated' for {} to session {}", filePath, target);
+    }
+
+    /** The single open session if unambiguous, else the saved choice if still open, else null. */
+    private String resolveNotifyTarget(SessionNotifier n) {
+        List<SessionNotifier.Target> targets = n.listTargets();
+        if (targets.size() == 1) return targets.get(0).id();
+        for (SessionNotifier.Target t : targets) {
+            if (t.id().equals(notifyTargetId)) return notifyTargetId;
+        }
+        return null;
+    }
+
+    private String currentFileContent() {
+        try {
+            return Files.readString(filePath);
+        } catch (IOException e) {
+            log.warn("Could not read {} for change detection", filePath, e);
+            return null;
+        }
     }
 
     private void info(String message) {
