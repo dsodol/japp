@@ -302,6 +302,18 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         roRadio.setSelection(editMode == EditMode.READ_ONLY);
         userRadio.setSelection(editMode == EditMode.USER);
         mcpRadio.setSelection(editMode == EditMode.MCP);
+        updateModeRadioEnablement();
+    }
+
+    /**
+     * While the user has unsaved edits in USER mode, lock out the read-only and MCP
+     * modes so a mode switch cannot reload over / discard the in-progress edit.
+     */
+    private void updateModeRadioEnablement() {
+        if (roRadio == null || roRadio.isDisposed()) return;
+        boolean lockToUser = editMode == EditMode.USER && dirty;
+        roRadio.setEnabled(!lockToUser);
+        mcpRadio.setEnabled(!lockToUser);
     }
 
     /** Re-sync protection after the file path changes (e.g. Save As). Package-private for the subapp. */
@@ -650,6 +662,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
             if (dirty != newDirty) {
                 dirty = newDirty;
                 updateTabText();
+                updateModeRadioEnablement();
                 if (dirty) {
                     startBackupTimer();
                 } else {
@@ -773,6 +786,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
                     Files.writeString(filePath, TinyMceEnvelope.wrap(body));
                     dirty = false;
                     updateTabText();
+                    updateModeRadioEnablement();
                     webView.executeScript("setDirty(false)", null);
                     log.info("Saved file: {}", filePath);
                     if (isNewPath) {
@@ -803,6 +817,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         }
         dirty = false;
         updateTabText();
+        updateModeRadioEnablement();
     }
 
     // =========================================================================
