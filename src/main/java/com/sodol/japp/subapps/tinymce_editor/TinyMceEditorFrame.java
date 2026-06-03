@@ -6,6 +6,8 @@ import com.sodol.japp.core.*;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.subapps.default_subapp.snippets.SnippetsFrame;
+import com.sodol.japp.ui.FileChangeWatcher;
+import com.sodol.japp.ui.FileStatusHeader;
 import com.sodol.japp.webview2.DS_WebView2;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.SashForm;
@@ -15,7 +17,10 @@ import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.layout.RowLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.FileDialog;
+import org.eclipse.swt.widgets.MessageBox;
+import org.eclipse.swt.widgets.Shell;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,6 +28,7 @@ import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -80,6 +86,9 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     @DS_ORM private EditMode editMode = EditMode.USER;
     private Path protectedPath; // path currently registered in Globals' protected set, or null
     private Button roRadio, userRadio, mcpRadio;
+    private FileChangeWatcher fileWatcher; // auto-reload on disk change, in MCP/read-only modes
+    private FileStatusHeader statusHeader;  // file timestamp + reload indicator
+    @DS_ORM private String notifyTargetId;  // chosen HeadlessRider session to notify
 
     public TinyMceEditorFrame(TinyMceEditorSubapp subapp, Path filePath) {
         super(subapp);
@@ -187,8 +196,19 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         setLayout(layout);
 
         createToolbar();
+
+        // Status bar: file timestamp + reload indicator (flashes when the watcher reloads).
+        statusHeader = new FileStatusHeader(this);
+        statusHeader.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+
         createMainContent();
-        applyEditMode();  // protect the file immediately per the (possibly restored) mode
+
+        // Auto-reload the document when it changes on disk (e.g. MCP edits it) — gated to
+        // MCP/read-only modes so user edits are never clobbered. Mirrors FileViewerFrame.
+        fileWatcher = new FileChangeWatcher(getDisplay(), this::onFileChangedExternally);
+        addDisposeListener(e -> { if (fileWatcher != null) fileWatcher.dispose(); });
+
+        applyEditMode();  // protect the file + set up auto-reload per the (possibly restored) mode
     }
 
     private void createToolbar() {
@@ -205,6 +225,10 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         // Right: Save As... \u2014 safety backup while the app is in development; menu items
         // are sometimes updated incorrectly during work, this button is a reliable fallback.
         toolbar.getSectionRight().addButton("Save As...", "Save document under a new name (backup for File menu)", this::saveAs);
+
+        // Notify a HeadlessRider session that this document changed (decoupled via SessionNotifier).
+        toolbar.getSectionRight().addButton("Notify...", "Choose a HeadlessRider session to notify", this::chooseNotifyTarget);
+        toolbar.getSectionRight().addButton("Send Update", "Tell the chosen session this file was updated", this::sendUpdateNotification);
 
         createEditModeSelector();
 
@@ -262,6 +286,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         }
         // Only "user" mode is user-editable.
         applyEditorEditable(editMode == EditMode.USER);
+        updateWatcher();
     }
 
     private void applyEditorEditable(boolean editable) {
@@ -290,6 +315,93 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
             Globals.unprotectFile(protectedPath);
             protectedPath = null;
         }
+    }
+
+    /** Point the watcher at the current file and run it only in MCP/read-only modes. */
+    private void updateWatcher() {
+        if (fileWatcher == null || filePath == null) return;
+        if (!filePath.equals(fileWatcher.getFile())) {
+            fileWatcher.watchFile(filePath);
+        }
+        if (editMode == EditMode.USER) {
+            fileWatcher.stop();
+        } else {
+            fileWatcher.start();
+            fileWatcher.checkNow();  // reload immediately on switch to MCP/read-only if already changed
+        }
+    }
+
+    /** FileChangeWatcher callback: reload the document when it changes on disk. */
+    private void onFileChangedExternally() {
+        if (isDisposed() || editMode == EditMode.USER || !editorReady) return;
+        log.info("Document changed on disk, reloading editor: {}", filePath);
+        loadFileContent();
+        if (statusHeader != null && !statusHeader.isDisposed()) statusHeader.flashReloadIndicator();
+    }
+
+    // ---- Notify a session (decoupled: depends only on the japp-core SessionNotifier interface) ----
+
+    private SessionNotifier notifier() {
+        App app = getApp();
+        return app != null ? app.findSubapp(SessionNotifier.class) : null;
+    }
+
+    private void chooseNotifyTarget() {
+        SessionNotifier n = notifier();
+        if (n == null) { info("No notification service is available."); return; }
+        List<SessionNotifier.Target> targets = n.listTargets();
+        if (targets.isEmpty()) { info("No channel-enabled sessions to notify."); return; }
+
+        Shell dlg = new Shell(getShell(), SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL);
+        dlg.setText("Notify which session?");
+        dlg.setLayout(new GridLayout(1, false));
+
+        org.eclipse.swt.widgets.List list =
+                new org.eclipse.swt.widgets.List(dlg, SWT.BORDER | SWT.SINGLE | SWT.V_SCROLL);
+        GridData gd = new GridData(SWT.FILL, SWT.FILL, true, true);
+        gd.widthHint = 340;
+        gd.heightHint = 200;
+        list.setLayoutData(gd);
+        for (SessionNotifier.Target t : targets) list.add(t.label());
+        for (int i = 0; i < targets.size(); i++) {
+            if (targets.get(i).id().equals(notifyTargetId)) list.select(i);
+        }
+
+        Button ok = new Button(dlg, SWT.PUSH);
+        ok.setText("Select");
+        ok.setLayoutData(new GridData(SWT.RIGHT, SWT.CENTER, false, false));
+        ok.addListener(SWT.Selection, e -> {
+            int idx = list.getSelectionIndex();
+            if (idx >= 0) {
+                notifyTargetId = targets.get(idx).id();
+                saveCfg();
+            }
+            dlg.dispose();
+        });
+
+        dlg.setDefaultButton(ok);
+        dlg.pack();
+        dlg.open();
+        Display d = dlg.getDisplay();
+        while (!dlg.isDisposed()) {
+            if (!d.readAndDispatch()) d.sleep();
+        }
+    }
+
+    private void sendUpdateNotification() {
+        SessionNotifier n = notifier();
+        if (n == null) { info("No notification service is available."); return; }
+        if (notifyTargetId == null) { info("Pick a target session first (Notify...)."); return; }
+        if (filePath == null) { info("Save the document to a file first."); return; }
+        n.notifyTarget(notifyTargetId, "file " + filePath.toAbsolutePath() + " is updated");
+        info("Notification sent.");
+    }
+
+    private void info(String message) {
+        MessageBox box = new MessageBox(getShell(), SWT.ICON_INFORMATION | SWT.OK);
+        box.setText("Notify");
+        box.setMessage(message);
+        box.open();
     }
 
     private void createMainContent() {
@@ -608,6 +720,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
             log.trace("Loaded file: {}", filePath);
             TinyMceBackup.write(getApp().getWorkingDirectory(), filePath, body);
             lastBackupContent = body;
+            if (statusHeader != null && !statusHeader.isDisposed()) statusHeader.updateTimestamp(filePath);
         } catch (IOException e) {
             log.error("Failed to load file: {}", filePath, e);
         }
@@ -707,6 +820,14 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         if (t.lostFocus()) {
             getApp().setSaveHandler(null);
             getApp().getMenu().setSaveAsHandler(null);
+        }
+        if (fileWatcher != null) {
+            if (t.becameVisible() && editMode != EditMode.USER) {
+                fileWatcher.start();
+                fileWatcher.checkNow();  // pick up background changes immediately on activation
+            } else if (t.becameHidden()) {
+                fileWatcher.stop();
+            }
         }
     }
 

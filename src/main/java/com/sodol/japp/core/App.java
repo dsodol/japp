@@ -115,6 +115,12 @@ public interface App {
     /** Return the single subapp instance of the given type, or null if none is registered. */
     <T extends Subapp> T getSubapp(Class<T> type);
 
+    /**
+     * Return the first loaded subapp assignable to the given type (e.g. a service interface a
+     * subapp implements), or null. Unlike {@link #getSubapp}, {@code type} need not extend Subapp.
+     */
+    <T> T findSubapp(Class<T> type);
+
     void setSaveHandler(Runnable handler);
 
     void openLoggingOptions(String initialFilter);

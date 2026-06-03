@@ -949,6 +949,14 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     }
 
     @Override
+    public <T> T findSubapp(Class<T> type) {
+        for (Subapp s : subapps.values()) {
+            if (type.isInstance(s)) return type.cast(s);
+        }
+        return null;
+    }
+
+    @Override
     public void onShellOpen() {
         log.trace("shell open");
 
