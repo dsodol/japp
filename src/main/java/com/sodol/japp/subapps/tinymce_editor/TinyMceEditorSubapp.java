@@ -188,11 +188,13 @@ public class TinyMceEditorSubapp extends Subapp implements DS_SingleRowCfg {
 
     void onPathAssigned(TinyMceEditorFrame frame, Path path) {
         openFrames.put(path, frame);
+        frame.refreshProtection();
     }
 
     @Override
     public void onFrameClosed(ContentFrame frame) {
         if (frame instanceof TinyMceEditorFrame tmf) {
+            tmf.releaseProtection();
             Path path = tmf.getFilePath();
             if (path != null) {
                 openFrames.remove(path);

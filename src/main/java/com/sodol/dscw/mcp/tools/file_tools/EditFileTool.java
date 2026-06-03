@@ -116,6 +116,10 @@ public class EditFileTool extends McpTool implements FileWriteTool {
         try {
             Path realPath = registry.resolve(path);
 
+            if (com.sodol.japp.core.Globals.isFileProtected(realPath)) {
+                return ToolResult.error("File is protected by the editor (read-only/user mode): " + path);
+            }
+
             if (!Files.exists(realPath)) {
                 return ToolResult.error("File not found: " + path);
             }

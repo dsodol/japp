@@ -12,6 +12,9 @@ import org.eclipse.swt.custom.SashForm;
 import org.eclipse.swt.custom.StyledText;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.layout.RowLayout;
+import org.eclipse.swt.widgets.Button;
+import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.FileDialog;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -71,6 +74,12 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
 
     @DS_ORM private Path filePath;
     @DS_ORM private int untitledNumber;
+
+    /** Who may edit this document: read-only (nobody), user (this editor), or MCP (Claude). */
+    public enum EditMode { READ_ONLY, USER, MCP }
+    @DS_ORM private EditMode editMode = EditMode.USER;
+    private Path protectedPath; // path currently registered in Globals' protected set, or null
+    private Button roRadio, userRadio, mcpRadio;
 
     public TinyMceEditorFrame(TinyMceEditorSubapp subapp, Path filePath) {
         super(subapp);
@@ -179,6 +188,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
 
         createToolbar();
         createMainContent();
+        applyEditMode();  // protect the file immediately per the (possibly restored) mode
     }
 
     private void createToolbar() {
@@ -196,7 +206,90 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         // are sometimes updated incorrectly during work, this button is a reliable fallback.
         toolbar.getSectionRight().addButton("Save As...", "Save document under a new name (backup for File menu)", this::saveAs);
 
+        createEditModeSelector();
+
         toolbar.requestLayout();
+    }
+
+    /**
+     * Edit-mode radio group: read-only / user / MCP. Drives the {@link Globals} protected-file
+     * set (the MCP write_file/edit tools reject protected files) and the editor's own editability.
+     */
+    private void createEditModeSelector() {
+        var section = toolbar.addRightSection();
+        section.addLabel("Edit:");
+        Composite modeComp = new Composite(section.getComposite(), SWT.NONE);
+        RowLayout rl = new RowLayout(SWT.HORIZONTAL);
+        rl.center = true; rl.marginTop = 0; rl.marginBottom = 0;
+        modeComp.setLayout(rl);
+
+        roRadio = new Button(modeComp, SWT.RADIO);
+        roRadio.setText("Read-only");
+        roRadio.setToolTipText("View only; MCP cannot edit this file");
+        userRadio = new Button(modeComp, SWT.RADIO);
+        userRadio.setText("User");
+        userRadio.setToolTipText("You edit here; MCP cannot edit this file");
+        mcpRadio = new Button(modeComp, SWT.RADIO);
+        mcpRadio.setText("MCP");
+        mcpRadio.setToolTipText("MCP (Claude) may edit; this editor is read-only");
+
+        roRadio.addListener(SWT.Selection, e -> { if (roRadio.getSelection()) setEditMode(EditMode.READ_ONLY); });
+        userRadio.addListener(SWT.Selection, e -> { if (userRadio.getSelection()) setEditMode(EditMode.USER); });
+        mcpRadio.addListener(SWT.Selection, e -> { if (mcpRadio.getSelection()) setEditMode(EditMode.MCP); });
+
+        syncModeRadios();
+    }
+
+    public EditMode getEditMode() { return editMode; }
+
+    private void setEditMode(EditMode mode) {
+        editMode = mode;
+        saveCfg();
+        applyEditMode();
+    }
+
+    /** Sync the {@link Globals} protected-file set and the editor's editability to the current mode. */
+    private void applyEditMode() {
+        // Drop a stale registration first (file changed via Save As, or now MCP-owned).
+        if (protectedPath != null && (!protectedPath.equals(filePath) || editMode == EditMode.MCP)) {
+            Globals.unprotectFile(protectedPath);
+            protectedPath = null;
+        }
+        // Protect in read-only and user modes; release in MCP mode.
+        if (editMode != EditMode.MCP && filePath != null) {
+            Globals.protectFile(filePath);
+            protectedPath = filePath;
+        }
+        // Only "user" mode is user-editable.
+        applyEditorEditable(editMode == EditMode.USER);
+    }
+
+    private void applyEditorEditable(boolean editable) {
+        if (!editorReady || webView == null || webView.isDisposed()) return;
+        String mode = editable ? "design" : "readonly";
+        webView.executeScript(
+                "(function(){try{tinymce.activeEditor.mode.set('" + mode + "');}"
+                + "catch(e){try{tinymce.activeEditor.setMode('" + mode + "');}catch(e2){}}})()", null);
+    }
+
+    private void syncModeRadios() {
+        if (roRadio == null || roRadio.isDisposed()) return;
+        roRadio.setSelection(editMode == EditMode.READ_ONLY);
+        userRadio.setSelection(editMode == EditMode.USER);
+        mcpRadio.setSelection(editMode == EditMode.MCP);
+    }
+
+    /** Re-sync protection after the file path changes (e.g. Save As). Package-private for the subapp. */
+    void refreshProtection() {
+        applyEditMode();
+    }
+
+    /** Release any protection when the frame closes. Package-private for the subapp. */
+    void releaseProtection() {
+        if (protectedPath != null) {
+            Globals.unprotectFile(protectedPath);
+            protectedPath = null;
+        }
     }
 
     private void createMainContent() {
@@ -435,6 +528,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         editorReady = true;
         getDisplay().asyncExec(() -> {
             loadFileContent();
+            applyEditMode();  // WebView is ready now, so apply the editor read-only state too
             subapp.getTocFrame().refreshFor(this);
         });
     }

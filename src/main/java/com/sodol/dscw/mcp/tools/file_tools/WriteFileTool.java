@@ -80,6 +80,10 @@ public class WriteFileTool extends McpTool implements FileWriteTool {
         try {
             Path realPath = registry.resolve(path);
 
+            if (com.sodol.japp.core.Globals.isFileProtected(realPath)) {
+                return ToolResult.error("File is protected by the editor (read-only/user mode): " + path);
+            }
+
             // Create parent directories if needed
             if (realPath.getParent() != null) {
                 Files.createDirectories(realPath.getParent());
