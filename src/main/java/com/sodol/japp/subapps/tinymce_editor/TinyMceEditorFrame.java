@@ -84,7 +84,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     /** Who may edit this document: read-only (nobody), user (this editor), or MCP (Claude). */
     public enum EditMode { READ_ONLY, USER, MCP }
     @DS_ORM private EditMode editMode = EditMode.USER;
-    private Path protectedPath; // path currently registered in Globals' protected set, or null
+    private Path protectedPath; // path currently registered in GlobalsSharedBetweenSubapps' protected set, or null
     private Button roRadio, userRadio, mcpRadio;
     private FileChangeWatcher fileWatcher; // auto-reload on disk change, in MCP/read-only modes
     private FileStatusHeader statusHeader;  // file timestamp + reload indicator
@@ -236,7 +236,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     }
 
     /**
-     * Edit-mode radio group: read-only / user / MCP. Drives the {@link Globals} protected-file
+     * Edit-mode radio group: read-only / user / MCP. Drives the {@link GlobalsSharedBetweenSubapps} protected-file
      * set (the MCP write_file/edit tools reject protected files) and the editor's own editability.
      */
     private void createEditModeSelector() {
@@ -272,16 +272,16 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         applyEditMode();
     }
 
-    /** Sync the {@link Globals} protected-file set and the editor's editability to the current mode. */
+    /** Sync the {@link GlobalsSharedBetweenSubapps} protected-file set and the editor's editability to the current mode. */
     private void applyEditMode() {
         // Drop a stale registration first (file changed via Save As, or now MCP-owned).
         if (protectedPath != null && (!protectedPath.equals(filePath) || editMode == EditMode.MCP)) {
-            Globals.unprotectFile(protectedPath);
+            GlobalsSharedBetweenSubapps.unprotectFile(protectedPath);
             protectedPath = null;
         }
         // Protect in read-only and user modes; release in MCP mode.
         if (editMode != EditMode.MCP && filePath != null) {
-            Globals.protectFile(filePath);
+            GlobalsSharedBetweenSubapps.protectFile(filePath);
             protectedPath = filePath;
         }
         // Only "user" mode is user-editable.
@@ -312,7 +312,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     /** Release any protection when the frame closes. Package-private for the subapp. */
     void releaseProtection() {
         if (protectedPath != null) {
-            Globals.unprotectFile(protectedPath);
+            GlobalsSharedBetweenSubapps.unprotectFile(protectedPath);
             protectedPath = null;
         }
     }
