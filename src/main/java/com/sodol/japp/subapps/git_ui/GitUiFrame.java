@@ -299,7 +299,8 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
         if (tag.group() == Group.UNTRACKED) {
             addAllItem.setEnabled(isGroup);
             addToGitItem.setEnabled(!isGroup);
-        } else if (tag.group() == Group.CHANGED) {
+        } else {
+            // STAGED or CHANGED — both are commit-and-pushable via Quick push.
             quickPushAllItem.setEnabled(isGroup);
             quickPushItem.setEnabled(!isGroup);
         }
@@ -336,10 +337,14 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
     }
 
     private void onQuickPushAll() {
-        if (lastStatus == null || repoPath == null) {
+        RowTag tag = contextRowTag;
+        if (lastStatus == null || repoPath == null || tag == null) {
             return;
         }
-        List<String> paths = lastStatus.changed().stream().map(GitStatus.Entry::path).toList();
+        // Push the group that was right-clicked: Staged or Changed.
+        List<GitStatus.Entry> entries = tag.group() == Group.STAGED
+                ? lastStatus.staged() : lastStatus.changed();
+        List<String> paths = entries.stream().map(GitStatus.Entry::path).toList();
         if (!paths.isEmpty()) {
             quickPush(paths);
         }
