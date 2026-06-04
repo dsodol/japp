@@ -13,9 +13,12 @@ import com.sodol.infra.SandboxViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.InputStream;
 import java.lang.invoke.MethodHandles;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -31,6 +34,7 @@ public class ReadFileTool extends McpTool implements FileReadTool {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final int DEFAULT_MAX_BYTES = 100 * 1024; // 100 KB (~25K tokens)
 
     @Override
     public String getToolName() { return "read_file"; }
@@ -53,6 +57,12 @@ public class ReadFileTool extends McpTool implements FileReadTool {
         limitProp.put("type", "integer");
         limitProp.put("description", "Max lines to read");
 
+        ObjectNode maxBytesProp = props.putObject("max_bytes");
+        maxBytesProp.put("type", "integer");
+        maxBytesProp.put("description", "Max bytes to read from the start of the file "
+            + "(default 102400). Guards against loading huge files into memory; output "
+            + "is truncated if exceeded.");
+
         ObjectNode lineNumbersProp = props.putObject("line_numbers");
         lineNumbersProp.put("type", "boolean");
         lineNumbersProp.put("description", "Prefix each line with its 1-based number "
@@ -66,7 +76,8 @@ public class ReadFileTool extends McpTool implements FileReadTool {
 
         return new ToolSchema("read_file",
             "Read file contents as exact bytes (CRLF preserved). Optional offset and "
-                + "limit (by line) for large files. Optional line_numbers for navigation.",
+                + "limit (by line) for large files. Optional max_bytes caps how much is "
+                + "read (default 102400). Optional line_numbers for navigation.",
             inputSchema);
     }
 
@@ -89,6 +100,10 @@ public class ReadFileTool extends McpTool implements FileReadTool {
     @JsonPropertyDescription("Max lines to read")
     private Integer limit;
 
+    @JsonProperty("max_bytes")
+    @JsonPropertyDescription("Max bytes to read from the start of the file (default 102400)")
+    private Integer max_bytes;
+
     @JsonProperty("line_numbers")
     @JsonPropertyDescription("Prefix each line with its 1-based number (navigation only)")
     private Boolean line_numbers;
@@ -96,7 +111,7 @@ public class ReadFileTool extends McpTool implements FileReadTool {
     @Override
     public ToolResult run() {
         boolean numbered = line_numbers != null && line_numbers;
-        log.trace("read_file: path={}, offset={}, limit={}, line_numbers={}", path, offset, limit, numbered);
+        log.trace("read_file: path={}, offset={}, limit={}, max_bytes={}, line_numbers={}", path, offset, limit, max_bytes, numbered);
 
         if (registry == null) {
             return ToolResult.error("No sandbox registry configured.");
@@ -112,7 +127,16 @@ public class ReadFileTool extends McpTool implements FileReadTool {
                 return ToolResult.error("Path is a directory: " + path);
             }
 
-            String fileContent = Files.readString(realPath);
+            int cap = (max_bytes != null && max_bytes > 0) ? max_bytes : DEFAULT_MAX_BYTES;
+            byte[] raw;
+            try (InputStream in = Files.newInputStream(realPath)) {
+                raw = in.readNBytes(cap + 1);
+            }
+            boolean truncated = raw.length > cap;
+            if (truncated) {
+                raw = Arrays.copyOf(raw, cap);
+            }
+            String fileContent = new String(raw, StandardCharsets.UTF_8);
 
             boolean sliced = offset != null || limit != null;
             String content;
@@ -143,6 +167,11 @@ public class ReadFileTool extends McpTool implements FileReadTool {
                 }
                 content = sb.toString();
                 log.trace("read_file: read {} lines [{}, {}) of {}, numbered={}", end - start, start, end, total, numbered);
+            }
+
+            if (truncated) {
+                content = content + "\n\n[read_file: output truncated to " + cap
+                    + " bytes; file is larger. Pass a bigger max_bytes to read more.]";
             }
 
             notifyExecuted();
