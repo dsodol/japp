@@ -20,6 +20,49 @@ function getContent() {
     return editor ? editor.getContent() : '';
 }
 
+// Returns {html, caret}: the editor HTML (same as getContent) plus the index
+// in that HTML matching the current editor caret. Briefly inserts a plain-text
+// marker at the caret, serializes, locates it, then removes the marker and
+// restores the caret + dirty state. Non-destructive: the marker is added and
+// removed leaving identical content, so html equals a normal getContent() and
+// the doc is never left dirty by a refresh.
+function getSourceWithCaret() {
+    var ed = tinymce.activeEditor;
+    if (!ed) return JSON.stringify({ html: '', caret: -1 });
+
+    var MARKER = '@@MCE_CARET_a7f3e9@@';
+    var wasDirty = ed.isDirty();
+    var bm = ed.selection.getBookmark(2, true);
+    var caret = -1;
+    var html = '';
+
+    savingInProgress = true;
+    try {
+        ed.selection.collapse(true);
+        var rng = ed.selection.getRng();
+        var node = ed.getDoc().createTextNode(MARKER);
+        rng.insertNode(node);
+
+        html = ed.getContent();
+        caret = html.indexOf(MARKER);
+        if (caret >= 0) {
+            html = html.slice(0, caret) + html.slice(caret + MARKER.length);
+        }
+
+        var parent = node.parentNode;
+        if (parent) {
+            parent.removeChild(node);
+            parent.normalize();
+        }
+        ed.selection.moveToBookmark(bm);
+    } finally {
+        ed.setDirty(wasDirty);
+        savingInProgress = false;
+    }
+
+    return JSON.stringify({ html: html, caret: caret });
+}
+
 // Called by Java's save path. Commits any pending typing-burst into a new
 // undo level so the undo manager's "last level" matches what we're about to
 // persist. Without this, the next non-typing keystroke after save (e.g. an
@@ -46,6 +89,15 @@ function setContent(html) {
         editor.undoManager.clear();
         editor.setDirty(false);
     }
+}
+
+// Scroll the editor content window to a vertical offset (after layout settles).
+function setScrollTop(y) {
+    var editor = tinymce.activeEditor;
+    if (!editor) return;
+    requestAnimationFrame(function () {
+        try { editor.getWin().scrollTo(0, y); } catch (e) {}
+    });
 }
 
 function isDirty() {
@@ -156,6 +208,16 @@ function setupEditorBridge(editor) {
     // Post ready AFTER editor is fully initialized (not during setup)
     editor.on('init', function () {
         postToJava('ready');
+        // Report content scroll position (throttled) so Java can persist it.
+        var win = editor.getWin();
+        var scrollTimer = null;
+        win.addEventListener('scroll', function () {
+            if (scrollTimer) return;
+            scrollTimer = setTimeout(function () {
+                scrollTimer = null;
+                postToJava('scroll', win.scrollY);
+            }, 200);
+        });
     });
 }
 

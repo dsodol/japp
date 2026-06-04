@@ -19,7 +19,9 @@ import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.FileDialog;
+import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.MessageBox;
+import org.eclipse.swt.widgets.Text;
 import org.eclipse.swt.widgets.Shell;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -65,6 +67,11 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     private SashForm sashForm;
     private DS_WebView2 webView;
     private StyledText sourceText;
+    private Composite sourcePane;
+    private Composite findBar;
+    private Text findText;
+    private Label findStatus;
+    private boolean findBarVisible;
     private boolean sourceVisible;
     private boolean dirty;
     private boolean editorReady;
@@ -90,6 +97,9 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     private FileStatusHeader statusHeader;  // file timestamp + reload indicator
     @DS_ORM private String notifyTargetId;  // chosen HeadlessRider session to notify
     private String lastNotifiedContent;     // file content at the last "updated" notification (change detection)
+
+    @DS_ORM private int scrollTop;          // editor content scroll position (persisted for pinned frames)
+    private int pendingScrollTop = -1;      // scroll offset to apply once content loads (restore)
 
     public TinyMceEditorFrame(TinyMceEditorSubapp subapp, Path filePath) {
         super(subapp);
@@ -469,8 +479,29 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         Path userDataPath = getApp().getWorkingDirectory().resolve("data_runtime/webview2_tinymce");
         webView = new DS_WebView2(sashForm, SWT.NONE, this::onWebViewReady, userDataPath);
 
-        sourceText = new StyledText(sashForm, SWT.MULTI | SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER | SWT.READ_ONLY);
+        // Source pane wraps a hidden find bar above the source text, so the
+        // SashForm still has exactly two children (webView, sourcePane) and the
+        // existing toggle/weights logic is unaffected.
+        sourcePane = new Composite(sashForm, SWT.NONE);
+        GridLayout paneLayout = new GridLayout(1, false);
+        paneLayout.marginWidth = 0;
+        paneLayout.marginHeight = 0;
+        paneLayout.verticalSpacing = 0;
+        sourcePane.setLayout(paneLayout);
+
+        createFindBar(sourcePane);
+
+        sourceText = new StyledText(sourcePane, SWT.MULTI | SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER | SWT.READ_ONLY);
         sourceText.setWordWrap(false);
+        sourceText.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+
+        // Ctrl+F in the source pane opens the find bar.
+        sourceText.addListener(SWT.KeyDown, e -> {
+            if ((e.stateMask & SWT.MOD1) != 0 && e.keyCode == 'f') {
+                showFindBar();
+                e.doit = false;
+            }
+        });
 
         sashForm.setWeights(new int[]{sashWeightEditor, sashWeightSource});
         sashForm.setMaximizedControl(webView);  // source hidden by default
@@ -486,6 +517,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
             int[] weights = sashForm.getWeights();
             sashWeightEditor = weights[0];
             sashWeightSource = weights[1];
+            hideFindBar();
             sashForm.setMaximizedControl(webView);
             sourceVisible = false;
         } else {
@@ -498,17 +530,136 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     private void refreshSource() {
         if (!editorReady) return;
 
-        webView.executeScript("getContent()", result -> {
+        webView.executeScript("getSourceWithCaret()", result -> {
             if (result == null) return;
             getDisplay().asyncExec(() -> {
                 try {
-                    String html = mapper.readValue(result, String.class);
+                    String json = mapper.readValue(result, String.class);
+                    JsonNode node = mapper.readTree(json);
+                    String html = node.path("html").asText("");
+                    int caret = node.path("caret").asInt(-1);
                     sourceText.setText(html);
+                    if (caret >= 0 && caret <= html.length()) {
+                        sourceText.setSelection(caret, caret);
+                        sourceText.showSelection();
+                    }
                 } catch (Exception e) {
                     log.error("Failed to refresh source", e);
                 }
             });
         });
+    }
+
+    // =========================================================================
+    // Source View - Find
+    // =========================================================================
+
+    private void createFindBar(Composite parent) {
+        findBar = new Composite(parent, SWT.NONE);
+        GridData gd = new GridData(SWT.FILL, SWT.CENTER, true, false);
+        gd.exclude = true;  // hidden by default
+        findBar.setLayoutData(gd);
+        findBar.setVisible(false);
+
+        GridLayout layout = new GridLayout(5, false);
+        layout.marginWidth = 8;
+        layout.marginHeight = 4;
+        findBar.setLayout(layout);
+
+        Label findLabel = new Label(findBar, SWT.NONE);
+        findLabel.setText("Find:");
+
+        findText = new Text(findBar, SWT.BORDER | SWT.SINGLE);
+        findText.setLayoutData(new GridData(200, SWT.DEFAULT));
+
+        Button nextBtn = new Button(findBar, SWT.PUSH);
+        nextBtn.setText("Next");
+        nextBtn.setToolTipText("Find next (Enter / F3)");
+        nextBtn.addListener(SWT.Selection, e -> findNext());
+
+        Button prevBtn = new Button(findBar, SWT.PUSH);
+        prevBtn.setText("Prev");
+        prevBtn.setToolTipText("Find previous (Shift+Enter / Shift+F3)");
+        prevBtn.addListener(SWT.Selection, e -> findPrevious());
+
+        findStatus = new Label(findBar, SWT.NONE);
+        findStatus.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+
+        findText.addListener(SWT.KeyDown, e -> {
+            if (e.keyCode == SWT.ESC) {
+                hideFindBar();
+                e.doit = false;
+            } else if (e.keyCode == SWT.CR || e.keyCode == SWT.KEYPAD_CR || e.keyCode == SWT.F3) {
+                if ((e.stateMask & SWT.SHIFT) != 0) {
+                    findPrevious();
+                } else {
+                    findNext();
+                }
+                e.doit = false;
+            }
+        });
+    }
+
+    private void showFindBar() {
+        if (findBar == null || findBar.isDisposed()) return;
+        if (!findBarVisible) {
+            findBarVisible = true;
+            GridData gd = (GridData) findBar.getLayoutData();
+            gd.exclude = false;
+            findBar.setVisible(true);
+            sourcePane.layout(true);
+        }
+        // Seed the field with a single-line selection, if any.
+        String sel = sourceText.getSelectionText();
+        if (sel != null && !sel.isEmpty() && sel.indexOf('\n') < 0) {
+            findText.setText(sel);
+        }
+        findText.setFocus();
+        findText.selectAll();
+    }
+
+    private void hideFindBar() {
+        if (findBar == null || findBar.isDisposed() || !findBarVisible) return;
+        findBarVisible = false;
+        GridData gd = (GridData) findBar.getLayoutData();
+        gd.exclude = true;
+        findBar.setVisible(false);
+        sourcePane.layout(true);
+        if (!sourceText.isDisposed()) sourceText.setFocus();
+    }
+
+    private void findNext() {
+        if (findText == null || findText.isDisposed() || sourceText.isDisposed()) return;
+        String term = findText.getText();
+        if (term.isEmpty()) { findStatus.setText(""); return; }
+        String hay = sourceText.getText().toLowerCase();
+        String needle = term.toLowerCase();
+        int from = sourceText.getSelection().y;  // end of current selection
+        int idx = hay.indexOf(needle, from);
+        if (idx < 0) idx = hay.indexOf(needle);  // wrap to start
+        applyFindMatch(idx, term.length());
+    }
+
+    private void findPrevious() {
+        if (findText == null || findText.isDisposed() || sourceText.isDisposed()) return;
+        String term = findText.getText();
+        if (term.isEmpty()) { findStatus.setText(""); return; }
+        String hay = sourceText.getText().toLowerCase();
+        String needle = term.toLowerCase();
+        int before = sourceText.getSelection().x - 1;  // before current selection start
+        int idx = before >= 0 ? hay.lastIndexOf(needle, before) : -1;
+        if (idx < 0) idx = hay.lastIndexOf(needle);  // wrap to end
+        applyFindMatch(idx, term.length());
+    }
+
+    private void applyFindMatch(int idx, int len) {
+        if (idx < 0) {
+            findStatus.setText("Not found");
+            return;
+        }
+        findStatus.setText("");
+        sourceText.setSelection(idx, idx + len);
+        sourceText.showSelection();
     }
 
     private void assignDataIds() {
@@ -546,6 +697,11 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     private void autoNumberHeadings() {
         if (!editorReady) return;
 
+        // The number label lives in a span marked with TinyMCE's official
+        // "mceNonEditable" class (core since v6; bundled editor is v8). That
+        // makes the span an atomic, non-editable island so the heading title
+        // can never merge into it. Apply the class to new spans, and add it to
+        // any existing spans that lack it (classList.add is idempotent).
         String script = """
             (function() {
                 var ed = tinymce.activeEditor;
@@ -568,11 +724,13 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
                         if (spans.length === 0) {
                             var span = ed.getDoc().createElement('span');
                             span.setAttribute('data-an', '');
+                            span.className = 'mceNonEditable';
                             span.textContent = label;
                             h.insertBefore(span, h.firstChild);
                             spanCount++;
                         } else {
                             spans.forEach(function(s) {
+                                s.classList.add('mceNonEditable');
                                 s.textContent = label;
                                 spanCount++;
                             });
@@ -685,11 +843,17 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
                 case "ready" -> onEditorReady();
                 case "dirty" -> onDirtyChanged(msg.has("value") && msg.get("value").asBoolean());
                 case "save" -> onSaveRequested();
+                case "scroll" -> scrollTop = msg.path("value").asInt(scrollTop);
                 default -> log.debug("Unknown bridge message: {}", type);
             }
         } catch (Exception e) {
             log.error("Failed to parse bridge message: {}", message, e);
         }
+    }
+
+    /** Seed the scroll position to apply once the document loads (pinned-frame restore). */
+    void restoreScrollTop(int y) {
+        pendingScrollTop = y;
     }
 
     private void onEditorReady() {
@@ -776,6 +940,11 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
             String body = TinyMceEnvelope.unwrap(fileContent);
             String escaped = escapeForJs(body);
             webView.executeScript("setContent('" + escaped + "')", null);
+            if (pendingScrollTop >= 0) {
+                webView.executeScript("setScrollTop(" + pendingScrollTop + ")", null);
+                scrollTop = pendingScrollTop;
+                pendingScrollTop = -1;
+            }
             log.trace("Loaded file: {}", filePath);
             TinyMceBackup.write(getApp().getWorkingDirectory(), filePath, body);
             lastBackupContent = body;

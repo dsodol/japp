@@ -183,7 +183,11 @@ public class TinyMceEditorSubapp extends Subapp implements DS_SingleRowCfg {
             return null;
         }
 
-        return openFile(path);
+        TinyMceEditorFrame frame = openFile(path);
+        if (frame != null && suffix.has("scrollTop")) {
+            frame.restoreScrollTop(suffix.get("scrollTop").asInt(0));
+        }
+        return frame;
     }
 
     void onPathAssigned(TinyMceEditorFrame frame, Path path) {
