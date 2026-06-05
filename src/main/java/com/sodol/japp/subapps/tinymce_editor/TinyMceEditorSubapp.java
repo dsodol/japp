@@ -187,6 +187,9 @@ public class TinyMceEditorSubapp extends Subapp implements DS_SingleRowCfg {
         if (frame != null && suffix.has("scrollTop")) {
             frame.restoreScrollTop(suffix.get("scrollTop").asInt(0));
         }
+        if (frame != null && suffix.has("spellcheckEnabled")) {
+            frame.restoreSpellcheck(suffix.get("spellcheckEnabled").asBoolean(true));
+        }
         return frame;
     }
 

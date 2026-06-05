@@ -101,6 +101,9 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     @DS_ORM private int scrollTop;          // editor content scroll position (persisted for pinned frames)
     private int pendingScrollTop = -1;      // scroll offset to apply once content loads (restore)
 
+    @DS_ORM private boolean spellcheckEnabled = true;   // browser spellcheck (red squiggles), persisted
+    private Button spellcheckCheck;                      // toolbar checkbox
+
     public TinyMceEditorFrame(TinyMceEditorSubapp subapp, Path filePath) {
         super(subapp);
         this.constructTime = System.currentTimeMillis();
@@ -230,6 +233,13 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         toolbar.getSectionLeft().addButton("ID Gen", "Assign data-id to elements without one", this::assignDataIds);
         toolbar.getSectionLeft().addButton("Auto #", "Generate/update heading auto-numbers (H2+)", this::autoNumberHeadings);
 
+        // Spellcheck toggle: a raw SWT checkbox in the left section (font applied by requestLayout).
+        spellcheckCheck = new Button(toolbar.getSectionLeft().getComposite(), SWT.CHECK);
+        spellcheckCheck.setText("Spellcheck");
+        spellcheckCheck.setToolTipText("Toggle browser spellchecking (red squiggles) for this document");
+        spellcheckCheck.setSelection(spellcheckEnabled);
+        spellcheckCheck.addListener(SWT.Selection, e -> setSpellcheckEnabled(spellcheckCheck.getSelection()));
+
         // Center: refresh source
         toolbar.getSectionCenter().addButton("Refresh Source \u2192", "Pull editor content into source view", this::refreshSource);
 
@@ -310,6 +320,17 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         webView.executeScript(
                 "(function(){try{tinymce.activeEditor.mode.set('" + mode + "');}"
                 + "catch(e){try{tinymce.activeEditor.setMode('" + mode + "');}catch(e2){}}})()", null);
+    }
+
+    private void setSpellcheckEnabled(boolean enabled) {
+        spellcheckEnabled = enabled;
+        saveCfg();
+        applySpellcheck();
+    }
+
+    private void applySpellcheck() {
+        if (!editorReady || webView == null || webView.isDisposed()) return;
+        webView.executeScript("setSpellcheck(" + spellcheckEnabled + ")", null);
     }
 
     private void syncModeRadios() {
@@ -856,6 +877,19 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         pendingScrollTop = y;
     }
 
+    /**
+     * Restore the spellcheck state from a pinned-frame suffix. Updates the checkbox now;
+     * the editor itself is updated by {@link #applySpellcheck()} (a no-op until the editor
+     * is ready, then re-applied from {@link #onEditorReady()}).
+     */
+    void restoreSpellcheck(boolean enabled) {
+        spellcheckEnabled = enabled;
+        if (spellcheckCheck != null && !spellcheckCheck.isDisposed()) {
+            spellcheckCheck.setSelection(enabled);
+        }
+        applySpellcheck();
+    }
+
     private void onEditorReady() {
         long now = System.currentTimeMillis();
         log.debug("TinyMCE editor ready ({}ms since WebView2 ready, {}ms total)", now - webViewReadyTime, now - constructTime);
@@ -863,6 +897,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         getDisplay().asyncExec(() -> {
             loadFileContent();
             applyEditMode();  // WebView is ready now, so apply the editor read-only state too
+            applySpellcheck();  // apply persisted spellcheck state now the editor exists
             subapp.getTocFrame().refreshFor(this);
         });
     }

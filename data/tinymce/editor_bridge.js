@@ -91,6 +91,21 @@ function setContent(html) {
     }
 }
 
+// Toggle the browser's native spellchecker (red squiggles) for the editor body.
+function setSpellcheck(on) {
+    var ed = tinymce.activeEditor;
+    if (!ed) return;
+    var body = ed.getBody();
+    if (!body) return;
+    body.spellcheck = !!on;
+    body.setAttribute('spellcheck', on ? 'true' : 'false');
+    // Nudge Chromium to re-evaluate squiggles on existing content, but only
+    // re-focus if the editor already had focus (don't steal focus).
+    try {
+        if (ed.hasFocus && ed.hasFocus()) { body.blur(); ed.focus(); }
+    } catch (e) {}
+}
+
 // Scroll the editor content window to a vertical offset (after layout settles).
 function setScrollTop(y) {
     var editor = tinymce.activeEditor;
