@@ -52,21 +52,23 @@
                 '    border: 1px solid #cccccc;',
                 '    background-color: #f5f5f5;',
                 '    padding: 6px 8px 6px 3.4em;',
-                '    position: relative;',
                 '    font-family: "JetBrains Mono", Consolas, "Courier New", monospace;',
                 '    font-variant-ligatures: none;',
                 '    white-space: pre;',
                 '}',
-                /* Line-number gutter, painted by editor_bridge.js. Inherits the
-                   block's font and line-height so rows align 1:1. */
+                /* Line-number gutter overlay, painted by editor_bridge.js as a
+                   body-level absolute div over each block's padding band. Same
+                   font as the block so rows align 1:1; pointer-events none so
+                   clicks land in the block. */
                 '.ds-cb-gutter {',
                 '    position: absolute;',
-                '    left: 0;',
-                '    top: 6px;',
                 '    width: 2.6em;',
                 '    text-align: right;',
                 '    color: #999999;',
                 '    white-space: pre;',
+                '    font-family: "JetBrains Mono", Consolas, "Courier New", monospace;',
+                '    font-variant-ligatures: none;',
+                '    pointer-events: none;',
                 '    -webkit-user-select: none;',
                 '    user-select: none;',
                 '}'

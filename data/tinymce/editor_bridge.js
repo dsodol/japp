@@ -85,10 +85,97 @@ function getContentForSave() {
 function setContent(html) {
     var editor = tinymce.activeEditor;
     if (editor) {
-        editor.setContent(html);
+        editor.setContent(protectCodeBlockWhitespace(html));
+        unprotectCodeBlockWhitespace(editor);
         editor.undoManager.clear();
         editor.setDirty(false);
     }
+}
+
+// ---- Code-block whitespace protection across the TinyMCE parser ----------
+// The parser collapses whitespace in every element outside a fixed name-based
+// preserve set (pre, code, ...); the whitespace_elements option to extend it
+// was removed. Our code blocks are divs styled white-space:pre, so loading a
+// file destroyed their indentation and raw newlines. Before handing HTML to
+// editor.setContent, spaces in code blocks become nbsp and newlines become
+// <br> (both parse-proof); after the parse the nbsp are turned back into real
+// spaces in the live DOM, so editing and saving see ordinary spaces.
+
+var NBSP = String.fromCharCode(160);
+
+function protectCodeBlockWhitespace(html) {
+    try {
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        var blocks = doc.querySelectorAll('div.code-block');
+        if (blocks.length === 0) return html;
+        for (var i = 0; i < blocks.length; i++) {
+            protectWhitespaceIn(blocks[i], doc);
+        }
+        return doc.body.innerHTML;
+    } catch (e) {
+        return html;
+    }
+}
+
+// True for a whitespace-only text node sitting next to a block element —
+// that's the serializer's pretty-printing (TinyMCE writes '\n' before every
+// p/div start tag; the Writer's indent option defaults to true), NOT content.
+// It must stay untouched so the parser collapses it away, as it always did;
+// converting it to <br> would inject a phantom blank line per paragraph on
+// every save/load cycle.
+function isFormattingWhitespace(node) {
+    if (!/^[\s]*$/.test(node.nodeValue)) return false;
+    var prev = node.previousSibling;
+    var next = node.nextSibling;
+    var prevBlock = prev && prev.nodeType === 1 && isLineBlock(prev);
+    var nextBlock = next && next.nodeType === 1 && isLineBlock(next);
+    return !!(prevBlock || nextBlock);
+}
+
+function protectWhitespaceIn(el, doc) {
+    for (var c = el.firstChild; c; ) {
+        var next = c.nextSibling;
+        if (c.nodeType === 3) {
+            if (isFormattingWhitespace(c)) { c = next; continue; }
+            var t = c.nodeValue;
+            if (t.indexOf('\n') >= 0) {
+                var parts = t.split('\n');
+                var frag = doc.createDocumentFragment();
+                for (var p = 0; p < parts.length; p++) {
+                    if (p > 0) frag.appendChild(doc.createElement('br'));
+                    if (parts[p]) {
+                        frag.appendChild(doc.createTextNode(parts[p].split(' ').join(NBSP)));
+                    }
+                }
+                el.replaceChild(frag, c);
+            } else if (t.indexOf(' ') >= 0) {
+                c.nodeValue = t.split(' ').join(NBSP);
+            }
+        } else if (c.nodeType === 1) {
+            protectWhitespaceIn(c, doc);
+        }
+        c = next;
+    }
+}
+
+function unprotectCodeBlockWhitespace(editor) {
+    var doc = editor.getDoc();
+    if (!doc) return;
+    var blocks = doc.querySelectorAll('div.code-block');
+    for (var i = 0; i < blocks.length; i++) {
+        restoreSpacesIn(blocks[i]);
+    }
+}
+
+function restoreSpacesIn(node) {
+    if (node.nodeType === 3) {
+        if (node.nodeValue.indexOf(NBSP) >= 0) {
+            node.nodeValue = node.nodeValue.split(NBSP).join(' ');
+        }
+        return;
+    }
+    if (node.nodeType !== 1 || isBogusAll(node)) return;
+    for (var c = node.firstChild; c; c = c.nextSibling) restoreSpacesIn(c);
 }
 
 // Toggle the browser's native spellchecker (red squiggles) for the editor body.
@@ -382,10 +469,11 @@ function setupEditorBridge(editor) {
         editor.setDirty(true);
     });
 
-    // Line-number gutters: repaint whenever content can have changed.
-    // 'input' covers typing, 'SetContent' load/replace, 'change' undo-level
-    // adds (format apply, transactions), Undo/Redo restores.
-    editor.on('input SetContent change Undo Redo', function () {
+    // Line-number gutters: repaint whenever content or layout can have
+    // changed. 'input' covers typing, 'SetContent' load/replace, 'change'
+    // undo-level adds (format apply, transactions), Undo/Redo restores,
+    // ResizeEditor/ResizeWindow keep the overlay positions in sync.
+    editor.on('input SetContent change Undo Redo ResizeEditor ResizeWindow', function () {
         paintCodeBlockGutters(editor);
     });
 
@@ -393,6 +481,14 @@ function setupEditorBridge(editor) {
     editor.on('init', function () {
         postToJava('ready');
         paintCodeBlockGutters(editor);
+        // Async layout shifts (e.g. images above a code block finishing to
+        // load) move blocks without firing any editor event; body height
+        // changes with them, so a ResizeObserver keeps the overlays aligned.
+        try {
+            new ResizeObserver(function () {
+                paintCodeBlockGutters(editor);
+            }).observe(editor.getBody());
+        } catch (e) {}
         // Rebind Ctrl+F to the Java find bar. Registered on init — after the
         // searchreplace plugin added its dialog shortcut — so this one wins.
         editor.shortcuts.add('meta+f', 'Find', function () {
@@ -610,47 +706,83 @@ function countCodeBlockLines(block) {
 
     for (var c = block.firstChild; c; c = c.nextSibling) {
         if (isBogusAll(c)) continue;
+        // Serializer pretty-printing newlines between block children are not
+        // content (parser collapse normally removes them; defensive here).
+        if (c.nodeType === 3 && isFormattingWhitespace(c)) continue;
         var isBlk = c.nodeType === 1 && isLineBlock(c);
         if (prevType !== null && (isBlk || prevType === 'block')) breaks++;
         countBreaksInside(c);
         prevType = isBlk ? 'block' : 'inline';
     }
+    // CSS white-space:pre does not render a line box for a final newline:
+    // "a\n" is one visual line. A trailing <br> in contenteditable DOES
+    // render an editable empty line, so only a trailing text '\n' rolls back.
+    var last = lastContentNode(block);
+    if (last && last.nodeType === 3 && /\n$/.test(last.nodeValue)) breaks--;
     return breaks + 1;
 }
 
-// (Re)paint the line-number gutter of every code block. The gutter is a
-// bogus, non-editable, non-selectable first child rendered into the block's
-// left padding band (styles: editor.html .ds-cb-gutter); the serializer
-// strips it from getContent/save. Cheap enough to run per keystroke.
+// Deepest last node of the block that is real content (skips bogus elements
+// and formatting whitespace).
+function lastContentNode(el) {
+    for (var c = el.lastChild; c; c = c.previousSibling) {
+        if (c.nodeType === 3) {
+            if (isFormattingWhitespace(c)) continue;
+            return c;
+        }
+        if (c.nodeType !== 1 || isBogusAll(c)) continue;
+        var inner = lastContentNode(c);
+        return inner !== null ? inner : c;
+    }
+    return null;
+}
+
+// (Re)paint the line-number gutters. Gutters are BODY-level overlay divs
+// positioned over each block's left padding band — NOT children of the
+// blocks: a contenteditable=false child inside the editable block makes
+// TinyMCE produce fake element-level selections around it, which broke Tab
+// (and caret placement) on code-block lines. Body-level bogus elements stay
+// out of selections, out of the serializer, and out of every content walk.
 function paintCodeBlockGutters(editor) {
     var doc = editor.getDoc();
-    if (!doc) return;
+    var body = editor.getBody();
+    if (!doc || !body) return;
+    var win = editor.getWin();
     var blocks = doc.querySelectorAll('div.code-block');
+
+    // Collect body-level gutters; remove any legacy in-block ones.
+    var gutters = [];
+    var existing = doc.querySelectorAll('.ds-cb-gutter');
+    for (var g = 0; g < existing.length; g++) {
+        if (existing[g].parentNode === body) {
+            gutters.push(existing[g]);
+        } else if (existing[g].parentNode) {
+            existing[g].parentNode.removeChild(existing[g]);
+        }
+    }
+    while (gutters.length < blocks.length) {
+        var gut = doc.createElement('div');
+        gut.className = 'ds-cb-gutter';
+        gut.setAttribute('data-mce-bogus', 'all');
+        gut.setAttribute('contenteditable', 'false');
+        body.appendChild(gut);
+        gutters.push(gut);
+    }
+    while (gutters.length > blocks.length) {
+        var last = gutters.pop();
+        last.parentNode.removeChild(last);
+    }
+
     for (var i = 0; i < blocks.length; i++) {
-        var block = blocks[i];
-        var gutter = null;
-        for (var c = block.firstChild; c; c = c.nextSibling) {
-            if (c.nodeType === 1 && c.className === 'ds-cb-gutter') { gutter = c; break; }
-        }
-        if (!gutter) {
-            gutter = doc.createElement('div');
-            gutter.className = 'ds-cb-gutter';
-            gutter.setAttribute('data-mce-bogus', 'all');
-            gutter.setAttribute('contenteditable', 'false');
-            block.insertBefore(gutter, block.firstChild);
-        }
-        var n = countCodeBlockLines(block);
+        var n = countCodeBlockLines(blocks[i]);
         var text = '';
         for (var ln = 1; ln <= n; ln++) text += ln + '\n';
+        var gutter = gutters[i];
         if (gutter.textContent !== text) gutter.textContent = text;
-    }
-    // Drop gutters orphaned by un-applying the code-block format.
-    var gutters = doc.querySelectorAll('.ds-cb-gutter');
-    for (var g = 0; g < gutters.length; g++) {
-        var p = gutters[g].parentNode;
-        var ok = p && p.nodeType === 1 && p.nodeName === 'DIV'
-                && /\bcode-block\b/.test(p.className);
-        if (!ok && p) p.removeChild(gutters[g]);
+        // Document coordinates: 1px border + 6px padding down to the text.
+        var rect = blocks[i].getBoundingClientRect();
+        gutter.style.left = (rect.left + win.scrollX) + 'px';
+        gutter.style.top = (rect.top + win.scrollY + 7) + 'px';
     }
 }
 
