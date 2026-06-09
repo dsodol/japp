@@ -72,6 +72,20 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     private Text findText;
     private Label findStatus;
     private boolean findBarVisible;
+
+    // Editor find/replace bar (above the webview). Drives the searchreplace
+    // plugin engine through the bridge; replaces the plugin's own dialog.
+    private Composite editorPane;
+    private Composite editorFindBar;
+    private Text editorFindText;
+    private Text editorReplaceText;
+    private Button editorMatchCaseCheck;
+    private Button editorReplaceBtn;
+    private Button editorReplaceAllBtn;
+    private Label editorFindStatus;
+    private boolean editorFindBarVisible;
+    private String editorLastFindTerm;   // active search session term, null when none
+    private boolean editorLastMatchCase;
     private boolean sourceVisible;
     private boolean dirty;
     private boolean editorReady;
@@ -497,12 +511,23 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         sashForm = new SashForm(this, SWT.HORIZONTAL);
         sashForm.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        Path userDataPath = getApp().getWorkingDirectory().resolve("data_runtime/webview2_tinymce");
-        webView = new DS_WebView2(sashForm, SWT.NONE, this::onWebViewReady, userDataPath);
+        // Editor pane wraps a hidden find/replace bar above the webview,
+        // mirroring the source pane, so the SashForm still has exactly two
+        // children (editorPane, sourcePane).
+        editorPane = new Composite(sashForm, SWT.NONE);
+        GridLayout editorPaneLayout = new GridLayout(1, false);
+        editorPaneLayout.marginWidth = 0;
+        editorPaneLayout.marginHeight = 0;
+        editorPaneLayout.verticalSpacing = 0;
+        editorPane.setLayout(editorPaneLayout);
 
-        // Source pane wraps a hidden find bar above the source text, so the
-        // SashForm still has exactly two children (webView, sourcePane) and the
-        // existing toggle/weights logic is unaffected.
+        createEditorFindBar(editorPane);
+
+        Path userDataPath = getApp().getWorkingDirectory().resolve("data_runtime/webview2_tinymce");
+        webView = new DS_WebView2(editorPane, SWT.NONE, this::onWebViewReady, userDataPath);
+        webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+
+        // Source pane wraps a hidden find bar above the source text.
         sourcePane = new Composite(sashForm, SWT.NONE);
         GridLayout paneLayout = new GridLayout(1, false);
         paneLayout.marginWidth = 0;
@@ -525,7 +550,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         });
 
         sashForm.setWeights(new int[]{sashWeightEditor, sashWeightSource});
-        sashForm.setMaximizedControl(webView);  // source hidden by default
+        sashForm.setMaximizedControl(editorPane);  // source hidden by default
     }
 
     // =========================================================================
@@ -539,7 +564,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
             sashWeightEditor = weights[0];
             sashWeightSource = weights[1];
             hideFindBar();
-            sashForm.setMaximizedControl(webView);
+            sashForm.setMaximizedControl(editorPane);
             sourceVisible = false;
         } else {
             sashForm.setMaximizedControl(null);
@@ -681,6 +706,220 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         findStatus.setText("");
         sourceText.setSelection(idx, idx + len);
         sourceText.showSelection();
+    }
+
+    // =========================================================================
+    // Editor Find/Replace
+    //
+    // Drives the searchreplace plugin engine through the bridge (editorFind /
+    // editorReplace / editorFindDone in editor_bridge.js). The plugin's own
+    // dialog is disabled because closing it scrolled the document (its onClose
+    // calls editor.focus()). This bar never forces editor focus, so the scroll
+    // position survives; match navigation scrolls properly because the plugin's
+    // find/next/prev paths scrollIntoView the current match themselves.
+    // =========================================================================
+
+    private void createEditorFindBar(Composite parent) {
+        editorFindBar = new Composite(parent, SWT.NONE);
+        GridData gd = new GridData(SWT.FILL, SWT.CENTER, true, false);
+        gd.exclude = true;  // hidden by default
+        editorFindBar.setLayoutData(gd);
+        editorFindBar.setVisible(false);
+
+        GridLayout layout = new GridLayout(10, false);
+        layout.marginWidth = 8;
+        layout.marginHeight = 4;
+        editorFindBar.setLayout(layout);
+
+        Label findLabel = new Label(editorFindBar, SWT.NONE);
+        findLabel.setText("Find:");
+
+        editorFindText = new Text(editorFindBar, SWT.BORDER | SWT.SINGLE);
+        editorFindText.setLayoutData(new GridData(160, SWT.DEFAULT));
+
+        Button nextBtn = new Button(editorFindBar, SWT.PUSH);
+        nextBtn.setText("Next");
+        nextBtn.setToolTipText("Find next (Enter / F3)");
+        nextBtn.addListener(SWT.Selection, e -> editorFindStep(true));
+
+        Button prevBtn = new Button(editorFindBar, SWT.PUSH);
+        prevBtn.setText("Prev");
+        prevBtn.setToolTipText("Find previous (Shift+Enter / Shift+F3)");
+        prevBtn.addListener(SWT.Selection, e -> editorFindStep(false));
+
+        editorMatchCaseCheck = new Button(editorFindBar, SWT.CHECK);
+        editorMatchCaseCheck.setText("Match case");
+
+        Label replaceLabel = new Label(editorFindBar, SWT.NONE);
+        replaceLabel.setText("Replace:");
+
+        editorReplaceText = new Text(editorFindBar, SWT.BORDER | SWT.SINGLE);
+        editorReplaceText.setLayoutData(new GridData(160, SWT.DEFAULT));
+
+        editorReplaceBtn = new Button(editorFindBar, SWT.PUSH);
+        editorReplaceBtn.setText("Replace");
+        editorReplaceBtn.addListener(SWT.Selection, e -> editorReplace(false));
+
+        editorReplaceAllBtn = new Button(editorFindBar, SWT.PUSH);
+        editorReplaceAllBtn.setText("Replace All");
+        editorReplaceAllBtn.addListener(SWT.Selection, e -> editorReplace(true));
+
+        editorFindStatus = new Label(editorFindBar, SWT.NONE);
+        editorFindStatus.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+
+        editorFindText.addListener(SWT.KeyDown, e -> {
+            if (e.keyCode == SWT.ESC) {
+                hideEditorFindBar();
+                e.doit = false;
+            } else if (e.keyCode == SWT.CR || e.keyCode == SWT.KEYPAD_CR || e.keyCode == SWT.F3) {
+                editorFindStep((e.stateMask & SWT.SHIFT) == 0);
+                e.doit = false;
+            }
+        });
+        editorReplaceText.addListener(SWT.KeyDown, e -> {
+            if (e.keyCode == SWT.ESC) {
+                hideEditorFindBar();
+                e.doit = false;
+            } else if (e.keyCode == SWT.CR || e.keyCode == SWT.KEYPAD_CR) {
+                editorReplace(false);
+                e.doit = false;
+            }
+        });
+    }
+
+    private void showEditorFindBar() {
+        if (editorFindBar == null || editorFindBar.isDisposed()) return;
+        if (!editorFindBarVisible) {
+            editorFindBarVisible = true;
+            GridData gd = (GridData) editorFindBar.getLayoutData();
+            gd.exclude = false;
+            editorFindBar.setVisible(true);
+            editorPane.layout(true);
+        }
+        boolean canReplace = editMode == EditMode.USER;
+        editorReplaceText.setEnabled(canReplace);
+        editorReplaceBtn.setEnabled(canReplace);
+        editorReplaceAllBtn.setEnabled(canReplace);
+        editorFindStatus.setText("");
+
+        // Seed the find field from a single-line editor selection, then focus.
+        webView.executeScript("getFindSeed()", result -> getDisplay().asyncExec(() -> {
+            if (editorFindText == null || editorFindText.isDisposed()) return;
+            String seed = parseStringResult(result);
+            if (!seed.isEmpty()) {
+                editorFindText.setText(seed);
+            }
+            editorFindText.setFocus();
+            editorFindText.selectAll();
+        }));
+    }
+
+    private void hideEditorFindBar() {
+        if (editorFindBar == null || editorFindBar.isDisposed() || !editorFindBarVisible) return;
+        editorFindBarVisible = false;
+        editorLastFindTerm = null;
+        GridData gd = (GridData) editorFindBar.getLayoutData();
+        gd.exclude = true;
+        editorFindBar.setVisible(false);
+        editorPane.layout(true);
+        // End the plugin search session: unwraps markers, keeps selection.
+        // No editor.focus() call here — that's what made the dialog jump.
+        if (editorReady) {
+            webView.executeScript("editorFindDone()", null);
+        }
+        webView.setFocusInBrowser();
+    }
+
+    /**
+     * Next/Prev step, mirroring the plugin dialog's doFind: a changed term or
+     * match-case option starts a new search session (reporting the match
+     * count); otherwise the existing session just advances.
+     */
+    private void editorFindStep(boolean forward) {
+        if (!editorReady || editorFindText == null || editorFindText.isDisposed()) return;
+        String term = editorFindText.getText();
+        if (term.isEmpty()) { editorFindStatus.setText(""); return; }
+        boolean matchCase = editorMatchCaseCheck.getSelection();
+
+        if (term.equals(editorLastFindTerm) && matchCase == editorLastMatchCase) {
+            webView.executeScript(forward ? "editorFindNext()" : "editorFindPrev()", null);
+            return;
+        }
+
+        webView.executeScript("editorFind('" + escapeForJs(term) + "', " + matchCase + ")",
+                result -> getDisplay().asyncExec(() -> {
+                    if (editorFindStatus == null || editorFindStatus.isDisposed()) return;
+                    int count = parseIntResult(result);
+                    if (count <= 0) {
+                        editorLastFindTerm = null;
+                        editorFindStatus.setText("Not found");
+                    } else {
+                        editorLastFindTerm = term;
+                        editorLastMatchCase = matchCase;
+                        editorFindStatus.setText(count + (count == 1 ? " match" : " matches"));
+                    }
+                }));
+    }
+
+    /** Replace the current match, or all matches. Starts the search session first if needed. */
+    private void editorReplace(boolean all) {
+        if (!editorReady || editMode != EditMode.USER) return;
+        if (editorFindText == null || editorFindText.isDisposed()) return;
+        String term = editorFindText.getText();
+        if (term.isEmpty()) return;
+        boolean matchCase = editorMatchCaseCheck.getSelection();
+
+        if (term.equals(editorLastFindTerm) && matchCase == editorLastMatchCase) {
+            runEditorReplace(all);
+            return;
+        }
+
+        webView.executeScript("editorFind('" + escapeForJs(term) + "', " + matchCase + ")",
+                result -> getDisplay().asyncExec(() -> {
+                    if (editorFindStatus == null || editorFindStatus.isDisposed()) return;
+                    int count = parseIntResult(result);
+                    if (count <= 0) {
+                        editorLastFindTerm = null;
+                        editorFindStatus.setText("Not found");
+                        return;
+                    }
+                    editorLastFindTerm = term;
+                    editorLastMatchCase = matchCase;
+                    runEditorReplace(all);
+                }));
+    }
+
+    private void runEditorReplace(boolean all) {
+        String replacement = editorReplaceText.getText();
+        webView.executeScript("editorReplace('" + escapeForJs(replacement) + "', " + all + ")",
+                result -> getDisplay().asyncExec(() -> {
+                    if (editorFindStatus == null || editorFindStatus.isDisposed()) return;
+                    boolean more = parseBooleanResult(result);
+                    if (all) {
+                        editorLastFindTerm = null;  // session consumed
+                        editorFindStatus.setText("Replaced all");
+                    } else if (!more) {
+                        editorLastFindTerm = null;
+                        editorFindStatus.setText("No more matches");
+                    }
+                }));
+    }
+
+    // executeScript returns the JS value JSON-encoded; null on script failure.
+
+    private int parseIntResult(String result) {
+        if (result == null) return 0;
+        try { return mapper.readTree(result).asInt(0); } catch (Exception e) { return 0; }
+    }
+
+    private boolean parseBooleanResult(String result) {
+        if (result == null) return false;
+        try { return mapper.readTree(result).asBoolean(false); } catch (Exception e) { return false; }
+    }
+
+    private String parseStringResult(String result) {
+        if (result == null) return "";
+        try { return mapper.readTree(result).asText(""); } catch (Exception e) { return ""; }
     }
 
     private void assignDataIds() {
@@ -865,6 +1104,12 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
                 case "dirty" -> onDirtyChanged(msg.has("value") && msg.get("value").asBoolean());
                 case "save" -> onSaveRequested();
                 case "scroll" -> scrollTop = msg.path("value").asInt(scrollTop);
+                case "find" -> getDisplay().asyncExec(() -> {
+                    if (!isDisposed()) showEditorFindBar();
+                });
+                case "synctoc" -> getDisplay().asyncExec(() -> {
+                    if (!isDisposed()) subapp.getTocFrame().refreshFor(this);
+                });
                 default -> log.debug("Unknown bridge message: {}", type);
             }
         } catch (Exception e) {

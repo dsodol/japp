@@ -115,6 +115,61 @@ function setScrollTop(y) {
     });
 }
 
+// =========================================================================
+// Find/Replace — drives the searchreplace plugin's public API. The plugin's
+// own dialog is disabled (editor.html removed_menuitems + the meta+f rebind
+// in setupEditorBridge) because closing it scrolls the document: its onClose
+// calls editor.focus(), which snaps the view to the stale pre-dialog
+// selection. The Java find bar calls these functions instead; no editor
+// focus is ever forced, so the scroll position stays put.
+// =========================================================================
+
+// Start a search session. Returns the match count (0 = not found).
+function editorFind(term, matchCase) {
+    var ed = tinymce.activeEditor;
+    if (!ed) return 0;
+    try { return ed.plugins.searchreplace.find(term, matchCase, false); }
+    catch (e) { return 0; }
+}
+
+function editorFindNext() {
+    var ed = tinymce.activeEditor;
+    if (!ed) return;
+    try { ed.plugins.searchreplace.next(); } catch (e) {}
+}
+
+function editorFindPrev() {
+    var ed = tinymce.activeEditor;
+    if (!ed) return;
+    try { ed.plugins.searchreplace.prev(); } catch (e) {}
+}
+
+// Replace the current match (all=false) or every match (all=true).
+// Returns true while more matches remain.
+function editorReplace(text, all) {
+    var ed = tinymce.activeEditor;
+    if (!ed) return false;
+    try { return ed.plugins.searchreplace.replace(text, true, all); }
+    catch (e) { return false; }
+}
+
+// End the search session: unwraps the match markers, keeps the selection.
+function editorFindDone() {
+    var ed = tinymce.activeEditor;
+    if (!ed) return;
+    try { ed.plugins.searchreplace.done(); } catch (e) {}
+}
+
+// Single-line editor selection used to seed the find field ('' otherwise).
+function getFindSeed() {
+    var ed = tinymce.activeEditor;
+    if (!ed) return '';
+    var sel = '';
+    try { sel = ed.selection.getContent({ format: 'text' }) || ''; } catch (e) {}
+    if (sel.indexOf('\n') >= 0 || sel.length > 200) sel = '';
+    return sel;
+}
+
 function isDirty() {
     var editor = tinymce.activeEditor;
     return editor ? editor.isDirty() : false;
@@ -143,6 +198,75 @@ function insertSnippet(text) {
 }
 
 // =========================================================================
+// Read-only edit hint
+// =========================================================================
+
+var readOnlyHintTimer = null;
+
+// Caret position in viewport coordinates; falls back to the selection node,
+// then to a fixed top-left spot. Works in readonly mode because TinyMCE 8
+// keeps the body contenteditable and blocks edits at beforeinput instead.
+function caretViewportPos(editor) {
+    try {
+        var rng = editor.selection.getRng();
+        var rects = rng.getClientRects();
+        if (rects && rects.length > 0) {
+            return { x: rects[0].left, y: rects[0].bottom };
+        }
+        var r = rng.getBoundingClientRect();
+        if (r && (r.left || r.top)) {
+            return { x: r.left, y: r.bottom };
+        }
+        var node = editor.selection.getNode();
+        if (node && node.getBoundingClientRect) {
+            var nr = node.getBoundingClientRect();
+            return { x: nr.left, y: nr.bottom };
+        }
+    } catch (e) {}
+    return { x: 20, y: 20 };
+}
+
+// Brief "Read-only mode" popup near the caret. The div lives inside the
+// editor body; data-mce-bogus="all" keeps it out of serialized content
+// (getContent/save) like TinyMCE's own caret containers.
+function showReadOnlyHint(editor) {
+    var doc = editor.getDoc();
+    var hint = doc.getElementById('ds-readonly-hint');
+    if (!hint) {
+        hint = doc.createElement('div');
+        hint.id = 'ds-readonly-hint';
+        hint.setAttribute('data-mce-bogus', 'all');
+        hint.textContent = 'Read-only mode';
+        var s = hint.style;
+        s.position = 'absolute';
+        s.zIndex = '10000';
+        s.background = '#333';
+        s.color = '#fff';
+        s.padding = '3px 10px';
+        s.borderRadius = '4px';
+        s.font = '12px sans-serif';
+        s.pointerEvents = 'none';
+        s.whiteSpace = 'nowrap';
+        s.boxShadow = '0 2px 6px rgba(0,0,0,0.3)';
+        editor.getBody().appendChild(hint);
+    }
+    var pos = caretViewportPos(editor);
+    var win = editor.getWin();
+    hint.style.left = (pos.x + win.scrollX) + 'px';
+    hint.style.top = (pos.y + win.scrollY + 6) + 'px';
+    hint.style.display = 'block';
+    if (readOnlyHintTimer) {
+        clearTimeout(readOnlyHintTimer);
+    }
+    readOnlyHintTimer = setTimeout(function () {
+        readOnlyHintTimer = null;
+        if (hint.parentNode) {
+            hint.style.display = 'none';
+        }
+    }, 2000);
+}
+
+// =========================================================================
 // JS -> Java event posting
 // =========================================================================
 
@@ -163,6 +287,31 @@ function postToJava(type, data) {
 // =========================================================================
 
 function setupEditorBridge(editor) {
+    // Context menu: "Sync TOC" everywhere in the editor body. The TinyMCE menu
+    // already shows on every editable right-click (the link plugin's section
+    // returns 'link' for any editable element), so this adds an item rather
+    // than changing native-menu behavior. Section order: editor.html contextmenu.
+    editor.ui.registry.addMenuItem('synctoc', {
+        text: 'Sync TOC',
+        icon: 'toc',
+        onAction: function () {
+            postToJava('synctoc');
+        }
+    });
+    editor.ui.registry.addContextMenu('synctoc', {
+        update: function () { return 'synctoc'; }
+    });
+
+    // Attempted edit in readonly mode -> brief hint near the caret. TinyMCE 8
+    // readonly blocks edits by preventDefault on beforeinput (its body stays
+    // contenteditable), so beforeinput while readonly is exactly "the user
+    // tried to type/paste/delete" — navigation and copy keys never fire it.
+    editor.on('beforeinput', function () {
+        if (editor.mode.isReadOnly()) {
+            showReadOnlyHint(editor);
+        }
+    });
+
     editor.on('dirty', function () {
         if (savingInProgress) return;
         postToJava('dirty', true);
@@ -197,8 +346,21 @@ function setupEditorBridge(editor) {
     editor.on('keydown', function (e) {
         if (e.keyCode !== 9) return;          // 9 = Tab
         if (isInListOrTable(editor)) return;  // let default handle it
+        if (editor.mode.isReadOnly()) return; // don't mutate read-only content
 
         e.preventDefault();
+
+        // Multi-line selection inside one code block: shift the selected
+        // lines right/left instead of replacing the selection with spaces.
+        var rng = editor.selection.getRng();
+        if (!rng.collapsed) {
+            var startBlock = editor.dom.getParent(rng.startContainer, 'div.code-block');
+            var endBlock = editor.dom.getParent(rng.endContainer, 'div.code-block');
+            if (startBlock && startBlock === endBlock) {
+                shiftCodeBlockLines(editor, startBlock, !e.shiftKey);
+                return;
+            }
+        }
 
         if (e.shiftKey) {
             outdentSpaces(editor);
@@ -220,9 +382,22 @@ function setupEditorBridge(editor) {
         editor.setDirty(true);
     });
 
+    // Line-number gutters: repaint whenever content can have changed.
+    // 'input' covers typing, 'SetContent' load/replace, 'change' undo-level
+    // adds (format apply, transactions), Undo/Redo restores.
+    editor.on('input SetContent change Undo Redo', function () {
+        paintCodeBlockGutters(editor);
+    });
+
     // Post ready AFTER editor is fully initialized (not during setup)
     editor.on('init', function () {
         postToJava('ready');
+        paintCodeBlockGutters(editor);
+        // Rebind Ctrl+F to the Java find bar. Registered on init — after the
+        // searchreplace plugin added its dialog shortcut — so this one wins.
+        editor.shortcuts.add('meta+f', 'Find', function () {
+            postToJava('find');
+        });
         // Report content scroll position (throttled) so Java can persist it.
         var win = editor.getWin();
         var scrollTimer = null;
@@ -238,11 +413,21 @@ function setupEditorBridge(editor) {
 
 // Returns the <div class="code-block"> containing the caret if it has no
 // content other than whitespace/nbsp/<br>, else null.
+// Text content of a node excluding presentation-only (bogus) elements —
+// block.textContent would include the line-number gutter's digits.
+function visibleTextContent(node) {
+    if (node.nodeType === 3) return node.nodeValue;
+    if (node.nodeType !== 1 || isBogusAll(node)) return '';
+    var out = '';
+    for (var c = node.firstChild; c; c = c.nextSibling) out += visibleTextContent(c);
+    return out;
+}
+
 function getEmptyCodeBlockAtCaret(editor) {
     var node = editor.selection.getNode();
     var block = editor.dom.getParent(node, 'div.code-block');
     if (!block) return null;
-    var text = (block.textContent || '').replace(/[\s ]/g, '');
+    var text = visibleTextContent(block).replace(/[\s ]/g, '');
     return text === '' ? block : null;
 }
 
@@ -273,6 +458,200 @@ function isInListOrTable(editor) {
         }
     }
     return false;
+}
+
+// =========================================================================
+// Code block: multi-line Tab / Shift+Tab
+// =========================================================================
+
+function isLineBlock(node) {
+    return /^(P|DIV|PRE|LI|H[1-6])$/.test(node.nodeName);
+}
+
+// Presentation-only elements (line-number gutter, caret containers): part of
+// the live DOM but never part of the document content.
+function isBogusAll(node) {
+    return node.nodeType === 1 && node.getAttribute('data-mce-bogus') === 'all';
+}
+
+// Document-order positions {node, offset} of the first character of every
+// line in the block. Covers both DOM shapes a code block can have: one block
+// element per line (typed with Enter) and newline characters inside text
+// nodes (pasted content under white-space: pre), plus <br> breaks. Lines with
+// no characters at all (e.g. an empty <p>) are not represented — there is
+// nothing in them to indent or outdent.
+function collectLineStarts(block) {
+    var starts = [];
+    var atLineStart = true;
+    function visit(node) {
+        if (node.nodeType === 3) {
+            var text = node.nodeValue;
+            var i = 0;
+            while (i < text.length) {
+                if (atLineStart) {
+                    starts.push({ node: node, offset: i });
+                    atLineStart = false;
+                }
+                var nl = text.indexOf('\n', i);
+                if (nl < 0) break;
+                atLineStart = true;
+                i = nl + 1;
+            }
+            return;
+        }
+        if (node.nodeType !== 1 || isBogusAll(node)) return;
+        if (node.nodeName === 'BR') { atLineStart = true; return; }
+        var lineBlock = isLineBlock(node);
+        if (lineBlock) atLineStart = true;
+        for (var c = node.firstChild; c; c = c.nextSibling) visit(c);
+        if (lineBlock) atLineStart = true;
+    }
+    for (var c = block.firstChild; c; c = c.nextSibling) visit(c);
+    return starts;
+}
+
+function collapsedRangeAt(doc, node, offset) {
+    var r = doc.createRange();
+    r.setStart(node, offset);
+    r.collapse(true);
+    return r;
+}
+
+// Indent (4 spaces) or outdent (up to 4 leading spaces) every line the
+// selection touches, then reselect those lines whole. A selection ending at
+// column 0 leaves that last line untouched (code-editor convention); indent
+// skips empty lines so they don't gain trailing whitespace.
+function shiftCodeBlockLines(editor, block, indent) {
+    var INDENT = '    ';
+    var doc = block.ownerDocument;
+    var sel = editor.selection.getRng();
+    var starts = collectLineStarts(block);
+    if (starts.length === 0) return;
+
+    var selStart = collapsedRangeAt(doc, sel.startContainer, sel.startOffset);
+    var selEnd = collapsedRangeAt(doc, sel.endContainer, sel.endOffset);
+
+    // A line spans [its start, next line's start); it is affected when that
+    // span overlaps the selection. All comparison ranges are collapsed, so
+    // START_TO_START is an unambiguous point ordering.
+    var firstIdx = -1, lastIdx = -1;
+    for (var i = 0; i < starts.length; i++) {
+        var ls = collapsedRangeAt(doc, starts[i].node, starts[i].offset);
+        var le = (i + 1 < starts.length)
+                ? collapsedRangeAt(doc, starts[i + 1].node, starts[i + 1].offset)
+                : collapsedRangeAt(doc, block, block.childNodes.length);
+        var beforeSelEnd = ls.compareBoundaryPoints(Range.START_TO_START, selEnd) < 0;
+        var afterSelStart = le.compareBoundaryPoints(Range.START_TO_START, selStart) > 0;
+        if (beforeSelEnd && afterSelStart) {
+            if (firstIdx < 0) firstIdx = i;
+            lastIdx = i;
+        }
+    }
+    if (firstIdx < 0) return;
+
+    editor.undoManager.transact(function () {
+        // Reverse order: an edit at a line start shifts the offsets of any
+        // later line start living in the same text node.
+        for (var i = lastIdx; i >= firstIdx; i--) {
+            var s = starts[i];
+            if (indent) {
+                if (s.node.nodeValue.charAt(s.offset) === '\n') continue; // empty line
+                s.node.insertData(s.offset, INDENT);
+            } else {
+                var run = 0;
+                while (run < INDENT.length && s.node.nodeValue.charAt(s.offset + run) === ' ') run++;
+                if (run > 0) s.node.deleteData(s.offset, run);
+            }
+        }
+        // Reselect the affected lines whole. Recompute starts: the edits
+        // changed offsets. Outdent can drop a whitespace-only line from the
+        // list entirely, hence the clamps.
+        var after = collectLineStarts(block);
+        if (after.length === 0) return;
+        var f = Math.min(firstIdx, after.length - 1);
+        var l = Math.min(lastIdx, after.length - 1);
+        var rng = doc.createRange();
+        rng.setStart(after[f].node, after[f].offset);
+        if (l + 1 < after.length) {
+            rng.setEnd(after[l + 1].node, after[l + 1].offset);
+        } else {
+            rng.setEnd(block, block.childNodes.length);
+        }
+        editor.selection.setRng(rng);
+    });
+    editor.setDirty(true);
+}
+
+// =========================================================================
+// Code block: line-number gutter
+// =========================================================================
+
+// Visual line count of a code block: line breaks + 1. Breaks are newline
+// characters in text, real <br>s (TinyMCE's bogus filler <br> in empty
+// paragraphs is not a break), and boundaries involving block-level children.
+function countCodeBlockLines(block) {
+    var breaks = 0;
+    var prevType = null; // 'block' | 'inline'
+
+    function countBreaksInside(node) {
+        if (node.nodeType === 3) {
+            var t = node.nodeValue;
+            var idx = -1;
+            while ((idx = t.indexOf('\n', idx + 1)) >= 0) breaks++;
+            return;
+        }
+        if (node.nodeType !== 1 || isBogusAll(node)) return;
+        if (node.nodeName === 'BR') {
+            if (node.getAttribute('data-mce-bogus') === null) breaks++;
+            return;
+        }
+        for (var c = node.firstChild; c; c = c.nextSibling) countBreaksInside(c);
+    }
+
+    for (var c = block.firstChild; c; c = c.nextSibling) {
+        if (isBogusAll(c)) continue;
+        var isBlk = c.nodeType === 1 && isLineBlock(c);
+        if (prevType !== null && (isBlk || prevType === 'block')) breaks++;
+        countBreaksInside(c);
+        prevType = isBlk ? 'block' : 'inline';
+    }
+    return breaks + 1;
+}
+
+// (Re)paint the line-number gutter of every code block. The gutter is a
+// bogus, non-editable, non-selectable first child rendered into the block's
+// left padding band (styles: editor.html .ds-cb-gutter); the serializer
+// strips it from getContent/save. Cheap enough to run per keystroke.
+function paintCodeBlockGutters(editor) {
+    var doc = editor.getDoc();
+    if (!doc) return;
+    var blocks = doc.querySelectorAll('div.code-block');
+    for (var i = 0; i < blocks.length; i++) {
+        var block = blocks[i];
+        var gutter = null;
+        for (var c = block.firstChild; c; c = c.nextSibling) {
+            if (c.nodeType === 1 && c.className === 'ds-cb-gutter') { gutter = c; break; }
+        }
+        if (!gutter) {
+            gutter = doc.createElement('div');
+            gutter.className = 'ds-cb-gutter';
+            gutter.setAttribute('data-mce-bogus', 'all');
+            gutter.setAttribute('contenteditable', 'false');
+            block.insertBefore(gutter, block.firstChild);
+        }
+        var n = countCodeBlockLines(block);
+        var text = '';
+        for (var ln = 1; ln <= n; ln++) text += ln + '\n';
+        if (gutter.textContent !== text) gutter.textContent = text;
+    }
+    // Drop gutters orphaned by un-applying the code-block format.
+    var gutters = doc.querySelectorAll('.ds-cb-gutter');
+    for (var g = 0; g < gutters.length; g++) {
+        var p = gutters[g].parentNode;
+        var ok = p && p.nodeType === 1 && p.nodeName === 'DIV'
+                && /\bcode-block\b/.test(p.className);
+        if (!ok && p) p.removeChild(gutters[g]);
+    }
 }
 
 // Insert 4 spaces at the caret via direct range manipulation. Avoids

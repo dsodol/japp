@@ -30,6 +30,13 @@
             plugins: 'lists link image table code searchreplace autolink charmap preview fullscreen wordcount',
             toolbar: 'undo redo | blocks styles | bold italic underline strikethrough | forecolor backcolor | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | link image table | code fullscreen',
             menubar: 'file edit view insert format tools table',
+            // The searchreplace dialog is replaced by the Java find/replace bar
+            // (its onClose scrolls the document); the plugin stays loaded as the
+            // search engine, driven via editor_bridge.js editorFind/editorReplace.
+            removed_menuitems: 'searchreplace',
+            // Default sections that are actually loaded (link image table) plus
+            // the bridge's Sync TOC item (setupEditorBridge registers it).
+            contextmenu: 'link image table synctoc',
             statusbar: true,
             style_formats_merge: true,
             style_formats: [
@@ -44,10 +51,24 @@
                 'div.code-block {',
                 '    border: 1px solid #cccccc;',
                 '    background-color: #f5f5f5;',
-                '    padding: 6px 8px;',
+                '    padding: 6px 8px 6px 3.4em;',
+                '    position: relative;',
                 '    font-family: "JetBrains Mono", Consolas, "Courier New", monospace;',
                 '    font-variant-ligatures: none;',
                 '    white-space: pre;',
+                '}',
+                /* Line-number gutter, painted by editor_bridge.js. Inherits the
+                   block's font and line-height so rows align 1:1. */
+                '.ds-cb-gutter {',
+                '    position: absolute;',
+                '    left: 0;',
+                '    top: 6px;',
+                '    width: 2.6em;',
+                '    text-align: right;',
+                '    color: #999999;',
+                '    white-space: pre;',
+                '    -webkit-user-select: none;',
+                '    user-select: none;',
                 '}'
             ].join('\n'),
             setup: function (editor) {
