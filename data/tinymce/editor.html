@@ -56,6 +56,12 @@
                 '    font-variant-ligatures: none;',
                 '    white-space: pre;',
                 '}',
+                /* One paragraph per line inside a code block: default p margins
+                   would space content lines wider than the gutter's pure
+                   line-height rows (and code lines should stack tight anyway). */
+                'div.code-block p {',
+                '    margin: 0;',
+                '}',
                 /* Line-number gutter overlay, painted by editor_bridge.js as a
                    body-level absolute div over each block's padding band. Same
                    font as the block so rows align 1:1; pointer-events none so
