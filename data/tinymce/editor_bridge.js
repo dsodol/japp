@@ -577,6 +577,18 @@ function setupEditorBridge(editor) {
         }
     });
 
+    // Enter/Backspace/Delete never reach beforeinput: TinyMCE intercepts them
+    // at keydown and preventDefaults unconditionally (handleEnterKeyEvent and
+    // the delete overrides), which suppresses the native beforeinput. Catch
+    // those edit attempts at keydown instead. Double-firing with the
+    // beforeinput path is harmless — showReadOnlyHint just restarts its timer.
+    editor.on('keydown', function (e) {
+        if (!editor.mode.isReadOnly()) return;
+        if (e.keyCode === 13 || e.keyCode === 8 || e.keyCode === 46) {
+            showReadOnlyHint(editor);
+        }
+    });
+
     // Scrub Word clipboard artifacts on external paste; editor-internal
     // copies (e.internal) keep their markup untouched.
     editor.on('PastePreProcess', function (e) {
