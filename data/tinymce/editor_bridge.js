@@ -17,7 +17,7 @@ var savingInProgress = false;
 
 function getContent() {
     var editor = tinymce.activeEditor;
-    return editor ? editor.getContent() : '';
+    return editor ? getContentShielded(editor) : '';
 }
 
 // Returns {html, caret}: the editor HTML (same as getContent) plus the index
@@ -43,7 +43,7 @@ function getSourceWithCaret() {
         var node = ed.getDoc().createTextNode(MARKER);
         rng.insertNode(node);
 
-        html = ed.getContent();
+        html = getContentShielded(ed);
         caret = html.indexOf(MARKER);
         if (caret >= 0) {
             html = html.slice(0, caret) + html.slice(caret + MARKER.length);
@@ -76,20 +76,198 @@ function getContentForSave() {
     savingInProgress = true;
     try {
         editor.undoManager.add();
+        return getContentShielded(editor);
     } finally {
         savingInProgress = false;
     }
-    return editor.getContent();
+}
+
+// getContent() re-parses the body innerHTML through the whitespace-collapsing
+// DomParser (tinymce.js getHtmlFromNode -> htmlParser.parse), which destroys
+// code-block indentation BEFORE it ever reaches the file — the save-side twin
+// of the load-side collapse. Shield: live spaces -> nbsp through the
+// serializer's parse, restore the live DOM, then turn the nbsp back into
+// plain spaces in the output string so the file contains real spaces.
+function getContentShielded(editor) {
+    shieldCodeBlockSpaces(editor);
+    var html;
+    try {
+        html = editor.getContent();
+    } finally {
+        unprotectCodeBlockWhitespace(editor);
+    }
+    return restoreCodeBlockSpacesInHtml(html);
+}
+
+function shieldCodeBlockSpaces(editor) {
+    var doc = editor.getDoc();
+    if (!doc) return;
+    var blocks = doc.querySelectorAll('div.code-block');
+    for (var i = 0; i < blocks.length; i++) {
+        shieldSpacesIn(blocks[i]);
+    }
+}
+
+function shieldSpacesIn(node) {
+    if (node.nodeType === 3) {
+        if (node.nodeValue.indexOf(' ') >= 0) {
+            node.nodeValue = node.nodeValue.split(' ').join(NBSP);
+        }
+        return;
+    }
+    if (node.nodeType !== 1 || isBogusAll(node)) return;
+    for (var c = node.firstChild; c; c = c.nextSibling) shieldSpacesIn(c);
+}
+
+// Turn the shield's &nbsp; back into plain spaces inside code blocks of a
+// serialized HTML string (the live DOM is restored separately).
+function restoreCodeBlockSpacesInHtml(html) {
+    try {
+        if (html.indexOf('code-block') < 0) return html;
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        var blocks = doc.querySelectorAll('div.code-block');
+        if (blocks.length === 0) return html;
+        for (var i = 0; i < blocks.length; i++) {
+            restoreSpacesIn(blocks[i]);
+        }
+        return doc.body.innerHTML;
+    } catch (e) {
+        return html;
+    }
 }
 
 function setContent(html) {
     var editor = tinymce.activeEditor;
     if (editor) {
-        editor.setContent(protectCodeBlockWhitespace(html));
+        editor.setContent(preprocessLoadedHtml(html));
         unprotectCodeBlockWhitespace(editor);
         editor.undoManager.clear();
         editor.setDirty(false);
     }
+}
+
+// One DOMParser pass over the loaded file: scrub Word-paste artifacts that
+// older pastes left on disk, then shield code-block whitespace for the parse.
+function preprocessLoadedHtml(html) {
+    try {
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        scrubWordJunkIn(doc.body);
+        var blocks = doc.querySelectorAll('div.code-block');
+        for (var i = 0; i < blocks.length; i++) {
+            protectWhitespaceIn(blocks[i], doc);
+        }
+        return doc.body.innerHTML;
+    } catch (e) {
+        return html;
+    }
+}
+
+// =========================================================================
+// Word-paste artifact scrubbing
+//
+// Word's HTML clipboard carries <span lang="EN-US">, class="MsoNormal",
+// mso-* style properties and <o:p>-style namespace elements. The open-source
+// TinyMCE pastes them through (Word laundering is in the paid PowerPaste).
+// Used on paste (PastePreProcess), on load (preprocessLoadedHtml) and on
+// demand (TMC Tools > Clean Word artifacts).
+// =========================================================================
+
+// Scrub root's subtree in place; returns the number of removals.
+function scrubWordJunkIn(root) {
+    var removed = 0;
+    var els = [];
+    (function collect(n) {
+        for (var c = n.firstChild; c; c = c.nextSibling) {
+            if (c.nodeType !== 1 || isBogusAll(c)) continue;
+            els.push(c);
+            collect(c);
+        }
+    })(root);
+
+    for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        // Word namespace elements (<o:p> etc.): unwrap entirely.
+        if (el.tagName.indexOf(':') >= 0) {
+            unwrapElement(el);
+            removed++;
+            continue;
+        }
+        if (el.hasAttribute('lang')) { el.removeAttribute('lang'); removed++; }
+        if (el.hasAttribute('xml:lang')) { el.removeAttribute('xml:lang'); removed++; }
+        removed += stripMsoStyleProps(el, 'style');
+        // TinyMCE treats data-mce-style as canonical on serialize — clean it
+        // too or the junk reappears in the output.
+        removed += stripMsoStyleProps(el, 'data-mce-style');
+        removed += stripMsoClasses(el);
+        // A span left with no attributes wraps nothing useful: unwrap.
+        if (el.tagName === 'SPAN' && el.attributes.length === 0) {
+            unwrapElement(el);
+            removed++;
+        }
+    }
+    return removed;
+}
+
+function stripMsoStyleProps(el, attr) {
+    var style = el.getAttribute(attr);
+    if (!style || style.toLowerCase().indexOf('mso-') < 0) return 0;
+    var kept = [];
+    var dropped = 0;
+    var parts = style.split(';');
+    for (var i = 0; i < parts.length; i++) {
+        var p = parts[i].trim();
+        if (!p) continue;
+        if (/^mso-/i.test(p)) { dropped++; continue; }
+        kept.push(p);
+    }
+    if (dropped === 0) return 0;
+    if (kept.length > 0) el.setAttribute(attr, kept.join('; '));
+    else el.removeAttribute(attr);
+    return dropped;
+}
+
+function stripMsoClasses(el) {
+    var cls = el.getAttribute('class');
+    if (!cls || cls.indexOf('Mso') < 0) return 0;
+    var kept = [];
+    var dropped = 0;
+    var parts = cls.split(/\s+/);
+    for (var i = 0; i < parts.length; i++) {
+        if (!parts[i]) continue;
+        if (parts[i].indexOf('Mso') === 0) { dropped++; continue; }
+        kept.push(parts[i]);
+    }
+    if (dropped === 0) return 0;
+    if (kept.length > 0) el.setAttribute('class', kept.join(' '));
+    else el.removeAttribute('class');
+    return dropped;
+}
+
+function unwrapElement(el) {
+    var parent = el.parentNode;
+    if (!parent) return;
+    while (el.firstChild) parent.insertBefore(el.firstChild, el);
+    parent.removeChild(el);
+}
+
+// On-demand scrub of the live document (app menu: TMC Tools > Clean Word
+// Artifacts). Returns the removal count; also reports via a notification.
+function cleanWordJunk() {
+    var editor = tinymce.activeEditor;
+    if (!editor) return 0;
+    var count = 0;
+    editor.undoManager.transact(function () {
+        count = scrubWordJunkIn(editor.getBody());
+    });
+    if (count > 0) editor.setDirty(true);
+    editor.notificationManager.open({
+        text: count > 0
+                ? 'Removed ' + count + ' Word artifact' + (count === 1 ? '' : 's')
+                : 'No Word artifacts found',
+        type: 'info',
+        timeout: 2500
+    });
+    return count;
 }
 
 // ---- Code-block whitespace protection across the TinyMCE parser ----------
@@ -397,6 +575,18 @@ function setupEditorBridge(editor) {
         if (editor.mode.isReadOnly()) {
             showReadOnlyHint(editor);
         }
+    });
+
+    // Scrub Word clipboard artifacts on external paste; editor-internal
+    // copies (e.internal) keep their markup untouched.
+    editor.on('PastePreProcess', function (e) {
+        if (e.internal) return;
+        try {
+            var doc = new DOMParser().parseFromString(e.content, 'text/html');
+            if (scrubWordJunkIn(doc.body) > 0) {
+                e.content = doc.body.innerHTML;
+            }
+        } catch (err) {}
     });
 
     editor.on('dirty', function () {

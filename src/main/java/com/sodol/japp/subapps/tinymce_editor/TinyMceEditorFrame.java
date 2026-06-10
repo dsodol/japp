@@ -204,6 +204,13 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         });
     }
 
+    /** TMC Tools: scrub Word-paste artifacts from the live document (bridge cleanWordJunk). */
+    public void cleanWordArtifacts() {
+        if (!editorReady) return;
+        webView.executeScript("cleanWordJunk()", result ->
+                log.info("cleanWordJunk: removed {} artifact(s) in {}", result, getTitle()));
+    }
+
     @Override
     public String getTitle() {
         String name = filePath != null ? filePath.getFileName().toString() : "Untitled-" + untitledNumber;

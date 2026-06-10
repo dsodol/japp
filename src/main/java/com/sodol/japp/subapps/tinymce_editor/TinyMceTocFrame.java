@@ -80,6 +80,11 @@ public class TinyMceTocFrame extends SingletonFrame {
         }
     }
 
+    /** The currently registered (active) editor, or null if none/disposed. */
+    public TinyMceEditorFrame getRegisteredEditor() {
+        return registered != null && !registered.isDisposed() ? registered : null;
+    }
+
     public void refreshFor(TinyMceEditorFrame editor) {
         if (registered == editor) {
             editor.updateTOC(this);

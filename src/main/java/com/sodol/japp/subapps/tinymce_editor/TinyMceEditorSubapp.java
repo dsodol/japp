@@ -108,6 +108,26 @@ public class TinyMceEditorSubapp extends Subapp implements DS_SingleRowCfg {
         openMenuItem = new MenuItem(fileMenu, SWT.PUSH, 0);
         openMenuItem.setText("Open &HTML...");
         openMenuItem.addListener(SWT.Selection, e -> openFileDialog());
+
+        // Top-level "TMC Tools" menu in the app menu bar.
+        MenuItem tmcToolsItem = new MenuItem(getApp().getMenu().getMenuBar(), SWT.CASCADE);
+        tmcToolsItem.setText("&TMC Tools");
+        Menu tmcToolsMenu = new Menu(getApp().getShell(), SWT.DROP_DOWN);
+        tmcToolsItem.setMenu(tmcToolsMenu);
+
+        MenuItem cleanItem = new MenuItem(tmcToolsMenu, SWT.PUSH);
+        cleanItem.setText("&Clean Word Artifacts");
+        cleanItem.addListener(SWT.Selection, e -> cleanWordArtifactsInActiveEditor());
+    }
+
+    /** TMC Tools: scrub Word-paste artifacts (lang attrs, mso styles, Mso classes) from the active document. */
+    private void cleanWordArtifactsInActiveEditor() {
+        TinyMceEditorFrame editor = tocFrame.getRegisteredEditor();
+        if (editor == null) {
+            log.info("Clean Word Artifacts: no active TMC document");
+            return;
+        }
+        editor.cleanWordArtifacts();
     }
 
     // =========================================================================
