@@ -89,12 +89,32 @@ function getContentForSave() {
 // serializer's parse, restore the live DOM, then turn the nbsp back into
 // plain spaces in the output string so the file contains real spaces.
 function getContentShielded(editor) {
+    // The shield rewrites text-node values (' ' <-> nbsp); rewriting the node
+    // that holds the caret collapses the selection to the node start (caret
+    // jumps to line begin on Ctrl+S). The swap is 1:1 per character and
+    // changes no structure, so the original containers/offsets stay valid —
+    // capture them and re-apply after the round trip.
+    var sel = null;
+    if (editor.getBody() && editor.getBody().querySelector('div.code-block')) {
+        try {
+            var r = editor.selection.getRng();
+            sel = { sc: r.startContainer, so: r.startOffset, ec: r.endContainer, eo: r.endOffset };
+        } catch (e) {}
+    }
     shieldCodeBlockSpaces(editor);
     var html;
     try {
         html = editor.getContent();
     } finally {
         unprotectCodeBlockWhitespace(editor);
+        if (sel) {
+            try {
+                var rng = editor.getDoc().createRange();
+                rng.setStart(sel.sc, sel.so);
+                rng.setEnd(sel.ec, sel.eo);
+                editor.selection.setRng(rng);
+            } catch (e) {}
+        }
     }
     return restoreCodeBlockSpacesInHtml(html);
 }
