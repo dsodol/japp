@@ -40,7 +40,7 @@ public class ReadFileTool extends McpTool implements FileReadTool {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final int DEFAULT_MAX_BYTES = 100 * 1024; // 100 KB (~25K tokens)
+    private static final int DEFAULT_MAX_BYTES = 1024 * 1024; // 1 MB
     private static final int CHUNK_SIZE = 64 * 1024;
 
     @Override
@@ -67,7 +67,7 @@ public class ReadFileTool extends McpTool implements FileReadTool {
         ObjectNode maxBytesProp = props.putObject("max_bytes");
         maxBytesProp.put("type", "integer");
         maxBytesProp.put("description", "Max bytes to return, counted from the line offset "
-            + "(default 102400). The skipped prefix is streamed, not buffered, so deep "
+            + "(default 1048576). The skipped prefix is streamed, not buffered, so deep "
             + "offsets in very large files are safe. Output is truncated if the window "
             + "exceeds this.");
 
@@ -85,7 +85,7 @@ public class ReadFileTool extends McpTool implements FileReadTool {
         return new ToolSchema("read_file",
             "Read file contents as exact bytes (CRLF preserved). Optional offset and "
                 + "limit (by line) for large files. Optional max_bytes caps how much is "
-                + "returned, counted from the offset (default 102400). Optional "
+                + "returned, counted from the offset (default 1048576). Optional "
                 + "line_numbers for navigation.",
             inputSchema);
     }
@@ -110,7 +110,7 @@ public class ReadFileTool extends McpTool implements FileReadTool {
     private Integer limit;
 
     @JsonProperty("max_bytes")
-    @JsonPropertyDescription("Max bytes to return, counted from the line offset (default 102400)")
+    @JsonPropertyDescription("Max bytes to return, counted from the line offset (default 1048576)")
     private Integer max_bytes;
 
     @JsonProperty("line_numbers")
