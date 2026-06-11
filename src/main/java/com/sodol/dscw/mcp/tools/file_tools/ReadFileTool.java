@@ -13,6 +13,8 @@ import com.sodol.infra.SandboxViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodHandles;
 import java.nio.charset.StandardCharsets;
@@ -29,12 +31,17 @@ import java.util.function.Consumer;
  * so it can be used verbatim as the old_string for the {@code edit} tool. Set
  * line_numbers to prefix each line with its 1-based number for navigation; numbered
  * output is NOT byte-exact and must not be used to build an edit old_string.
+ *
+ * The file is streamed in fixed-size chunks: lines before the offset are scanned and
+ * discarded without buffering, and max_bytes caps the returned window counted from the
+ * offset — so reads deep into very large files are memory-safe.
  */
 public class ReadFileTool extends McpTool implements FileReadTool {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final int DEFAULT_MAX_BYTES = 100 * 1024; // 100 KB (~25K tokens)
+    private static final int CHUNK_SIZE = 64 * 1024;
 
     @Override
     public String getToolName() { return "read_file"; }
@@ -59,9 +66,10 @@ public class ReadFileTool extends McpTool implements FileReadTool {
 
         ObjectNode maxBytesProp = props.putObject("max_bytes");
         maxBytesProp.put("type", "integer");
-        maxBytesProp.put("description", "Max bytes to read from the start of the file "
-            + "(default 102400). Guards against loading huge files into memory; output "
-            + "is truncated if exceeded.");
+        maxBytesProp.put("description", "Max bytes to return, counted from the line offset "
+            + "(default 102400). The skipped prefix is streamed, not buffered, so deep "
+            + "offsets in very large files are safe. Output is truncated if the window "
+            + "exceeds this.");
 
         ObjectNode lineNumbersProp = props.putObject("line_numbers");
         lineNumbersProp.put("type", "boolean");
@@ -77,7 +85,8 @@ public class ReadFileTool extends McpTool implements FileReadTool {
         return new ToolSchema("read_file",
             "Read file contents as exact bytes (CRLF preserved). Optional offset and "
                 + "limit (by line) for large files. Optional max_bytes caps how much is "
-                + "read (default 102400). Optional line_numbers for navigation.",
+                + "returned, counted from the offset (default 102400). Optional "
+                + "line_numbers for navigation.",
             inputSchema);
     }
 
@@ -101,7 +110,7 @@ public class ReadFileTool extends McpTool implements FileReadTool {
     private Integer limit;
 
     @JsonProperty("max_bytes")
-    @JsonPropertyDescription("Max bytes to read from the start of the file (default 102400)")
+    @JsonPropertyDescription("Max bytes to return, counted from the line offset (default 102400)")
     private Integer max_bytes;
 
     @JsonProperty("line_numbers")
@@ -128,50 +137,33 @@ public class ReadFileTool extends McpTool implements FileReadTool {
             }
 
             int cap = (max_bytes != null && max_bytes > 0) ? max_bytes : DEFAULT_MAX_BYTES;
-            byte[] raw;
-            try (InputStream in = Files.newInputStream(realPath)) {
-                raw = in.readNBytes(cap + 1);
-            }
-            boolean truncated = raw.length > cap;
-            if (truncated) {
-                raw = Arrays.copyOf(raw, cap);
-            }
-            String fileContent = new String(raw, StandardCharsets.UTF_8);
+            int off = (offset != null && offset > 0) ? offset : 0;
+            long lim = limit != null ? Math.max(limit, 0) : Long.MAX_VALUE;
 
-            boolean sliced = offset != null || limit != null;
-            String content;
-            if (!sliced && !numbered) {
-                // Fast path: return raw bytes verbatim, the edit-matchable form.
-                content = fileContent;
-                log.trace("read_file: read {} bytes (raw)", fileContent.length());
-            } else {
-                // Split keeping each line's terminator attached, so CRLF survives slicing.
-                // A trailing empty element (no final newline) is dropped to avoid a phantom line.
-                String[] parts = fileContent.split("(?<=\n)", -1);
+            Window window = readWindow(realPath, off, lim, cap);
+            String content = new String(window.bytes(), StandardCharsets.UTF_8);
+
+            if (numbered) {
+                // Split keeping each line's terminator attached, so CRLF survives.
+                // A trailing empty element (window ended with a newline) is dropped
+                // to avoid a phantom numbered line.
+                String[] parts = content.split("(?<=\n)", -1);
                 int total = parts.length;
                 if (total > 0 && parts[total - 1].isEmpty()) {
-                    total--; // file ended with a newline; ignore the empty tail
+                    total--;
                 }
-
-                int off = offset != null ? offset : 0;
-                int lim = limit != null ? limit : Integer.MAX_VALUE;
-                int start = Math.min(Math.max(off, 0), total);
-                int end = (lim == Integer.MAX_VALUE) ? total : Math.min(start + lim, total);
-
-                StringBuilder sb = new StringBuilder();
-                for (int i = start; i < end; i++) {
-                    if (numbered) {
-                        sb.append(i + 1).append('\t');
-                    }
-                    sb.append(parts[i]);
+                StringBuilder sb = new StringBuilder(content.length() + total * 8);
+                for (int i = 0; i < total; i++) {
+                    sb.append(off + i + 1).append('\t').append(parts[i]);
                 }
                 content = sb.toString();
-                log.trace("read_file: read {} lines [{}, {}) of {}, numbered={}", end - start, start, end, total, numbered);
             }
 
-            if (truncated) {
+            log.trace("read_file: offset={}, returned {} bytes, truncated={}", off, window.bytes().length, window.truncated());
+
+            if (window.truncated()) {
                 content = content + "\n\n[read_file: output truncated to " + cap
-                    + " bytes; file is larger. Pass a bigger max_bytes to read more.]";
+                    + " bytes from the offset; more content follows. Pass a bigger max_bytes to read more.]";
             }
 
             notifyExecuted();
@@ -183,5 +175,80 @@ public class ReadFileTool extends McpTool implements FileReadTool {
             log.error("read_file error: {}", e.getMessage(), e);
             return ToolResult.error("Read error: " + e.getMessage());
         }
+    }
+
+    /** Collected window bytes plus whether the byte cap cut the window short. */
+    private record Window(byte[] bytes, boolean truncated) {}
+
+    /**
+     * Stream the file in CHUNK_SIZE chunks: skip skipLines lines without buffering them,
+     * then collect up to limitLines lines, holding at most capBytes (+1 to detect the cut).
+     */
+    private static Window readWindow(Path file, long skipLines, long limitLines, int capBytes) throws IOException {
+        if (limitLines <= 0) {
+            return new Window(new byte[0], false);
+        }
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(capBytes + 1, CHUNK_SIZE));
+        byte[] chunk = new byte[CHUNK_SIZE];
+        long linesToSkip = skipLines;
+        long linesLeft = limitLines;
+        boolean done = false;
+
+        try (InputStream in = Files.newInputStream(file)) {
+            int n;
+            while (!done && (n = in.read(chunk)) != -1) {
+                int pos = 0;
+
+                // Skip phase: discard bytes until the offset line is reached. Nothing is buffered.
+                while (linesToSkip > 0 && pos < n) {
+                    if (chunk[pos++] == '\n') {
+                        linesToSkip--;
+                    }
+                }
+
+                // Collect phase: consume until the limit-th newline or one byte past the cap.
+                int runStart = pos;
+                while (pos < n) {
+                    if (out.size() + (pos - runStart) > capBytes) {
+                        done = true;
+                        break;
+                    }
+                    byte b = chunk[pos++];
+                    if (b == '\n' && --linesLeft == 0) {
+                        done = true;
+                        break;
+                    }
+                }
+                out.write(chunk, runStart, pos - runStart);
+            }
+        }
+
+        byte[] bytes = out.toByteArray();
+        boolean truncated = bytes.length > capBytes;
+        if (truncated) {
+            bytes = Arrays.copyOf(bytes, trimToUtf8Boundary(bytes, capBytes));
+        }
+        return new Window(bytes, truncated);
+    }
+
+    /**
+     * Largest cut at or below the requested one that does not split a multi-byte
+     * UTF-8 sequence ('\n' scanning is unaffected: 0x0A never occurs inside one).
+     */
+    private static int trimToUtf8Boundary(byte[] bytes, int cut) {
+        int i = cut;
+        while (i > 0 && (bytes[i - 1] & 0xC0) == 0x80) {
+            i--; // continuation bytes
+        }
+        if (i == 0) {
+            return cut; // malformed input; keep the requested cut
+        }
+        int lead = bytes[i - 1] & 0xFF;
+        if (lead < 0x80) {
+            return cut; // ASCII — the cut is on a boundary
+        }
+        int seqLen = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : 2;
+        return (i - 1) + seqLen <= cut ? cut : i - 1; // complete sequence → keep; partial → drop it
     }
 }
