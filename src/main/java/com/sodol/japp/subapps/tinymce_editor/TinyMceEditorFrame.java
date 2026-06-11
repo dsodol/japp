@@ -241,7 +241,10 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         // Auto-reload the document when it changes on disk (e.g. MCP edits it) — gated to
         // MCP/read-only modes so user edits are never clobbered. Mirrors FileViewerFrame.
         fileWatcher = new FileChangeWatcher(getDisplay(), this::onFileChangedExternally);
-        addDisposeListener(e -> { if (fileWatcher != null) fileWatcher.dispose(); });
+        addDisposeListener(e -> {
+            if (fileWatcher != null) fileWatcher.dispose();
+            releaseProtection();
+        });
 
         applyEditMode();  // protect the file + set up auto-reload per the (possibly restored) mode
     }
@@ -1359,6 +1362,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         if (SnippetsFrame.getSnippetTarget() == this) {
             SnippetsFrame.registerSnippetTarget(null);
         }
+        super.handleCloseRequest();
         dispose();
     }
 
