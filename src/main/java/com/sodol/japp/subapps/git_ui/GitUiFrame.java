@@ -541,6 +541,8 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
 
         // Remember the selected row's identity so we can restore it after reconciling.
         RowTag selected = currentSelectionTag();
+        // Remember the viewport's top row so reconciling doesn't shift the scroll.
+        RowTag top = rowTagOf(statusTree.getTopItem());
 
         if (status.isClean()) {
             showCleanNode();
@@ -553,6 +555,7 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
         }
 
         restoreSelection(selected);
+        restoreTopItem(top);
     }
 
     /** The RowTag of the currently selected tree row, or null. */
@@ -561,17 +564,40 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
         if (sel.length == 0) {
             return null;
         }
-        return sel[0].getData() instanceof RowTag rt ? rt : null;
+        return rowTagOf(sel[0]);
     }
 
-    /** Re-select a row matching the given tag, if it still exists. */
+    /** The RowTag of the given row, or null (group-less rows like the clean node have none). */
+    private RowTag rowTagOf(TreeItem item) {
+        if (item == null || item.isDisposed()) {
+            return null;
+        }
+        return item.getData() instanceof RowTag rt ? rt : null;
+    }
+
+    /**
+     * Re-select a row matching the given tag, if it still exists. Uses {@code select},
+     * not {@code setSelection} — the latter scrolls the row into view, which would
+     * snap the viewport back to the selection on every poll refresh.
+     */
     private void restoreSelection(RowTag tag) {
         if (tag == null) {
             return;
         }
         TreeItem match = findRow(tag);
         if (match != null) {
-            statusTree.setSelection(match);
+            statusTree.select(match);
+        }
+    }
+
+    /** Re-pin the viewport to the row that was on top, if it still exists. */
+    private void restoreTopItem(RowTag tag) {
+        if (tag == null) {
+            return;
+        }
+        TreeItem match = findRow(tag);
+        if (match != null) {
+            statusTree.setTopItem(match);
         }
     }
 
