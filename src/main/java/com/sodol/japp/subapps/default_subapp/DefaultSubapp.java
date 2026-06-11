@@ -26,6 +26,7 @@ public class DefaultSubapp extends Subapp {
     protected CursorInfoFrame cursorInfoFrame;
     protected TypeSimFrame typeSimFrame;
     protected TokenCounterFrame tokenCounterFrame;
+    protected McpProcessesFrame mcpProcessesFrame;
 
     public DefaultSubapp(App app) {
         super(app);
@@ -38,6 +39,7 @@ public class DefaultSubapp extends Subapp {
         cursorInfoFrame = new CursorInfoFrame(this);
         typeSimFrame = new TypeSimFrame(this);
         tokenCounterFrame = new TokenCounterFrame(this);
+        mcpProcessesFrame = new McpProcessesFrame(this);
     }
 
     @Override
@@ -96,5 +98,9 @@ public class DefaultSubapp extends Subapp {
 
     public TokenCounterFrame getTokenCounterFrame() {
         return tokenCounterFrame;
+    }
+
+    public McpProcessesFrame getMcpProcessesFrame() {
+        return mcpProcessesFrame;
     }
 }

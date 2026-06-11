@@ -11,6 +11,8 @@ import com.sodol.infra.SandboxRegistryRealPaths;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.BufferedReader;
+import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,11 +22,16 @@ import java.util.function.Consumer;
 
 /**
  * Run a Java source file directly without compilation.
+ * Default: background launch with stdout/stderr captured into {@link McpProcessRegistry}.
+ * Option console=true: opens a console window instead (output not captured).
  */
 public class RunJavaSourceTool extends McpTool implements EnvTool {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
     private static final ObjectMapper JSON = new ObjectMapper();
+
+    /** Max chars of captured output returned in a blocking tool result. */
+    private static final int BLOCKING_OUTPUT_CAP = 64 * 1024;
 
     @Override
     public String getToolName() { return "runJavaUtilityClassWithoutCompilation"; }
@@ -44,6 +51,10 @@ public class RunJavaSourceTool extends McpTool implements EnvTool {
         blockingProp.put("type", "boolean");
         blockingProp.put("description", "Wait for completion and return output (default: false)");
 
+        ObjectNode consoleProp = props.putObject("console");
+        consoleProp.put("type", "boolean");
+        consoleProp.put("description", "Open a console window for output instead of background capture (default: false)");
+
         ObjectNode inputSchema = JSON.createObjectNode();
         inputSchema.put("type", "object");
         inputSchema.set("properties", props);
@@ -54,6 +65,9 @@ public class RunJavaSourceTool extends McpTool implements EnvTool {
             "Designed for utility classes only — CLI tools, test scripts, one-off utilities. " +
             "Default location: src/main/java/com/sodol/dscw/cli_util_apps/. " +
             "External libraries from lib/ are available on the classpath. " +
+            "By default the process runs in the background and stdout/stderr is captured; " +
+            "blocking=true waits for completion and returns the captured output and exit code. " +
+            "console=true opens a console window instead (output is not captured). " +
             "IMPORTANT: After starting, ALWAYS check logs for successful startup. " +
             "Logs location: logs/<full.class.Name>/<ClassName>_running_<PID>.log. " +
             "To terminate: use kill_process with the returned PID.",
@@ -79,11 +93,16 @@ public class RunJavaSourceTool extends McpTool implements EnvTool {
     @JsonPropertyDescription("Wait for completion and return output (default: false)")
     private Boolean blocking;
 
+    @JsonProperty
+    @JsonPropertyDescription("Open a console window for output instead of background capture (default: false)")
+    private Boolean console;
+
     @Override
     public ToolResult run() {
         boolean isBlocking = blocking != null && blocking;
+        boolean useConsole = console != null && console;
 
-        log.trace("runJavaSource: source_file={}, args={}, blocking={}", source_file, args, isBlocking);
+        log.trace("runJavaSource: source_file={}, args={}, blocking={}, console={}", source_file, args, isBlocking, useConsole);
 
         try {
             Path workingDir = registry.getCurrentDirectory();
@@ -111,42 +130,30 @@ public class RunJavaSourceTool extends McpTool implements EnvTool {
                 }
             }
 
-            // Build command to open in console window
-            List<String> command = new ArrayList<>();
-            command.add("cmd");
-            command.add("/c");
             String title = sourcePath.getFileName().toString().replace(".java", "");
-            StringBuilder startCmd = new StringBuilder("start \"" + title + "\" ");
-            for (String part : javaCmd) {
-                if (part.contains(" ")) {
-                    startCmd.append("\"").append(part).append("\" ");
-                } else {
-                    startCmd.append(part).append(" ");
-                }
-            }
-            command.add(startCmd.toString().trim());
 
-            log.debug("runJavaSource command: {}", command);
+            McpProcessEntry entry = useConsole
+                    ? startInConsole(javaCmd, title)
+                    : startInBackground(javaCmd, title);
+            McpProcessRegistry.add(entry);
+            entry.getProcess().onExit().thenAccept(p -> entry.markExited(p.exitValue()));
 
             if (isBlocking) {
-                ProcessBuilder pb = new ProcessBuilder(command);
-                Process process = pb.start();
-                int exitCode = process.waitFor();
+                int exitCode = entry.getProcess().waitFor();
 
                 ObjectNode result = JSON.createObjectNode();
                 result.put("exitCode", exitCode);
-                result.put("output", "(output was displayed in console window)");
+                result.put("output", useConsole
+                        ? "(output was displayed in console window)"
+                        : entry.getOutputTail(BLOCKING_OUTPUT_CAP));
                 notifyExecuted();
                 return ToolResult.success(JSON.writeValueAsString(result));
             } else {
-                ProcessBuilder pb = new ProcessBuilder(command);
-                Process process = pb.start();
-                long pid = process.pid();
-
-                log.info("Started Java utility with PID: {}", pid);
-
                 ObjectNode result = JSON.createObjectNode();
-                result.put("pid", pid);
+                result.put("pid", entry.getPid());
+                if (useConsole) {
+                    result.put("note", "output in console window");
+                }
                 notifyExecuted();
                 return ToolResult.success(JSON.writeValueAsString(result));
             }
@@ -155,5 +162,57 @@ public class RunJavaSourceTool extends McpTool implements EnvTool {
             log.error("runJavaSource error: {}", e.getMessage(), e);
             return ToolResult.error("runJavaSource error: " + e.getMessage());
         }
+    }
+
+    private McpProcessEntry startInBackground(List<String> javaCmd, String title) throws IOException {
+        ProcessBuilder pb = new ProcessBuilder(javaCmd);
+        pb.redirectErrorStream(true);
+        Process process = pb.start();
+
+        log.info("Started Java utility in background: pid={}, name={}", process.pid(), title);
+
+        McpProcessEntry entry = new McpProcessEntry(process, getToolName(), title, source_file, args, false);
+
+        Thread reader = new Thread(() -> drainOutput(process, entry), "mcp-proc-output-" + process.pid());
+        reader.setDaemon(true);
+        reader.start();
+
+        return entry;
+    }
+
+    private void drainOutput(Process process, McpProcessEntry entry) {
+        try (BufferedReader r = process.inputReader()) {
+            char[] buf = new char[8192];
+            int n;
+            while ((n = r.read(buf)) != -1) {
+                entry.appendOutput(buf, n);
+            }
+        } catch (IOException e) {
+            log.debug("Output drain ended for pid {}: {}", entry.getPid(), e.getMessage());
+        }
+    }
+
+    private McpProcessEntry startInConsole(List<String> javaCmd, String title) throws IOException {
+        List<String> command = new ArrayList<>();
+        command.add("cmd");
+        command.add("/c");
+        // /WAIT keeps cmd alive while java runs: exit code propagates and the java child stays reachable for tree kill
+        StringBuilder startCmd = new StringBuilder("start \"" + title + "\" /WAIT ");
+        for (String part : javaCmd) {
+            if (part.contains(" ")) {
+                startCmd.append("\"").append(part).append("\" ");
+            } else {
+                startCmd.append(part).append(" ");
+            }
+        }
+        command.add(startCmd.toString().trim());
+
+        log.debug("runJavaSource console command: {}", command);
+
+        Process process = new ProcessBuilder(command).start();
+
+        log.info("Started Java utility in console: cmd pid={}, name={}", process.pid(), title);
+
+        return new McpProcessEntry(process, getToolName(), title, source_file, args, true);
     }
 }
