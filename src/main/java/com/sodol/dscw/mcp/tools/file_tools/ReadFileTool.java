@@ -92,7 +92,7 @@ public class ReadFileTool extends McpTool implements FileReadTool {
                 + "was clipped by Claude Code's MCP output cap (MAX_MCP_OUTPUT_TOKENS in "
                 + "~/.claude/settings.json env, default 25000) and that raising it and "
                 + "restarting is needed to receive the full read.",
-            inputSchema);
+            inputSchema, 500_000);
     }
 
     private final SandboxRegistry registry;

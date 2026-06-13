@@ -95,11 +95,7 @@ public class McpEndpointHandler {
      */
     public Map<String, Object> processToolsList(McpContext ctx) {
         List<Map<String, Object>> tools = ctx.listTools().stream()
-            .map(s -> Map.<String, Object>of(
-                "name", s.name(),
-                "description", s.description(),
-                "inputSchema", s.inputSchema()
-            ))
+            .map(s -> s.toMap())
             .toList();
         return Map.of("tools", tools);
     }

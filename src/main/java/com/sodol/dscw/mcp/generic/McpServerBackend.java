@@ -176,11 +176,7 @@ public class McpServerBackend extends McpServerStandalone<McpBackendSettingsCfg>
                 if (ctx.listTools().isEmpty()) continue;  // Skip empty contexts
 
                 List<Map<String, Object>> toolSchemas = ctx.listTools().stream()
-                    .map(s -> Map.<String, Object>of(
-                        "name", s.name(),
-                        "description", s.description(),
-                        "inputSchema", s.inputSchema()
-                    ))
+                    .map(s -> s.toMap())
                     .toList();
 
                 contextsList.add(Map.of(

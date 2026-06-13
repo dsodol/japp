@@ -31,11 +31,7 @@ public class ToolEntry {
     }
 
     public Map<String, Object> toMap() {
-        return Map.of(
-            "name", schema.name(),
-            "description", schema.description(),
-            "inputSchema", schema.inputSchema()
-        );
+        return schema.toMap();
     }
 
     /**
