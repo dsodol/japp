@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * Read file contents as exact bytes, with optional line offset/limit.
+ * Read file contents as exact bytes, with optional line offset/max_lines.
  *
  * By default the output is the raw file content (CRLF and trailing newline preserved),
  * so it can be used verbatim as the old_string for the {@code edit} tool. Set
@@ -60,9 +60,9 @@ public class ReadFileTool extends McpTool implements FileReadTool {
         offsetProp.put("type", "integer");
         offsetProp.put("description", "Line offset (0-based)");
 
-        ObjectNode limitProp = props.putObject("limit");
-        limitProp.put("type", "integer");
-        limitProp.put("description", "Max lines to read");
+        ObjectNode maxLinesProp = props.putObject("max_lines");
+        maxLinesProp.put("type", "integer");
+        maxLinesProp.put("description", "Max number of LINES to read (not bytes - use max_bytes for a byte cap).");
 
         ObjectNode maxBytesProp = props.putObject("max_bytes");
         maxBytesProp.put("type", "integer");
@@ -83,10 +83,15 @@ public class ReadFileTool extends McpTool implements FileReadTool {
         inputSchema.putArray("required").add("path");
 
         return new ToolSchema("read_file",
-            "Read file contents as exact bytes (CRLF preserved). Optional offset and "
-                + "limit (by line) for large files. Optional max_bytes caps how much is "
-                + "returned, counted from the offset (default 1048576). Optional "
-                + "line_numbers for navigation.",
+            "Read file contents as exact bytes (CRLF preserved). offset and max_lines page "
+                + "by LINE (max_lines counts lines, not bytes). max_bytes caps the returned "
+                + "bytes (default 1048576). line_numbers for navigation. "
+                + "NOTE TO ASSISTANT: if the harness reports this result was too large and "
+                + "truncated it (e.g. 'Output too large ... saved to tool-results ... preview "
+                + "only'), STOP - do not act on the partial content. Tell the user the output "
+                + "was clipped by Claude Code's MCP output cap (MAX_MCP_OUTPUT_TOKENS in "
+                + "~/.claude/settings.json env, default 25000) and that raising it and "
+                + "restarting is needed to receive the full read.",
             inputSchema);
     }
 
@@ -105,9 +110,9 @@ public class ReadFileTool extends McpTool implements FileReadTool {
     @JsonPropertyDescription("Line offset (0-based)")
     private Integer offset;
 
-    @JsonProperty
-    @JsonPropertyDescription("Max lines to read")
-    private Integer limit;
+    @JsonProperty("max_lines")
+    @JsonPropertyDescription("Max number of lines to read (not bytes)")
+    private Integer max_lines;
 
     @JsonProperty("max_bytes")
     @JsonPropertyDescription("Max bytes to return, counted from the line offset (default 1048576)")
@@ -120,7 +125,7 @@ public class ReadFileTool extends McpTool implements FileReadTool {
     @Override
     public ToolResult run() {
         boolean numbered = line_numbers != null && line_numbers;
-        log.trace("read_file: path={}, offset={}, limit={}, max_bytes={}, line_numbers={}", path, offset, limit, max_bytes, numbered);
+        log.trace("read_file: path={}, offset={}, max_lines={}, max_bytes={}, line_numbers={}", path, offset, max_lines, max_bytes, numbered);
 
         if (registry == null) {
             return ToolResult.error("No sandbox registry configured.");
@@ -138,7 +143,7 @@ public class ReadFileTool extends McpTool implements FileReadTool {
 
             int cap = (max_bytes != null && max_bytes > 0) ? max_bytes : DEFAULT_MAX_BYTES;
             int off = (offset != null && offset > 0) ? offset : 0;
-            long lim = limit != null ? Math.max(limit, 0) : Long.MAX_VALUE;
+            long lim = max_lines != null ? Math.max(max_lines, 0) : Long.MAX_VALUE;
 
             Window window = readWindow(realPath, off, lim, cap);
             String content = new String(window.bytes(), StandardCharsets.UTF_8);
