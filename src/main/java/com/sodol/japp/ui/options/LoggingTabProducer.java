@@ -10,10 +10,13 @@ import com.sodol.japp.ui.dstree.DSTreeModel;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Combo;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Text;
+import org.eclipse.swt.widgets.Tree;
+import org.eclipse.swt.widgets.TreeItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,6 +44,7 @@ public class LoggingTabProducer implements OptionsDlgTabProducer {
     private Combo defaultLevelCombo;
     private DSTree<LoggingTreeNode> tree;
     private Text filterText;
+    private Text searchText;
     private LoggingTreeNode rootNode;
 
     // Optional initial filter (set before opening dialog, cleared after use)
@@ -117,6 +121,22 @@ public class LoggingTabProducer implements OptionsDlgTabProducer {
             tree.setFilter(filterText.getText());
             updateEffectiveLevels();
         });
+
+        // Search row: jump the selection to the next matching node (unlike Filter, which hides).
+        Composite searchRow = new Composite(parent, SWT.NONE);
+        searchRow.setLayout(new GridLayout(3, false));
+        searchRow.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+
+        Label searchLabel = new Label(searchRow, SWT.NONE);
+        searchLabel.setText("Find class:");
+
+        searchText = new Text(searchRow, SWT.BORDER | SWT.SEARCH | SWT.ICON_SEARCH | SWT.ICON_CANCEL);
+        searchText.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        searchText.addListener(SWT.DefaultSelection, e -> findNext()); // Enter
+
+        Button findNextButton = new Button(searchRow, SWT.PUSH);
+        findNextButton.setText("Find Next");
+        findNextButton.addListener(SWT.Selection, e -> findNext());
 
         // Build tree data
         buildTreeData();
@@ -225,13 +245,48 @@ public class LoggingTabProducer implements OptionsDlgTabProducer {
     private void onLevelChanged(LoggingTreeNode node, Enum<?> columnId) {
         if (columnId == Col.LEVEL) {
             DS_LoggingLevel newLevel = DS_LoggingLevel.valueOf(node.level);
-            if (newLevel == DS_LoggingLevel.DEFAULT) {
-                pendingChanges.remove(node.fullPath);
-            } else {
-                pendingChanges.put(node.fullPath, newLevel);
-            }
+            // Always record the choice, including DEFAULT. apply() relies on a pending
+            // DEFAULT to remove an existing override from loggingClassLevels; and keeping
+            // the key present stops getValue()'s lazy re-init from snapping the combo back.
+            pendingChanges.put(node.fullPath, newLevel);
             updateEffectiveLevels();
         }
+    }
+
+    /**
+     * Select and reveal the next tree node whose full path contains the search term
+     * (case-insensitive). Scans in visual order from after the current selection and wraps
+     * around; beeps when nothing matches. Repeated calls advance through successive matches
+     * because the selection is the anchor.
+     */
+    private void findNext() {
+        String term = searchText.getText().trim().toLowerCase();
+        if (term.isEmpty()) return;
+
+        Tree swt = tree.getTree();
+        List<TreeItem> items = new ArrayList<>();
+        tree.visitAllItems((item, node) -> items.add(item));
+        if (items.isEmpty()) return;
+
+        int start = 0;
+        TreeItem[] selection = swt.getSelection();
+        if (selection.length > 0) {
+            int idx = items.indexOf(selection[0]);
+            if (idx >= 0) start = idx + 1;
+        }
+
+        int count = items.size();
+        for (int offset = 0; offset < count; offset++) {
+            TreeItem item = items.get((start + offset) % count);
+            LoggingTreeNode node = (LoggingTreeNode) item.getData();
+            if (node != null && node.fullPath.toLowerCase().contains(term)) {
+                swt.setSelection(item);
+                swt.showItem(item);
+                return;
+            }
+        }
+
+        swt.getDisplay().beep();
     }
 
     /**
