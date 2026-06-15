@@ -8,6 +8,8 @@ import java.io.Closeable;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandles;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Windows ConPTY wrapper using FFM API.
@@ -56,7 +58,18 @@ public class ConPty implements Closeable {
      * @param workingDir Working directory for the process (null = inherit from parent)
      */
     public void start(String command, short cols, short rows, java.nio.file.Path workingDir) throws ConPtyException {
-        log.info("Starting ConPTY: command={}, cols={}, rows={}, workingDir={}", command, cols, rows, workingDir);
+        start(command, cols, rows, workingDir, null);
+    }
+
+    /**
+     * Start the pseudo console with an optional environment override.
+     * @param envOverride extra variables merged over the inherited environment, or
+     *                    null to inherit the parent environment unchanged.
+     */
+    public void start(String command, short cols, short rows, java.nio.file.Path workingDir,
+                      Map<String, String> envOverride) throws ConPtyException {
+        log.info("Starting ConPTY: command={}, cols={}, rows={}, workingDir={}, envOverride={}",
+                command, cols, rows, workingDir, envOverride == null ? null : envOverride.keySet());
 
         // Allocate handles for pipes
         MemorySegment inputReadSide = arena.allocate(ValueLayout.ADDRESS);
@@ -154,6 +167,15 @@ public class ConPty implements Closeable {
         // Create the process
         // ONLY use EXTENDED_STARTUPINFO_PRESENT - do NOT use CREATE_NO_WINDOW
         int creationFlags = Kernel32.EXTENDED_STARTUPINFO_PRESENT;
+
+        // Custom environment (null lpEnvironment = inherit parent). A non-NULL block
+        // REPLACES the child env, so buildEnvBlock merges the parent env with the override.
+        MemorySegment envBlock = MemorySegment.NULL;
+        if (envOverride != null && !envOverride.isEmpty()) {
+            envBlock = buildEnvBlock(envOverride);
+            creationFlags |= Kernel32.CREATE_UNICODE_ENVIRONMENT;
+        }
+
         if (!Kernel32.CreateProcessW(
                 MemorySegment.NULL,  // lpApplicationName
                 cmdLine,             // lpCommandLine
@@ -161,7 +183,7 @@ public class ConPty implements Closeable {
                 MemorySegment.NULL,  // lpThreadAttributes
                 0,                   // bInheritHandles = FALSE
                 creationFlags,       // dwCreationFlags
-                MemorySegment.NULL,  // lpEnvironment
+                envBlock,            // lpEnvironment
                 workingDirStr,       // lpCurrentDirectory
                 startupInfoEx,       // lpStartupInfo
                 processInfo          // lpProcessInformation
@@ -387,6 +409,29 @@ public class ConPty implements Closeable {
         MemorySegment seg = arena.allocate(utf16.length + 2); // +2 for null terminator
         MemorySegment.copy(utf16, 0, seg, ValueLayout.JAVA_BYTE, 0, utf16.length);
         seg.set(ValueLayout.JAVA_SHORT, utf16.length, (short) 0); // null terminator
+        return seg;
+    }
+
+    /**
+     * Build a UTF-16LE, double-null-terminated environment block for CreateProcessW:
+     * the full parent environment merged with {@code override} (override wins). The
+     * block is "name=value\0name=value\0...\0" with a final extra NUL. Keys are kept
+     * case-insensitively sorted (Windows convention).
+     */
+    private MemorySegment buildEnvBlock(Map<String, String> override) {
+        Map<String, String> merged = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        merged.putAll(System.getenv());
+        merged.putAll(override);
+
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, String> e : merged.entrySet()) {
+            sb.append(e.getKey()).append('=').append(e.getValue()).append('\0');
+        }
+        sb.append('\0'); // terminating NUL for the whole block
+
+        byte[] utf16 = sb.toString().getBytes(StandardCharsets.UTF_16LE);
+        MemorySegment seg = arena.allocate(utf16.length);
+        MemorySegment.copy(utf16, 0, seg, ValueLayout.JAVA_BYTE, 0, utf16.length);
         return seg;
     }
 

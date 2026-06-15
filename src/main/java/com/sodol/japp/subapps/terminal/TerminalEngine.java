@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 /**
  * Headless terminal engine: a real terminal with NO UI dependency.
@@ -63,7 +64,11 @@ public class TerminalEngine {
     }
 
     public void start(String shell, java.nio.file.Path workingDir) {
-        start(shell, buffer.getCols(), buffer.getRows(), workingDir);
+        start(shell, workingDir, null);
+    }
+
+    public void start(String shell, java.nio.file.Path workingDir, Map<String, String> envOverride) {
+        start(shell, buffer.getCols(), buffer.getRows(), workingDir, envOverride);
     }
 
     public synchronized void start(String shell, int cols, int rows) {
@@ -71,6 +76,11 @@ public class TerminalEngine {
     }
 
     public synchronized void start(String shell, int cols, int rows, java.nio.file.Path workingDir) {
+        start(shell, cols, rows, workingDir, null);
+    }
+
+    public synchronized void start(String shell, int cols, int rows, java.nio.file.Path workingDir,
+                                   Map<String, String> envOverride) {
         if (running || conPty != null) {
             log.debug("start(): already running, stopping first");
             stop();
@@ -83,7 +93,7 @@ public class TerminalEngine {
 
         try {
             conPty = new ConPty();
-            conPty.start(shell, (short) cols, (short) rows, workingDir);
+            conPty.start(shell, (short) cols, (short) rows, workingDir, envOverride);
             running = true;
 
             readerThread = new Thread(this::readLoop, "TerminalEngine-Reader");

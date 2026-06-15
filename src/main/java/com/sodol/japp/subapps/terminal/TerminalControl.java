@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -43,6 +44,7 @@ public class TerminalControl extends Composite {
     private final App app;
     private final String command;
     private final Path workingDir;
+    private final Map<String, String> envOverride;
     private final TerminalEngine engine;
     private final TerminalCanvas canvas;
 
@@ -65,10 +67,21 @@ public class TerminalControl extends Composite {
      * @param workingDir working directory for the command (null = inherit from parent)
      */
     public TerminalControl(Composite parent, App app, String command, Path workingDir) {
+        this(parent, app, command, workingDir, null);
+    }
+
+    /**
+     * @param envOverride extra environment variables for the spawned command,
+     *                    merged over the inherited environment, or null to inherit
+     *                    the parent environment unchanged.
+     */
+    public TerminalControl(Composite parent, App app, String command, Path workingDir,
+                           Map<String, String> envOverride) {
         super(parent, SWT.NONE);
         this.app = app;
         this.command = command;
         this.workingDir = workingDir;
+        this.envOverride = envOverride;
 
         setLayout(new FillLayout());
 
@@ -92,7 +105,7 @@ public class TerminalControl extends Composite {
      */
     public void start() {
         log.info("TerminalControl starting command: {} (workingDir={})", command, workingDir);
-        engine.start(command, workingDir);
+        engine.start(command, workingDir, envOverride);
     }
 
     /** Give the terminal canvas keyboard focus. */
