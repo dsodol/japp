@@ -297,7 +297,7 @@ public class AnsiParser {
                     buffer.setAlternateScreen(set);
                     break;
                 case 2004:  // Bracketed paste mode
-                    // Ignore
+                    buffer.setBracketedPaste(set);
                     break;
                 default:
                     // log.trace("Unhandled private mode: {} set={}", mode, set);

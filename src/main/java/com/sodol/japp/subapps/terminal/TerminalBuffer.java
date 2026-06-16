@@ -59,6 +59,10 @@ public class TerminalBuffer {
     private boolean cursorBlink = true;
     private boolean applicationCursorKeys = false;
     private boolean alternateScreen = false;
+    // Bracketed paste mode (DECSET 2004). When the child app enables it, bulk
+    // input must be wrapped in ESC[200~ ... ESC[201~ so the app ingests it as one
+    // atomic paste instead of a fast keystroke burst (which loses characters).
+    private boolean bracketedPaste = false;
 
     // Saved primary screen while the alternate screen is active. A full-screen
     // TUI (e.g. Claude Code, vim) switches to the alternate screen to draw; on
@@ -736,6 +740,14 @@ public class TerminalBuffer {
 
     public boolean isApplicationCursorKeys() {
         return applicationCursorKeys;
+    }
+
+    public void setBracketedPaste(boolean on) {
+        bracketedPaste = on;
+    }
+
+    public boolean isBracketedPaste() {
+        return bracketedPaste;
     }
 
     public void setAlternateScreen(boolean alt) {

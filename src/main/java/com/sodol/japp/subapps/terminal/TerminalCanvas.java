@@ -575,7 +575,14 @@ public class TerminalCanvas extends DS_Canvas {
             String text = (String) clipboard.getContents(TextTransfer.getInstance());
             if (text != null && !text.isEmpty()) {
                 stickToBottom = true;
-                engine.write(text);
+                // Bracketed paste (mode 2004) when the app supports it: the block is
+                // ingested atomically so a large paste can't outrun the app's input
+                // handling. ESC is octal \033 to dodge the unicode-escape write hazard.
+                if (engine.getBuffer().isBracketedPaste()) {
+                    engine.write("\033[200~" + text + "\033[201~");
+                } else {
+                    engine.write(text);
+                }
                 log.debug("Pasted {} chars from clipboard", text.length());
             }
         } finally {
