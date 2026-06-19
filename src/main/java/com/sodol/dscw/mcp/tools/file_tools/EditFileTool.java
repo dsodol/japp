@@ -22,9 +22,10 @@ import java.util.function.Consumer;
 /**
  * Exact-string replacement in an existing file.
  *
- * Reads and writes the file as raw bytes (no line-ending normalization), so CRLF
- * files are preserved exactly. old_string must match exactly once unless replace_all
- * is set. The match is against the real file bytes, which are what read_file returns.
+ * Matching is line-ending insensitive: file content and old_string/new_string are
+ * normalized to LF before matching, so an LF-only old_string matches a CRLF file. The
+ * file's original line-ending convention is detected and re-applied on write, so a CRLF
+ * file stays CRLF. old_string must match exactly once unless replace_all is set.
  */
 public class EditFileTool extends McpTool implements FileWriteTool {
 
@@ -127,10 +128,18 @@ public class EditFileTool extends McpTool implements FileWriteTool {
                 return ToolResult.error("Path is a directory: " + path);
             }
 
-            String content = Files.readString(realPath);
-            log.trace("edit: read {} bytes from {}", content.length(), path);
+            String rawContent = Files.readString(realPath);
+            log.trace("edit: read {} bytes from {}", rawContent.length(), path);
 
-            int count = countOccurrences(content, old_string);
+            // Line-ending insensitive matching. Callers can only author LF breaks, so
+            // normalize CRLF -> LF before matching; remember the file's convention and
+            // re-apply it on write so a CRLF file stays CRLF.
+            boolean crlf = rawContent.contains("\r\n");
+            String content = rawContent.replace("\r\n", "\n");
+            String oldNorm = old_string.replace("\r\n", "\n");
+            String newNorm = new_string.replace("\r\n", "\n");
+
+            int count = countOccurrences(content, oldNorm);
             if (count == 0) {
                 return ToolResult.error("old_string not found in " + path);
             }
@@ -142,12 +151,16 @@ public class EditFileTool extends McpTool implements FileWriteTool {
             String result;
             int replaced;
             if (all) {
-                result = content.replace(old_string, new_string);
+                result = content.replace(oldNorm, newNorm);
                 replaced = count;
             } else {
-                int idx = content.indexOf(old_string);
-                result = content.substring(0, idx) + new_string + content.substring(idx + old_string.length());
+                int idx = content.indexOf(oldNorm);
+                result = content.substring(0, idx) + newNorm + content.substring(idx + oldNorm.length());
                 replaced = 1;
+            }
+
+            if (crlf) {
+                result = result.replace("\n", "\r\n");
             }
 
             Files.writeString(realPath, result);
