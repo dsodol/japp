@@ -45,6 +45,11 @@ public final class TerminalInput {
      */
     public static String encode(Key key, char character, int baseChar,
                                 boolean ctrl, boolean shift, boolean alt, TerminalBuffer state) {
+        // 0) win32-input-mode: the program (e.g. cmd.exe) asked for full Win32 key records
+        //    encoded as VT. When active it takes priority over the other schemes.
+        if (state != null && state.isWin32InputMode()) {
+            return encodeWin32(key, character, baseChar, ctrl, shift, alt);
+        }
         // 1) Kitty keyboard protocol (disambiguate): modified / ambiguous keys become
         //    CSI codepoint ; modifiers u. Plain unmodified keys stay legacy (fall through).
         if (state != null && state.isKittyKeyboard()) {
@@ -73,6 +78,56 @@ public final class TerminalInput {
         if (alt)    cb += 8;
         if (ctrl)   cb += 16;
         return CSI + "<" + cb + ";" + col + ";" + row + (press ? 'M' : 'm');
+    }
+
+    // --- win32-input-mode (CSI ?9001h) ---
+    // Encodes one key-down as ESC [ Vk ; Sc ; Uc ; Kd ; Cs ; Rc _ (Microsoft's format).
+    // Scan code is 0 (best-effort: apps key off Vk + Unicode + control-key-state); Kd=1
+    // (key down), Rc=1 (repeat). Control-key-state uses the standard Win32 bits.
+    private static final int CKS_RIGHT_ALT  = 0x0001;
+    private static final int CKS_LEFT_ALT   = 0x0002;
+    private static final int CKS_LEFT_CTRL  = 0x0008;
+    private static final int CKS_SHIFT      = 0x0010;
+
+    public static String encodeWin32(Key key, char character, int baseChar,
+                                     boolean ctrl, boolean shift, boolean alt) {
+        int vk = win32Vk(key, baseChar);
+        int uc = character != 0 ? character : 0;
+        int cks = 0;
+        if (shift) cks |= CKS_SHIFT;
+        if (ctrl)  cks |= CKS_LEFT_CTRL;
+        if (alt)   cks |= CKS_LEFT_ALT;
+        return CSI + vk + ";0;" + uc + ";1;" + cks + ";1_";
+    }
+
+    /** Best-effort Win32 virtual-key code for a neutral key / base code point. */
+    private static int win32Vk(Key key, int baseChar) {
+        if (key != null) {
+            switch (key) {
+                case ENTER: return 0x0D;
+                case BACKSPACE: return 0x08;
+                case TAB: return 0x09;
+                case ESC: return 0x1B;
+                case UP: return 0x26;
+                case DOWN: return 0x28;
+                case RIGHT: return 0x27;
+                case LEFT: return 0x25;
+                case HOME: return 0x24;
+                case END: return 0x23;
+                case PAGE_UP: return 0x21;
+                case PAGE_DOWN: return 0x22;
+                case INSERT: return 0x2D;
+                case DELETE: return 0x2E;
+                case F1: return 0x70; case F2: return 0x71; case F3: return 0x72; case F4: return 0x73;
+                case F5: return 0x74; case F6: return 0x75; case F7: return 0x76; case F8: return 0x77;
+                case F9: return 0x78; case F10: return 0x79; case F11: return 0x7A; case F12: return 0x7B;
+            }
+        }
+        if (baseChar >= 'a' && baseChar <= 'z') return baseChar - 'a' + 0x41;
+        if (baseChar >= 'A' && baseChar <= 'Z') return baseChar - 'A' + 0x41;
+        if (baseChar >= '0' && baseChar <= '9') return baseChar;  // 0x30-0x39
+        if (baseChar == ' ') return 0x20;
+        return baseChar > 0 ? Character.toUpperCase(baseChar) : 0;
     }
 
     /** Modifier parameter for CSI sequences: 1 + (shift?1) + (alt?2) + (ctrl?4). */

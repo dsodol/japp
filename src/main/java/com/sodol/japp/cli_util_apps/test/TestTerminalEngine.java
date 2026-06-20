@@ -338,6 +338,14 @@ public class TestTerminalEngine {
         replies.setLength(0);
         parser.process(esc + "[?u");
         check("kitty handshake: CSI ?u -> CSI ?1u reply", replies.toString().equals(esc + "[?1u"));
+
+        // win32-input-mode emission (Phase 2F): ESC [ Vk ; Sc ; Uc ; Kd ; Cs ; Rc _
+        TerminalBuffer wb = new TerminalBuffer(80, 25);
+        wb.setWin32InputMode(true);
+        check("win32: 'a' -> ESC[65;0;97;1;0;1_", (esc + "[65;0;97;1;0;1_").equals(
+                TerminalInput.encode(null, 'a', 'a', false, false, false, wb)));
+        check("win32: Ctrl+Enter -> ESC[13;0;0;1;8;1_", (esc + "[13;0;0;1;8;1_").equals(
+                TerminalInput.encode(ENTER, (char) 0, 0, true, false, false, wb)));
     }
 
     /**
