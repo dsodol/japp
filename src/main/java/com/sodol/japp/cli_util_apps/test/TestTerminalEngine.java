@@ -139,6 +139,14 @@ public class TestTerminalEngine {
             // ----------------------------------------------------------------
             checkInputEncoding();
 
+            // T10: true 24-bit colour (Phase 3) — RGB stored/returned exactly.
+            checkTruecolor();
+
+            // T11/T12: Phase 4 — VT correctness fixes + mouse reporting (deterministic).
+            checkVtFixes();
+            checkMouse();
+            checkOsc52();
+
         } finally {
             if (engine.isRunning()) {
                 engine.stop();
@@ -330,6 +338,102 @@ public class TestTerminalEngine {
         replies.setLength(0);
         parser.process(esc + "[?u");
         check("kitty handshake: CSI ?u -> CSI ?1u reply", replies.toString().equals(esc + "[?1u"));
+    }
+
+    /**
+     * True 24-bit colour (Phase 3 D): SGR 38/48;2;r;g;b must store and return the exact
+     * RGB, not a 216-cube approximation. Deterministic, no PTY.
+     */
+    private static void checkTruecolor() {
+        String esc = String.valueOf((char) 0x1b);
+        TerminalBuffer buffer = new TerminalBuffer(10, 2);
+        AnsiParser parser = new AnsiParser(buffer);
+        parser.process(esc + "[38;2;10;20;30m" + esc + "[48;2;1;2;3mX");
+        TerminalLine line = buffer.getLine(buffer.getTotalLines() - buffer.getRows());
+        int fgRgb = buffer.getColorRgb(line.getFgColors()[0]);
+        int bgRgb = buffer.getColorRgb(line.getBgColors()[0]);
+        int wantFg = (10 << 16) | (20 << 8) | 30;
+        int wantBg = (1 << 16) | (2 << 8) | 3;
+        check("truecolor: fg 38;2;10;20;30 -> exact 0x" + Integer.toHexString(wantFg)
+                + " (got 0x" + Integer.toHexString(fgRgb) + ")", fgRgb == wantFg);
+        check("truecolor: bg 48;2;1;2;3 -> exact 0x" + Integer.toHexString(wantBg)
+                + " (got 0x" + Integer.toHexString(bgRgb) + ")", bgRgb == wantBg);
+    }
+
+    /** Phase 4 VT correctness fixes: DCS swallow, REP, tab stops, DECALN, focus reporting. */
+    private static void checkVtFixes() {
+        String esc = String.valueOf((char) 0x1b);
+
+        // DCS (ESC P ... ST): payload must be swallowed, not printed.
+        TerminalBuffer b = new TerminalBuffer(20, 2);
+        AnsiParser p = new AnsiParser(b);
+        p.process("A" + esc + "Pq1;2;3" + esc + "\\" + "B");
+        TerminalLine l0 = b.getLine(b.getTotalLines() - b.getRows());
+        check("DCS: ESC P payload swallowed -> 'A''B' (got '" + l0.getChar(0) + l0.getChar(1) + "')",
+                l0.getChar(0) == 'A' && l0.getChar(1) == 'B');
+
+        // REP (CSI b): 'X' then CSI 3 b -> four X's.
+        TerminalBuffer b2 = new TerminalBuffer(20, 2);
+        AnsiParser p2 = new AnsiParser(b2);
+        p2.process("X" + esc + "[3b");
+        TerminalLine l2 = b2.getLine(b2.getTotalLines() - b2.getRows());
+        check("REP: 'X' + CSI 3 b -> 'XXXX'",
+                l2.getChar(0) == 'X' && l2.getChar(1) == 'X' && l2.getChar(2) == 'X' && l2.getChar(3) == 'X');
+
+        // Tab stops (TBC clear-all + HTS at col 5): tab from home lands on column 5.
+        TerminalBuffer b3 = new TerminalBuffer(20, 2);
+        AnsiParser p3 = new AnsiParser(b3);
+        p3.process(esc + "[3g" + esc + "[1;6H" + esc + "H" + esc + "[1;1H" + "\t");
+        check("tab stops: TBC + HTS at col 5, tab from home -> col 5 (got " + b3.getCursorCol() + ")",
+                b3.getCursorCol() == 5);
+
+        // DECALN (ESC # 8): fills the viewport with 'E'.
+        TerminalBuffer b4 = new TerminalBuffer(5, 2);
+        AnsiParser p4 = new AnsiParser(b4);
+        p4.process(esc + "#8");
+        TerminalLine l4 = b4.getLine(b4.getTotalLines() - b4.getRows());
+        check("DECALN: ESC # 8 fills with 'E'", l4.getChar(0) == 'E' && l4.getChar(4) == 'E');
+
+        // Focus reporting flag via DECSET 1004.
+        TerminalBuffer b5 = new TerminalBuffer(10, 2);
+        AnsiParser p5 = new AnsiParser(b5);
+        p5.process(esc + "[?1004h");
+        check("focus reporting: ESC[?1004h sets the flag", b5.isFocusReporting());
+    }
+
+    /** Phase 4 F: mouse mode negotiation (parser) + SGR (1006) event encoding (TerminalInput). */
+    private static void checkMouse() {
+        String esc = String.valueOf((char) 0x1b);
+        TerminalBuffer b = new TerminalBuffer(80, 25);
+        AnsiParser p = new AnsiParser(b);
+        check("mouse: off by default", !b.isMouseReporting());
+        p.process(esc + "[?1000h");
+        check("mouse: ESC[?1000h enables tracking (mode 1000)", b.isMouseReporting() && b.getMouseMode() == 1000);
+        p.process(esc + "[?1006h");
+        check("mouse: ESC[?1006h selects SGR encoding", b.isMouseSgr());
+        p.process(esc + "[?1000l");
+        check("mouse: ESC[?1000l disables tracking", !b.isMouseReporting());
+
+        check("mouse: SGR left press 5,3 -> CSI <0;5;3M", (esc + "[<0;5;3M").equals(
+                TerminalInput.encodeMouseSgr(0, 5, 3, true, false, false, false, false)));
+        check("mouse: SGR left release 5,3 -> CSI <0;5;3m", (esc + "[<0;5;3m").equals(
+                TerminalInput.encodeMouseSgr(0, 5, 3, false, false, false, false, false)));
+        check("mouse: SGR ctrl+left drag -> bits 0+32+16=48 (CSI <48;5;3M)", (esc + "[<48;5;3M").equals(
+                TerminalInput.encodeMouseSgr(0, 5, 3, true, true, true, false, false)));
+    }
+
+    /** Phase 4 H: OSC 52 clipboard write — base64 payload decoded and delivered. */
+    private static void checkOsc52() {
+        String esc = String.valueOf((char) 0x1b);
+        TerminalBuffer b = new TerminalBuffer(20, 2);
+        AnsiParser p = new AnsiParser(b);
+        StringBuilder got = new StringBuilder();
+        p.setOnClipboardSet(got::append);
+        String b64 = java.util.Base64.getEncoder().encodeToString(
+                "hello clip".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        p.process(esc + "]52;c;" + b64 + esc + "\\");
+        check("OSC 52: clipboard set decodes base64 -> 'hello clip' (got '" + got + "')",
+                got.toString().equals("hello clip"));
     }
 
     private static String bufferText(TerminalBuffer buffer) {

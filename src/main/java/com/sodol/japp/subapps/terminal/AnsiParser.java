@@ -33,6 +33,9 @@ public class AnsiParser {
     // Null until wired by the engine; deterministic parser tests can set their own.
     private Consumer<String> reply;
 
+    // OSC 52: the app asked to put text on the system clipboard (decoded from base64).
+    private Consumer<String> onClipboardSet;
+
     // G0 charset designation: true when DEC Special Graphics (line drawing) is
     // selected via ESC ( 0; printable ASCII is then mapped to box-drawing glyphs.
     private boolean g0LineDrawing = false;
@@ -44,7 +47,10 @@ public class AnsiParser {
         OSC,         // Operating System Command (ESC ])
         OSC_STRING,  // Reading OSC string content
         CHARSET_G0,  // ESC ( <sel> — designate G0 charset
-        CHARSET_G1   // ESC ) <sel> — designate G1 charset
+        CHARSET_G1,  // ESC ) <sel> — designate G1 charset
+        DCS,         // DCS/APC/PM string — swallow payload until ST/BEL
+        DCS_ESC,     // saw ESC inside a DCS/APC/PM string (maybe ST)
+        HASH         // ESC # <n> — DECALN / line-size intro
     }
 
     public AnsiParser(TerminalBuffer buffer) {
@@ -74,6 +80,11 @@ public class AnsiParser {
      */
     public void setReply(Consumer<String> reply) {
         this.reply = reply;
+    }
+
+    /** Set the callback for OSC 52 clipboard writes (called with the decoded UTF-8 text). */
+    public void setOnClipboardSet(Consumer<String> callback) {
+        this.onClipboardSet = callback;
     }
 
     /**
@@ -141,12 +152,27 @@ public class AnsiParser {
                     // Restore cursor
                     buffer.restoreCursor();
                     state = State.GROUND;
+                } else if (c == 'c') {
+                    // RIS — full terminal reset
+                    buffer.reset();
+                    state = State.GROUND;
+                } else if (c == 'H') {
+                    // HTS — set a horizontal tab stop at the cursor
+                    buffer.setTabStop();
+                    state = State.GROUND;
+                } else if (c == '#') {
+                    // ESC # <n> intro (8 = DECALN alignment test) — next byte selects
+                    state = State.HASH;
                 } else if (c == '=') {
                     // Application keypad mode - ignore
                     state = State.GROUND;
                 } else if (c == '>') {
                     // Normal keypad mode - ignore
                     state = State.GROUND;
+                } else if (c == 'P' || c == '_' || c == '^') {
+                    // DCS (ESC P) / APC (ESC _) / PM (ESC ^): swallow the string until
+                    // ST or BEL so its payload (sixel, DECRQSS, etc.) never prints as text.
+                    state = State.DCS;
                 } else {
                     // Unknown escape, emit as text
                     buffer.putChar('\u001b');
@@ -174,6 +200,28 @@ public class AnsiParser {
 
             case CHARSET_G1:
                 // We render from G0 only; just consume the selector so it can't leak as text.
+                state = State.GROUND;
+                break;
+
+            case DCS:
+                // Swallow DCS/APC/PM payload; BEL or ST (ESC \) terminates the string.
+                if (c == '\007') {
+                    state = State.GROUND;
+                } else if (c == ESC) {
+                    state = State.DCS_ESC;
+                }
+                break;
+
+            case DCS_ESC:
+                // ESC inside the string: '\' completes ST; anything else stays in the string.
+                state = (c == '\\') ? State.GROUND : State.DCS;
+                break;
+
+            case HASH:
+                // ESC # 8 = DECALN (fill screen with 'E'); other selectors are consumed.
+                if (c == '8') {
+                    buffer.decAlign();
+                }
                 state = State.GROUND;
                 break;
 
@@ -382,6 +430,12 @@ public class AnsiParser {
             case 'X':  // Erase Characters
                 buffer.eraseChars(args.length > 0 ? args[0] : 1);
                 break;
+            case 'b':  // REP — repeat the last graphic char
+                buffer.repeatLastChar(args.length > 0 ? args[0] : 1);
+                break;
+            case 'g':  // TBC — tab clear (0 = at cursor, 3 = all)
+                buffer.clearTabStop(args.length > 0 ? args[0] : 0);
+                break;
             default:
                 // log.trace("Unhandled CSI command: {} with params: {}", command, params);
                 break;
@@ -403,12 +457,16 @@ public class AnsiParser {
                 case 25:  // Show/hide cursor
                     buffer.setCursorVisible(set);
                     break;
-                case 1000:  // Mouse tracking
-                case 1002:  // Button event mouse tracking
-                case 1003:  // Any event mouse tracking
-                case 1004:  // Focus tracking
-                case 1006:  // SGR mouse mode
-                    // Ignore mouse/focus modes for now
+                case 1000:  // mouse: press/release tracking
+                case 1002:  // mouse: button-event (drag) tracking
+                case 1003:  // mouse: any-motion tracking
+                    buffer.setMouseMode(mode, set);
+                    break;
+                case 1004:  // focus reporting
+                    buffer.setFocusReporting(set);
+                    break;
+                case 1006:  // SGR mouse coordinate encoding
+                    buffer.setMouseSgr(set);
                     break;
                 case 9001:  // win32-input-mode — tracked now; emission is a later step
                     buffer.setWin32InputMode(set);
@@ -459,6 +517,21 @@ public class AnsiParser {
                     String path = parseFileUrl(value);
                     if (path != null) {
                         onWorkingDirectoryChanged.accept(path);
+                    }
+                }
+                break;
+
+            case 52:  // Set clipboard: OSC 52 ; Pc ; <base64> (Pd "?" would be a query)
+                if (onClipboardSet != null) {
+                    int sep = value.indexOf(';');
+                    String data = sep >= 0 ? value.substring(sep + 1) : value;
+                    if (!data.isEmpty() && !data.equals("?")) {
+                        try {
+                            byte[] decoded = java.util.Base64.getDecoder().decode(data);
+                            onClipboardSet.accept(new String(decoded, java.nio.charset.StandardCharsets.UTF_8));
+                        } catch (IllegalArgumentException ignore) {
+                            // malformed base64 — ignore
+                        }
                     }
                 }
                 break;

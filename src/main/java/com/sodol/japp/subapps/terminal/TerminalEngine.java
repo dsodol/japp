@@ -37,6 +37,7 @@ public class TerminalEngine {
 
     private volatile Runnable onUpdate;
     private volatile java.util.function.Consumer<String> onTitleChanged;
+    private volatile java.util.function.Consumer<String> onClipboardSet;
     private volatile String currentWorkingDirectory;
 
     public TerminalEngine() {
@@ -49,6 +50,7 @@ public class TerminalEngine {
         this.parser.setOnWorkingDirectoryChanged(this::handleWorkingDirectoryChanged);
         this.parser.setOnTitleChanged(this::handleTitleChanged);
         this.parser.setReply(this::sendReply);
+        this.parser.setOnClipboardSet(this::handleClipboardSet);
         log.debug("TerminalEngine created: {}x{}", cols, rows);
     }
 
@@ -218,6 +220,18 @@ public class TerminalEngine {
     /** Called (on the reader thread) when the shell sets its window title (OSC). */
     public void setOnTitleChanged(java.util.function.Consumer<String> onTitleChanged) {
         this.onTitleChanged = onTitleChanged;
+    }
+
+    /** Called (on the reader thread) when the app writes the clipboard via OSC 52. */
+    public void setOnClipboardSet(java.util.function.Consumer<String> onClipboardSet) {
+        this.onClipboardSet = onClipboardSet;
+    }
+
+    private void handleClipboardSet(String text) {
+        java.util.function.Consumer<String> cb = onClipboardSet;
+        if (cb != null) {
+            cb.accept(text);
+        }
     }
 
     /**

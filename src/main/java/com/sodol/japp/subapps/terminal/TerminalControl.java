@@ -93,6 +93,8 @@ public class TerminalControl extends Composite {
         engine.setOnUpdate(this::onEngineUpdate);
         // Reflect the shell's title (OSC) to an optional embedder callback.
         engine.setOnTitleChanged(this::handleTitleChanged);
+        // OSC 52: let the app put text on the system clipboard.
+        engine.setOnClipboardSet(this::handleClipboardSet);
         // Match the PTY/buffer size to the visible canvas area.
         canvas.addListener(SWT.Resize, e -> syncEngineSize());
 
@@ -172,6 +174,23 @@ public class TerminalControl extends Composite {
         display.asyncExec(() -> {
             if (!isDisposed()) {
                 cb.accept(title);
+            }
+        });
+    }
+
+    /** OSC 52: place the app-provided text on the system clipboard (on the UI thread). */
+    private void handleClipboardSet(String text) {
+        if (text == null || text.isEmpty()) return;
+        Display display = getDisplay();
+        if (display == null || display.isDisposed()) return;
+        display.asyncExec(() -> {
+            if (isDisposed()) return;
+            org.eclipse.swt.dnd.Clipboard clip = new org.eclipse.swt.dnd.Clipboard(getDisplay());
+            try {
+                clip.setContents(new Object[]{text},
+                        new org.eclipse.swt.dnd.Transfer[]{org.eclipse.swt.dnd.TextTransfer.getInstance()});
+            } finally {
+                clip.dispose();
             }
         });
     }

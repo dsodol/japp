@@ -31,8 +31,12 @@ public class TerminalCanvas extends DS_Canvas {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     // SGR attribute bits (match TerminalBuffer.setSgr)
+    private static final int ATTR_BOLD = 1;
+    private static final int ATTR_DIM = 2;
+    private static final int ATTR_ITALIC = 4;
     private static final int ATTR_UNDERLINE = 8;
     private static final int ATTR_REVERSE = 32;
+    private static final int ATTR_CONCEAL = 64;
     private static final int ATTR_STRIKE = 128;
 
     private final TerminalEngine engine;
@@ -79,6 +83,15 @@ public class TerminalCanvas extends DS_Canvas {
         addListener(SWT.MouseDown, this::onMouseDown);
         addListener(SWT.MouseMove, this::onMouseMove);
         addListener(SWT.MouseUp, this::onMouseUp);
+
+        // Focus reporting (DECSET 1004): tell the app when the terminal gains/loses focus.
+        // ESC is the octal \033 to dodge the unicode-escape write hazard.
+        addListener(SWT.FocusIn, e -> {
+            if (buffer.isFocusReporting() && engine.isRunning()) engine.write("\033[I");
+        });
+        addListener(SWT.FocusOut, e -> {
+            if (buffer.isFocusReporting() && engine.isRunning()) engine.write("\033[O");
+        });
 
         setMenu(buildContextMenu());
 
@@ -314,6 +327,14 @@ public class TerminalCanvas extends DS_Canvas {
         fillRect(x, y, cellW + 1, cellH + 1, colorRef);
     }
 
+    /** Per-channel midpoint of two 0xRRGGBB colours — used to render the SGR "dim" attribute. */
+    private static int blendHalf(int a, int b) {
+        int r = (((a >> 16) & 0xFF) + ((b >> 16) & 0xFF)) / 2;
+        int g = (((a >> 8) & 0xFF) + ((b >> 8) & 0xFF)) / 2;
+        int bl = ((a & 0xFF) + (b & 0xFF)) / 2;
+        return (r << 16) | (g << 8) | bl;
+    }
+
     private void paintLine(TerminalLine tl, int absLine, int y, int cols, int cellW, int cellH, IFontRef font) {
         char[] chars = tl.getChars();
         int[] fg = tl.getFgColors();
@@ -362,12 +383,27 @@ public class TerminalCanvas extends DS_Canvas {
             }
 
             // Background spans the full glyph width (1 or 2 cells).
+            // Dim lowers intensity (blend toward bg); conceal hides the glyph (fg = bg).
+            if ((a & ATTR_CONCEAL) != 0) {
+                fgRgb = bgRgb;
+            } else if ((a & ATTR_DIM) != 0) {
+                fgRgb = blendHalf(fgRgb, bgRgb);
+            }
+
             fillCell(x, y, spanW, cellH, bgRgb);
 
             if (c != ' ') {
+                // Bold / italic resolve a font variant (cached by the canvas font registry).
+                IFontRef glyphFont = font;
+                boolean bold = (a & ATTR_BOLD) != 0;
+                boolean italic = (a & ATTR_ITALIC) != 0;
+                if (bold || italic) {
+                    glyphFont = getOrCreateFontRef(
+                            new FontStyle(fontStyle.name(), fontStyle.size(), bold, italic, false, false));
+                }
                 // Fit-to-cell: a fallback (symbol/emoji) glyph may be wider than
                 // the monospace cell; shrink it so it stays within its span.
-                drawCharFit(x, y, c, fgRgb, font, spanW, cellH);
+                drawCharFit(x, y, c, fgRgb, glyphFont, spanW, cellH);
             }
 
             if ((a & ATTR_UNDERLINE) != 0) {
@@ -417,6 +453,11 @@ public class TerminalCanvas extends DS_Canvas {
         if (!isFocusControl()) {
             setFocus();
         }
+        // When the app has enabled mouse tracking, forward the event instead of selecting locally.
+        if (buffer.isMouseReporting()) {
+            sendMouse(e, true, false);
+            return;
+        }
         if (e.button != 1) {
             return;  // right button -> context menu; middle ignored
         }
@@ -430,6 +471,14 @@ public class TerminalCanvas extends DS_Canvas {
     }
 
     private void onMouseMove(Event e) {
+        if (buffer.isMouseReporting()) {
+            boolean anyButton = (e.stateMask & (SWT.BUTTON1 | SWT.BUTTON2 | SWT.BUTTON3)) != 0;
+            // 1003 = any-motion; 1002 = motion only while a button is held.
+            if (buffer.getMouseMode() == 1003 || (buffer.getMouseMode() == 1002 && anyButton)) {
+                sendMouse(e, true, true);
+            }
+            return;
+        }
         if (!selecting || (e.stateMask & SWT.BUTTON1) == 0) {
             return;
         }
@@ -442,9 +491,29 @@ public class TerminalCanvas extends DS_Canvas {
     }
 
     private void onMouseUp(Event e) {
+        if (buffer.isMouseReporting()) {
+            sendMouse(e, false, false);
+            return;
+        }
         if (e.button == 1) {
             selecting = false;
         }
+    }
+
+    /** Encode a mouse event in SGR (1006) form and send it to the child (app mouse tracking). */
+    private void sendMouse(Event e, boolean press, boolean motion) {
+        int[] cell = mouseToCell();
+        int col = Math.max(1, cell[0] + 1);
+        int row = Math.max(1, (cell[1] - lastFirstLine) + 1);  // screen-relative, 1-based
+        int button;
+        if (e.button == 1 || (e.stateMask & SWT.BUTTON1) != 0) button = 0;
+        else if (e.button == 2 || (e.stateMask & SWT.BUTTON2) != 0) button = 1;
+        else if (e.button == 3 || (e.stateMask & SWT.BUTTON3) != 0) button = 2;
+        else button = 0;
+        boolean ctrl = (e.stateMask & SWT.CTRL) != 0;
+        boolean shift = (e.stateMask & SWT.SHIFT) != 0;
+        boolean alt = (e.stateMask & SWT.ALT) != 0;
+        engine.write(TerminalInput.encodeMouseSgr(button, col, row, press, motion, ctrl, shift, alt));
     }
 
     /** Map the current physical mouse position to an absolute (col, line). */

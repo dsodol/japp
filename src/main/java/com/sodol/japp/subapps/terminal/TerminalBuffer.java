@@ -48,6 +48,13 @@ public class TerminalBuffer {
     public static final int DEFAULT_FG = -1;
     public static final int DEFAULT_BG = -2;
 
+    // A cell colour is exactly one of: a DEFAULT_FG/DEFAULT_BG sentinel, a 0-255
+    // palette index, or a 24-bit RGB value tagged with TRUECOLOR_TAG. The tag bit sits
+    // above the 0-255 palette range so the three kinds never collide, letting a cell
+    // carry full 24-bit colour in a single int (no per-cell widening). SGR 38/48;2;r;g;b
+    // stores RGB exactly here instead of downsampling to the 216-colour cube.
+    public static final int TRUECOLOR_TAG = 0x0100_0000;
+
     // Current text attributes
     private int currentFg = DEFAULT_FG;
     private int currentBg = DEFAULT_BG;
@@ -76,6 +83,22 @@ public class TerminalBuffer {
     private int modifyOtherKeys = 0;
     // win32-input-mode (DECSET 9001): tracked now; emission is a later best-effort step.
     private boolean win32InputMode = false;
+
+    // Last printed graphic char, for REP (CSI b).
+    private char lastPrintedChar = 0;
+    // Custom horizontal tab stops (true = stop at that column); lazily sized to viewportCols,
+    // defaulting to every 8th column. HTS (ESC H) sets one; TBC (CSI g) clears.
+    private boolean[] tabStops;
+    // Focus reporting (DECSET 1004): when on, the UI sends ESC[I / ESC[O on focus change.
+    private boolean focusReporting = false;
+    // Mouse reporting: 0=off, else the active DECSET tracking number (1000 press/release,
+    // 1002 button-drag, 1003 any-motion). mouseSgr selects the SGR (1006) coordinate encoding.
+    private int mouseMode = 0;
+    private boolean mouseSgr = false;
+    // Saved SGR for DECSC/DECRC (ESC 7 / ESC 8), alongside the saved cursor row/col.
+    private int savedFg = DEFAULT_FG;
+    private int savedBg = DEFAULT_BG;
+    private int savedAttr = 0;
 
     // Saved primary screen while the alternate screen is active. A full-screen
     // TUI (e.g. Claude Code, vim) switches to the alternate screen to draw; on
@@ -329,6 +352,7 @@ public class TerminalBuffer {
                 line.setChar(cursorCol + 1, '\0', currentFg, currentBg, currentAttr);
             }
         }
+        lastPrintedChar = c;
         cursorCol += width;
         markDirty();
     }
@@ -360,8 +384,44 @@ public class TerminalBuffer {
     }
 
     public void tab() {
-        int nextTab = ((cursorCol / 8) + 1) * 8;
-        cursorCol = Math.min(nextTab, viewportCols - 1);
+        ensureTabStops();
+        int col = cursorCol + 1;
+        while (col < viewportCols - 1 && !tabStops[col]) {
+            col++;
+        }
+        cursorCol = Math.min(col, viewportCols - 1);
+    }
+
+    /** Lazily (re)allocate the tab-stop array for the current width, default every 8 cols. */
+    private void ensureTabStops() {
+        if (tabStops == null || tabStops.length != viewportCols) {
+            boolean[] next = new boolean[viewportCols];
+            for (int c = 0; c < viewportCols; c++) {
+                next[c] = (c % 8) == 0;
+            }
+            if (tabStops != null) {  // preserve custom stops where widths overlap
+                System.arraycopy(tabStops, 0, next, 0, Math.min(tabStops.length, viewportCols));
+            }
+            tabStops = next;
+        }
+    }
+
+    /** HTS (ESC H): set a tab stop at the cursor column. */
+    public void setTabStop() {
+        ensureTabStops();
+        if (cursorCol >= 0 && cursorCol < viewportCols) {
+            tabStops[cursorCol] = true;
+        }
+    }
+
+    /** TBC (CSI g): mode 0 clears the stop at the cursor, mode 3 clears all stops. */
+    public void clearTabStop(int mode) {
+        ensureTabStops();
+        if (mode == 3) {
+            java.util.Arrays.fill(tabStops, false);
+        } else if (cursorCol >= 0 && cursorCol < viewportCols) {
+            tabStops[cursorCol] = false;
+        }
     }
 
     // =========================================================================
@@ -410,11 +470,89 @@ public class TerminalBuffer {
     public void saveCursor() {
         savedCursorRow = cursorRow;
         savedCursorCol = cursorCol;
+        savedFg = currentFg;       // DECSC also saves the graphic rendition
+        savedBg = currentBg;
+        savedAttr = currentAttr;
     }
 
     public void restoreCursor() {
         cursorRow = savedCursorRow;
         cursorCol = savedCursorCol;
+        currentFg = savedFg;       // DECRC restores the saved rendition
+        currentBg = savedBg;
+        currentAttr = savedAttr;
+    }
+
+    /** REP (CSI b): repeat the last printed graphic char n times. */
+    public void repeatLastChar(int n) {
+        if (lastPrintedChar == 0) return;
+        for (int i = 0; i < n; i++) {
+            putChar(lastPrintedChar);
+        }
+    }
+
+    /** DECALN (ESC # 8): fill the whole viewport with 'E' (alignment test pattern). */
+    public void decAlign() {
+        int start = getScreenStartIndex();
+        for (int r = 0; r < viewportRows && start + r < lines.size(); r++) {
+            TerminalLine line = lines.get(start + r);
+            for (int c = 0; c < viewportCols; c++) {
+                line.setChar(c, 'E', DEFAULT_FG, DEFAULT_BG, 0);
+            }
+        }
+        cursorRow = 0;
+        cursorCol = 0;
+        markDirty();
+    }
+
+    /** RIS (ESC c): full reset — clear screen+scrollback, reset SGR and modes. */
+    public void reset() {
+        clearAll();
+        currentFg = DEFAULT_FG;
+        currentBg = DEFAULT_BG;
+        currentAttr = 0;
+        autoWrap = true;
+        applicationCursorKeys = false;
+        alternateScreen = false;
+        bracketedPaste = false;
+        scrollTop = 0;
+        scrollBottom = viewportRows - 1;
+        tabStops = null;  // back to default every-8 stops
+    }
+
+    public boolean isFocusReporting() {
+        return focusReporting;
+    }
+
+    public void setFocusReporting(boolean on) {
+        this.focusReporting = on;
+    }
+
+    /** Active mouse tracking mode (0 = off, else 1000/1002/1003). */
+    public int getMouseMode() {
+        return mouseMode;
+    }
+
+    public boolean isMouseReporting() {
+        return mouseMode != 0;
+    }
+
+    public boolean isMouseSgr() {
+        return mouseSgr;
+    }
+
+    /** Set a mouse tracking mode (DECSET 1000/1002/1003) on or off. */
+    public void setMouseMode(int mode, boolean on) {
+        if (on) {
+            mouseMode = mode;
+        } else if (mouseMode == mode) {
+            mouseMode = 0;
+        }
+    }
+
+    /** Select SGR (1006) mouse coordinate encoding. */
+    public void setMouseSgr(boolean on) {
+        this.mouseSgr = on;
     }
 
     // =========================================================================
@@ -686,7 +824,7 @@ public class TerminalBuffer {
                         int r = params[i + 2];
                         int g = params[i + 3];
                         int b = params[i + 4];
-                        currentFg = rgbTo256(r, g, b);
+                        currentFg = packRgb(r, g, b);
                         i += 4;
                     }
                     break;
@@ -705,7 +843,7 @@ public class TerminalBuffer {
                         int r = params[i + 2];
                         int g = params[i + 3];
                         int b = params[i + 4];
-                        currentBg = rgbTo256(r, g, b);
+                        currentBg = packRgb(r, g, b);
                         i += 4;
                     }
                     break;
@@ -724,11 +862,9 @@ public class TerminalBuffer {
         }
     }
 
-    private int rgbTo256(int r, int g, int b) {
-        int ri = (r * 5) / 255;
-        int gi = (g * 5) / 255;
-        int bi = (b * 5) / 255;
-        return 16 + (36 * ri) + (6 * gi) + bi;
+    /** Pack an 8-bit RGB triple into a tagged 24-bit truecolor cell value. */
+    private static int packRgb(int r, int g, int b) {
+        return TRUECOLOR_TAG | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
     }
 
     // =========================================================================
@@ -878,6 +1014,10 @@ public class TerminalBuffer {
         }
         if (colorIndex == DEFAULT_BG) {
             return theme.getBackground();
+        }
+        // Tagged 24-bit truecolor: return the exact RGB.
+        if ((colorIndex & TRUECOLOR_TAG) != 0) {
+            return colorIndex & 0xFFFFFF;
         }
         int[] ansiColors = theme.getAnsiColors();
         if (colorIndex < 16) {

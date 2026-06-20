@@ -60,6 +60,21 @@ public final class TerminalInput {
         return encodeLegacy(key, character, baseChar, ctrl, shift, alt, state);
     }
 
+    /**
+     * Encode a mouse event in SGR (1006) form: {@code CSI < Cb ; col ; row M|m}, with col/row
+     * 1-based. {@code button} is 0=left/1=middle/2=right (64/65 for wheel up/down); {@code motion}
+     * adds the drag bit; {@code press} selects 'M' (press/motion) vs 'm' (release).
+     */
+    public static String encodeMouseSgr(int button, int col, int row, boolean press,
+                                        boolean motion, boolean ctrl, boolean shift, boolean alt) {
+        int cb = button;
+        if (motion) cb += 32;
+        if (shift)  cb += 4;
+        if (alt)    cb += 8;
+        if (ctrl)   cb += 16;
+        return CSI + "<" + cb + ";" + col + ";" + row + (press ? 'M' : 'm');
+    }
+
     /** Modifier parameter for CSI sequences: 1 + (shift?1) + (alt?2) + (ctrl?4). */
     private static int modCode(boolean ctrl, boolean shift, boolean alt) {
         return 1 + (shift ? 1 : 0) + (alt ? 2 : 0) + (ctrl ? 4 : 0);
