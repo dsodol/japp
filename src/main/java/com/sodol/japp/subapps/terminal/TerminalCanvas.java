@@ -143,17 +143,6 @@ public class TerminalCanvas extends DS_Canvas {
     // Input
     // =========================================================================
 
-    /** ESC (0x1b) as a String, built from the code point to keep source clean. */
-    private static final String ESC = String.valueOf((char) 0x1b);
-
-    /**
-     * DEL (0x7f) — the byte Windows ConPTY / cmd.exe expects for the Backspace
-     * key. Sending BS (0x08) instead makes cmd's line editor erase the whole
-     * input region. Verified headlessly: 0x7f removes exactly one char, 0x08
-     * wipes all typed chars. (See TestTerminalEngine backspace diagnostic.)
-     */
-    private static final String DEL = String.valueOf((char) 0x7f);
-
     /** Optional observer fired when the user sends input (a keystroke) into the terminal. */
     private Runnable onUserInput;
 
@@ -185,7 +174,12 @@ public class TerminalCanvas extends DS_Canvas {
             return;
         }
 
-        String toSend = translateKeyToAnsi(e.keyCode, e.character, e.stateMask);
+        boolean alt = (e.stateMask & SWT.ALT) != 0;
+        TerminalInput.Key key = mapSwtKey(e.keyCode);
+        // Base (un-shifted) code point for a text key — used for Ctrl-folding and kitty
+        // disambiguation, where e.character would be a control byte or the shifted glyph.
+        int baseChar = (e.keyCode >= 0x20 && e.keyCode < 0x7f) ? e.keyCode : 0;
+        String toSend = TerminalInput.encode(key, e.character, baseChar, ctrl, shift, alt, buffer);
         if (toSend != null) {
             clearSelection();
             stickToBottom = true;  // typing returns to the live (bottom) view
@@ -197,48 +191,41 @@ public class TerminalCanvas extends DS_Canvas {
     }
 
     /**
-     * Translate an SWT key event into the byte sequence a VT100/ANSI shell
-     * expects. Application-cursor-keys mode (set by full-screen programs) swaps
-     * the CSI prefix from ESC[ to ESCO for arrows.
+     * Map an SWT key code to a {@link TerminalInput.Key}, or null for a plain text key
+     * (whose bytes come from the event's character + base code point). The actual byte
+     * encoding — kitty / modifyOtherKeys / application-cursor / legacy — lives in the
+     * UI-free {@link TerminalInput} so it can be unit-tested without a Display.
      */
-    private String translateKeyToAnsi(int keyCode, char character, int stateMask) {
-        boolean ctrl = (stateMask & SWT.CTRL) != 0;
-        boolean shift = (stateMask & SWT.SHIFT) != 0;
-        boolean appCursor = buffer.isApplicationCursorKeys();
-        String csi = appCursor ? ESC + "O" : ESC + "[";
-
-        switch (keyCode) {
-            case SWT.CR:
-            case SWT.LF:        return "\r";
-            case SWT.BS:        return DEL;   // 0x7f — cmd.exe expects DEL, not BS
-            case SWT.TAB:       return shift ? ESC + "[Z" : "\t";  // Shift+Tab = back-tab (CBT)
-            case SWT.ESC:       return ESC;
-            case SWT.ARROW_UP:    return csi + "A";
-            case SWT.ARROW_DOWN:  return csi + "B";
-            case SWT.ARROW_RIGHT: return csi + "C";
-            case SWT.ARROW_LEFT:  return csi + "D";
-            case SWT.HOME:      return ESC + "[H";
-            case SWT.END:       return ESC + "[F";
-            case SWT.PAGE_UP:   return ESC + "[5~";
-            case SWT.PAGE_DOWN: return ESC + "[6~";
-            case SWT.INSERT:    return ESC + "[2~";
-            case SWT.DEL:       return ESC + "[3~";
-            default:
-                if (ctrl) {
-                    // Ctrl+A..Z -> control bytes 0x01..0x1a (e.g. Ctrl+C = 0x03).
-                    if (keyCode >= 'a' && keyCode <= 'z') {
-                        return String.valueOf((char) (keyCode - 'a' + 1));
-                    }
-                    if (keyCode >= 'A' && keyCode <= 'Z') {
-                        return String.valueOf((char) (keyCode - 'A' + 1));
-                    }
-                    return null;
-                }
-                if (character != 0 && character != SWT.DEL) {
-                    return String.valueOf(character);
-                }
-                return null;
-        }
+    private static TerminalInput.Key mapSwtKey(int keyCode) {
+        return switch (keyCode) {
+            case SWT.CR, SWT.LF   -> TerminalInput.Key.ENTER;
+            case SWT.BS           -> TerminalInput.Key.BACKSPACE;
+            case SWT.TAB          -> TerminalInput.Key.TAB;
+            case SWT.ESC          -> TerminalInput.Key.ESC;
+            case SWT.ARROW_UP     -> TerminalInput.Key.UP;
+            case SWT.ARROW_DOWN   -> TerminalInput.Key.DOWN;
+            case SWT.ARROW_RIGHT  -> TerminalInput.Key.RIGHT;
+            case SWT.ARROW_LEFT   -> TerminalInput.Key.LEFT;
+            case SWT.HOME         -> TerminalInput.Key.HOME;
+            case SWT.END          -> TerminalInput.Key.END;
+            case SWT.PAGE_UP      -> TerminalInput.Key.PAGE_UP;
+            case SWT.PAGE_DOWN    -> TerminalInput.Key.PAGE_DOWN;
+            case SWT.INSERT       -> TerminalInput.Key.INSERT;
+            case SWT.DEL          -> TerminalInput.Key.DELETE;
+            case SWT.F1  -> TerminalInput.Key.F1;
+            case SWT.F2  -> TerminalInput.Key.F2;
+            case SWT.F3  -> TerminalInput.Key.F3;
+            case SWT.F4  -> TerminalInput.Key.F4;
+            case SWT.F5  -> TerminalInput.Key.F5;
+            case SWT.F6  -> TerminalInput.Key.F6;
+            case SWT.F7  -> TerminalInput.Key.F7;
+            case SWT.F8  -> TerminalInput.Key.F8;
+            case SWT.F9  -> TerminalInput.Key.F9;
+            case SWT.F10 -> TerminalInput.Key.F10;
+            case SWT.F11 -> TerminalInput.Key.F11;
+            case SWT.F12 -> TerminalInput.Key.F12;
+            default -> null;
+        };
     }
 
     @Override

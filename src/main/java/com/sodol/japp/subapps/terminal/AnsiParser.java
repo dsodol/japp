@@ -246,21 +246,44 @@ public class AnsiParser {
         boolean privateMode = params.startsWith("?");
         boolean secondary = params.startsWith(">");
         boolean tertiary = params.startsWith("=");
-        if (privateMode || secondary || tertiary) {
+        boolean kittyPop = params.startsWith("<");
+        if (privateMode || secondary || tertiary || kittyPop) {
             params = params.substring(1);
         }
 
         // Parse parameters
         int[] args = parseParams(params);
 
-        if (secondary) {
-            if (command == 'c') {
-                sendReply(CSI + ">0;0;0c");  // DA2: identify as a VT220-class terminal
+        // --- Kitty keyboard protocol negotiation (final byte 'u') ---
+        //   CSI ? u            query active flags -> reply CSI ? <flags> u
+        //   CSI > flags u      push current flags, activate new set
+        //   CSI < u            pop
+        //   CSI = flags ; mode u   set (mode 1 replace / 2 set bits / 3 clear bits)
+        if (command == 'u') {
+            if (privateMode) {
+                sendReply(CSI + "?" + buffer.getKittyFlags() + "u");
+            } else if (secondary) {
+                buffer.pushKittyFlags(args.length > 0 ? args[0] : 0);
+            } else if (kittyPop) {
+                buffer.popKittyFlags();
+            } else if (tertiary) {
+                buffer.setKittyFlags(args.length > 0 ? args[0] : 0,
+                                     args.length > 1 ? args[1] : 1);
             }
             return;
         }
-        if (tertiary) {
-            return;  // tertiary-DA / mode space — nothing handled in this phase
+
+        if (secondary) {
+            if (command == 'c') {
+                sendReply(CSI + ">0;0;0c");  // DA2: identify as a VT220-class terminal
+            } else if (command == 'm' && args.length >= 1 && args[0] == 4) {
+                // xterm modifyOtherKeys: CSI > 4 ; n m  (n = 0 off, 1 or 2 on).
+                buffer.setModifyOtherKeys(args.length >= 2 ? args[1] : 0);
+            }
+            return;
+        }
+        if (tertiary || kittyPop) {
+            return;  // these spaces are handled above when the final byte is 'u'
         }
 
         switch (command) {
@@ -385,8 +408,10 @@ public class AnsiParser {
                 case 1003:  // Any event mouse tracking
                 case 1004:  // Focus tracking
                 case 1006:  // SGR mouse mode
-                case 9001:  // Win32 input mode
                     // Ignore mouse/focus modes for now
+                    break;
+                case 9001:  // win32-input-mode — tracked now; emission is a later step
+                    buffer.setWin32InputMode(set);
                     break;
                 case 1049:  // Alternate screen buffer
                     buffer.setAlternateScreen(set);

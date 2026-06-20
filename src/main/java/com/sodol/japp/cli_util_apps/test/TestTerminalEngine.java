@@ -6,6 +6,7 @@ import com.sodol.japp.subapps.terminal.AnsiParser;
 import com.sodol.japp.subapps.terminal.CharWidth;
 import com.sodol.japp.subapps.terminal.TerminalBuffer;
 import com.sodol.japp.subapps.terminal.TerminalEngine;
+import com.sodol.japp.subapps.terminal.TerminalInput;
 import com.sodol.japp.subapps.terminal.TerminalLine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -131,6 +132,12 @@ public class TestTerminalEngine {
             // ----------------------------------------------------------------
             checkReplies();
             checkLineDrawing();
+
+            // ----------------------------------------------------------------
+            // T9: keyboard input encoding (Phase 2) — deterministic, no PTY,
+            //     because TerminalInput is UI-free. Includes the Ctrl+Enter fix.
+            // ----------------------------------------------------------------
+            checkInputEncoding();
 
         } finally {
             if (engine.isRunning()) {
@@ -280,6 +287,49 @@ public class TestTerminalEngine {
         char[] cs = line.getChars();
         check("line-drawing: 'q' under ESC(0 maps to box '─' (got '" + cs[0] + "')", cs[0] == '─');
         check("line-drawing: selector '0' not leaked; cell 1 is 'X' (got '" + cs[1] + "')", cs[1] == 'X');
+    }
+
+    /**
+     * Keyboard input encoding (Phase 2 — Windows Terminal parity). Deterministic and
+     * UI-free: drives {@link TerminalInput} directly and the kitty handshake through the
+     * parser. This is where the Ctrl+Enter fix is proven: under the kitty protocol it
+     * encodes as CSI 13;5u, while legacy (no protocol negotiated) keeps it as a bare CR.
+     */
+    private static void checkInputEncoding() {
+        String esc = String.valueOf((char) 0x1b);
+        TerminalBuffer buffer = new TerminalBuffer(80, 25);
+        TerminalInput.Key ENTER = TerminalInput.Key.ENTER;
+
+        // Legacy (no protocol negotiated): Enter -> CR; Ctrl/Shift+Enter still collapse to CR.
+        check("legacy: Enter -> CR",
+                "\r".equals(TerminalInput.encode(ENTER, '\r', 0, false, false, false, buffer)));
+        check("legacy: Ctrl+Enter -> CR (indistinguishable without a protocol)",
+                "\r".equals(TerminalInput.encode(ENTER, '\r', 0, true, false, false, buffer)));
+        check("legacy: Ctrl+Right -> CSI 1;5C", (esc + "[1;5C").equals(
+                TerminalInput.encode(TerminalInput.Key.RIGHT, (char) 0, 0, true, false, false, buffer)));
+        check("legacy: F5 -> CSI 15~", (esc + "[15~").equals(
+                TerminalInput.encode(TerminalInput.Key.F5, (char) 0, 0, false, false, false, buffer)));
+
+        // Enable kitty disambiguate (flag 1) and re-check the Enter variants.
+        buffer.pushKittyFlags(1);
+        check("kitty: plain Enter -> CR (unmodified stays legacy)",
+                "\r".equals(TerminalInput.encode(ENTER, '\r', 0, false, false, false, buffer)));
+        check("kitty: Ctrl+Enter -> CSI 13;5u", (esc + "[13;5u").equals(
+                TerminalInput.encode(ENTER, '\r', 0, true, false, false, buffer)));
+        check("kitty: Shift+Enter -> CSI 13;2u", (esc + "[13;2u").equals(
+                TerminalInput.encode(ENTER, '\r', 0, false, true, false, buffer)));
+        buffer.popKittyFlags();
+
+        // Kitty handshake via the parser: CSI > 1 u activates flags; CSI ? u -> CSI ? 1 u reply.
+        TerminalBuffer kb = new TerminalBuffer(80, 25);
+        AnsiParser parser = new AnsiParser(kb);
+        StringBuilder replies = new StringBuilder();
+        parser.setReply(replies::append);
+        parser.process(esc + "[>1u");
+        check("kitty handshake: CSI >1u activates flags (kittyFlags=1)", kb.getKittyFlags() == 1);
+        replies.setLength(0);
+        parser.process(esc + "[?u");
+        check("kitty handshake: CSI ?u -> CSI ?1u reply", replies.toString().equals(esc + "[?1u"));
     }
 
     private static String bufferText(TerminalBuffer buffer) {

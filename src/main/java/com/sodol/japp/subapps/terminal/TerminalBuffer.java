@@ -64,6 +64,19 @@ public class TerminalBuffer {
     // atomic paste instead of a fast keystroke burst (which loses characters).
     private boolean bracketedPaste = false;
 
+    // --- Keyboard protocol negotiation (set by the parser from the child's enable
+    // sequences, read by the input encoder). This is how a production emulator like
+    // Windows Terminal advertises which keyboard capabilities the app may use. ---
+    // Kitty keyboard protocol progressive-enhancement flags (0 = off / legacy) with a
+    // push/pop stack (CSI > flags u / CSI < u). Disambiguate (bit 1) is what makes
+    // Ctrl+Enter, Shift+Enter, modified keys, etc. distinguishable from their legacy bytes.
+    private int kittyFlags = 0;
+    private final java.util.Deque<Integer> kittyStack = new java.util.ArrayDeque<>();
+    // xterm modifyOtherKeys level (CSI > 4 ; n m): 0 off, 1 or 2 on.
+    private int modifyOtherKeys = 0;
+    // win32-input-mode (DECSET 9001): tracked now; emission is a later best-effort step.
+    private boolean win32InputMode = false;
+
     // Saved primary screen while the alternate screen is active. A full-screen
     // TUI (e.g. Claude Code, vim) switches to the alternate screen to draw; on
     // exit the primary screen + scrollback must reappear unchanged.
@@ -740,6 +753,59 @@ public class TerminalBuffer {
 
     public boolean isApplicationCursorKeys() {
         return applicationCursorKeys;
+    }
+
+    // --- Keyboard protocol negotiation (kitty / modifyOtherKeys / win32-input-mode) ---
+
+    public int getKittyFlags() {
+        return kittyFlags;
+    }
+
+    /** True when any kitty progressive-enhancement flag is active. */
+    public boolean isKittyKeyboard() {
+        return kittyFlags != 0;
+    }
+
+    /** CSI > flags u : push the current flags and activate the new set (stack depth-capped at 8). */
+    public void pushKittyFlags(int flags) {
+        if (kittyStack.size() >= 8) {
+            kittyStack.removeLast();  // drop the oldest, keep the stack bounded
+        }
+        kittyStack.push(kittyFlags);
+        kittyFlags = flags;
+    }
+
+    /** CSI < u : pop the most recently pushed flags (0 when the stack is empty). */
+    public void popKittyFlags() {
+        kittyFlags = kittyStack.isEmpty() ? 0 : kittyStack.pop();
+    }
+
+    /**
+     * CSI = flags ; mode u : set flags. mode 1 (or absent) = replace all bits,
+     * 2 = set the given bits, 3 = clear the given bits.
+     */
+    public void setKittyFlags(int flags, int mode) {
+        switch (mode) {
+            case 2  -> kittyFlags |= flags;
+            case 3  -> kittyFlags &= ~flags;
+            default -> kittyFlags = flags;
+        }
+    }
+
+    public int getModifyOtherKeys() {
+        return modifyOtherKeys;
+    }
+
+    public void setModifyOtherKeys(int level) {
+        this.modifyOtherKeys = level;
+    }
+
+    public boolean isWin32InputMode() {
+        return win32InputMode;
+    }
+
+    public void setWin32InputMode(boolean on) {
+        this.win32InputMode = on;
     }
 
     public void setBracketedPaste(boolean on) {
