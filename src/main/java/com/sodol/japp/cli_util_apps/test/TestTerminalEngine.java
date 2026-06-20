@@ -125,6 +125,13 @@ public class TestTerminalEngine {
             // ----------------------------------------------------------------
             checkWideChars();
 
+            // ----------------------------------------------------------------
+            // T8: Windows Terminal parity, Phase 1 — device-query replies and
+            //     DEC line-drawing (deterministic, parser-level).
+            // ----------------------------------------------------------------
+            checkReplies();
+            checkLineDrawing();
+
         } finally {
             if (engine.isRunning()) {
                 engine.stop();
@@ -195,20 +202,84 @@ public class TestTerminalEngine {
         TerminalBuffer buffer = new TerminalBuffer(20, 3);
         AnsiParser parser = new AnsiParser(buffer);
 
-        // 'A' (narrow) then ⏸ U+23F8 (wide) then 'B'.
-        parser.process("A⏸B");
+        // 'A' (narrow) then 中 U+4E2D (CJK Unified — unambiguously wide) then 'B'.
+        // NOTE: the test deliberately uses a CJK ideograph, NOT the media-control
+        // symbols ⏸/⏵: those are East-Asian "Ambiguous" and this engine intentionally
+        // treats them as WIDTH 1 (see CharWidth) so Claude Code's status line isn't
+        // shifted. Using one here would (correctly) fail the width-2 mechanism check.
+        parser.process("A中B");
 
         TerminalLine line = buffer.getLine(buffer.getTotalLines() - buffer.getRows());
         char[] cs = line.getChars();
         check("wide: cell 0 is 'A'", cs[0] == 'A');
-        check("wide: cell 1 is the wide char ⏸", cs[1] == '⏸');
+        check("wide: cell 1 is the wide char 中", cs[1] == '中');
         check("wide: cell 2 is the spacer (\\0)", cs[2] == '\0');
         check("wide: cell 3 is 'B' (after the 2-cell wide char)", cs[3] == 'B');
         check("wide: cursor advanced by 4 columns total (1+2+1)", buffer.getCursorCol() == 4);
 
         check("narrow: CharWidth.of('A')==1", CharWidth.of('A') == 1);
-        check("wide: CharWidth.of(U+23F8)==2", CharWidth.of('⏸') == 2);
-        check("wide: CharWidth.of(U+23F5)==2", CharWidth.of('⏵') == 2);
+        check("wide: CharWidth.of(U+4E2D 中)==2", CharWidth.of('中') == 2);
+        // Guard the deliberate width-1 classification of the media-control symbols.
+        check("ambiguous: CharWidth.of(U+23F8 ⏸)==1 (intentional)", CharWidth.of('⏸') == 1);
+        check("ambiguous: CharWidth.of(U+23F5 ⏵)==1 (intentional)", CharWidth.of('⏵') == 1);
+    }
+
+    /**
+     * Device-query replies (DSR / DA) must be written back via the parser's reply
+     * sink — programs send these and block on the answer. Deterministic, no PTY.
+     * (Phase 1 of Windows Terminal parity.)
+     */
+    private static void checkReplies() {
+        String esc = String.valueOf((char) 0x1b);
+        TerminalBuffer buffer = new TerminalBuffer(80, 25);
+        AnsiParser parser = new AnsiParser(buffer);
+        StringBuilder replies = new StringBuilder();
+        parser.setReply(replies::append);
+
+        // Move cursor to row 3, col 5 (CSI 3;5H), then ask for position (CSI 6n).
+        replies.setLength(0);
+        parser.process(esc + "[3;5H" + esc + "[6n");
+        check("DSR 6n -> cursor position report (expected ESC[3;5R, got '" + replies + "')",
+                replies.toString().equals(esc + "[3;5R"));
+
+        replies.setLength(0);
+        parser.process(esc + "[5n");
+        check("DSR 5n -> terminal-OK (expected ESC[0n)", replies.toString().equals(esc + "[0n"));
+
+        replies.setLength(0);
+        parser.process(esc + "[c");
+        check("DA1 (CSI c) -> a device-attributes reply is sent",
+                replies.toString().startsWith(esc + "[?"));
+
+        replies.setLength(0);
+        parser.process(esc + "[>c");
+        check("DA2 (CSI > c) -> a secondary-DA reply is sent",
+                replies.toString().startsWith(esc + "[>"));
+
+        // The secondary command space must NOT leak into SGR: CSI > 4 ; 2 m
+        // (modifyOtherKeys) is swallowed here, with no reply, in this phase.
+        replies.setLength(0);
+        parser.process(esc + "[>4;2m");
+        check("CSI > 4;2m (modifyOtherKeys) is swallowed, not treated as SGR",
+                replies.length() == 0);
+    }
+
+    /**
+     * G0 line drawing (ESC ( 0): the selector byte is consumed (not printed) and
+     * 'q' renders as the horizontal box-drawing glyph. Deterministic, no PTY.
+     */
+    private static void checkLineDrawing() {
+        String esc = String.valueOf((char) 0x1b);
+        TerminalBuffer buffer = new TerminalBuffer(20, 3);
+        AnsiParser parser = new AnsiParser(buffer);
+
+        // Designate DEC special graphics, draw 'q', return to ASCII, draw 'X'.
+        parser.process(esc + "(0" + "q" + esc + "(B" + "X");
+
+        TerminalLine line = buffer.getLine(buffer.getTotalLines() - buffer.getRows());
+        char[] cs = line.getChars();
+        check("line-drawing: 'q' under ESC(0 maps to box '─' (got '" + cs[0] + "')", cs[0] == '─');
+        check("line-drawing: selector '0' not leaked; cell 1 is 'X' (got '" + cs[1] + "')", cs[1] == 'X');
     }
 
     private static String bufferText(TerminalBuffer buffer) {

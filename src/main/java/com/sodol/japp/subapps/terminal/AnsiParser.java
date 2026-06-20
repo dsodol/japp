@@ -19,16 +19,32 @@ public class AnsiParser {
     private final StringBuilder escapeBuffer = new StringBuilder();
     private State state = State.GROUND;
 
+    // ESC (0x1b) and the CSI introducer, built from the code point so no literal
+    // unicode escape sits in source (and so replies don't depend on a constant).
+    private static final char ESC = (char) 0x1b;
+    private static final String CSI = ESC + "[";
+
     // Callbacks for OSC commands
     private Consumer<String> onWorkingDirectoryChanged;
     private Consumer<String> onTitleChanged;
+
+    // Reply channel: the parser writes responses (device-status/attributes, and
+    // later keyboard-protocol handshakes) back toward the child via this sink.
+    // Null until wired by the engine; deterministic parser tests can set their own.
+    private Consumer<String> reply;
+
+    // G0 charset designation: true when DEC Special Graphics (line drawing) is
+    // selected via ESC ( 0; printable ASCII is then mapped to box-drawing glyphs.
+    private boolean g0LineDrawing = false;
 
     private enum State {
         GROUND,      // Normal text
         ESCAPE,      // Just saw ESC
         CSI,         // Control Sequence Introducer (ESC [)
         OSC,         // Operating System Command (ESC ])
-        OSC_STRING   // Reading OSC string content
+        OSC_STRING,  // Reading OSC string content
+        CHARSET_G0,  // ESC ( <sel> — designate G0 charset
+        CHARSET_G1   // ESC ) <sel> — designate G1 charset
     }
 
     public AnsiParser(TerminalBuffer buffer) {
@@ -49,6 +65,15 @@ public class AnsiParser {
      */
     public void setOnTitleChanged(Consumer<String> callback) {
         this.onTitleChanged = callback;
+    }
+
+    /**
+     * Set the reply sink. The parser writes device-query responses (DSR/DA) and,
+     * in later phases, keyboard-protocol handshake replies here; the engine routes
+     * them to the child's input. Null disables replies (e.g. pure buffer tests).
+     */
+    public void setReply(Consumer<String> reply) {
+        this.reply = reply;
     }
 
     /**
@@ -78,7 +103,7 @@ public class AnsiParser {
                 } else if (c == '\007') {  // BEL
                     // Bell - ignore for now
                 } else if (c >= ' ' || c == '\0') {
-                    buffer.putChar(c);
+                    buffer.putChar(g0LineDrawing ? mapLineDrawing(c) : c);
                 }
                 break;
 
@@ -89,9 +114,12 @@ public class AnsiParser {
                 } else if (c == ']') {
                     state = State.OSC;
                     escapeBuffer.setLength(0);
-                } else if (c == '(' || c == ')') {
-                    // Character set designation - ignore next char
-                    state = State.GROUND;
+                } else if (c == '(') {
+                    // Designate G0 — the selector byte follows; consume it.
+                    state = State.CHARSET_G0;
+                } else if (c == ')') {
+                    // Designate G1 — the selector byte follows; consume it.
+                    state = State.CHARSET_G1;
                 } else if (c == 'M') {
                     // Reverse index
                     buffer.reverseIndex();
@@ -138,6 +166,17 @@ public class AnsiParser {
                 }
                 break;
 
+            case CHARSET_G0:
+                // '0' = DEC Special Graphics (line drawing); 'B'/'A'/others = ASCII-ish.
+                g0LineDrawing = (c == '0');
+                state = State.GROUND;
+                break;
+
+            case CHARSET_G1:
+                // We render from G0 only; just consume the selector so it can't leak as text.
+                state = State.GROUND;
+                break;
+
             case OSC:
                 if (c == '\007') {  // BEL terminates OSC
                     executeOsc(escapeBuffer.toString());
@@ -164,17 +203,65 @@ public class AnsiParser {
         }
     }
 
+    /**
+     * DEC Special Graphics (VT100 line-drawing) glyph for an ASCII code in the
+     * 0x60-0x7e range, else the character unchanged. Used while G0 line drawing
+     * is designated (ESC ( 0), so box-drawing TUIs render correctly.
+     */
+    private static char mapLineDrawing(char c) {
+        switch (c) {
+            case '`': return '◆';
+            case 'a': return '▒';
+            case 'f': return '°';
+            case 'g': return '±';
+            case 'j': return '┘';
+            case 'k': return '┐';
+            case 'l': return '┌';
+            case 'm': return '└';
+            case 'n': return '┼';
+            case 'q': return '─';
+            case 't': return '├';
+            case 'u': return '┤';
+            case 'v': return '┴';
+            case 'w': return '┬';
+            case 'x': return '│';
+            case 'y': return '≤';
+            case 'z': return '≥';
+            case '{': return 'π';
+            case '|': return '≠';
+            case '}': return '£';
+            case '~': return '·';
+            default:  return c;
+        }
+    }
+
     private void executeCsi(String params, char command) {
         // log.trace("CSI: params='{}', command='{}'", params, command);
 
-        // Check for private mode prefix
+        // The prefix selects the command space. '?' (DEC private) still falls
+        // through to the primary switch below (mode set/reset etc.). '>' (secondary)
+        // and '=' (tertiary) are SEPARATE spaces and must NOT reach primary commands
+        // such as SGR ('m') — e.g. modifyOtherKeys is CSI > 4 ; 2 m — so they are
+        // handled and returned here.
         boolean privateMode = params.startsWith("?");
-        if (privateMode) {
+        boolean secondary = params.startsWith(">");
+        boolean tertiary = params.startsWith("=");
+        if (privateMode || secondary || tertiary) {
             params = params.substring(1);
         }
 
         // Parse parameters
         int[] args = parseParams(params);
+
+        if (secondary) {
+            if (command == 'c') {
+                sendReply(CSI + ">0;0;0c");  // DA2: identify as a VT220-class terminal
+            }
+            return;
+        }
+        if (tertiary) {
+            return;  // tertiary-DA / mode space — nothing handled in this phase
+        }
 
         switch (command) {
             case 'A':  // Cursor Up
@@ -250,10 +337,18 @@ public class AnsiParser {
                 buffer.setScrollRegion(top, bottom);
                 break;
             case 'n':  // Device Status Report
-                // We don't respond to these
+                if (!privateMode) {
+                    int q = args.length > 0 ? args[0] : 0;
+                    if (q == 5) {
+                        sendReply(CSI + "0n");  // 5n -> "terminal OK"
+                    } else if (q == 6) {        // 6n -> cursor position report (1-based)
+                        sendReply(CSI + (buffer.getCursorRow() + 1) + ";"
+                                + (buffer.getCursorCol() + 1) + "R");
+                    }
+                }
                 break;
-            case 'c':  // Device Attributes
-                // We don't respond to these
+            case 'c':  // Device Attributes (DA1)
+                sendReply(CSI + "?62;22c");  // VT220 with ANSI colour
                 break;
             case 's':  // Save Cursor Position
                 buffer.saveCursor();
@@ -385,6 +480,14 @@ public class AnsiParser {
 
         // Not a file:// URL, return as-is (might be just a path)
         return url;
+    }
+
+    /** Send a reply toward the child (no-op when no sink is wired). */
+    private void sendReply(String s) {
+        Consumer<String> r = reply;
+        if (r != null) {
+            r.accept(s);
+        }
     }
 
     private int[] parseParams(String params) {

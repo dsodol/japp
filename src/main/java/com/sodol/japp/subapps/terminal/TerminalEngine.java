@@ -48,6 +48,7 @@ public class TerminalEngine {
         this.parser = new AnsiParser(buffer);
         this.parser.setOnWorkingDirectoryChanged(this::handleWorkingDirectoryChanged);
         this.parser.setOnTitleChanged(this::handleTitleChanged);
+        this.parser.setReply(this::sendReply);
         log.debug("TerminalEngine created: {}x{}", cols, rows);
     }
 
@@ -159,6 +160,18 @@ public class TerminalEngine {
         }
     }
 
+    /**
+     * Reply sink for the parser: device-query/handshake responses (e.g. the
+     * cursor-position report answering CSI 6n) are written back to the child's
+     * input. Called on the reader thread, from inside parser.process().
+     */
+    private void sendReply(String s) {
+        if (conPty != null && running) {
+            log.trace("reply {} chars: {}", s.length(), debugString(s));
+            conPty.write(s);
+        }
+    }
+
     // =========================================================================
     // Resize
     // =========================================================================
@@ -236,6 +249,18 @@ public class TerminalEngine {
 
     private void readLoop() {
         byte[] buf = new byte[4096];
+
+        // Stateful UTF-8 decode. A multibyte sequence (CJK, emoji) can straddle a
+        // read boundary; decoding each 4 KB chunk independently would corrupt the
+        // split char to U+FFFD. Instead the decoder leaves the incomplete trailing
+        // bytes in 'in', which compact() carries into the next read. (The AnsiParser
+        // is already stream-safe across process() calls; only the byte->char step
+        // was not.) 'in' needs room for the <=3 carried bytes plus a full read.
+        java.nio.charset.CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPLACE)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPLACE);
+        java.nio.ByteBuffer in = java.nio.ByteBuffer.allocate(buf.length + 8);
+        java.nio.CharBuffer out = java.nio.CharBuffer.allocate(buf.length + 8);
         log.debug("Reader thread started");
 
         while (running && conPty != null) {
@@ -253,9 +278,17 @@ public class TerminalEngine {
                 break;
             }
             if (n > 0) {
-                String output = new String(buf, 0, n, StandardCharsets.UTF_8);
-                log.trace("read {} bytes: {}", n, debugString(output));
-                processOutput(output);
+                in.put(buf, 0, n);
+                in.flip();
+                out.clear();
+                decoder.decode(in, out, false);  // endOfInput=false: keep partial tail
+                out.flip();
+                in.compact();                    // retain undecoded trailing bytes
+                if (out.hasRemaining()) {
+                    String output = out.toString();
+                    log.trace("read {} bytes -> {} chars: {}", n, output.length(), debugString(output));
+                    processOutput(output);
+                }
             }
         }
 
