@@ -518,10 +518,17 @@ public class FilePanel extends Composite {
                 item.dispose();
             }
 
+            // Refresh (directory-level action, available regardless of selection)
+            MenuItem refreshItem = new MenuItem(menu, SWT.PUSH);
+            refreshItem.setText("Refresh");
+            refreshItem.addListener(SWT.Selection, evt -> refresh());
+
             TableItem[] selection = fileTable.getSelection();
             if (selection.length == 0) {
                 return;
             }
+
+            new MenuItem(menu, SWT.SEPARATOR);
 
             File file = (File) selection[0].getData();
             if (file == null) {
