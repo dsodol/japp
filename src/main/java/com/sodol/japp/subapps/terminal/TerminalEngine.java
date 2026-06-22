@@ -330,7 +330,7 @@ public class TerminalEngine {
     }
 
     private void handleTitleChanged(String title) {
-        log.debug("Shell set title: {}", title);
+        // log.debug("Shell set title: {}", title);
         java.util.function.Consumer<String> cb = onTitleChanged;
         if (cb != null) {
             cb.accept(title);
