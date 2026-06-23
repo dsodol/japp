@@ -43,7 +43,7 @@ public class TokenCounterFrame extends SingletonFrame {
             ".py", ".c", ".h", ".cpp", ".hpp", ".yaml", ".yml", ".properties",
             ".gradle", ".bat", ".sh", ".sql", ".ini", ".cfg", ".conf", ".toml",
             ".kt", ".rs", ".go", ".rb", ".php", ".swift", ".scala", ".groovy",
-            ".dsml", ".ldsml"
+            ".dsml", ".ldsml", ".elog"
     );
 
     protected DSTree<TokenCountNode> tree;
@@ -178,7 +178,7 @@ public class TokenCounterFrame extends SingletonFrame {
                             node.addChild(child);
                         });
             } catch (IOException e) {
-                log.warn("Failed to list directory: {}", path, e);
+                log.error("Failed to list directory: {}", path, e);
                 node.setTokenCount(TokenCountNode.COUNT_ERROR);
                 node.setErrorMessage("Cannot read");
             }
@@ -218,6 +218,7 @@ public class TokenCounterFrame extends SingletonFrame {
 
         // Check if text file
         if (!isTextFile(path)) {
+            log.debug("Skipping non-text file (extension not in TEXT_EXTENSIONS): {}", path);
             node.setTokenCount(TokenCountNode.COUNT_BINARY);
             refreshNodeOnUI(node);
             return;
@@ -228,7 +229,7 @@ public class TokenCounterFrame extends SingletonFrame {
         try {
             content = Files.readString(path);
         } catch (IOException e) {
-            log.warn("Failed to read file: {}", path, e);
+            log.error("Failed to read file: {}", path, e);
             node.setTokenCount(TokenCountNode.COUNT_ERROR);
             node.setErrorMessage("Read error");
             refreshNodeOnUI(node);
@@ -240,6 +241,7 @@ public class TokenCounterFrame extends SingletonFrame {
         if (result.isSuccess()) {
             node.setTokenCount(result.tokenCount());
         } else {
+            log.error("Failed to count tokens for file: {} - {}", path, result.error());
             node.setTokenCount(TokenCountNode.COUNT_ERROR);
             node.setErrorMessage(result.error());
         }
