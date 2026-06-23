@@ -27,7 +27,7 @@ public class ClaudeTokenCounter {
 
     private static final String API_URL = "https://api.anthropic.com/v1/messages/count_tokens";
     private static final String ANTHROPIC_VERSION = "2023-06-01";
-    private static final String MODEL = "claude-sonnet-4-20250514";
+    private static final String MODEL = "claude-sonnet-4-6";
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -96,7 +96,7 @@ public class ClaudeTokenCounter {
             requestBody.put("messages", messages);
 
             String requestJson = JSON.writeValueAsString(requestBody);
-            log.trace("Request: {}", requestJson.length() > 200 ? requestJson.substring(0, 200) + "..." : requestJson);
+            log.debug("Request: {}", requestJson.length() > 200 ? requestJson.substring(0, 200) + "..." : requestJson);
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(API_URL))
@@ -108,7 +108,7 @@ public class ClaudeTokenCounter {
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            log.trace("Response status: {}, body: {}", response.statusCode(), response.body());
+            log.debug("Response status: {}, body: {}", response.statusCode(), response.body());
 
             if (response.statusCode() == 200) {
                 JsonNode root = JSON.readTree(response.body());

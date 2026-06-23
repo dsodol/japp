@@ -128,11 +128,15 @@ public class TokenCounterFrame extends SingletonFrame {
      */
     public void countTokens(Path path) {
         if (path == null) {
+            log.debug("countTokens called with null path; ignoring");
             return;
         }
 
+        log.debug("countTokens requested for: {}", path);
+
         // Show frame if hidden
         if (getFrameState() == FrameState.STAGING) {
+            log.debug("Frame is in STAGING; routing to RIGHT_UPPER");
             getApp().route(this, PanelName.RIGHT_UPPER);
         }
         getApp().activate(this);
@@ -142,6 +146,7 @@ public class TokenCounterFrame extends SingletonFrame {
 
         // Check API key
         if (!tokenCounter.hasApiKey()) {
+            log.debug("No API key available; aborting count for: {}", path);
             totalLabel.setText("No API key");
             return;
         }
@@ -239,6 +244,7 @@ public class TokenCounterFrame extends SingletonFrame {
         // Count tokens via API
         ClaudeTokenCounter.CountResult result = tokenCounter.countTokens(content);
         if (result.isSuccess()) {
+            log.debug("Counted {} tokens for file: {}", result.tokenCount(), path);
             node.setTokenCount(result.tokenCount());
         } else {
             log.error("Failed to count tokens for file: {} - {}", path, result.error());
