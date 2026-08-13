@@ -31,7 +31,7 @@ public class DebugStackTool extends McpTool implements DebugTool {
 
         return new ToolSchema("debug_stack",
             "Shows stack trace of current thread.",
-            inputSchema);
+            inputSchema, ToolSchema.Hints.READ_ONLY);
     }
 
     public DebugStackTool(Consumer<McpTool> onExecuted) {

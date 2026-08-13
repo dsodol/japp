@@ -30,7 +30,7 @@ public class DebugStepIntoTool extends McpTool implements DebugTool {
 
         return new ToolSchema("debug_step_into",
             "Steps one line, entering method calls. Must be suspended first. Returns elapsed time in nanoseconds.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, false, false));
     }
 
     public DebugStepIntoTool(Consumer<McpTool> onExecuted) {

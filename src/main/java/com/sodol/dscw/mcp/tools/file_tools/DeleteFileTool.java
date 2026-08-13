@@ -55,7 +55,7 @@ public class DeleteFileTool extends McpTool implements FileWriteTool {
 
         return new ToolSchema("delete_file",
             "Delete a file or directory. Directories are deleted recursively. This is permanent deletion (not recycle bin).",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, true, true, false));
     }
 
     private final SandboxRegistry registry;

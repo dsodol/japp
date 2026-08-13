@@ -35,7 +35,7 @@ public class CleanTool extends McpTool implements EnvTool {
 
         return new ToolSchema("clean",
             "Deletes all compiled classes from out/ directory.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, true, true, false));
     }
 
     private final SandboxRegistryRealPaths registry;

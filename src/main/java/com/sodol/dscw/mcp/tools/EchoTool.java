@@ -39,7 +39,7 @@ public class EchoTool extends McpTool {
         inputSchema.set("properties", props);
         inputSchema.putArray("required").add("message");
 
-        return new ToolSchema("echo", "Echo back the input message. For testing.", inputSchema);
+        return new ToolSchema("echo", "Echo back the input message. For testing.", inputSchema, ToolSchema.Hints.READ_ONLY);
     }
 
     @Override

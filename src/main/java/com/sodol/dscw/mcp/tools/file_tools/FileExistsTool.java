@@ -47,7 +47,7 @@ public class FileExistsTool extends McpTool implements FileReadTool {
 
         return new ToolSchema("file_exists",
             "Check if a path exists and its type.",
-            inputSchema);
+            inputSchema, ToolSchema.Hints.READ_ONLY);
     }
 
     private final SandboxRegistry registry;

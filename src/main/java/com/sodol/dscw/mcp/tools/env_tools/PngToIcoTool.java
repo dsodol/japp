@@ -51,7 +51,7 @@ public class PngToIcoTool extends McpTool implements EnvTool {
 
         return new ToolSchema("png_to_ico",
             "Converts a PNG image to Windows ICO format with multiple resolutions (256, 128, 64, 48, 32, 16 pixels).",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, true, false));
     }
 
     private final SandboxRegistryRealPaths registry;

@@ -31,7 +31,7 @@ public class DebugLocalsTool extends McpTool implements DebugTool {
 
         return new ToolSchema("debug_locals",
             "Shows local variables in the selected stack frame.",
-            inputSchema);
+            inputSchema, ToolSchema.Hints.READ_ONLY);
     }
 
     public DebugLocalsTool(Consumer<McpTool> onExecuted) {

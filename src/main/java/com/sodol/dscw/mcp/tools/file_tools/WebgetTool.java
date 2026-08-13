@@ -64,7 +64,7 @@ public class WebgetTool extends McpTool implements FileWriteTool {
 
         return new ToolSchema("webget",
             "Download a file from a URL and save to local path. Follows redirects. Returns file size on success.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, null, false, true));
     }
 
     private final SandboxRegistry registry;

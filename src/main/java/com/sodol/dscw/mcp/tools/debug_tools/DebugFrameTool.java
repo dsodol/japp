@@ -44,7 +44,7 @@ public class DebugFrameTool extends McpTool implements DebugTool {
 
         return new ToolSchema("debug_frame",
             "Selects a stack frame for variable inspection (0 = top of stack).",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, true, false));
     }
 
     public DebugFrameTool(Consumer<McpTool> onExecuted) {

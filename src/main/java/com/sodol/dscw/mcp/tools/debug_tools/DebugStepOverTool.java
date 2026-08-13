@@ -31,7 +31,7 @@ public class DebugStepOverTool extends McpTool implements DebugTool {
 
         return new ToolSchema("debug_step_over",
             "Steps one line, skipping over method calls. Must be suspended first. Returns elapsed time in nanoseconds.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, false, false));
     }
 
     public DebugStepOverTool(Consumer<McpTool> onExecuted) {

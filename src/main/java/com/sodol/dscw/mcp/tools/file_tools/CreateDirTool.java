@@ -47,7 +47,7 @@ public class CreateDirTool extends McpTool implements FileWriteTool {
 
         return new ToolSchema("create_dir",
             "Create directory (with parents if needed).",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, true, false));
     }
 
     private final SandboxRegistry registry;

@@ -68,7 +68,7 @@ public class RunTool extends McpTool implements EnvTool {
             "The launcher reads default args from <AppName>.ini and appends any extra args. " +
             "Use 'args' for additional command line arguments (e.g., '--console' to see stdout/stderr, '-Xmx4g' for heap). " +
             "Use 'debug=true' to enable JDWP debugger. Use 'suspend=true' to wait for debugger before starting.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, true, false, false));
     }
 
     private final SandboxRegistryRealPaths registry;

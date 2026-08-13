@@ -29,7 +29,7 @@ public class DebugDisconnectTool extends McpTool implements DebugTool {
 
         return new ToolSchema("debug_disconnect",
             "Disconnects debugger, removes all breakpoints, resumes app if suspended.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, true, false));
     }
 
     public DebugDisconnectTool(Consumer<McpTool> onExecuted) {

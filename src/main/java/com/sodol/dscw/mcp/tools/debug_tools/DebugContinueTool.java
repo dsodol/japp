@@ -31,7 +31,7 @@ public class DebugContinueTool extends McpTool implements DebugTool {
 
         return new ToolSchema("debug_continue",
             "Resumes and blocks until a breakpoint is hit or timeout (30s).",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, false, false));
     }
 
     public DebugContinueTool(Consumer<McpTool> onExecuted) {

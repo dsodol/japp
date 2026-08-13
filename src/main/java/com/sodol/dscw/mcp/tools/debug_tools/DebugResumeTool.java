@@ -29,7 +29,7 @@ public class DebugResumeTool extends McpTool implements DebugTool {
 
         return new ToolSchema("debug_resume",
             "Resumes execution. Returns immediately (use debug_continue to wait for breakpoint).",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, true, false));
     }
 
     public DebugResumeTool(Consumer<McpTool> onExecuted) {

@@ -60,7 +60,7 @@ public class GenerateIconTool extends McpTool implements EnvTool {
 
         return new ToolSchema("generate_icon",
             "Generates a PNG icon from text. Creates a square image with centered text on colored background.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, true, false));
     }
 
     private final SandboxRegistryRealPaths registry;

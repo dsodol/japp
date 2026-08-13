@@ -56,7 +56,7 @@ public class MoveFileTool extends McpTool implements FileWriteTool {
 
         return new ToolSchema("move_file",
             "Move a file or directory. Fails if destination already exists.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, false, false));
     }
 
     private final SandboxRegistry registry;

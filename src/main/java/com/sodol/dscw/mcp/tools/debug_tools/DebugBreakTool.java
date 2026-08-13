@@ -44,7 +44,7 @@ public class DebugBreakTool extends McpTool implements DebugTool {
 
         return new ToolSchema("debug_break",
             "Sets a breakpoint. Location format: 'ClassName:line' or 'ClassName.methodName'",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, false, false));
     }
 
     public DebugBreakTool(Consumer<McpTool> onExecuted) {

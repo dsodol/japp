@@ -45,7 +45,7 @@ public class DebugEvalTool extends McpTool implements DebugTool {
 
         return new ToolSchema("debug_eval",
             "Evaluates a simple expression: field access (obj.field) or method call (obj.method()).",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, true, false, false));
     }
 
     public DebugEvalTool(Consumer<McpTool> onExecuted) {

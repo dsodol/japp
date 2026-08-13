@@ -38,7 +38,7 @@ public class KillProcessTool extends McpTool implements EnvTool {
 
         return new ToolSchema("kill_process",
             "Kills a process by PID using forcible termination. Only for CLI utilities started by runJavaUtilityClassWithoutCompilation.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, true, false, false));
     }
 
     public KillProcessTool(Consumer<McpTool> onExecuted) {

@@ -30,7 +30,7 @@ public class DebugStepOutTool extends McpTool implements DebugTool {
 
         return new ToolSchema("debug_step_out",
             "Runs until current method returns. Must be suspended first. Returns elapsed time in nanoseconds.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, false, false));
     }
 
     public DebugStepOutTool(Consumer<McpTool> onExecuted) {

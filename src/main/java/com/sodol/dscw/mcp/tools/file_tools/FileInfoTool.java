@@ -53,7 +53,7 @@ public class FileInfoTool extends McpTool implements FileReadTool {
 
         return new ToolSchema("file_info",
             "Get file metadata (size, modified time, etc.).",
-            inputSchema);
+            inputSchema, ToolSchema.Hints.READ_ONLY);
     }
 
     private final SandboxRegistry registry;

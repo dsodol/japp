@@ -65,7 +65,7 @@ public class GrepTool extends McpTool implements FileReadTool {
         return new ToolSchema("grep",
             "Search file contents for a regex pattern. Result is capped (default 10240 bytes, "
                 + "override with max_bytes); a truncation note is appended when the cap is hit.",
-            inputSchema);
+            inputSchema, ToolSchema.Hints.READ_ONLY);
     }
 
     private final SandboxRegistry registry;

@@ -38,7 +38,7 @@ public class IsProcessRunningTool extends McpTool implements EnvTool {
 
         return new ToolSchema("is_process_running",
             "Checks if a process with the given PID is currently running.",
-            inputSchema);
+            inputSchema, ToolSchema.Hints.READ_ONLY);
     }
 
     public IsProcessRunningTool(Consumer<McpTool> onExecuted) {

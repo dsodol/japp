@@ -36,7 +36,7 @@ public class ListAppsTool extends McpTool implements EnvTool {
 
         return new ToolSchema("list_apps",
             "Lists all registered apps from apps.json with their main classes and descriptions.",
-            inputSchema);
+            inputSchema, ToolSchema.Hints.READ_ONLY);
     }
 
     private final SandboxRegistryRealPaths registry;

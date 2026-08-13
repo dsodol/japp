@@ -44,7 +44,7 @@ public class DebugDeleteTool extends McpTool implements DebugTool {
 
         return new ToolSchema("debug_delete",
             "Deletes a breakpoint by ID, or 'all' to clear all breakpoints.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, true, false));
     }
 
     public DebugDeleteTool(Consumer<McpTool> onExecuted) {

@@ -31,7 +31,7 @@ public class DebugStatusTool extends McpTool implements DebugTool {
 
         return new ToolSchema("debug_status",
             "Shows connection state, current stop location, and active breakpoints.",
-            inputSchema);
+            inputSchema, ToolSchema.Hints.READ_ONLY);
     }
 
     public DebugStatusTool(Consumer<McpTool> onExecuted) {

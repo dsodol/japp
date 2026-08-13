@@ -107,7 +107,7 @@ public class GitTool extends McpTool {
 
         return new ToolSchema("git",
             "Execute git command. Use -C to specify repo path. Allowed: status, log, diff, add, commit, push, fetch, branch (no delete), checkout (no force), reset (no hard), config (read), remote (read). Blocked: pull, merge, clone, init.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, null, false, true));
     }
 
     @JsonProperty(required = true)

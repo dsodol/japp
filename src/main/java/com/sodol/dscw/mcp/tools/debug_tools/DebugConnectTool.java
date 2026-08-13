@@ -29,7 +29,7 @@ public class DebugConnectTool extends McpTool implements DebugTool {
 
         return new ToolSchema("debug_connect",
             "Connects to running app via JDWP and starts event listener. Required before other debug operations.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, false, false));
     }
 
     public DebugConnectTool(Consumer<McpTool> onExecuted) {

@@ -30,7 +30,7 @@ public class DebugSuspendTool extends McpTool implements DebugTool {
 
         return new ToolSchema("debug_suspend",
             "Suspends all threads. Returns stack traces.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, true, false));
     }
 
     public DebugSuspendTool(Consumer<McpTool> onExecuted) {

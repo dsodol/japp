@@ -78,7 +78,7 @@ public class CompileTool extends McpTool implements EnvTool {
             "ant (Apache Ant), gradle (Gradle). " +
             "Optional 'task' parameter specifies ant target or gradle task. " +
             "Optional 'props' parameter passes -D properties to ant (ant mode only).",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, true, false));
     }
 
     private final SandboxRegistryRealPaths registry;

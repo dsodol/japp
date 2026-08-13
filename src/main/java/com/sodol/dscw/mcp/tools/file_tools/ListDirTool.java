@@ -96,7 +96,7 @@ public class ListDirTool extends McpTool implements FileReadTool {
             desc += "\n\nAvailable roots: " + roots;
         }
 
-        return new ToolSchema("list_dir", desc, inputSchema);
+        return new ToolSchema("list_dir", desc, inputSchema, ToolSchema.Hints.READ_ONLY);
     }
 
     private final SandboxRegistry registry;

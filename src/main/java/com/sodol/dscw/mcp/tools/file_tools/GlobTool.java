@@ -56,7 +56,7 @@ public class GlobTool extends McpTool implements FileReadTool {
 
         return new ToolSchema("glob",
             "Find files matching a glob pattern.",
-            inputSchema);
+            inputSchema, ToolSchema.Hints.READ_ONLY);
     }
 
     private final SandboxRegistry registry;

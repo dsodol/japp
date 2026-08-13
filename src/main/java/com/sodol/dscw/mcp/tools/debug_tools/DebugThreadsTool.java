@@ -30,7 +30,7 @@ public class DebugThreadsTool extends McpTool implements DebugTool {
 
         return new ToolSchema("debug_threads",
             "Lists all threads with their status. Use debug_suspend first for stack traces.",
-            inputSchema);
+            inputSchema, ToolSchema.Hints.READ_ONLY);
     }
 
     public DebugThreadsTool(Consumer<McpTool> onExecuted) {

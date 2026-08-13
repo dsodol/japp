@@ -74,7 +74,7 @@ public class TailFileTool extends McpTool implements FileReadTool {
         return new ToolSchema("tail_file",
             "Read lines from end of file (for log tailing). Returns content and total_lines for "
                 + "polling support. Content is capped (default 102400 bytes, override with max_bytes).",
-            inputSchema);
+            inputSchema, ToolSchema.Hints.READ_ONLY);
     }
 
     private final SandboxRegistry registry;

@@ -30,7 +30,7 @@ public class DebugBreaksTool extends McpTool implements DebugTool {
 
         return new ToolSchema("debug_breaks",
             "Lists all active breakpoints.",
-            inputSchema);
+            inputSchema, ToolSchema.Hints.READ_ONLY);
     }
 
     public DebugBreaksTool(Consumer<McpTool> onExecuted) {

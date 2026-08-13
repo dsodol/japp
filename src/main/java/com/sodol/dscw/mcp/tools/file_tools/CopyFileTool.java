@@ -57,7 +57,7 @@ public class CopyFileTool extends McpTool implements FileWriteTool {
 
         return new ToolSchema("copy_file",
             "Copy a file or directory. Directories are copied recursively. Fails if destination already exists.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, true, false));
     }
 
     private final SandboxRegistry registry;

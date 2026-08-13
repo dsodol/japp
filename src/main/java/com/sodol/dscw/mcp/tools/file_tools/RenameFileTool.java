@@ -56,7 +56,7 @@ public class RenameFileTool extends McpTool implements FileWriteTool {
 
         return new ToolSchema("rename_file",
             "Rename a file or directory. Only changes the name, not the location. Fails if new name already exists.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, false, false, false));
     }
 
     private final SandboxRegistry registry;

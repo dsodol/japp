@@ -71,7 +71,7 @@ public class RunJavaSourceTool extends McpTool implements EnvTool {
             "IMPORTANT: After starting, ALWAYS check logs for successful startup. " +
             "Logs location: logs/<full.class.Name>/<ClassName>_running_<PID>.log. " +
             "To terminate: use kill_process with the returned PID.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, true, false, false));
     }
 
     private final SandboxRegistryRealPaths registry;

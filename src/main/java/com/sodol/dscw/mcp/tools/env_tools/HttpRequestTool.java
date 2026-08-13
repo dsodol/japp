@@ -55,7 +55,7 @@ public class HttpRequestTool extends McpTool implements EnvTool {
 
         return new ToolSchema("http_request",
             "Makes an HTTP request and returns the response. Supports GET and POST methods with custom headers and request body. Returns JSON with status code, response headers, and body.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, null, false, true));
     }
 
     public HttpRequestTool(Consumer<McpTool> onExecuted) {
