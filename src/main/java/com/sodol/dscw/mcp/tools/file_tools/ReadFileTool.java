@@ -92,14 +92,21 @@ public class ReadFileTool extends McpTool implements FileReadTool {
                 + "was clipped by Claude Code's MCP output cap (MAX_MCP_OUTPUT_TOKENS in "
                 + "~/.claude/settings.json env, default 25000) and that raising it and "
                 + "restarting is needed to receive the full read.",
-            inputSchema, 500_000);
+            inputSchema, 500_000, ToolSchema.Hints.READ_ONLY);
     }
 
     private final SandboxRegistry registry;
+    private final FileSnapshotStore snapshots;
 
     public ReadFileTool(SandboxRegistry registry, Consumer<McpTool> onExecuted) {
+        this(registry, null, onExecuted);
+    }
+
+    /** snapshots may be null; when set, a complete read refreshes the delta baseline of tracked files. */
+    public ReadFileTool(SandboxRegistry registry, FileSnapshotStore snapshots, Consumer<McpTool> onExecuted) {
         super(onExecuted);
         this.registry = registry;
+        this.snapshots = snapshots;
     }
 
     @JsonProperty(required = true)
@@ -146,6 +153,12 @@ public class ReadFileTool extends McpTool implements FileReadTool {
             long lim = max_lines != null ? Math.max(max_lines, 0) : Long.MAX_VALUE;
 
             Window window = readWindow(realPath, off, lim, cap);
+
+            // Only a complete read (no offset, no line limit, not truncated) is a full view.
+            if (snapshots != null && off == 0 && max_lines == null && !window.truncated()) {
+                snapshots.refreshIfTracked(realPath.toString(), window.bytes());
+            }
+
             String content = new String(window.bytes(), StandardCharsets.UTF_8);
 
             if (numbered) {

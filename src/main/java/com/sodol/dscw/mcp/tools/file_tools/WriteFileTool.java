@@ -14,6 +14,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -51,14 +52,21 @@ public class WriteFileTool extends McpTool implements FileWriteTool {
 
         return new ToolSchema("write_file",
             "Write content to a file. Creates or overwrites.",
-            inputSchema);
+            inputSchema, new ToolSchema.Hints(false, true, true, false));
     }
 
     private final SandboxRegistry registry;
+    private final FileSnapshotStore snapshots;
 
     public WriteFileTool(SandboxRegistry registry, Consumer<McpTool> onExecuted) {
+        this(registry, null, onExecuted);
+    }
+
+    /** snapshots may be null; when set, a successful write refreshes the delta baseline of tracked files. */
+    public WriteFileTool(SandboxRegistry registry, FileSnapshotStore snapshots, Consumer<McpTool> onExecuted) {
         super(onExecuted);
         this.registry = registry;
+        this.snapshots = snapshots;
     }
 
     @JsonProperty(required = true)
@@ -91,6 +99,10 @@ public class WriteFileTool extends McpTool implements FileWriteTool {
 
             Files.writeString(realPath, content);
             log.trace("write_file: written {} bytes", content.length());
+
+            if (snapshots != null) {
+                snapshots.refreshIfTracked(realPath.toString(), content.getBytes(StandardCharsets.UTF_8));
+            }
 
             notifyExecuted();
             return ToolResult.success("Written " + content.length() + " bytes to " + path);

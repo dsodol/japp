@@ -83,6 +83,7 @@ public class DevMcp extends McpServerStdio {
     private static final String VERSION = "1.0.0";
 
     private final SandboxRegistryRealPaths registry;
+    private final FileSnapshotStore snapshots = new FileSnapshotStore();
 
     public DevMcp(DevMcpSettingsCfg settings, SandboxRegistryRealPaths registry) {
         super(settings, "DevMcp", VERSION, "File operations MCP server for development");
@@ -99,9 +100,9 @@ public class DevMcp extends McpServerStdio {
         // FILE TOOLS
         // ═══════════════════════════════════════════════════════════════════
         ctx.addTool(() -> new ListDirTool(registry, false, null), ListDirTool.schema(registry));
-        ctx.addTool(() -> new ReadFileTool(registry, null), ReadFileTool.schema());
-        ctx.addTool(() -> new WriteFileTool(registry, null), WriteFileTool.schema());
-        ctx.addTool(() -> new EditFileTool(registry, null), EditFileTool.schema());
+        ctx.addTool(() -> new ReadFileTool(registry, snapshots, null), ReadFileTool.schema());
+        ctx.addTool(() -> new WriteFileTool(registry, snapshots, null), WriteFileTool.schema());
+        ctx.addTool(() -> new EditFileTool(registry, snapshots, null), EditFileTool.schema());
         ctx.addTool(() -> new CopyFileTool(registry, null), CopyFileTool.schema());
         ctx.addTool(() -> new MoveFileTool(registry, null), MoveFileTool.schema());
         ctx.addTool(() -> new RenameFileTool(registry, null), RenameFileTool.schema());
@@ -112,6 +113,8 @@ public class DevMcp extends McpServerStdio {
         ctx.addTool(() -> new FileExistsTool(registry, null), FileExistsTool.schema());
         ctx.addTool(() -> new FileInfoTool(registry, null), FileInfoTool.schema());
         ctx.addTool(() -> new TailFileTool(registry, null), TailFileTool.schema());
+        ctx.addTool(() -> new DiffTool(registry, null), DiffTool.schema());
+        ctx.addTool(() -> new DeltaTool(registry, snapshots, null), DeltaTool.schema());
         ctx.addTool(() -> new WebgetTool(registry, null), WebgetTool.schema());
 
         // ═══════════════════════════════════════════════════════════════════
