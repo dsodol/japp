@@ -63,7 +63,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     private static final int BACKUP_INTERVAL_MS = 30_000;
 
     private final TinyMceEditorSubapp subapp;
-    private SectionedBar3 toolbar;
+    private TinyMceToolbar toolbar;
     private SashForm sashForm;
     private DS_WebView2 webView;
     private StyledText sourceText;
@@ -111,6 +111,8 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     private FileStatusHeader statusHeader;  // file timestamp + reload indicator
     @DS_ORM private String notifyTargetId;  // chosen HeadlessRider session to notify
     private String lastNotifiedContent;     // file content at the last "updated" notification (change detection)
+    @DS_ORM private boolean notifyOnMcpSwitch = true;  // send "file updated" when switching to MCP mode
+    private Button notifyCheck;                        // toolbar checkbox
 
     @DS_ORM private int scrollTop;          // editor content scroll position (persisted for pinned frames)
     private int pendingScrollTop = -1;      // scroll offset to apply once content loads (restore)
@@ -250,7 +252,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     }
 
     private void createToolbar() {
-        toolbar = new SectionedBar3(this, getApp().getAppFontDataCfg().toFontData());
+        toolbar = new TinyMceToolbar(this, getApp().getAppFontDataCfg().toFontData());
 
         // Left: source toggle + ID gen + auto-number
         toolbar.getSectionLeft().addButton("Source", "Toggle HTML source view", this::toggleSourceView);
@@ -277,6 +279,9 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
 
         createEditModeSelector();
 
+        // All sections exist now, so the fixed-column GridLayout can give way to the wrapping one.
+        toolbar.enableWrapping();
+
         toolbar.requestLayout();
     }
 
@@ -293,7 +298,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         modeComp.setLayout(rl);
 
         roRadio = new Button(modeComp, SWT.RADIO);
-        roRadio.setText("Read-only");
+        roRadio.setText("R/O");
         roRadio.setToolTipText("View only; MCP cannot edit this file");
         userRadio = new Button(modeComp, SWT.RADIO);
         userRadio.setText("User");
@@ -301,6 +306,14 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         mcpRadio = new Button(modeComp, SWT.RADIO);
         mcpRadio.setText("MCP");
         mcpRadio.setToolTipText("MCP (Claude) may edit; this editor is read-only");
+
+        // Sits with the MCP radio: gates only the automatic notification on switch to MCP mode.
+        // The "Send Update" button stays unconditional.
+        notifyCheck = new Button(modeComp, SWT.CHECK);
+        notifyCheck.setText("Notify");
+        notifyCheck.setToolTipText("Send a 'file updated' notification when switching to MCP mode");
+        notifyCheck.setSelection(notifyOnMcpSwitch);
+        notifyCheck.addListener(SWT.Selection, e -> setNotifyOnMcpSwitch(notifyCheck.getSelection()));
 
         roRadio.addListener(SWT.Selection, e -> { if (roRadio.getSelection()) setEditMode(EditMode.READ_ONLY); });
         userRadio.addListener(SWT.Selection, e -> { if (userRadio.getSelection()) setEditMode(EditMode.USER); });
@@ -316,7 +329,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         saveCfg();
         applyEditMode();
         // Handing the file to MCP: tell the CC session it changed (auto-target, only-if-changed, silent).
-        if (mode == EditMode.MCP) {
+        if (mode == EditMode.MCP && notifyOnMcpSwitch) {
             maybeSendUpdate();
         }
     }
@@ -344,6 +357,11 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         webView.executeScript(
                 "(function(){try{tinymce.activeEditor.mode.set('" + mode + "');}"
                 + "catch(e){try{tinymce.activeEditor.setMode('" + mode + "');}catch(e2){}}})()", null);
+    }
+
+    private void setNotifyOnMcpSwitch(boolean enabled) {
+        notifyOnMcpSwitch = enabled;
+        saveCfg();
     }
 
     private void setSpellcheckEnabled(boolean enabled) {
