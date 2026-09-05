@@ -31,8 +31,11 @@ import org.eclipse.swt.widgets.TreeItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.awt.Desktop;
+import java.io.File;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -74,9 +77,12 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
     private MenuItem addAllItem;
     private MenuItem quickPushItem;
     private MenuItem quickPushAllItem;
+    private MenuItem deleteUntrackedItem;
     /** Tag of the row right-clicked, captured at MenuDetect. The action handlers use
      *  this rather than the tree selection, which the 1s poll refresh would clear. */
     private RowTag contextRowTag;
+    /** Untracked paths the Delete item will act on, captured when the menu is shown. */
+    private List<String> contextUntrackedPaths = List.of();
 
     /** Dark blue for changed (tracked-modified) files. */
     private Color changedColor;
@@ -152,7 +158,9 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
         branchLabel = new Label(content, SWT.NONE);
         branchLabel.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
 
-        statusTree = new Tree(content, SWT.BORDER | SWT.SINGLE);
+        // MULTI so several untracked files can be deleted in one go. Everything else in this
+        // frame acts on one row, and the selection is preserved across poll refreshes.
+        statusTree = new Tree(content, SWT.BORDER | SWT.MULTI);
         statusTree.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
         createStatusContextMenu();
 
@@ -239,6 +247,7 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
      *   <li>Untracked group → "Add all"</li>
      *   <li>Changed file → "Quick push"</li>
      *   <li>Changed group → "Quick push all"</li>
+     *   <li>One or more untracked files selected → "Delete file(s)"</li>
      * </ul>
      * Building items once (rather than rebuilding on each show) keeps each item's
      * Selection listener intact, so clicking always fires.
@@ -251,6 +260,8 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
         addAllItem = addMenuItem(menu, "Add all", this::onAddAll);
         quickPushItem = addMenuItem(menu, "Quick push", this::onQuickPushFile);
         quickPushAllItem = addMenuItem(menu, "Quick push all", this::onQuickPushAll);
+        new MenuItem(menu, SWT.SEPARATOR);
+        deleteUntrackedItem = addMenuItem(menu, "Delete file...", this::onDeleteUntracked);
 
         statusTree.addListener(SWT.MenuDetect, e -> onMenuDetect(e.x, e.y));
     }
@@ -273,10 +284,12 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
     private void onMenuDetect(int screenX, int screenY) {
         // Default: hide everything, forget any prior right-clicked row.
         contextRowTag = null;
+        contextUntrackedPaths = List.of();
         addToGitItem.setEnabled(false);
         addAllItem.setEnabled(false);
         quickPushItem.setEnabled(false);
         quickPushAllItem.setEnabled(false);
+        deleteUntrackedItem.setEnabled(false);
 
         org.eclipse.swt.graphics.Point local = statusTree.toControl(screenX, screenY);
         TreeItem row = statusTree.getItem(local);
@@ -285,7 +298,11 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
             log.debug("Right-click on empty area (no row)");
             return;
         }
-        statusTree.setSelection(row);
+        // Only collapse to the clicked row when it is outside the current selection. Right-clicking
+        // one of several selected rows must keep the rest, or the multi-file delete is unreachable.
+        if (!isSelected(row)) {
+            statusTree.setSelection(row);
+        }
 
         Object data = row.getData();
         log.debug("Right-click on row: text='{}', tag={}", row.getText(), data);
@@ -304,6 +321,44 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
             quickPushAllItem.setEnabled(isGroup);
             quickPushItem.setEnabled(!isGroup);
         }
+
+        // Capture now, for the same reason as contextRowTag: a poll refresh may rebuild the
+        // tree, and with it the selection, between this menu appearing and the click landing.
+        contextUntrackedPaths = selectedUntrackedPaths();
+        deleteUntrackedItem.setEnabled(!contextUntrackedPaths.isEmpty());
+        deleteUntrackedItem.setText(contextUntrackedPaths.size() > 1
+                ? "Delete " + contextUntrackedPaths.size() + " files..."
+                : "Delete file...");
+    }
+
+    private boolean isSelected(TreeItem row) {
+        for (TreeItem item : statusTree.getSelection()) {
+            if (item == row) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The selected rows as untracked file paths — but only when EVERY selected row is an untracked
+     * file, otherwise an empty list. A mixed selection returns nothing rather than a subset: the
+     * menu says how many files it is about to delete, and that count has to match what is highlighted.
+     */
+    private List<String> selectedUntrackedPaths() {
+        TreeItem[] selection = statusTree.getSelection();
+        if (selection.length == 0) {
+            return List.of();
+        }
+        List<String> paths = new ArrayList<>(selection.length);
+        for (TreeItem item : selection) {
+            RowTag tag = rowTagOf(item);
+            if (tag == null || tag.group() != Group.UNTRACKED || tag.path() == null) {
+                return List.of();
+            }
+            paths.add(tag.path());
+        }
+        return paths;
     }
 
     // =========================================================================
@@ -347,6 +402,88 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
         List<String> paths = entries.stream().map(GitStatus.Entry::path).toList();
         if (!paths.isEmpty()) {
             quickPush(paths);
+        }
+    }
+
+    /**
+     * Delete the untracked files captured when the menu was shown, after confirming.
+     *
+     * <p>Only untracked files are ever offered: they are by definition unknown to git, so nothing
+     * here can be recovered with {@code git checkout}. The Recycle Bin is the only safety net,
+     * hence the confirmation and the trip through {@link Desktop}.
+     */
+    private void onDeleteUntracked() {
+        List<String> relPaths = contextUntrackedPaths;
+        Path repo = repoPath;
+        if (relPaths.isEmpty() || repo == null) {
+            return;
+        }
+
+        boolean toTrash = trashAvailable();
+        String verb = toTrash ? "Move to the Recycle Bin" : "Permanently delete";
+        String message = relPaths.size() == 1
+                ? verb + " '" + relPaths.get(0) + "'?"
+                : verb + " these " + relPaths.size() + " untracked files?\n\n" + previewOf(relPaths);
+        if (!toTrash) {
+            message += "\nThis cannot be undone.";
+        }
+
+        MessageBox confirm = new MessageBox(getShell(), SWT.ICON_WARNING | SWT.YES | SWT.NO);
+        confirm.setText("Delete untracked");
+        confirm.setMessage(message);
+        if (confirm.open() != SWT.YES) {
+            log.debug("Delete cancelled for {} path(s)", relPaths.size());
+            return;
+        }
+
+        log.info("Delete {} untracked path(s) in {}", relPaths.size(), repo);
+        DSThread worker = new DSThread(this, () -> runDelete(repo, relPaths), "delete untracked");
+        worker.start();
+    }
+
+    /** First few paths for the confirmation box; a long list is unreadable in a MessageBox. */
+    private String previewOf(List<String> relPaths) {
+        int shown = Math.min(relPaths.size(), 10);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < shown; i++) {
+            sb.append(relPaths.get(i)).append('\n');
+        }
+        if (relPaths.size() > shown) {
+            sb.append("... and ").append(relPaths.size() - shown).append(" more\n");
+        }
+        return sb.toString();
+    }
+
+    private boolean trashAvailable() {
+        return Desktop.isDesktopSupported()
+                && Desktop.getDesktop().isSupported(Desktop.Action.MOVE_TO_TRASH);
+    }
+
+    /** Runs on the worker thread: delete each file, then refresh whatever survived. */
+    private void runDelete(Path repo, List<String> relPaths) {
+        boolean toTrash = trashAvailable();
+        List<String> failed = new ArrayList<>();
+
+        for (String rel : relPaths) {
+            File file = repo.resolve(rel).toFile();
+            try {
+                // moveToTrash throws rather than returning false when the file has already gone.
+                boolean ok = toTrash ? Desktop.getDesktop().moveToTrash(file) : file.delete();
+                if (!ok) {
+                    failed.add(rel);
+                }
+            } catch (RuntimeException ex) {
+                log.error("Delete failed for {}: {}", file, ex.getMessage());
+                failed.add(rel);
+            }
+        }
+
+        log.info("Deleted {} of {} untracked path(s) in {}",
+                relPaths.size() - failed.size(), relPaths.size(), repo);
+        postStatusRefresh();
+
+        if (!failed.isEmpty()) {
+            postError("Delete failed", "Could not delete:\n" + String.join("\n", failed));
         }
     }
 
@@ -539,8 +676,8 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
         this.lastStatus = status;
         setBranchText(formatBranch(status));
 
-        // Remember the selected row's identity so we can restore it after reconciling.
-        RowTag selected = currentSelectionTag();
+        // Remember the selected rows' identities so we can restore them after reconciling.
+        List<RowTag> selected = currentSelectionTags();
         // Remember the viewport's top row so reconciling doesn't shift the scroll.
         RowTag top = rowTagOf(statusTree.getTopItem());
 
@@ -558,13 +695,16 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
         restoreTopItem(top);
     }
 
-    /** The RowTag of the currently selected tree row, or null. */
-    private RowTag currentSelectionTag() {
-        TreeItem[] sel = statusTree.getSelection();
-        if (sel.length == 0) {
-            return null;
+    /** The RowTags of the currently selected tree rows; empty if nothing identifiable is selected. */
+    private List<RowTag> currentSelectionTags() {
+        List<RowTag> tags = new ArrayList<>();
+        for (TreeItem item : statusTree.getSelection()) {
+            RowTag tag = rowTagOf(item);
+            if (tag != null) {
+                tags.add(tag);
+            }
         }
-        return rowTagOf(sel[0]);
+        return tags;
     }
 
     /** The RowTag of the given row, or null (group-less rows like the clean node have none). */
@@ -576,17 +716,20 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
     }
 
     /**
-     * Re-select a row matching the given tag, if it still exists. Uses {@code select},
+     * Re-select the rows matching the given tags, whichever still exist. Uses {@code select},
      * not {@code setSelection} — the latter scrolls the row into view, which would
      * snap the viewport back to the selection on every poll refresh.
      */
-    private void restoreSelection(RowTag tag) {
-        if (tag == null) {
+    private void restoreSelection(List<RowTag> tags) {
+        if (tags.isEmpty()) {
             return;
         }
-        TreeItem match = findRow(tag);
-        if (match != null) {
-            statusTree.select(match);
+        statusTree.deselectAll();
+        for (RowTag tag : tags) {
+            TreeItem match = findRow(tag);
+            if (match != null) {
+                statusTree.select(match);
+            }
         }
     }
 
