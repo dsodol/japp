@@ -29,6 +29,7 @@ import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.FileDialog;
+import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Text;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,7 +52,7 @@ import java.util.function.Consumer;
  * Base for content frames that drive a web chat site inside an embedded WebView2.
  *
  * <p>Layout: a read-only URL bar on top, then a vertical sash whose upper pane is a tab folder
- * ("Browser" / "Tracked files") and whose lower pane is the chat input. The input stays visible
+ * ("Browser" / "Tracked files" / "Debug") and whose lower pane is the chat input. The input stays visible
  * whichever tab is selected, which is what makes the tracked-files tab useful — double-clicking
  * an entry types a {@code re-read <path>} line into the box you are looking at.
  *
@@ -79,6 +80,10 @@ public abstract class WebChatFrame extends ContentFrame implements DS_SingleRowC
     // Input backup
     private static final int BACKUP_INTERVAL_MS = 10_000;
 
+    // DOM dump: chars per log line. A whole DOM on one line runs to megabytes, which defeats
+    // tailing and grepping the log — the two things the dump exists to support.
+    private static final int DOM_LOG_CHUNK = 8_000;
+
     // ORM-persisted settings. These ride in the frame's persistence suffix (see
     // ContentFrame#getPersistenceSuffix), which BaseApp captures for every pinned frame — that
     // is what makes the tracked-file list survive a restart per frame rather than per class.
@@ -100,6 +105,7 @@ public abstract class WebChatFrame extends ContentFrame implements DS_SingleRowC
     private DS_WebView2 webView;
     private WebChatInputArea chatInputArea;
     private org.eclipse.swt.widgets.List trackedList;
+    private Label debugStatusLabel;
     private boolean isActive = false;
     private final List<HistoryDialog.HistoryEntry> history = new ArrayList<>();
 
@@ -643,6 +649,10 @@ public abstract class WebChatFrame extends ContentFrame implements DS_SingleRowC
         trackedTab.setText("Tracked files");
         trackedTab.setControl(createTrackedFilesPanel(topFolder));
 
+        CTabItem debugTab = new CTabItem(topFolder, SWT.NONE);
+        debugTab.setText("Debug");
+        debugTab.setControl(createDebugPanel(topFolder));
+
         topFolder.setSelection(browserTab);
 
         // Track the live URL: full navigations and single-page route changes
@@ -800,6 +810,96 @@ public abstract class WebChatFrame extends ContentFrame implements DS_SingleRowC
         int caret = text.getCaretPosition();
         boolean atLineStart = caret == 0 || text.getText().charAt(caret - 1) == '\n';
         chatInputArea.insertAtCaret((atLineStart ? "" : "\n") + "re-read " + path + "\n");
+    }
+
+    // =========================================================================
+    // Debug
+    // =========================================================================
+
+    /**
+     * The debug tab. When sending or excavating stops working the cause is almost always that the
+     * site changed its markup out from under the selectors returned by {@link #getSendButtonSelectors()}
+     * and friends. Only the live DOM can settle that: these pages build themselves in JavaScript,
+     * so the browser's own view-source shows an empty shell and tells you nothing.
+     */
+    private Composite createDebugPanel(Composite parent) {
+        Composite debugPanel = new Composite(parent, SWT.NONE);
+        GridLayout debugLayout = new GridLayout(1, false);
+        debugLayout.marginWidth = 8;
+        debugLayout.marginHeight = 8;
+        debugPanel.setLayout(debugLayout);
+
+        Button dumpDomButton = new Button(debugPanel, SWT.PUSH);
+        dumpDomButton.setText("Log rendered DOM");
+        dumpDomButton.setToolTipText("Write the live DOM of the current page to the log at INFO level");
+        dumpDomButton.setLayoutData(new GridData(SWT.LEFT, SWT.TOP, false, false));
+        dumpDomButton.addListener(SWT.Selection, e -> logRenderedDom());
+
+        debugStatusLabel = new Label(debugPanel, SWT.WRAP);
+        debugStatusLabel.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+        debugStatusLabel.setText("");
+
+        return debugPanel;
+    }
+
+    /**
+     * Dump {@code documentElement.outerHTML} to the log at INFO.
+     *
+     * <p>Deliberately uses the asynchronous WebView2 call rather than {@link #executeScript(String)}:
+     * this runs on the UI thread, and the blocking variant waits for a completion that only the UI
+     * thread can deliver — it refuses the call rather than deadlock.
+     */
+    private void logRenderedDom() {
+        if (webView == null || webView.isDisposed()) {
+            log.warn("WebView not available, cannot dump DOM");
+            setDebugStatus("WebView not available.");
+            return;
+        }
+
+        setDebugStatus("Reading DOM...");
+        webView.executeScript("document.documentElement.outerHTML", result -> {
+            if (isDisposed()) return;
+            if (result == null) {
+                log.warn("DOM dump returned null");
+                setDebugStatus("DOM dump returned null.");
+                return;
+            }
+            try {
+                // Decoded with Jackson rather than unquoteJson(): a whole DOM is dense with
+                // non-ASCII, which arrives as backslash-u escapes that the hand-rolled unquoter
+                // leaves untouched.
+                String html = mapper.readTree(result).asText();
+                logDomChunks(html);
+                setDebugStatus("Logged " + html.length() + " chars at INFO.");
+            } catch (Exception e) {
+                log.error("Failed to decode DOM dump: {}", e.getMessage());
+                setDebugStatus("Failed to decode DOM: " + e.getMessage());
+            }
+        });
+    }
+
+    /**
+     * Write the DOM to the log in fixed-size pieces, fenced by banners. The pieces carry
+     * {@code [dom i/n]} markers so a dump can be told apart from ordinary logging and stitched
+     * back together; the split is by character count, not by any structure in the markup.
+     */
+    private void logDomChunks(String html) {
+        int chunks = (html.length() + DOM_LOG_CHUNK - 1) / DOM_LOG_CHUNK;
+        log.info("===== DOM BEGIN [{}] url={} chars={} chunks={} =====",
+                getSiteName(), currentUrl, html.length(), chunks);
+        for (int i = 0; i < chunks; i++) {
+            int from = i * DOM_LOG_CHUNK;
+            int to = Math.min(from + DOM_LOG_CHUNK, html.length());
+            log.info("[dom {}/{}] {}", i + 1, chunks, html.substring(from, to));
+        }
+        log.info("===== DOM END [{}] =====", getSiteName());
+    }
+
+    private void setDebugStatus(String message) {
+        if (debugStatusLabel != null && !debugStatusLabel.isDisposed()) {
+            debugStatusLabel.setText(message);
+            debugStatusLabel.getParent().layout();
+        }
     }
 
     // =========================================================================
