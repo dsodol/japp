@@ -1,7 +1,6 @@
-package com.sodol.japp.subapps.claude;
+package com.sodol.japp.shared;
 
 import com.sodol.japp.core.App;
-import com.sodol.japp.shared.ChatInputArea;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.widgets.Button;
@@ -13,10 +12,15 @@ import java.lang.invoke.MethodHandles;
 import java.nio.file.Path;
 
 /**
- * Claude-specific chat input area with an additional toggle button
- * for showing/hiding the original Claude.ai web input area.
+ * Chat input area for frames that drive a web chat in an embedded browser.
+ *
+ * <p>Adds two things to {@link ChatInputArea}: a toggle button that shows/hides the site's own
+ * composer inside the page, and a send button that doubles as a stop button while the site is
+ * generating a response.
+ *
+ * <p>{@code siteName} only appears in tooltips ("Hide Claude.ai input area").
  */
-public class ClaudeChatInputArea extends ChatInputArea {
+public class WebChatInputArea extends ChatInputArea {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     private Button toggleWebInputButton;
@@ -27,7 +31,14 @@ public class ClaudeChatInputArea extends ChatInputArea {
     private Runnable stopListener;
     private boolean processing = false;
 
-    public ClaudeChatInputArea(Composite parent, int style, App app) {
+    /**
+     * The site label used in tooltips. Assigned before {@code super()} finishes constructing the
+     * widgets is impossible, so tooltips are (re)applied by {@link #setSiteName} right after
+     * construction rather than read during {@link #createContent()}.
+     */
+    private String siteName = "the site";
+
+    public WebChatInputArea(Composite parent, int style, App app) {
         super(parent, style, app);
     }
 
@@ -62,12 +73,21 @@ public class ClaudeChatInputArea extends ChatInputArea {
     private void createToggleButton() {
         toggleWebInputButton = new Button(buttonCol, SWT.PUSH | SWT.FLAT);
         toggleWebInputButton.setImage(visibilityOnIcon);
-        toggleWebInputButton.setToolTipText("Hide Claude.ai input area");
+        toggleWebInputButton.setToolTipText("Hide " + siteName + " input area");
         toggleWebInputButton.addListener(SWT.Selection, e -> {
             if (toggleListener != null) {
                 toggleListener.run();
             }
         });
+    }
+
+    /**
+     * Name the site for tooltip purposes. Call right after construction; the frame knows its site,
+     * this widget does not.
+     */
+    public void setSiteName(String siteName) {
+        this.siteName = siteName;
+        setWebInputHidden(false);
     }
 
     /**
@@ -79,16 +99,14 @@ public class ClaudeChatInputArea extends ChatInputArea {
 
     /**
      * Update the button icon and tooltip based on the hidden state.
-     * Called by ClaudeFrame after toggling the web input area.
+     * Called by the frame after toggling the web input area.
      */
     public void setWebInputHidden(boolean hidden) {
         if (toggleWebInputButton == null || toggleWebInputButton.isDisposed()) {
             return;
         }
         toggleWebInputButton.setImage(hidden ? visibilityOffIcon : visibilityOnIcon);
-        toggleWebInputButton.setToolTipText(hidden
-            ? "Show Claude.ai input area"
-            : "Hide Claude.ai input area");
+        toggleWebInputButton.setToolTipText((hidden ? "Show " : "Hide ") + siteName + " input area");
     }
 
     /**

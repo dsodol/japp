@@ -1,4 +1,4 @@
-package com.sodol.japp.subapps.claude;
+package com.sodol.japp.shared;
 
 import com.sodol.japp.core.App;
 import org.eclipse.swt.SWT;
@@ -23,9 +23,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Dialog displaying messages excavated from Claude.ai conversation.
+ * Dialog displaying messages excavated from a web chat conversation.
  * Shows human and assistant messages with visual distinction.
- * Supports filtering by role (all/my/claude).
+ * Supports filtering by role (all/mine/assistant's).
+ *
+ * <p>The assistant is named by the caller ({@code assistantLabel}, e.g. "Claude" or "ChatGPT"),
+ * so the same dialog serves every site.
  */
 public class ExcavatedMessagesDialog extends Dialog {
 
@@ -54,12 +57,12 @@ public class ExcavatedMessagesDialog extends Dialog {
         }
     }
 
-    private static final String[] FILTER_OPTIONS = {"All", "My messages", "Claude's messages"};
     private static final int FILTER_ALL = 0;
     private static final int FILTER_HUMAN = 1;
     private static final int FILTER_ASSISTANT = 2;
 
     private final List<MessageEntry> messages;
+    private final String assistantLabel;
 
     // UI components that need updating
     private StyledText messagesText;
@@ -73,10 +76,11 @@ public class ExcavatedMessagesDialog extends Dialog {
         return app;
     }
 
-    public ExcavatedMessagesDialog(Shell parent, List<MessageEntry> messages, App app) {
+    public ExcavatedMessagesDialog(Shell parent, List<MessageEntry> messages, App app, String assistantLabel) {
         super(parent, SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL | SWT.RESIZE);
         this.messages = messages != null ? messages : new ArrayList<>();
         this.app = app;
+        this.assistantLabel = assistantLabel;
     }
 
     /**
@@ -98,7 +102,7 @@ public class ExcavatedMessagesDialog extends Dialog {
         filterLabel.setText("Show:");
 
         Combo filterCombo = new Combo(filterBar, SWT.DROP_DOWN | SWT.READ_ONLY);
-        filterCombo.setItems(FILTER_OPTIONS);
+        filterCombo.setItems("All", "My messages", assistantLabel + "'s messages");
         filterCombo.select(FILTER_HUMAN);
 
         // Messages text area
@@ -217,7 +221,7 @@ public class ExcavatedMessagesDialog extends Dialog {
         List<MessageEntry> filtered = new ArrayList<>();
         for (MessageEntry entry : messages) {
             boolean include = switch (currentFilter) {
-                case FILTER_HUMAN -> true; // Show all, but redact Claude
+                case FILTER_HUMAN -> true; // Show all, but redact the assistant
                 case FILTER_ASSISTANT -> !entry.isHuman();
                 default -> true; // FILTER_ALL
             };
@@ -242,7 +246,7 @@ public class ExcavatedMessagesDialog extends Dialog {
 
                 // Role header with styling
                 int headerStart = sb.length();
-                String header = entry.isHuman() ? "Human:" : "Claude:";
+                String header = entry.isHuman() ? "Human:" : assistantLabel + ":";
                 sb.append(header);
                 int headerEnd = sb.length();
 
@@ -255,7 +259,7 @@ public class ExcavatedMessagesDialog extends Dialog {
 
                 sb.append("\n");
 
-                // Redact Claude messages when "My messages" filter is active
+                // Redact assistant messages when "My messages" filter is active
                 String text = entry.getText();
                 if (currentFilter == FILTER_HUMAN && !entry.isHuman()) {
                     text = redactText(text);

@@ -74,6 +74,7 @@ public class IconCache {
     public static final IconDef UNLOCK    = IconDef.of("data/google_icons/06_security/unlock.png").scale(0.67).blend();
     public static final IconDef ALERT_RED = IconDef.of("data/google_icons/17_status_alerts/error.png").scale(0.67);
     public static final IconDef SPARK     = IconDef.of("data/icons/claude-spark-32.png").scale(0.5);
+    public static final IconDef GPT       = IconDef.of("data/icons/chatgpt-32.png").scale(0.5);
     public static final IconDef TERMINAL  = IconDef.of("data/icons/terminal-32.png").scale(0.5);
     public static final IconDef SETTINGS  = IconDef.of("data/google_icons/05_common_actions/settings.png").scale(0.5);
     public static final IconDef DIFF_VIEWER = IconDef.of("data/google_icons/18_miscellaneous/compare.png").scale(0.5);

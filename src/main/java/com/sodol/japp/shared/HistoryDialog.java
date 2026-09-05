@@ -1,4 +1,4 @@
-package com.sodol.japp.subapps.claude;
+package com.sodol.japp.shared;
 
 import com.sodol.japp.core.App;
 import org.eclipse.swt.SWT;
