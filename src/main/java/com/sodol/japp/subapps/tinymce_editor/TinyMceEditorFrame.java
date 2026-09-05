@@ -219,6 +219,24 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         return dirty ? "*" + name : name;
     }
 
+    /**
+     * The tab shows the bare file name, which says nothing about which of several same-named
+     * files this is. Hang the absolute path off the tab as a tooltip.
+     *
+     * <p>Hooked here rather than at the five call sites because this is the one place the tab is
+     * refreshed from: ContentFrame.setTabItem() also calls it, so a frame dragged to another panel
+     * gets a fresh CTabItem with the tooltip already on it.
+     */
+    @Override
+    protected void updateTabText() {
+        super.updateTabText();
+        if (tabItem != null) {
+            // null for an unsaved document, which restores CTabItem's own fallback: show the full
+            // label when the tab is too narrow to render it.
+            tabItem.setToolTipText(filePath != null ? filePath.toAbsolutePath().toString() : null);
+        }
+    }
+
     @Override
     public PanelName getDefaultPanel() {
         return PanelName.CENTER_LEFT;
