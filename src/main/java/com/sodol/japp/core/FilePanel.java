@@ -566,11 +566,15 @@ public class FilePanel extends Composite {
             newFolder.setText("New Folder...\tF7");
             newFolder.addListener(SWT.Selection, evt -> createNewFolder());
 
-            // Rename (not for ".." entry)
+            // Rename / Delete (not for ".." entry)
             if (!file.getName().equals("..")) {
                 MenuItem rename = new MenuItem(menu, SWT.PUSH);
                 rename.setText("Rename...");
                 rename.addListener(SWT.Selection, evt -> renameFile(file));
+
+                MenuItem delete = new MenuItem(menu, SWT.PUSH);
+                delete.setText("Delete...");
+                delete.addListener(SWT.Selection, evt -> deleteFile(file));
             }
 
             // Context menu extenders
@@ -879,6 +883,63 @@ public class FilePanel extends Composite {
             MessageBox msg = new MessageBox(getShell(), SWT.ICON_ERROR | SWT.OK);
             msg.setText("Error");
             msg.setMessage("Failed to rename.");
+            msg.open();
+        }
+    }
+
+    /**
+     * Delete the selected entry, to the Recycle Bin where the platform offers one.
+     *
+     * <p>Folders are only removed when empty. Recursive deletion is a far larger and less
+     * recoverable action than anything else on this menu, so it is deliberately not offered.
+     */
+    private void deleteFile(File file) {
+        if (file == null || currentDirectory == null) {
+            return;
+        }
+
+        // Desktop is already how this panel opens files; MOVE_TO_TRASH goes through the Windows
+        // shell, so the delete stays recoverable. Fall back to a hard delete where it is missing.
+        boolean toTrash = Desktop.isDesktopSupported()
+                && Desktop.getDesktop().isSupported(Desktop.Action.MOVE_TO_TRASH);
+
+        if (file.isDirectory()) {
+            String[] contents = file.list();
+            if (contents == null || contents.length > 0) {
+                MessageBox msg = new MessageBox(getShell(), SWT.ICON_WARNING | SWT.OK);
+                msg.setText("Folder Not Empty");
+                msg.setMessage("Only empty folders can be deleted here.");
+                msg.open();
+                return;
+            }
+        }
+
+        MessageBox confirm = new MessageBox(getShell(), SWT.ICON_WARNING | SWT.YES | SWT.NO);
+        confirm.setText("Delete");
+        confirm.setMessage(toTrash
+            ? "Move '" + file.getName() + "' to the Recycle Bin?"
+            : "Permanently delete '" + file.getName() + "'?\nThis cannot be undone.");
+        if (confirm.open() != SWT.YES) {
+            return;
+        }
+
+        boolean deleted;
+        try {
+            deleted = toTrash ? Desktop.getDesktop().moveToTrash(file) : file.delete();
+        } catch (RuntimeException ex) {
+            // moveToTrash throws rather than returning false when the file has gone or is locked.
+            log.error("Failed to delete {}: {}", file.getAbsolutePath(), ex.getMessage());
+            deleted = false;
+        }
+
+        if (deleted) {
+            log.info("Deleted{}: {}", toTrash ? " to Recycle Bin" : "", file.getAbsolutePath());
+            refresh();
+        } else {
+            log.error("Failed to delete: {}", file.getAbsolutePath());
+            MessageBox msg = new MessageBox(getShell(), SWT.ICON_ERROR | SWT.OK);
+            msg.setText("Error");
+            msg.setMessage("Failed to delete.");
             msg.open();
         }
     }
