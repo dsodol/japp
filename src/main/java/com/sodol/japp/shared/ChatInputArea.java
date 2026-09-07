@@ -139,14 +139,19 @@ public class ChatInputArea extends Composite {
 
         int availableHeight = getClientArea().height;
 
-        // Calculate threshold dynamically from actual button size
+        // Calculate threshold dynamically from actual button size and the actual button count.
+        // Subclasses add buttons to buttonCol (e.g. an attach button), so the count must be
+        // read from the widget tree: a hard-coded 4 chose one column for a taller column, and
+        // GridLayout then forced the whole row (input text included) past the visible bottom.
+        int buttonCount = buttonCol.getChildren().length;
         int buttonHeight = sendButton.computeSize(SWT.DEFAULT, SWT.DEFAULT).y;
-        int singleColumnMinHeight = (4 * buttonHeight) + (3 * buttonLayout.verticalSpacing);
+        int singleColumnMinHeight = (buttonCount * buttonHeight)
+                + (Math.max(0, buttonCount - 1) * buttonLayout.verticalSpacing);
 
         int desiredColumns = (availableHeight >= singleColumnMinHeight) ? 1 : 2;
 
-        log.trace("updateButtonLayout: height={}, buttonHeight={}, threshold={}, desiredColumns={}, currentColumns={}",
-                availableHeight, buttonHeight, singleColumnMinHeight, desiredColumns, buttonLayout.numColumns);
+        log.trace("updateButtonLayout: height={}, buttons={}, buttonHeight={}, threshold={}, desiredColumns={}, currentColumns={}",
+                availableHeight, buttonCount, buttonHeight, singleColumnMinHeight, desiredColumns, buttonLayout.numColumns);
 
         if (buttonLayout.numColumns != desiredColumns) {
             buttonLayout.numColumns = desiredColumns;
