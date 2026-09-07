@@ -37,6 +37,15 @@ final class ElogEditing {
 
         final String label;
         Action(String label) { this.label = label; }
+
+        boolean requiresEditing() {
+            return switch (this) {
+                case UNDO, REDO, CUT, PASTE, DUPLICATE, DELETE_LINE, MOVE_UP, MOVE_DOWN,
+                        INDENT, UNINDENT, LINE_COMMENT, BLOCK_COMMENT, JOIN_LINES,
+                        NEW_LINE, NEW_LINE_BEFORE, ENTER, REPLACE -> true;
+                default -> false;
+            };
+        }
     }
 
     private record Lines(int first, int last, int start, int end) {}
@@ -113,6 +122,7 @@ final class ElogEditing {
     }
 
     void perform(Action action) {
+        if (action.requiresEditing() && !frame.isUserEditable()) return;
         switch (action) {
             case UNDO -> { frame.undo.undo(); return; }
             case REDO -> { frame.undo.redo(); return; }

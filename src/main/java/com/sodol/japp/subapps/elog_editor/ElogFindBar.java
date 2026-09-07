@@ -67,7 +67,10 @@ final class ElogFindBar extends Composite {
         button.addListener(SWT.Selection, listener);
     }
 
+    void setEditingEnabled(boolean enabled) { replaceRow.setEnabled(enabled); }
+
     void show(boolean replace) {
+        replace = replace && frame.isUserEditable();
         anchor = frame.text.getSelectionRange().x;
         String selection = frame.text.getSelectionText();
         if (!selection.isEmpty() && selection.indexOf('\n') < 0 && selection.indexOf('\r') < 0) query.setText(selection);
@@ -181,6 +184,7 @@ final class ElogFindBar extends Composite {
     }
 
     private void replaceOne(Event event) {
+        if (!frame.isUserEditable()) return;
         if (query.getText().isEmpty()) return;
         Pattern pattern = searchPattern();
         if (!pattern.matcher(frame.text.getSelectionText()).matches() && !search(false, false)) return;
@@ -197,6 +201,7 @@ final class ElogFindBar extends Composite {
     }
 
     private void replaceAll(Event event) {
+        if (!frame.isUserEditable()) return;
         if (query.getText().isEmpty()) return;
         String source = frame.text.getText();
         Matcher matcher = searchPattern().matcher(source);

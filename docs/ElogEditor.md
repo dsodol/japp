@@ -6,11 +6,45 @@ ElogEditor is a separate japp subapp for editing `.elog` documents. It uses the 
 
 Enable `elog_editor.ElogEditorSubapp` in Options → Subapps. Use File → New → ElogEditor document, the **EL** toolbar button, or File → Open in ElogEditor. Double-clicking an `.elog` file in the file browser opens it in ElogEditor while the subapp is enabled. An already-open file activates its existing tab.
 
+Each document has a `SectionedBar3` toolbar, matching the other japp editor frames, with Save, Save as, Reload, Undo, Redo, Find, Replace, and Syntax controls. Save, Reload, Undo, and Redo availability follows the document state. The toolbar uses the application's font setting; document text and line numbers use ElogEditor's editor font.
+
 The editor provides a light theme, line numbers, syntax colors, bracket matching, syntax details, literal find/replace, undo/redo, and line editing commands. Pinned saved documents restore their file, caret position, and scroll position through japp's frame persistence. Unsaved buffer contents are not persisted across a restart; closing a dirty document, exiting, or disabling the subapp prompts to save, discard, or cancel.
+
+## MCP collaboration
+
+Run ElogEditor in the same application as HeadlessRider, Claude Code UI, or Codex UI. The toolbar's session chooser lists open chats from all enabled providers, including a short session id to distinguish equal titles. Save the document, select its collaboration session, then check **MCP mode**. The checkbox remains unavailable while the document is unsaved or dirty, or no available session is selected.
+
+MCP mode makes the document read-only, including editing shortcuts, clipboard mutations, undo/redo, snippets, Replace, and Save as. Find, copy, navigation, and syntax colors remain available. External changes reload every two seconds even in background tabs. Invalid or temporarily missing files keep the last good buffer and show an error in the status line; polling retries automatically. Reloads clear undo history and the MCP row marker.
+
+The file's selected session and MCP mode are saved immediately under `ElogEditorFiles/<document-id>.json` in the application's configuration directory. A closed or unavailable session remains selected by identity; another chat is never substituted automatically. The file stays read-only until MCP mode is turned off. Changing session or turning MCP mode off clears the marker. Switching modes first reads the current file, and keeps the existing mode if that read fails.
+
+While ordinary user editing is enabled, ElogEditor uses the same in-process file protection as TinyMCE. MCP mode releases its protection so the existing MCP file tools can write the file, subject to their sandbox roots.
+
+### Guided reading tools
+
+HeadlessRider and Codex UI register two tools on each chat's MCP context. Currently ElogEditor supports guided reading.
+
+Call `guided_reading_list_editors` with `{}` to enumerate eligible editors. It returns only open documents with MCP mode enabled, the calling live session selected, and paths accessible within that session's file sandbox. Background tabs are included. Each entry contains `path`, `title`, `editorType`, `lineCount`, `highlightedRow` (1-based or null), and `visible`. With no eligible documents, it returns `{"editors":[]}`.
+
+Enumeration is read-only: it does not reload files, change markers, activate tabs, or move the caret. Row counts describe the current editor buffers. Use a returned path with `guided_reading_highlight_row`:
+
+```json
+{"path":"C:/path/to/integer.elog","row":42,"reveal":true}
+```
+
+- `path` must name an already-open document and be accessible in the caller's file sandbox.
+- `row` is a required 1-based integer. Use `"row":null` to clear the marker.
+- A successful response includes `path`, `row`, `lineCount`, `rowText`, and `revealed`. `rowText` is the exact text of the highlighted row in the synchronized editor buffer, preserving whitespace and excluding the line ending. An empty row returns `""`; clearing the marker returns `null`. Text and row count are captured together when applying the highlight, including when `reveal` is false.
+- `reveal` defaults to true: show the editor and scroll the row into view. False leaves tab visibility and scrolling unchanged.
+- Only the selected chat can apply or clear a marker, and MCP mode must be enabled. The caller's identity comes from the server context, not from tool arguments.
+- The tool synchronizes external changes before validating the row, then paints a pale full-row background, including the line-number gutter. Caret, selection, and syntax foreground colors are preserved. Only one row is highlighted per file.
+- Invalid rows, closed files, disabled MCP mode, unavailable sessions, and session mismatches return explicit errors. Text changes clear the marker.
+
+The new tool registration becomes available after rebuilding and restarting the hosting application/MCP sessions.
 
 ## Updating the grammar
 
-The default grammar directory is `data/elog`, relative to the application's working directory. Change it in Options → ElogEditor if necessary. That directory contains:
+The grammar directory is configurable in Options → ElogEditor → Grammar Directory. Its current default is `C:\Users\dsodo\project\2026\elog\elog_design\elog_dropbox`. Relative paths are resolved against the application's working directory. Existing settings migrate the original `data/elog` default to this location once; subsequent directory choices are retained. That directory contains:
 
 - `ElogLexer.g4`: a separate ANTLR4 lexer grammar defining tokens and comments.
 - `ElogParser.g4`: a separate ANTLR4 parser grammar with `options { tokenVocab=ElogLexer; }` and a `document` entry rule.
@@ -36,6 +70,8 @@ Colors use symbolic token-name prefixes, so additional tokens can join an existi
 Bracket tokens should have paired names such as `BRACKET_PAREN_OPEN` and `BRACKET_PAREN_CLOSE`. Parser rule intervals support Extend selection. ANTLR's code-point positions are converted to SWT's UTF-16 offsets, including supplementary Unicode characters.
 
 The supplied lexer covers the current Omega examples: Unicode upper/lowercase names, generated names with leading underscores, `$` keywords, quoted literals, the three comment forms, operators, package root `◆`, and the five bracket pairs. Block comments are non-nesting; unfinished block comments remain colored to EOF, and unfinished quoted literals recover at the next line.
+
+The 2026-09-07 notation includes `$local _a;`, `$peers radix:Integer, maxDigit:Integer;`, and anonymous values such as `AxiomaticInteger.Two()`. These use the existing keyword, name, punctuation, and call syntax; no additional lexer tokens are needed. The current notation document no longer contains the earlier `$alias` section, but `omega/syslib/radix_int.elog` still uses `$alias`; the editor continues to accept it.
 
 The initial parser checks sentence and scope structure. It intentionally accepts general term sequences and an unfinished final sentence, allowing documents to be edited while Omega evolves. It does not resolve declarations, types, operator precedence, normalization, or inference. Those require the future Omega engine and a more specific language grammar. String escapes are recognized lexically; this editor does not assign them semantic values.
 
@@ -82,3 +118,17 @@ Grammar directory, automatic reload, indentation width, font, colors, search cas
 Compile through the japp MCP `compile` tool with `mode=ds_build`. The headless utility is `src/main/java/com/sodol/japp/cli_util_apps/test/ElogEditorChecks.java`. It checks interpreted grammar loading and replacement, invalid grammar rejection, Unicode offsets, the current Omega system library, byte-preserving saves, external modifications, and failed saves. It creates temporary fixtures and a dated report under `test_reports/`.
 
 The repository's `CLAUDE.md` requires permission before running tests or applications. Headless checks do not exercise SWT event ordering or keyboard behavior; those require a separate interactive editor check.
+
+After approval, check collaboration in a separate application instance with temporary files:
+
+1. Open a saved file and two chat sessions. Confirm MCP mode is unavailable until a session is selected, and unavailable while the buffer is dirty.
+2. Enable MCP mode. Try typing, Cut/Paste, Ctrl+D, Ctrl+Y, comments, indentation, Undo/Redo, Replace/Replace all, snippets, and Save as. Confirm document bytes and text remain unchanged while Find, copy, selection, and navigation work.
+3. Call `guided_reading_list_editors` from both sessions. Confirm each sees only its assigned MCP-mode editors within its sandbox, including background tabs, and receives an empty list when none qualify. Confirm metadata matches each buffer and enumeration leaves focus, selection, scroll, and marker unchanged. Call `guided_reading_highlight_row` through the selected session's MCP context using a returned path. Check first/last/empty rows, replacement of a marker, `row:null`, and `reveal:false`. Check the background and gutter while syntax colors, caret, and selection remain intact.
+4. Reject calls from the other session, with mode off, with an unopened file, outside sandbox roots, with missing/fractional/zero/out-of-range rows, or after the selected session closes.
+5. Modify the temporary file externally, including in a background tab. Confirm automatic reload and marker clearing, immediate reload before a highlight call, and no Undo of external changes. Temporarily remove the file or write invalid UTF-8; confirm the last good buffer survives and polling recovers after restoration.
+6. Switch sessions and modes; close and reopen the document, then restart the test instance. Confirm per-file settings restore, unavailable sessions do not retarget, and user-mode MCP file protection is released on mode change and close.
+7. Change app and editor font sizes and resize the editor panel. Check toolbar wrapping, line numbers, and full-row painting.
+
+For highlight responses, compare `rowText` with the actual highlighted row, including indentation, trailing spaces, Unicode, empty rows, external reloads, and `reveal:false`. Clearing must return `rowText:null`.
+
+These collaboration checks have been prepared, not executed.

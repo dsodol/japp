@@ -3,6 +3,7 @@ package com.sodol.japp.subapps.elog_editor;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.*;
 import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.core.cfg.DS_No_UI_Gen;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.elog.ElogFile;
 import com.sodol.japp.elog.ElogGrammar;
@@ -26,7 +27,11 @@ import java.util.function.Consumer;
 public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    @DS_ORM protected String grammarDirectory = "data/elog";
+    private static final String DEFAULT_GRAMMAR_DIRECTORY =
+            "C:/Users/dsodo/project/2026/elog/elog_design/elog_dropbox";
+
+    @DS_ORM protected String grammarDirectory = DEFAULT_GRAMMAR_DIRECTORY;
+    @DS_ORM @DS_No_UI_Gen private int grammarDirectoryVersion;
     @DS_ORM protected boolean autoReloadGrammar = true;
     @DS_ORM protected int tabWidth = 4;
     @DS_ORM protected boolean matchCaseSearch;
@@ -66,6 +71,13 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg {
     @Override
     public void initSubapp() {
         loadCfg(settingsPath());
+        if (grammarDirectoryVersion < 1) {
+            if ("data/elog".equals(grammarDirectory) || "data\\elog".equals(grammarDirectory)) {
+                grammarDirectory = DEFAULT_GRAMMAR_DIRECTORY;
+            }
+            grammarDirectoryVersion = 1;
+            saveCfg(settingsPath());
+        }
         tabWidth = Math.max(1, Math.min(tabWidth, 16));
         active = true;
         Menu newMenu = app.getMenu().getNewMenu();
@@ -177,6 +189,46 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg {
 
     ElogEditorFrame findOpen(Path path) { return openFiles.get(path); }
 
+    List<McpSessionProvider.Session> collaborationSessions() {
+        List<McpSessionProvider.Session> sessions = new ArrayList<>();
+        for (McpSessionProvider provider : app.findSubapps(McpSessionProvider.class)) {
+            sessions.addAll(provider.listMcpSessions());
+        }
+        sessions.sort(Comparator.comparing(McpSessionProvider.Session::label)
+                .thenComparing(McpSessionProvider.Session::id));
+        return sessions;
+    }
+
+    /** Read-only snapshot of open editors assigned to a live caller. Called on the SWT thread. */
+    List<ElogEditorFrame> guidedReadingEditors(String sessionId) {
+        if (!active || sessionId == null) return List.of();
+        boolean sessionOpen = false;
+        for (McpSessionProvider.Session session : collaborationSessions()) {
+            if (session.id().equals(sessionId)) {
+                sessionOpen = true;
+                break;
+            }
+        }
+        if (!sessionOpen) return List.of();
+        List<ElogEditorFrame> eligible = new ArrayList<>();
+        for (ElogEditorFrame frame : openFiles.values()) {
+            if (frame.allowsGuidedReading(sessionId)) eligible.add(frame);
+        }
+        return List.copyOf(eligible);
+    }
+
+    /** Snapshot captured after applying a highlight; clearing it produces a null rowText. */
+    public record HighlightResult(int lineCount, String rowText) {}
+
+    /** Called on the SWT thread by the session-bound MCP tool. */
+    public HighlightResult highlightRow(Path path, String sessionId, Integer row, boolean reveal) throws IOException {
+        ElogEditorFrame frame = findOpen(ElogFile.canonicalPath(path));
+        if (frame == null || frame.isDisposed()) {
+            throw new IllegalStateException("File is not open in ElogEditor: " + path);
+        }
+        return frame.highlightRow(sessionId, row, reveal);
+    }
+
     void pathChanged(ElogEditorFrame frame, Path oldPath, Path newPath) {
         if (oldPath != null) openFiles.remove(oldPath);
         openFiles.put(newPath, frame);
@@ -221,7 +273,8 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg {
         if (autoReloadGrammar) requestReload(false);
         for (ContentFrame content : new ArrayList<>(frames)) {
             ElogEditorFrame frame = (ElogEditorFrame) content;
-            if (frame.getFrameState().isVisible()) frame.checkExternalChange();
+            frame.refreshSessions();
+            if (frame.isMcpMode() || frame.getFrameState().isVisible()) frame.checkExternalChange();
         }
         app.getDisplay().timerExec(2000, pollTimer);
     }

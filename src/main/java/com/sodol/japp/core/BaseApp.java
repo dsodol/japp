@@ -962,6 +962,11 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     }
 
     @Override
+    public <T> List<T> findSubapps(Class<T> type) {
+        return subapps.values().stream().filter(type::isInstance).map(type::cast).toList();
+    }
+
+    @Override
     public void onShellOpen() {
         log.trace("shell open");
 

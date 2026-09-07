@@ -121,6 +121,9 @@ public interface App {
      */
     <T> T findSubapp(Class<T> type);
 
+    /** Return all loaded subapps implementing a service. */
+    <T> List<T> findSubapps(Class<T> type);
+
     void setSaveHandler(Runnable handler);
 
     void openLoggingOptions(String initialFilter);

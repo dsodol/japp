@@ -66,6 +66,10 @@ final class ElogUndo {
     }
 
     private void beforeChange(VerifyEvent event) {
+        if (!replaying && !frame.isUserEditable()) {
+            event.doit = false;
+            return;
+        }
         before = Selection.capture(text);
     }
 
@@ -132,7 +136,7 @@ final class ElogUndo {
     }
 
     void undo() {
-        if (undo.isEmpty()) return;
+        if (!canUndo()) return;
         Change change = undo.pop();
         undoCharacters -= change.weight();
         replaying = true;
@@ -150,7 +154,7 @@ final class ElogUndo {
     }
 
     void redo() {
-        if (redo.isEmpty()) return;
+        if (!canRedo()) return;
         Change change = redo.pop();
         replaying = true;
         try {
@@ -179,6 +183,6 @@ final class ElogUndo {
         frame.documentChanged();
     }
 
-    boolean canUndo() { return !undo.isEmpty(); }
-    boolean canRedo() { return !redo.isEmpty(); }
+    boolean canUndo() { return frame.isUserEditable() && !undo.isEmpty(); }
+    boolean canRedo() { return frame.isUserEditable() && !redo.isEmpty(); }
 }
