@@ -103,6 +103,8 @@ public class FileViewerSubapp extends Subapp {
         if (path != null && Files.isRegularFile(path)) {
             String name = path.getFileName().toString().toLowerCase();
             if (name.endsWith(".dsml")) return;
+            if (name.endsWith(".elog") && app.getSubapp(
+                    com.sodol.japp.subapps.elog_editor.ElogEditorSubapp.class) != null) return;
             if (!subappSettings.isOpenEnabled(extensionOf(name))) return;
             openFile(path);
         }

@@ -172,6 +172,14 @@ public abstract class Subapp implements OptionsDlgTabProducer {
     public void saveSubapp() {
     }
 
+    /** Ask before disabling a subapp whose frames still contain unsaved changes. */
+    public boolean canStopSubapp() {
+        for (ContentFrame frame : new java.util.ArrayList<>(frames)) {
+            if (!frame.isDisposed() && !frame.canClose()) return false;
+        }
+        return true;
+    }
+
     /**
      * Stop this subapp. Called on app shutdown or when disabled at runtime.
      * Must stop background tasks (servers, threads), remove UI elements, and close frames.

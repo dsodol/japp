@@ -498,9 +498,14 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
 
                 if (wasEnabled && !nowEnabled) {
                     // Disable: stop and remove subapp
-                    Subapp subapp = subapps.remove(className);
+                    Subapp subapp = subapps.get(className);
+                    if (!subapp.canStopSubapp()) {
+                        row.setEnabled(true);
+                        continue;
+                    }
                     subapp.saveSubapp();
                     subapp.stopSubapp();
+                    subapps.remove(className);
                     log.info("Disabled subapp: {}", className);
                 } else if (!wasEnabled && nowEnabled) {
                     // Enable: instantiate and init

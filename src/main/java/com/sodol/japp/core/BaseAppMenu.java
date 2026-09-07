@@ -277,6 +277,12 @@ public class BaseAppMenu {
         undoItem.setEnabled(handler != null);
     }
 
+    /** Update the shared Redo shortcut for the active editor. */
+    public void setRedoAccelerator(int accelerator, String shortcutText) {
+        redoItem.setAccelerator(accelerator);
+        redoItem.setText("&Redo\t" + shortcutText);
+    }
+
     public void setRedoHandler(Runnable handler) {
         this.redoHandler = handler;
         redoItem.setEnabled(handler != null);

@@ -253,7 +253,12 @@ public abstract class ContentFrame extends Composite {
                     ef.revertToSaved();
                     callback.accept(true);
                 }
-                case SAVE -> ef.save(() -> callback.accept(true));
+                case SAVE -> ef.save(new Runnable() {
+                    @Override
+                    public void run() {
+                        callback.accept(!ef.isDirty());
+                    }
+                });
             }
         } else {
             callback.accept(true);
