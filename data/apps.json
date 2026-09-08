@@ -38,6 +38,11 @@
     "mainClass": "com.sodol.japp.apps.SnippetsApp",
     "description": "Snippet text injector",
     "icon": "data/icons/snippets.ico"
+  },
+  "DirSyncApp": {
+    "mainClass": "com.sodol.japp.apps.DirSyncApp",
+    "description": "One-way directory sync",
+    "icon": "data/icons/dir_sync.ico"
   }
 
 }
