@@ -84,7 +84,7 @@ public final class ElogListEditorsTool extends McpTool {
                 editor.put("path", path.toString());
                 editor.put("title", frame.getTitle());
                 editor.put("editorType", "ElogEditor");
-                editor.put("lineCount", frame.text.getLineCount());
+                editor.put("lineCount", frame.lineCount());
                 Integer highlightedRow = frame.highlightedRow();
                 if (highlightedRow == null) editor.putNull("highlightedRow");
                 else editor.put("highlightedRow", highlightedRow);

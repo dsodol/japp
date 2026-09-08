@@ -34,6 +34,10 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg {
     @DS_ORM @DS_No_UI_Gen private int grammarDirectoryVersion;
     @DS_ORM protected boolean autoReloadGrammar = true;
     @DS_ORM protected int tabWidth = 4;
+    /** Extra space between lines as a percentage of the font's line height. */
+    @DS_ORM protected int lineSpacingPercent = 25;
+    /** Pause after the last edit before the source is re-analyzed and recolored. */
+    @DS_ORM protected int analysisDelayMs = 500;
     @DS_ORM protected boolean matchCaseSearch;
     @DS_ORM protected FontDataCfg editorFont = new FontDataCfg();
     @DS_ORM protected String keywordColor = "#000080";
@@ -43,6 +47,8 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg {
     @DS_ORM protected String numberColor = "#1750A5";
     @DS_ORM protected String operatorColor = "#505050";
     @DS_ORM protected String lastDirectory = "";
+    /** Directory holding editor.html, editor_bridge.js and the CodeMirror files. */
+    @DS_ORM protected String editorResourceDirectory = "data/elog_editor";
 
     private final Map<Path, ElogEditorFrame> openFiles = new LinkedHashMap<>();
     private final List<MenuItem> menuItems = new ArrayList<>();
@@ -140,7 +146,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg {
         if (path != null) openFiles.put(path, frame);
         app.route(frame, frame.getDefaultPanel());
         app.showAndActivateFrame(frame);
-        frame.text.setFocus();
+        frame.focusEditor();
         return frame;
     }
 
@@ -150,7 +156,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg {
             ElogEditorFrame existing = openFiles.get(canonical);
             if (existing != null) {
                 app.showAndActivateFrame(existing);
-                existing.text.setFocus();
+                existing.focusEditor();
                 return existing;
             }
             ElogFile.Contents contents = ElogFile.read(canonical);
@@ -188,6 +194,20 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg {
     }
 
     ElogEditorFrame findOpen(Path path) { return openFiles.get(path); }
+
+    /**
+     * Editor web resources. The configured directory is relative to the working directory; when it
+     * holds no editor.html, the sibling japp checkout is used so dependent projects work unconfigured.
+     */
+    Path editorResources() {
+        Path configured = app.getWorkingDirectory().resolve(editorResourceDirectory).normalize();
+        if (java.nio.file.Files.exists(configured.resolve("editor.html"))) return configured;
+        Path sibling = app.getWorkingDirectory().toAbsolutePath().resolveSibling("japp")
+                .resolve("data/elog_editor").normalize();
+        if (java.nio.file.Files.exists(sibling.resolve("editor.html"))) return sibling;
+        log.warn("ElogEditor resources not found in {} or {}", configured, sibling);
+        return configured;
+    }
 
     List<McpSessionProvider.Session> collaborationSessions() {
         List<McpSessionProvider.Session> sessions = new ArrayList<>();

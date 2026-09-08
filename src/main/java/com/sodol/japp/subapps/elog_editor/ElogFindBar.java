@@ -2,15 +2,11 @@ package com.sodol.japp.subapps.elog_editor;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.*;
 
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
-/** Literal find/replace, with Unicode-aware case-insensitive matching. */
+/** Literal find/replace bar. The search itself runs in the browser through ElogEditorFrame. */
 final class ElogFindBar extends Composite {
     private final ElogEditorFrame frame;
     private final Text query;
@@ -39,8 +35,8 @@ final class ElogFindBar extends Composite {
         matchCase.setText("Match case");
         matchCase.setSelection(frame.getOwnerSubapp().matchCaseSearch);
         matchCase.addListener(SWT.Selection, this::caseChanged);
-        button(row, "Previous", this::previous);
-        button(row, "Next", this::next);
+        button(row, "Previous", event -> find(true));
+        button(row, "Next", event -> find(false));
         button(row, "Close", this::close);
 
         replaceRow = new Composite(this, SWT.NONE);
@@ -71,9 +67,9 @@ final class ElogFindBar extends Composite {
 
     void show(boolean replace) {
         replace = replace && frame.isUserEditable();
-        anchor = frame.text.getSelectionRange().x;
-        String selection = frame.text.getSelectionText();
-        if (!selection.isEmpty() && selection.indexOf('\n') < 0 && selection.indexOf('\r') < 0) query.setText(selection);
+        anchor = frame.selectionStart();
+        String selection = frame.selectionText();
+        if (!selection.isEmpty() && selection.indexOf('\n') < 0) query.setText(selection);
         ((GridData) getLayoutData()).exclude = false;
         setVisible(true);
         ((GridData) replaceRow.getLayoutData()).exclude = !replace;
@@ -88,7 +84,7 @@ final class ElogFindBar extends Composite {
         ((GridData) getLayoutData()).exclude = true;
         setVisible(false);
         frame.layout(true, true);
-        frame.text.setFocus();
+        frame.focusEditor();
     }
 
     private void keyPressed(Event event) {
@@ -108,23 +104,13 @@ final class ElogFindBar extends Composite {
         }
     }
 
-    private Pattern searchPattern() {
-        int flags = matchCase.getSelection() ? 0 : Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
-        return Pattern.compile(Pattern.quote(query.getText()), flags);
-    }
-
-    private void queryChanged(ModifyEvent event) {
-        if (frame.text != null) search(false, true);
-    }
+    private void queryChanged(ModifyEvent event) { search(false, true); }
 
     private void caseChanged(Event event) {
         frame.getOwnerSubapp().matchCaseSearch = matchCase.getSelection();
         frame.getOwnerSubapp().saveSubapp();
         search(false, true);
     }
-
-    private void previous(Event event) { find(true); }
-    private void next(Event event) { find(false); }
 
     void find(boolean backwards) {
         if (query.getText().isEmpty()) {
@@ -134,99 +120,30 @@ final class ElogFindBar extends Composite {
         search(backwards, false);
     }
 
-    private boolean search(boolean backwards, boolean fromAnchor) {
+    private void search(boolean backwards, boolean fromAnchor) {
         if (query.getText().isEmpty()) {
             result.setText("");
-            return false;
+            return;
         }
-        Point selection = frame.text.getSelectionRange();
-        int from = fromAnchor ? anchor : backwards ? selection.x : selection.x + selection.y;
-        String source = frame.text.getText();
-        from = Math.max(0, Math.min(from, source.length()));
-        Matcher matcher = searchPattern().matcher(source);
-        int start = -1;
-        int end = -1;
-        boolean wrapped = false;
-        if (backwards) {
-            int lastStart = -1;
-            int lastEnd = -1;
-            while (matcher.find()) {
-                lastStart = matcher.start();
-                lastEnd = matcher.end();
-                if (matcher.start() < from) {
-                    start = matcher.start();
-                    end = matcher.end();
-                }
-            }
-            if (start < 0) {
-                start = lastStart;
-                end = lastEnd;
-                wrapped = start >= 0;
-            }
-        } else {
-            if (matcher.find(from)) {
-                start = matcher.start();
-                end = matcher.end();
-            } else if (matcher.find(0)) {
-                start = matcher.start();
-                end = matcher.end();
-                wrapped = true;
-            }
-        }
-        if (start < 0) {
-            result.setText("No match");
-            return false;
-        }
-        frame.text.setSelection(start, end);
-        frame.text.showSelection();
-        result.setText(wrapped ? "Search wrapped" : "");
-        return true;
+        frame.find(query.getText(), matchCase.getSelection(), backwards, fromAnchor, anchor, this::showResult);
+    }
+
+    private void showResult(ElogEditorFrame.FindResult found) {
+        if (result.isDisposed()) return;
+        result.setText(!found.found() ? "No match" : found.wrapped() ? "Search wrapped" : "");
     }
 
     private void replaceOne(Event event) {
-        if (!frame.isUserEditable()) return;
-        if (query.getText().isEmpty()) return;
-        Pattern pattern = searchPattern();
-        if (!pattern.matcher(frame.text.getSelectionText()).matches() && !search(false, false)) return;
-        Point selection = frame.text.getSelectionRange();
-        String value = replacement.getText();
-        frame.undo.begin();
-        try {
-            frame.text.replaceTextRange(selection.x, selection.y, value);
-            frame.text.setSelection(selection.x + value.length());
-        } finally {
-            frame.undo.end();
-        }
-        search(false, false);
+        if (!frame.isUserEditable() || query.getText().isEmpty()) return;
+        frame.replaceOne(query.getText(), matchCase.getSelection(), replacement.getText(), this::showResult);
     }
 
     private void replaceAll(Event event) {
-        if (!frame.isUserEditable()) return;
-        if (query.getText().isEmpty()) return;
-        String source = frame.text.getText();
-        Matcher matcher = searchPattern().matcher(source);
-        StringBuilder changed = new StringBuilder();
-        int last = 0;
-        int count = 0;
-        while (matcher.find()) {
-            changed.append(source, last, matcher.start()).append(replacement.getText());
-            last = matcher.end();
-            count++;
-        }
-        if (count == 0) {
-            result.setText("No match");
-            return;
-        }
-        changed.append(source, last, source.length());
-        int caret = frame.text.getCaretOffset();
-        frame.undo.begin();
-        try {
-            frame.text.replaceTextRange(0, source.length(), changed.toString());
-            frame.text.setSelection(Math.min(caret, changed.length()));
-        } finally {
-            frame.undo.end();
-        }
-        result.setText("Replaced " + count + " occurrences");
+        if (!frame.isUserEditable() || query.getText().isEmpty()) return;
+        frame.replaceAll(query.getText(), matchCase.getSelection(), replacement.getText(), count -> {
+            if (result.isDisposed()) return;
+            result.setText(count == 0 ? "No match" : "Replaced " + count + " occurrences");
+        });
     }
 
     @Override

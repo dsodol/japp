@@ -24,10 +24,11 @@ public final class ElogFile {
         return new Contents("", new byte[0], StandardCharsets.UTF_8, new byte[0], "\r\n");
     }
 
+    /** Normalize the opened path without expanding symbolic links or junctions. */
     public static Path canonicalPath(Path path) throws IOException {
-        log.trace("Resolving Elog document path {}", path);
+        log.trace("Normalizing Elog document path {}", path);
         Path absolute = path.toAbsolutePath().normalize();
-        return Files.exists(absolute) ? absolute.toRealPath() : absolute;
+        return Files.exists(absolute) ? absolute.toRealPath(LinkOption.NOFOLLOW_LINKS) : absolute;
     }
 
     public static Contents read(Path path) throws IOException {
@@ -56,22 +57,31 @@ public final class ElogFile {
         return Files.exists(path) && Arrays.equals(Files.readAllBytes(path), saved.bytes());
     }
 
-    public static Contents write(Path path, String text, Contents previous) throws IOException {
+    /** File bytes for the text using the charset and BOM of a previously read document. */
+    public static byte[] encode(String text, Contents previous) throws IOException {
         ByteBuffer encoded = previous.charset().newEncoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT).encode(java.nio.CharBuffer.wrap(text));
         byte[] bytes = new byte[previous.bom().length + encoded.remaining()];
         System.arraycopy(previous.bom(), 0, bytes, 0, previous.bom().length);
         encoded.get(bytes, previous.bom().length, encoded.remaining());
+        return bytes;
+    }
+
+    public static Contents write(Path path, String text, Contents previous) throws IOException {
+        byte[] bytes = encode(text, previous);
 
         log.trace("Writing {} bytes to Elog document {}", bytes.length, path);
-        Path temporary = Files.createTempFile(path.getParent(), ".elog-save-", ".tmp");
+        // Replace the target of a file symlink, keeping the link and the editor path intact.
+        Path destination = Files.isSymbolicLink(path) ? path.toRealPath() : path;
+        log.trace("Using Elog save destination {}", destination);
+        Path temporary = Files.createTempFile(destination.getParent(), ".elog-save-", ".tmp");
         boolean moved = false;
         try {
             Files.write(temporary, bytes);
             try {
-                Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException ex) {
-                Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
             }
             moved = true;
         } finally {

@@ -1,17 +1,26 @@
 package com.sodol.japp.subapps.elog_editor;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.*;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.elog.ElogFile;
 import com.sodol.japp.elog.ElogGrammar;
+import com.sodol.japp.subapps.default_subapp.snippets.SnippetsFrame;
 import com.sodol.japp.ui.ToolbarButton;
+import com.sodol.japp.webview2.DS_WebView2;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.custom.LineBackgroundEvent;
-import org.eclipse.swt.custom.StyleRange;
-import org.eclipse.swt.custom.StyledText;
-import org.eclipse.swt.events.*;
-import org.eclipse.swt.graphics.*;
+import org.eclipse.swt.custom.CTabItem;
+import org.eclipse.swt.dnd.Clipboard;
+import org.eclipse.swt.dnd.TextTransfer;
+import org.eclipse.swt.dnd.Transfer;
+import org.eclipse.swt.graphics.FontData;
+import org.eclipse.swt.graphics.GC;
+import org.eclipse.swt.graphics.Point;
+import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.layout.RowData;
@@ -21,61 +30,124 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
-import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.List;
 import java.util.concurrent.Future;
+import java.util.function.Consumer;
 
+/**
+ * Elog source editor hosted in WebView2 with CodeMirror. The document of record is the
+ * {@link #content} string in this class: the browser posts the full text after every change,
+ * so saving, dirty checks, guided reading and the MCP tools never wait on the browser.
+ * Line separators in {@link #content} are always LF; the file delimiter is restored on save.
+ */
 public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, EditableFrame {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String VIRTUAL_BASE = "https://virtual.local/elog_editor/";
+    private static final Map<String, String> MIME_TYPES = Map.of(
+            ".html", "text/html", ".js", "application/javascript", ".css", "text/css",
+            ".json", "application/json", ".png", "image/png", ".svg", "image/svg+xml");
     private static int untitledCounter;
+    private static final int BACKUP_INTERVAL_MS = 30_000;
 
-    private enum Ink { KEYWORD, PREDICATE, COMMENT, STRING, NUMBER, OPERATOR, BRACKET, ERROR, MCP }
+    /** Editing commands. Java-side ones have no script name and are handled in {@link #perform}. */
+    enum Action {
+        UNDO("Undo\tCtrl+Z", "undo", true), REDO("Redo\tCtrl+Shift+Z", "redo", true),
+        CUT("Cut\tCtrl+X", null, true), COPY("Copy\tCtrl+C", null, false),
+        PASTE("Paste\tCtrl+V", null, true), SELECT_ALL("Select all\tCtrl+A", "selectAll", false),
+        DUPLICATE("Duplicate line or selection\tCtrl+D", "duplicate", true),
+        DELETE_LINE("Delete line\tCtrl+Y", "deleteLine", true),
+        MOVE_UP("Move line up\tAlt+Shift+Up", "moveUp", true),
+        MOVE_DOWN("Move line down\tAlt+Shift+Down", "moveDown", true),
+        INDENT("Indent\tTab", "indent", true), UNINDENT("Unindent\tShift+Tab", "unindent", true),
+        LINE_COMMENT("Toggle line comment\tCtrl+/", "lineComment", true),
+        BLOCK_COMMENT("Toggle block comment\tCtrl+Shift+/", "blockComment", true),
+        JOIN_LINES("Join lines\tCtrl+Shift+J", "joinLines", true),
+        NEW_LINE("New line below\tShift+Enter", "newLine", true),
+        NEW_LINE_BEFORE("New line above\tCtrl+Alt+Enter", "newLineBefore", true),
+        EXTEND("Extend selection\tCtrl+W", "extend", false),
+        SHRINK("Shrink selection\tCtrl+Shift+W", "shrink", false),
+        FIND("Find\tCtrl+F", null, false), REPLACE("Replace\tCtrl+R", null, true),
+        GO_LINE("Go to line\tCtrl+G", null, false),
+        MATCH_BRACKET("Matching bracket\tCtrl+Shift+M", "matchBracket", false),
+        PREVIOUS_TAB("Previous editor tab\tAlt+Left", null, false),
+        NEXT_TAB("Next editor tab\tAlt+Right", null, false),
+        SAVE("Save all Elog documents\tCtrl+S", null, false),
+        RELOAD("Reload file", null, false), CLOSE("Close tab\tCtrl+F4", null, false);
+
+        final String label;
+        final String script;
+        final boolean requiresEditing;
+
+        Action(String label, String script, boolean requiresEditing) {
+            this.label = label;
+            this.script = script;
+            this.requiresEditing = requiresEditing;
+        }
+    }
+
+    record FindResult(boolean found, boolean wrapped) {}
 
     @DS_ORM protected Path filePath;
     @DS_ORM protected int caretOffset;
     @DS_ORM protected int topLine;
     @DS_ORM private boolean mcpMode;
     @DS_ORM private String collaborationSessionId;
-    protected StyledText text;
-    protected ElogUndo undo;
-    protected ElogEditing editing;
     protected ElogFindBar findBar;
     protected ElogGrammar.Analysis analysis;
     protected long revision;
 
     private final int untitledNumber = ++untitledCounter;
     private final Runnable analysisTimer = this::submitAnalysis;
-    private final EnumMap<Ink, Color> colors = new EnumMap<>(Ink.class);
+    private final Runnable backupTick = this::onBackupTick;
+    private boolean backupTimerScheduled;
+    private String lastBackupContent;
     private ElogFile.Contents saved;
-    private Canvas gutter;
-    private Label status;
+    private String content = "";
+    private String savedText = "";
+    private DS_WebView2 webView;
+    private boolean editorReady;
+    private boolean editorFocused;
+    private boolean canUndo;
+    private boolean canRedo;
+    private int selectionStart;
+    private int selectionEnd;
+    private int caretLine;
+    private int caretColumn;
+    private SectionedBar3 statusBar;
+    private Label positionLabel;
+    private Label documentLabel;
+    private Label syntaxLabel;
+    private String syntaxStatus = "";
     private SectionedBar3 toolbar;
     private ToolbarButton saveButton;
     private ToolbarButton reloadButton;
     private ToolbarButton saveAsButton;
     private ToolbarButton replaceButton;
+    private ToolbarButton undoButton;
+    private ToolbarButton redoButton;
     private Button mcpModeButton;
     private Combo sessionCombo;
     private List<McpSessionProvider.Session> sessions = List.of();
     private int highlightedLine = -1;
     private Path protectedPath;
     private String externalError;
-    private ToolbarButton undoButton;
-    private ToolbarButton redoButton;
-    private Font font;
     private Future<?> pendingAnalysis;
     private boolean dirty;
     private boolean externalChange;
     private String analysisError;
-    private int gutterWidth;
     private Menu contextMenu;
 
     public ElogEditorFrame(ElogEditorSubapp owner, Path path, ElogFile.Contents contents) {
         super(owner);
         filePath = path;
         saved = contents;
+        content = normalize(contents.text());
+        savedText = content;
         if (path != null) {
             loadCfg(documentSettingsPath());
             filePath = path;
@@ -93,8 +165,25 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         return (dirty ? "*" : "") + name;
     }
 
+    /**
+     * The tab shows the bare file name; the absolute path goes on the tab as a tooltip.
+     * Done here because ContentFrame.setTabItem() also calls updateTabText(), so a frame
+     * dragged to another panel gets a fresh tab item with the tooltip already on it.
+     */
+    @Override
+    protected void updateTabText() {
+        super.updateTabText();
+        if (tabItem != null) {
+            tabItem.setToolTipText(filePath != null ? filePath.toAbsolutePath().toString() : null);
+        }
+    }
+
     @Override
     public PanelName getDefaultPanel() { return PanelName.CENTER_LEFT; }
+
+    // =========================================================================
+    // Construction
+    // =========================================================================
 
     @Override
     public void createContent() {
@@ -106,46 +195,19 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
 
         createToolbar();
         findBar = new ElogFindBar(this);
-        Composite body = new Composite(this, SWT.NONE);
-        body.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-        GridLayout bodyLayout = new GridLayout(2, false);
-        bodyLayout.marginWidth = 0;
-        bodyLayout.marginHeight = 0;
-        bodyLayout.horizontalSpacing = 0;
-        body.setLayout(bodyLayout);
 
-        gutter = new Canvas(body, SWT.DOUBLE_BUFFERED);
-        gutter.setLayoutData(new GridData(SWT.LEFT, SWT.FILL, false, true));
-        gutter.setBackground(getDisplay().getSystemColor(SWT.COLOR_WIDGET_LIGHT_SHADOW));
-        text = new StyledText(body, SWT.MULTI | SWT.H_SCROLL | SWT.V_SCROLL);
-        text.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-        text.setMargins(6, 2, 4, 2);
-        text.setBackground(getDisplay().getSystemColor(SWT.COLOR_WHITE));
-        text.setForeground(getDisplay().getSystemColor(SWT.COLOR_BLACK));
-        text.setText(saved.text());
-        undo = new ElogUndo(this);
-        editing = new ElogEditing(this);
-        text.addVerifyKeyListener(editing::keyPressed);
-        text.addCaretListener(this::caretMoved);
-        text.addPaintListener(this::paintEditor);
-        text.addLineBackgroundListener(this::lineBackground);
-        text.addListener(SWT.FocusIn, this::focusChanged);
-        gutter.addPaintListener(this::paintGutter);
-        addListener(SWT.Dispose, this::disposeResources);
+        Path userDataPath = getApp().getWorkingDirectory().toAbsolutePath().resolve("data_runtime/webview2_elog_editor");
+        webView = new DS_WebView2(this, SWT.NONE, this::onWebViewReady, userDataPath);
+        webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-        Composite footer = new Composite(this, SWT.NONE);
-        footer.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-        footer.setLayout(new GridLayout(1, false));
-        status = new Label(footer, SWT.NONE);
-        status.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-
+        createStatusBar();
         createContextMenu();
+        addListener(SWT.Dispose, this::disposeResources);
         refreshSessions();
         applyMcpMode();
-        restorePosition(caretOffset, topLine);
         onAppConfigChanged();
-        requestAnalysis();
         updateStatus();
+        writeBackup();  // snapshot of the document as opened, like TMC
     }
 
     private void createToolbar() {
@@ -156,10 +218,10 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         reloadButton = files.addButton("Reload", "Reload this document from disk", this::reloadFromDisk);
 
         SectionedBar3.ToolbarSection edits = toolbar.getSectionCenter();
-        undoButton = edits.addButton("Undo", "Undo (Ctrl+Z)", this::undoFromToolbar);
-        redoButton = edits.addButton("Redo", "Redo (Ctrl+Shift+Z)", this::redoFromToolbar);
-        edits.addButton("Find", "Find (Ctrl+F)", this::findFromToolbar);
-        replaceButton = edits.addButton("Replace", "Replace (Ctrl+R)", this::replaceFromToolbar);
+        undoButton = edits.addButton("Undo", "Undo (Ctrl+Z)", () -> perform(Action.UNDO));
+        redoButton = edits.addButton("Redo", "Redo (Ctrl+Shift+Z)", () -> perform(Action.REDO));
+        edits.addButton("Find", "Find (Ctrl+F)", () -> perform(Action.FIND));
+        replaceButton = edits.addButton("Replace", "Replace (Ctrl+R)", () -> perform(Action.REPLACE));
         SectionedBar3.ToolbarSection collaboration = toolbar.getSectionRight();
         collaboration.addButton("Syntax", "Show syntax details", this::showDetails);
         sessionCombo = new Combo(edits.getComposite(), SWT.DROP_DOWN | SWT.READ_ONLY);
@@ -174,6 +236,28 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         toolbar.requestLayout();
     }
 
+    private void createStatusBar() {
+        statusBar = new SectionedBar3(this, getApp().getAppFontDataCfg().toFontData());
+        positionLabel = statusBar.getSectionLeft().addLabel("");
+        documentLabel = statusBar.getSectionCenter().addLabel("");
+        syntaxLabel = statusBar.getSectionRight().addLabel("");
+        updateStatusBarFont();
+    }
+
+    /** Fixed width for the position label, so a wider column number never shifts the other sections. */
+    private void updateStatusBarFont() {
+        GC gc = new GC(positionLabel);
+        int width;
+        try {
+            gc.setFont(statusBar.getBarFont());
+            width = gc.textExtent("Ln 99999, Col 999").x + 8;
+        } finally {
+            gc.dispose();
+        }
+        positionLabel.setLayoutData(new RowData(width, SWT.DEFAULT));
+        statusBar.requestLayout();
+    }
+
     private void updateToolbar() {
         saveButton.setEnabled(isUserEditable() && (dirty || filePath == null));
         saveAsButton.setEnabled(isUserEditable());
@@ -183,9 +267,395 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         mcpModeButton.setToolTipText("Save the document and choose an MCP session to enable collaboration. "
                 + "MCP mode is read-only and automatically reloads external changes.");
         reloadButton.setEnabled(filePath != null);
-        undoButton.setEnabled(undo.canUndo());
-        redoButton.setEnabled(undo.canRedo());
+        undoButton.setEnabled(isUserEditable() && canUndo);
+        redoButton.setEnabled(isUserEditable() && canRedo);
     }
+
+    // =========================================================================
+    // WebView2 hosting
+    // =========================================================================
+
+    private void onWebViewReady() {
+        webView.addWebResourceRequestedFilter(VIRTUAL_BASE + "*", 0);
+        webView.addWebResourceRequested(this::handleResourceRequest);
+        webView.addMessageListener(this::handleMessage);
+        webView.setAcceleratorKeyFilter(this::allowAcceleratorKey);
+        log.trace("Navigating to {}", VIRTUAL_BASE + "editor.html");
+        webView.navigate(VIRTUAL_BASE + "editor.html");
+    }
+
+    private void handleResourceRequest(DS_WebView2.WebResourceRequestInfo request) {
+        String uri = request.getUri();
+        if (!uri.startsWith(VIRTUAL_BASE)) return;
+        String relativePath = uri.substring(VIRTUAL_BASE.length());
+        int query = relativePath.indexOf('?');
+        if (query >= 0) relativePath = relativePath.substring(0, query);
+        Path directory = getOwnerSubapp().editorResources();
+        Path file = directory.resolve(relativePath).normalize();
+        if (!file.startsWith(directory)) {
+            log.warn("Blocked path traversal attempt: {}", relativePath);
+            request.setResponse(403, "Forbidden", "text/plain", "Forbidden".getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        if (!Files.exists(file)) {
+            log.warn("ElogEditor resource missing: {}", file);
+            request.setResponse(404, "Not Found", "text/plain", ("Not found: " + relativePath).getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        try {
+            byte[] body = Files.readAllBytes(file);
+            int dot = relativePath.lastIndexOf('.');
+            String mime = dot >= 0 ? MIME_TYPES.getOrDefault(relativePath.substring(dot).toLowerCase(Locale.ROOT),
+                    "application/octet-stream") : "application/octet-stream";
+            request.setResponse(200, "OK", mime, body);
+            log.trace("Served ElogEditor resource {} ({} bytes)", relativePath, body.length);
+        } catch (IOException ex) {
+            log.error("Cannot read ElogEditor resource {}", file, ex);
+            request.setResponse(500, "Error", "text/plain", ("Error: " + ex.getMessage()).getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    /**
+     * Browser accelerators that must not reach the browser: they either mean an editor command
+     * (save, find, tab switch) or would navigate or reload the page. Returns false to block.
+     */
+    private boolean allowAcceleratorKey(int virtualKey, boolean ctrl, boolean shift, boolean alt) {
+        Runnable command = null;
+        if (ctrl && !alt) {
+            switch (virtualKey) {
+                case 'S' -> command = () -> perform(Action.SAVE);
+                case 'F' -> command = () -> perform(Action.FIND);
+                case 'R' -> command = () -> perform(Action.REPLACE);
+                case 'G' -> command = () -> perform(Action.GO_LINE);
+                case 0x73 -> command = () -> perform(Action.CLOSE);  // F4
+                case 'P', 0x74 -> command = () -> {};                 // print, F5
+                default -> { }
+            }
+        } else if (alt && !ctrl) {
+            if (virtualKey == 0x25) command = () -> perform(Action.PREVIOUS_TAB);   // Left
+            else if (virtualKey == 0x27) command = () -> perform(Action.NEXT_TAB);  // Right
+        } else if (!ctrl) {
+            if (virtualKey == 0x72) command = () -> findBar.find(shift);            // F3
+            else if (virtualKey == 0x74 || virtualKey == 0x7B) command = () -> {};  // F5, F12
+        }
+        if (command == null) return true;
+        Runnable run = command;
+        getDisplay().asyncExec(() -> { if (!isDisposed()) run.run(); });
+        return false;
+    }
+
+    private void handleMessage(String message) {
+        JsonNode node;
+        try {
+            node = JSON.readTree(message);
+        } catch (IOException ex) {
+            log.error("Bad ElogEditor bridge message: {}", message, ex);
+            return;
+        }
+        getDisplay().asyncExec(() -> {
+            if (isDisposed()) return;
+            switch (node.path("type").asText("")) {
+                case "ready" -> onEditorReady();
+                case "change" -> onContentMessage(node);
+                case "cursor" -> onCursorMessage(node);
+                case "scroll" -> topLine = node.path("top").asInt(topLine);
+                case "focus" -> onFocusMessage(node.path("focused").asBoolean());
+                case "key" -> onKeyMessage(node.path("name").asText(""));
+                case "contextmenu" -> showContextMenu();
+                case "error" -> getOwnerSubapp().showError(node.path("title").asText("ElogEditor"),
+                        node.path("message").asText(""));
+                default -> log.debug("Unknown ElogEditor bridge message: {}", node.path("type").asText());
+            }
+        });
+    }
+
+    private void onEditorReady() {
+        editorReady = true;
+        log.debug("ElogEditor ready for {}", getTitle());
+        pushOptions();
+        ObjectNode request = JSON.createObjectNode();
+        request.put("text", content);
+        request.put("caret", caretOffset);
+        request.put("top", topLine);
+        script("elogSetContent(" + request + ")");
+        requestAnalysis();
+        if (getFrameState() == FrameState.ACTIVE_FOCUS) focusEditor();
+    }
+
+    private void onContentMessage(JsonNode node) {
+        canUndo = node.path("undo").asBoolean();
+        canRedo = node.path("redo").asBoolean();
+        String text = node.path("text").asText("");
+        if (text.equals(content)) {
+            updateToolbar();
+            return;
+        }
+        content = text;
+        documentChanged();
+    }
+
+    private void onCursorMessage(JsonNode node) {
+        caretOffset = node.path("caret").asInt();
+        caretLine = node.path("line").asInt();
+        caretColumn = node.path("column").asInt();
+        selectionStart = node.path("from").asInt();
+        selectionEnd = node.path("to").asInt();
+        updateStatus();
+    }
+
+    private void onFocusMessage(boolean focused) {
+        editorFocused = focused;
+        if (focused && getFrameState() != FrameState.ACTIVE_FOCUS) getApp().activate(this);
+        updateMenus();
+    }
+
+    private void onKeyMessage(String name) {
+        switch (name) {
+            case "save" -> perform(Action.SAVE);
+            case "find" -> perform(Action.FIND);
+            case "replace" -> perform(Action.REPLACE);
+            case "findNext" -> findBar.find(false);
+            case "findPrevious" -> findBar.find(true);
+            case "goLine" -> perform(Action.GO_LINE);
+            case "previousTab" -> perform(Action.PREVIOUS_TAB);
+            case "nextTab" -> perform(Action.NEXT_TAB);
+            case "close" -> perform(Action.CLOSE);
+            default -> log.debug("Unknown ElogEditor key message: {}", name);
+        }
+    }
+
+    private void script(String script) {
+        if (!editorReady || webView == null || webView.isDisposed()) return;
+        webView.executeScript(script, null);
+    }
+
+    /** Runs a script whose return value is a JSON object and delivers it on the SWT thread. */
+    private void scriptResult(String script, Consumer<JsonNode> onResult) {
+        if (!editorReady || webView == null || webView.isDisposed()) return;
+        webView.executeScript(script, result -> getDisplay().asyncExec(() -> {
+            if (isDisposed() || result == null) return;
+            try {
+                onResult.accept(JSON.readTree(result));
+            } catch (IOException ex) {
+                log.error("Bad ElogEditor script result: {}", result, ex);
+            }
+        }));
+    }
+
+    private static String jsonString(String value) {
+        try {
+            return JSON.writeValueAsString(value);
+        } catch (IOException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    void focusEditor() {
+        if (webView == null || webView.isDisposed()) return;
+        webView.setFocusInBrowser();
+        script("elogFocus()");
+    }
+
+    // =========================================================================
+    // Document of record
+    // =========================================================================
+
+    private static String normalize(String text) {
+        return text.indexOf('\r') < 0 ? text : text.replace("\r\n", "\n").replace('\r', '\n');
+    }
+
+    private String toFileText(String text) {
+        return saved.delimiter().equals("\n") ? text : text.replace("\n", saved.delimiter());
+    }
+
+    int lineCount() {
+        int count = 1;
+        for (int i = content.indexOf('\n'); i >= 0; i = content.indexOf('\n', i + 1)) count++;
+        return count;
+    }
+
+    private int lineStart(int line) {
+        int offset = 0;
+        for (int i = 0; i < line; i++) {
+            int next = content.indexOf('\n', offset);
+            if (next < 0) return content.length();
+            offset = next + 1;
+        }
+        return offset;
+    }
+
+    /** Text of a 0-based line without its line ending. */
+    String lineText(int line) {
+        int start = lineStart(line);
+        int end = content.indexOf('\n', start);
+        return end < 0 ? content.substring(start) : content.substring(start, end);
+    }
+
+    int selectionStart() { return selectionStart; }
+
+    String selectionText() {
+        int from = Math.max(0, Math.min(selectionStart, content.length()));
+        int to = Math.max(from, Math.min(selectionEnd, content.length()));
+        return content.substring(from, to);
+    }
+
+    /** Replace the browser document from Java, keeping the view for reloads. */
+    private void setEditorText(String text, boolean keepView) {
+        content = text;
+        ObjectNode request = JSON.createObjectNode();
+        request.put("text", content);
+        request.put("keepView", keepView);
+        request.put("caret", caretOffset);
+        request.put("top", topLine);
+        script("elogSetContent(" + request + ")");
+        highlightedLine = -1;
+        documentChanged();
+    }
+
+    void documentChanged() {
+        highlightedLine = -1;
+        revision++;
+        analysis = null;
+        analysisError = null;
+        dirty = !content.equals(savedText);
+        if (dirty) startBackupTimer();
+        else stopBackupTimer();
+        updateTabText();
+        updateMenus();
+        requestAnalysis();
+        updateStatus();
+    }
+
+    // =========================================================================
+    // Backups: on open, on Save As to a new path, and every 30 s while dirty
+    // =========================================================================
+
+    private void startBackupTimer() {
+        if (backupTimerScheduled) return;
+        backupTimerScheduled = true;
+        getDisplay().timerExec(BACKUP_INTERVAL_MS, backupTick);
+    }
+
+    private void stopBackupTimer() {
+        if (!backupTimerScheduled) return;
+        backupTimerScheduled = false;
+        getDisplay().timerExec(-1, backupTick);
+    }
+
+    private void onBackupTick() {
+        backupTimerScheduled = false;
+        if (isDisposed() || !dirty) return;
+        writeBackup();
+        startBackupTimer();
+    }
+
+    private void writeBackup() {
+        if (filePath == null) return;
+        if (content.equals(lastBackupContent)) {
+            log.trace("Backup skipped, content unchanged: {}", filePath);
+            return;
+        }
+        try {
+            ElogBackup.write(getApp().getWorkingDirectory(), filePath, ElogFile.encode(toFileText(content), saved));
+            lastBackupContent = content;
+        } catch (IOException ex) {
+            log.error("Backup failed for {}", filePath, ex);
+        }
+    }
+
+    // =========================================================================
+    // Analysis and highlighting
+    // =========================================================================
+
+    void requestAnalysis() {
+        if (isDisposed()) return;
+        getDisplay().timerExec(-1, analysisTimer);
+        getDisplay().timerExec(Math.max(0, getOwnerSubapp().analysisDelayMs), analysisTimer);
+    }
+
+    private void submitAnalysis() {
+        if (isDisposed()) return;
+        if (pendingAnalysis != null) pendingAnalysis.cancel(false);
+        pendingAnalysis = getOwnerSubapp().analyze(this, revision, content);
+    }
+
+    void applyAnalysis(ElogGrammar.Analysis result, String error) {
+        analysis = result;
+        analysisError = error;
+        // Only a finished analysis changes the syntax status; typing leaves the last result on screen.
+        syntaxStatus = error != null ? error : result == null ? "" : result.issues().size() + " syntax issues";
+        pushAnalysis();
+        updateStatus();
+    }
+
+    private static String ink(String name) {
+        if (name.startsWith("KEYWORD_")) return "keyword";
+        if (name.startsWith("PREDICATE_")) return "predicate";
+        if (name.startsWith("COMMENT_")) return "comment";
+        if (name.startsWith("STRING_")) return "string";
+        if (name.startsWith("NUMBER_")) return "number";
+        if (name.startsWith("OP_") || name.startsWith("PACKAGE_")) return "operator";
+        if (name.startsWith("BRACKET_")) return "bracket";
+        if (name.startsWith("ERROR_")) return "error";
+        return null;
+    }
+
+    private void pushAnalysis() {
+        ObjectNode request = JSON.createObjectNode();
+        ArrayNode spans = request.putArray("spans");
+        ArrayNode ranges = request.putArray("ranges");
+        ObjectNode pairs = request.putObject("pairs");
+        if (analysis != null) {
+            for (ElogGrammar.Span token : analysis.tokens()) {
+                String ink = ink(token.name());
+                if (ink == null || token.length() == 0) continue;
+                spans.addArray().add(token.start()).add(token.end()).add(ink);
+            }
+            for (ElogGrammar.Range range : analysis.ranges()) ranges.addArray().add(range.start()).add(range.end());
+            for (Map.Entry<Integer, Integer> pair : analysis.matchingBrackets().entrySet()) {
+                pairs.put(Integer.toString(pair.getKey()), pair.getValue());
+            }
+        }
+        script("elogApplyAnalysis(" + request + ")");
+    }
+
+    @Override
+    public void onAppConfigChanged() {
+        if (toolbar == null || toolbar.isDisposed()) return;
+        toolbar.updateFont(getApp().getAppFontDataCfg().toFontData());
+        statusBar.updateFont(getApp().getAppFontDataCfg().toFontData());
+        updateStatusBarFont();
+        pushOptions();
+    }
+
+    private void pushOptions() {
+        ElogEditorSubapp owner = getOwnerSubapp();
+        FontData font = owner.editorFont.toFontData();
+        ObjectNode options = JSON.createObjectNode();
+        options.put("fontFamily", "\"" + font.getName().replace("\"", "") + "\", Consolas, \"Courier New\", monospace");
+        options.put("fontSize", Math.max(6, font.getHeight()));
+        options.put("lineHeightPercent", 100 + Math.max(0, Math.min(owner.lineSpacingPercent, 200)));
+        options.put("tabWidth", Math.max(1, Math.min(owner.tabWidth, 16)));
+        options.put("readOnly", !isUserEditable());
+        ObjectNode colors = options.putObject("colors");
+        colors.put("keyword", color(owner.keywordColor, "#000080"));
+        colors.put("predicate", color(owner.predicateColor, "#660E7A"));
+        colors.put("comment", color(owner.commentColor, "#667766"));
+        colors.put("string", color(owner.stringColor, "#067D17"));
+        colors.put("number", color(owner.numberColor, "#1750A5"));
+        colors.put("operator", color(owner.operatorColor, "#505050"));
+        script("elogSetOptions(" + options + ")");
+    }
+
+    private static String color(String value, String fallback) {
+        if (value != null && value.matches("#[0-9A-Fa-f]{6}")) return value;
+        log.warn("Invalid ElogEditor color {}; using {}", value, fallback);
+        return fallback;
+    }
+
+    // =========================================================================
+    // MCP collaboration
+    // =========================================================================
 
     boolean isUserEditable() { return !mcpMode; }
 
@@ -206,7 +676,6 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
 
     private void saveDocumentSettings() {
         if (filePath == null) return;
-        saveInnerUISettings();
         saveCfg(documentSettingsPath());
     }
 
@@ -289,7 +758,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     }
 
     private void applyMcpMode() {
-        text.setEditable(isUserEditable());
+        pushOptions();
         findBar.setEditingEnabled(isUserEditable());
         refreshProtection();
         updateMenus();
@@ -307,17 +776,10 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         }
     }
 
-    private void lineBackground(LineBackgroundEvent event) {
-        if (highlightedLine >= 0 && text.getLineAtOffset(event.lineOffset) == highlightedLine) {
-            event.lineBackground = colors.get(Ink.MCP);
-        }
-    }
-
     private void clearHighlight() {
         if (highlightedLine < 0) return;
         highlightedLine = -1;
-        if (text != null && !text.isDisposed()) text.redraw();
-        if (gutter != null && !gutter.isDisposed()) gutter.redraw();
+        script("elogHighlightRow({row: null})");
     }
 
     ElogEditorSubapp.HighlightResult highlightRow(String sessionId, Integer row, boolean reveal) throws IOException {
@@ -330,7 +792,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         if (row == null) {
             clearHighlight();
             updateStatus();
-            return new ElogEditorSubapp.HighlightResult(text.getLineCount(), null);
+            return new ElogEditorSubapp.HighlightResult(lineCount(), null);
         }
         try {
             synchronizeFromDisk();
@@ -338,231 +800,52 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
             recordExternalError(ex);
             throw ex;
         }
-        if (row < 1 || row > text.getLineCount()) {
-            throw new IllegalArgumentException("Row " + row + " is outside 1.." + text.getLineCount() + ".");
+        if (row < 1 || row > lineCount()) {
+            throw new IllegalArgumentException("Row " + row + " is outside 1.." + lineCount() + ".");
         }
         if (reveal) {
             getApp().showAndActivateFrame(this);
             // Activation can reload the file again through the frame's focus callback.
             if (externalError != null) throw new IOException(externalError);
-            if (row > text.getLineCount()) {
-                throw new IllegalArgumentException("Row " + row + " is outside 1.." + text.getLineCount() + ".");
+            if (row > lineCount()) {
+                throw new IllegalArgumentException("Row " + row + " is outside 1.." + lineCount() + ".");
             }
         }
         highlightedLine = row - 1;
-        if (reveal) {
-            int y = text.getLinePixel(highlightedLine);
-            if (y < 0 || y + text.getLineHeight() > text.getClientArea().height) {
-                text.setTopIndex(Math.max(0, highlightedLine - 2));
-            }
-        }
-        text.redraw();
-        gutter.redraw();
+        script("elogHighlightRow({row: " + row + ", reveal: " + reveal + "})");
         updateStatus();
         log.debug("Elog highlight {} row {} for {}", filePath, row, sessionId);
-        return new ElogEditorSubapp.HighlightResult(text.getLineCount(), text.getLine(highlightedLine));
+        return new ElogEditorSubapp.HighlightResult(lineCount(), lineText(highlightedLine));
     }
 
-    private void undoFromToolbar() {
-        text.setFocus();
-        editing.perform(ElogEditing.Action.UNDO);
-    }
-
-    private void redoFromToolbar() {
-        text.setFocus();
-        editing.perform(ElogEditing.Action.REDO);
-    }
-
-    private void findFromToolbar() { findBar.show(false); }
-
-    private void replaceFromToolbar() { findBar.show(true); }
-
-    void focusChanged(Event event) { updateMenus(); }
-
-    void documentChanged() {
-        clearHighlight();
-        revision++;
-        analysis = null;
-        analysisError = null;
-        dirty = !text.getText().equals(saved.text());
-        if (editing != null) editing.clearSelectionHistory();
-        updateTabText();
-        updateMenus();
-        updateGutterWidth();
-        requestAnalysis();
-        updateStatus();
-    }
-
-    void requestAnalysis() {
-        if (isDisposed()) return;
-        getDisplay().timerExec(-1, analysisTimer);
-        getDisplay().timerExec(120, analysisTimer);
-    }
-
-    private void submitAnalysis() {
-        if (isDisposed()) return;
-        if (pendingAnalysis != null) pendingAnalysis.cancel(false);
-        pendingAnalysis = getOwnerSubapp().analyze(this, revision, text.getText());
-    }
-
-    void applyAnalysis(ElogGrammar.Analysis result, String error) {
-        analysis = result;
-        analysisError = error;
-        applyColors();
-        updateStatus();
-        text.redraw();
-    }
-
-    private Ink ink(String name) {
-        if (name.startsWith("KEYWORD_")) return Ink.KEYWORD;
-        if (name.startsWith("PREDICATE_")) return Ink.PREDICATE;
-        if (name.startsWith("COMMENT_")) return Ink.COMMENT;
-        if (name.startsWith("STRING_")) return Ink.STRING;
-        if (name.startsWith("NUMBER_")) return Ink.NUMBER;
-        if (name.startsWith("OP_") || name.startsWith("PACKAGE_")) return Ink.OPERATOR;
-        if (name.startsWith("BRACKET_")) return Ink.BRACKET;
-        if (name.startsWith("ERROR_")) return Ink.ERROR;
-        return null;
-    }
-
-    private void applyColors() {
-        if (analysis == null) return;
-        List<StyleRange> styles = new ArrayList<>();
-        for (ElogGrammar.Span token : analysis.tokens()) {
-            Ink ink = ink(token.name());
-            if (ink == null || token.length() == 0) continue;
-            StyleRange style = new StyleRange(token.start(), token.length(), colors.get(ink), null);
-            if (ink == Ink.KEYWORD) style.fontStyle = SWT.BOLD;
-            if (ink == Ink.ERROR) {
-                style.underline = true;
-                style.underlineStyle = SWT.UNDERLINE_SQUIGGLE;
-            }
-            styles.add(style);
-        }
-        text.setStyleRanges(styles.toArray(StyleRange[]::new));
-    }
-
-    @Override
-    public void onAppConfigChanged() {
-        if (text == null || text.isDisposed()) return;
-        ElogEditorSubapp owner = getOwnerSubapp();
-        toolbar.updateFont(getApp().getAppFontDataCfg().toFontData());
-        FontDataCfg config = owner.editorFont;
-        Font replacement = Global_UI_Utils.createFont(config.toFontData());
-        text.setFont(replacement);
-        gutter.setFont(replacement);
-        if (font != null) font.dispose();
-        font = replacement;
-        text.setTabs(Math.max(1, Math.min(owner.tabWidth, 16)));
-        text.setStyleRanges(new StyleRange[0]);
-        for (Color color : colors.values()) color.dispose();
-        colors.clear();
-        colors.put(Ink.KEYWORD, color(owner.keywordColor, 0x000080));
-        colors.put(Ink.PREDICATE, color(owner.predicateColor, 0x660E7A));
-        colors.put(Ink.COMMENT, color(owner.commentColor, 0x667766));
-        colors.put(Ink.STRING, color(owner.stringColor, 0x067D17));
-        colors.put(Ink.NUMBER, color(owner.numberColor, 0x1750A5));
-        colors.put(Ink.OPERATOR, color(owner.operatorColor, 0x505050));
-        colors.put(Ink.BRACKET, new Color(getDisplay(), 50, 70, 100));
-        colors.put(Ink.ERROR, new Color(getDisplay(), 190, 30, 30));
-        colors.put(Ink.MCP, new Color(getDisplay(), 255, 244, 194));
-        applyColors();
-        updateGutterWidth();
-        text.redraw();
-    }
-
-    private Color color(String value, int fallback) {
-        int rgb = fallback;
-        try {
-            if (value == null || !value.matches("#[0-9A-Fa-f]{6}")) throw new IllegalArgumentException();
-            rgb = Integer.parseInt(value.substring(1), 16);
-        } catch (IllegalArgumentException ex) {
-            log.warn("Invalid ElogEditor color {}; using {}", value, String.format("#%06x", fallback));
-        }
-        return new Color(getDisplay(), (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
-    }
-
-    private void updateGutterWidth() {
-        GC gc = new GC(gutter);
-        int width;
-        try {
-            gc.setFont(font);
-            width = gc.textExtent(Integer.toString(text.getLineCount())).x + 14;
-        } finally {
-            gc.dispose();
-        }
-        if (width != gutterWidth) {
-            gutterWidth = width;
-            ((GridData) gutter.getLayoutData()).widthHint = width;
-            gutter.getParent().layout();
-        }
-        gutter.redraw();
-    }
-
-    private void paintGutter(PaintEvent event) {
-        int currentLine = text.getLineAtOffset(text.getCaretOffset());
-        int height = gutter.getClientArea().height;
-        for (int line = text.getLineIndex(0); line < text.getLineCount(); line++) {
-            int y = text.getLinePixel(line);
-            if (y > height) break;
-            if (line == highlightedLine) {
-                event.gc.setBackground(colors.get(Ink.MCP));
-                event.gc.fillRectangle(0, y, gutter.getClientArea().width, text.getLineHeight());
-            }
-            String number = Integer.toString(line + 1);
-            event.gc.setForeground(getDisplay().getSystemColor(
-                    line == currentLine ? SWT.COLOR_BLACK : SWT.COLOR_DARK_GRAY));
-            event.gc.drawText(number, gutter.getClientArea().width - event.gc.textExtent(number).x - 6, y, true);
-        }
-    }
-
-    private void paintEditor(PaintEvent event) {
-        gutter.redraw();
-        if (analysis == null) return;
-        int caret = text.getCaretOffset();
-        Integer other = analysis.matchingBrackets().get(caret);
-        int position = caret;
-        if (other == null && caret > 0) {
-            position = caret - 1;
-            other = analysis.matchingBrackets().get(position);
-        }
-        if (other != null) {
-            event.gc.setForeground(colors.get(Ink.BRACKET));
-            outline(event.gc, position);
-            outline(event.gc, other);
-        }
-    }
-
-    private void outline(GC gc, int offset) {
-        if (offset >= text.getCharCount()) return;
-        Rectangle bounds = text.getTextBounds(offset, offset);
-        gc.drawRectangle(bounds.x, bounds.y, Math.max(1, bounds.width - 1), Math.max(1, bounds.height - 1));
-    }
-
-    private void caretMoved(org.eclipse.swt.custom.CaretEvent event) {
-        updateStatus();
-        gutter.redraw();
-        text.redraw();
-    }
+    // =========================================================================
+    // Status
+    // =========================================================================
 
     void updateStatus() {
-        if (status == null || status.isDisposed()) return;
-        int caret = text.getCaretOffset();
-        int line = text.getLineAtOffset(caret);
+        if (positionLabel == null || positionLabel.isDisposed()) return;
         String delimiter = saved.delimiter().equals("\r\n") ? "CRLF" : saved.delimiter().equals("\n") ? "LF" : "CR";
-        String sourceStatus = analysisError != null ? analysisError
-                : analysis == null ? "Analyzing" : analysis.issues().size() + " syntax issues";
         String grammarStatus = getOwnerSubapp().grammarStatus();
         String firstGrammarLine = grammarStatus.split("\n", 2)[0];
-        status.setText("Ln " + (line + 1) + ", Col " + (caret - text.getOffsetAtLine(line) + 1)
-                + "   " + saved.charset().name() + "  " + delimiter
+        String tooltip = (filePath == null ? getTitle() : filePath.toString()) + "\n" + grammarStatus;
+        boolean changed = setLabel(positionLabel, "Ln " + (caretLine + 1) + ", Col " + (caretColumn + 1), tooltip);
+        changed |= setLabel(documentLabel, saved.charset().name() + "  " + delimiter
                 + (mcpMode ? "   MCP mode (read-only)" : "")
                 + (mcpMode && !selectedSessionAvailable() ? "   MCP SESSION UNAVAILABLE" : "")
                 + (highlightedLine >= 0 ? "   MCP row " + (highlightedLine + 1) : "")
                 + (externalError != null ? "   Reload failed: " + externalError
-                        : externalChange ? "   FILE CHANGED ON DISK" : "")
-                + "   " + sourceStatus + "   " + firstGrammarLine);
-        status.setToolTipText((filePath == null ? getTitle() : filePath.toString()) + "\n" + grammarStatus);
+                        : externalChange ? "   FILE CHANGED ON DISK" : ""), tooltip);
+        changed |= setLabel(syntaxLabel, syntaxStatus.isEmpty() ? firstGrammarLine
+                : syntaxStatus + "   " + firstGrammarLine, tooltip);
+        if (changed) statusBar.layout(true, true);
+    }
+
+    /** RowLayout does not resize a label on setText, so report whether a relayout is needed. */
+    private static boolean setLabel(Label label, String value, String tooltip) {
+        label.setToolTipText(tooltip);
+        if (value.equals(label.getText())) return false;
+        label.setText(value);
+        return true;
     }
 
     private void showDetails() {
@@ -581,6 +864,10 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         dialog.setMessage(message.toString());
         dialog.open();
     }
+
+    // =========================================================================
+    // File synchronization
+    // =========================================================================
 
     void checkExternalChange() {
         if (filePath == null || isDisposed()) return;
@@ -614,21 +901,11 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     }
 
     private void replaceFromDisk(ElogFile.Contents replacement) {
-        Point selection = text.getSelection();
-        int caret = text.getCaretOffset();
-        int top = text.getTopIndex();
-        int horizontal = text.getHorizontalPixel();
         saved = replacement;
+        savedText = normalize(replacement.text());
         externalChange = false;
         externalError = null;
-        undo.reset(saved.text());
-        int start = Math.min(selection.x, text.getCharCount());
-        int end = Math.min(selection.y, text.getCharCount());
-        if (caret == selection.x) text.setSelection(end, start);
-        else text.setSelection(start, end);
-        text.setTopIndex(Math.min(top, text.getLineCount() - 1));
-        text.setHorizontalPixel(horizontal);
-        updateStatus();
+        setEditorText(savedText, true);
     }
 
     String delimiter() { return saved.delimiter(); }
@@ -663,9 +940,10 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
             }
             if (path.equals(filePath) && !ElogFile.unchanged(path, saved)
                     && !confirm("File changed on disk", "Overwrite the external changes to\n" + path + "?")) return false;
-            ElogFile.Contents written = ElogFile.write(path, text.getText(), saved);
+            ElogFile.Contents written = ElogFile.write(path, toFileText(content), saved);
             Path previousPath = filePath;
             saved = written;
+            savedText = content;
             filePath = path;
             dirty = false;
             externalChange = false;
@@ -673,6 +951,11 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
             refreshProtection();
             saveDocumentSettings();
             getOwnerSubapp().pathChanged(this, previousPath, path);
+            stopBackupTimer();
+            if (!path.equals(previousPath)) {
+                lastBackupContent = null;
+                writeBackup();
+            }
             updateTabText();
             updateMenus();
             updateStatus();
@@ -713,7 +996,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     }
 
     @Override
-    public void revertToSaved() { undo.reset(saved.text()); }
+    public void revertToSaved() { setEditorText(savedText, true); }
 
     @Override
     public void handleCloseRequest() { close(); }
@@ -726,20 +1009,24 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
 
     @Override
     public void saveInnerUISettings() {
-        if (text == null || text.isDisposed()) return;
-        caretOffset = text.getCaretOffset();
-        topLine = text.getTopIndex();
+        // caretOffset and topLine are kept current by the cursor and scroll messages.
     }
 
     void restorePosition(int caret, int top) {
-        text.setSelection(Math.min(Math.max(0, caret), text.getCharCount()));
-        text.setTopIndex(Math.min(Math.max(0, top), text.getLineCount() - 1));
+        caretOffset = Math.max(0, caret);
+        topLine = Math.max(0, top);
+        script("elogSetView({caret: " + caretOffset + ", top: " + topLine + "})");
     }
+
+    // =========================================================================
+    // Focus, menus and actions
+    // =========================================================================
 
     @Override
     public void onFrameStateChanged(FrameStateTransition transition) {
         if (transition.gainedFocus()) {
             getApp().getMenu().setRedoAccelerator(SWT.CTRL | SWT.SHIFT | 'Z', "Ctrl+Shift+Z");
+            SnippetsFrame.registerSnippetTarget(this);
             updateMenus();
             checkExternalChange();
         } else if (transition.lostFocus()) {
@@ -747,17 +1034,19 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         }
     }
 
+    void focusChanged(Event event) { updateMenus(); }
+
     void updateMenus() {
-        if (text == null || isDisposed()) return;
+        if (toolbar == null || isDisposed()) return;
         updateToolbar();
         if (getFrameState() != FrameState.ACTIVE_FOCUS) return;
         BaseAppMenu menu = getApp().getMenu();
         getApp().setSaveHandler(getOwnerSubapp()::saveAll);
         menu.setSaveAsHandler(isUserEditable() ? this::saveAs : null);
-        boolean sourceFocus = getDisplay().getFocusControl() == text;
+        boolean sourceFocus = editorFocused;
         boolean searchFocus = getDisplay().getFocusControl() instanceof Text;
-        menu.setUndoHandler(sourceFocus && undo.canUndo() ? undo::undo : null);
-        menu.setRedoHandler(sourceFocus && undo.canRedo() ? undo::redo : null);
+        menu.setUndoHandler(sourceFocus && canUndo && isUserEditable() ? () -> perform(Action.UNDO) : null);
+        menu.setRedoHandler(sourceFocus && canRedo && isUserEditable() ? () -> perform(Action.REDO) : null);
         menu.setCutHandler(searchFocus || (sourceFocus && isUserEditable()) ? this::cut : null);
         menu.setCopyHandler(searchFocus || sourceFocus ? this::copy : null);
         menu.setPasteHandler(searchFocus || (sourceFocus && isUserEditable()) ? this::paste : null);
@@ -777,50 +1066,164 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         menu.setRedoAccelerator(SWT.CTRL | 'Y', "Ctrl+Y");
     }
 
+    void perform(Action action) {
+        if (action.requiresEditing && !isUserEditable()) return;
+        switch (action) {
+            case CUT -> cut();
+            case COPY -> copy();
+            case PASTE -> paste();
+            case FIND -> findBar.show(false);
+            case REPLACE -> findBar.show(true);
+            case GO_LINE -> new GoToLine().open();
+            case PREVIOUS_TAB -> switchTab(-1);
+            case NEXT_TAB -> switchTab(1);
+            case SAVE -> getOwnerSubapp().saveAll();
+            case RELOAD -> reloadFromDisk();
+            case CLOSE -> { if (canClose()) handleCloseRequest(); }
+            default -> {
+                script("elogAction(" + jsonString(action.script) + ")");
+                focusEditor();
+            }
+        }
+    }
+
+    /** Selection, or the caret line including its line break when nothing is selected. */
+    private int[] copyRange() {
+        if (selectionEnd > selectionStart) return new int[]{selectionStart, selectionEnd};
+        int start = lineStart(caretLine);
+        int end = content.indexOf('\n', start);
+        return new int[]{start, end < 0 ? content.length() : end + 1};
+    }
+
     private void cut() {
-        if (getDisplay().getFocusControl() instanceof Text field) field.cut();
-        else editing.perform(ElogEditing.Action.CUT);
+        if (getDisplay().getFocusControl() instanceof Text field) { field.cut(); return; }
+        if (!isUserEditable()) return;
+        int[] range = copyRange();
+        if (range[1] <= range[0]) return;
+        toClipboard(content.substring(range[0], range[1]));
+        script("elogDeleteRange({from: " + range[0] + ", to: " + range[1] + "})");
+        focusEditor();
     }
 
     private void copy() {
-        if (getDisplay().getFocusControl() instanceof Text field) field.copy();
-        else editing.perform(ElogEditing.Action.COPY);
+        if (getDisplay().getFocusControl() instanceof Text field) { field.copy(); return; }
+        int[] range = copyRange();
+        if (range[1] > range[0]) toClipboard(content.substring(range[0], range[1]));
+        focusEditor();
     }
 
     private void paste() {
-        if (getDisplay().getFocusControl() instanceof Text field) field.paste();
-        else editing.perform(ElogEditing.Action.PASTE);
+        if (getDisplay().getFocusControl() instanceof Text field) { field.paste(); return; }
+        if (!isUserEditable()) return;
+        Clipboard clipboard = new Clipboard(getDisplay());
+        try {
+            Object value = clipboard.getContents(TextTransfer.getInstance());
+            if (value instanceof String text && !text.isEmpty()) {
+                ObjectNode request = JSON.createObjectNode();
+                request.put("text", normalize(text));
+                script("elogInsert(" + request + ")");
+            }
+        } finally {
+            clipboard.dispose();
+        }
+        focusEditor();
     }
 
     private void selectAll() {
         if (getDisplay().getFocusControl() instanceof Text field) field.selectAll();
-        else text.selectAll();
+        else perform(Action.SELECT_ALL);
     }
 
+    private void toClipboard(String text) {
+        Clipboard clipboard = new Clipboard(getDisplay());
+        try {
+            clipboard.setContents(new Object[]{text.replace("\n", "\r\n")}, new Transfer[]{TextTransfer.getInstance()});
+        } finally {
+            clipboard.dispose();
+        }
+    }
+
+    @Override
+    public boolean acceptsSnippets() { return isUserEditable(); }
+
+    @Override
+    public void insertSnippet(String snippet) {
+        if (!isUserEditable() || snippet == null) return;
+        ObjectNode request = JSON.createObjectNode();
+        request.put("text", normalize(snippet));
+        script("elogInsert(" + request + ")");
+        getApp().activate(this);
+        focusEditor();
+    }
+
+    private void switchTab(int direction) {
+        List<ElogEditorFrame> editors = new ArrayList<>();
+        for (CTabItem item : getPanel().getItems()) {
+            if (item.getControl() instanceof ElogEditorFrame editor) editors.add(editor);
+        }
+        if (editors.size() < 2) return;
+        int index = editors.indexOf(this);
+        ElogEditorFrame target = editors.get((index + direction + editors.size()) % editors.size());
+        getApp().showAndActivateFrame(target);
+        target.focusEditor();
+    }
+
+    // =========================================================================
+    // Find and replace, driven by ElogFindBar
+    // =========================================================================
+
+    void find(String query, boolean matchCase, boolean backwards, boolean fromAnchor, int anchor,
+              Consumer<FindResult> onResult) {
+        ObjectNode request = JSON.createObjectNode();
+        request.put("query", query);
+        request.put("matchCase", matchCase);
+        request.put("backwards", backwards);
+        request.put("fromAnchor", fromAnchor);
+        request.put("anchor", anchor);
+        scriptResult("elogFind(" + request + ")", node -> onResult.accept(
+                new FindResult(node.path("found").asBoolean(), node.path("wrapped").asBoolean())));
+    }
+
+    void replaceOne(String query, boolean matchCase, String replacement, Consumer<FindResult> onResult) {
+        if (!isUserEditable()) return;
+        ObjectNode request = JSON.createObjectNode();
+        request.put("query", query);
+        request.put("matchCase", matchCase);
+        request.put("replacement", replacement);
+        scriptResult("elogReplaceOne(" + request + ")", node -> onResult.accept(
+                new FindResult(node.path("found").asBoolean(), node.path("wrapped").asBoolean())));
+    }
+
+    void replaceAll(String query, boolean matchCase, String replacement, Consumer<Integer> onCount) {
+        if (!isUserEditable()) return;
+        ObjectNode request = JSON.createObjectNode();
+        request.put("query", query);
+        request.put("matchCase", matchCase);
+        request.put("replacement", replacement);
+        scriptResult("elogReplaceAll(" + request + ")", node -> onCount.accept(node.path("count").asInt()));
+    }
+
+    // =========================================================================
+    // Context menu
+    // =========================================================================
+
     private void createContextMenu() {
-        contextMenu = new Menu(text);
-        addContextActions(contextMenu, ElogEditing.Action.UNDO, ElogEditing.Action.REDO);
+        contextMenu = new Menu(getShell(), SWT.POP_UP);
+        addContextActions(contextMenu, Action.UNDO, Action.REDO);
         new MenuItem(contextMenu, SWT.SEPARATOR);
-        addContextActions(contextMenu, ElogEditing.Action.CUT, ElogEditing.Action.COPY,
-                ElogEditing.Action.PASTE, ElogEditing.Action.SELECT_ALL);
+        addContextActions(contextMenu, Action.CUT, Action.COPY, Action.PASTE, Action.SELECT_ALL);
         new MenuItem(contextMenu, SWT.SEPARATOR);
         Menu lines = contextSubmenu("Lines and comments");
-        addContextActions(lines, ElogEditing.Action.DUPLICATE, ElogEditing.Action.DELETE_LINE,
-                ElogEditing.Action.MOVE_UP, ElogEditing.Action.MOVE_DOWN,
-                ElogEditing.Action.INDENT, ElogEditing.Action.UNINDENT,
-                ElogEditing.Action.LINE_COMMENT, ElogEditing.Action.BLOCK_COMMENT,
-                ElogEditing.Action.JOIN_LINES, ElogEditing.Action.NEW_LINE,
-                ElogEditing.Action.NEW_LINE_BEFORE);
+        addContextActions(lines, Action.DUPLICATE, Action.DELETE_LINE, Action.MOVE_UP, Action.MOVE_DOWN,
+                Action.INDENT, Action.UNINDENT, Action.LINE_COMMENT, Action.BLOCK_COMMENT,
+                Action.JOIN_LINES, Action.NEW_LINE, Action.NEW_LINE_BEFORE);
         Menu selection = contextSubmenu("Selection and navigation");
-        addContextActions(selection, ElogEditing.Action.EXTEND, ElogEditing.Action.SHRINK,
-                ElogEditing.Action.MATCH_BRACKET, ElogEditing.Action.GO_LINE,
-                ElogEditing.Action.PREVIOUS_TAB, ElogEditing.Action.NEXT_TAB);
-        addContextActions(contextMenu, ElogEditing.Action.FIND, ElogEditing.Action.REPLACE);
+        addContextActions(selection, Action.EXTEND, Action.SHRINK, Action.MATCH_BRACKET, Action.GO_LINE,
+                Action.PREVIOUS_TAB, Action.NEXT_TAB);
+        addContextActions(contextMenu, Action.FIND, Action.REPLACE);
         new MenuItem(contextMenu, SWT.SEPARATOR);
-        addContextActions(contextMenu, ElogEditing.Action.SAVE,
-                ElogEditing.Action.RELOAD, ElogEditing.Action.CLOSE);
-        contextMenu.addListener(SWT.Show, this::updateContextMenu);
-        text.setMenu(contextMenu);
+        addContextActions(contextMenu, Action.SAVE, Action.RELOAD, Action.CLOSE);
+        contextMenu.addListener(SWT.Show, event -> updateContextMenu(contextMenu));
     }
 
     private Menu contextSubmenu(String label) {
@@ -831,53 +1234,103 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         return submenu;
     }
 
-    private void addContextActions(Menu menu, ElogEditing.Action... actions) {
-        for (ElogEditing.Action action : actions) {
+    private void addContextActions(Menu menu, Action... actions) {
+        for (Action action : actions) {
             MenuItem item = new MenuItem(menu, SWT.PUSH);
             item.setText(action.label);
             item.setData(action);
-            item.addListener(SWT.Selection, this::contextAction);
+            item.addListener(SWT.Selection, event -> perform((Action) event.widget.getData()));
         }
     }
 
-    private void contextAction(Event event) {
-        editing.perform((ElogEditing.Action) event.widget.getData());
+    /** The browser owns right-clicks, so the bridge reports them and the SWT menu opens at the cursor. */
+    private void showContextMenu() {
+        if (contextMenu == null || contextMenu.isDisposed()) return;
+        Point cursor = getDisplay().getCursorLocation();
+        contextMenu.setLocation(cursor.x, cursor.y);
+        contextMenu.setVisible(true);
     }
-
-    private void updateContextMenu(Event event) { updateContextMenu(contextMenu); }
 
     private void updateContextMenu(Menu menu) {
         for (MenuItem item : menu.getItems()) {
             if (item.getMenu() != null) updateContextMenu(item.getMenu());
-            ElogEditing.Action action = (ElogEditing.Action) item.getData();
+            Action action = (Action) item.getData();
             if (action == null) continue;
-            item.setEnabled(isUserEditable() || !action.requiresEditing());
-            if (action == ElogEditing.Action.UNDO) item.setEnabled(undo.canUndo());
-            else if (action == ElogEditing.Action.REDO) item.setEnabled(undo.canRedo());
-            else if (action == ElogEditing.Action.RELOAD) item.setEnabled(filePath != null);
+            item.setEnabled(isUserEditable() || !action.requiresEditing);
+            if (action == Action.UNDO) item.setEnabled(isUserEditable() && canUndo);
+            else if (action == Action.REDO) item.setEnabled(isUserEditable() && canRedo);
+            else if (action == Action.RELOAD) item.setEnabled(filePath != null);
         }
     }
 
-    @Override
-    public boolean acceptsSnippets() { return isUserEditable(); }
+    // =========================================================================
+    // Go to line
+    // =========================================================================
 
-    @Override
-    public void insertSnippet(String snippet) {
-        if (!isUserEditable()) return;
-        undo.begin();
-        try { text.insert(snippet); }
-        finally { undo.end(); }
+    private final class GoToLine {
+        private Shell dialog;
+        private Text input;
+        private Label error;
+
+        void open() {
+            dialog = new Shell(getShell(), SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL);
+            dialog.setText("Go to line");
+            dialog.setLayout(new GridLayout(2, false));
+            new Label(dialog, SWT.NONE).setText("Line[:column]");
+            input = new Text(dialog, SWT.BORDER);
+            GridData data = new GridData(SWT.FILL, SWT.CENTER, true, false);
+            data.widthHint = 160;
+            input.setLayoutData(data);
+            input.setText(Integer.toString(caretLine + 1));
+            input.selectAll();
+            error = new Label(dialog, SWT.NONE);
+            error.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
+            Button go = new Button(dialog, SWT.PUSH);
+            go.setText("Go");
+            go.addListener(SWT.Selection, this::apply);
+            Button cancel = new Button(dialog, SWT.PUSH);
+            cancel.setText("Cancel");
+            cancel.addListener(SWT.Selection, event -> dialog.close());
+            dialog.setDefaultButton(go);
+            dialog.pack();
+            Rectangle parent = getShell().getBounds();
+            Point size = dialog.getSize();
+            dialog.setLocation(parent.x + (parent.width - size.x) / 2, parent.y + (parent.height - size.y) / 2);
+            dialog.open();
+            input.setFocus();
+        }
+
+        private void apply(Event event) {
+            try {
+                String[] parts = input.getText().trim().split(":", -1);
+                if (parts.length > 2) throw new NumberFormatException();
+                int line = Integer.parseInt(parts[0]) - 1;
+                int column = parts.length == 2 ? Integer.parseInt(parts[1]) - 1 : 0;
+                if (line < 0 || line >= lineCount() || column < 0) throw new NumberFormatException();
+                script("elogGoTo({line: " + line + ", column: " + column + "})");
+                dialog.close();
+                focusEditor();
+            } catch (NumberFormatException ex) {
+                error.setText("Enter a line from 1 to " + lineCount() + ".");
+                dialog.pack();
+            }
+        }
     }
+
+    // =========================================================================
+    // Disposal
+    // =========================================================================
 
     private void disposeResources(Event event) {
         saveDocumentSettings();
         if (protectedPath != null) GlobalsSharedBetweenSubapps.unprotectFile(protectedPath);
         getDisplay().timerExec(-1, analysisTimer);
+        stopBackupTimer();
         if (pendingAnalysis != null) pendingAnalysis.cancel(false);
         if (getFrameState() == FrameState.ACTIVE_FOCUS) releaseMenus();
-        if (font != null) font.dispose();
+        if (SnippetsFrame.getSnippetTarget() == this) SnippetsFrame.registerSnippetTarget(null);
         toolbar.getBarFont().dispose();
-        for (Color color : colors.values()) color.dispose();
+        statusBar.getBarFont().dispose();
         if (contextMenu != null && !contextMenu.isDisposed()) contextMenu.dispose();
         getOwnerSubapp().onFrameClosed(this);
     }
