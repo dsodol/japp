@@ -2,6 +2,7 @@ package com.sodol.japp.cli_util_apps.test;
 
 import ch.qos.logback.classic.Level;
 import com.sodol.infra.AppLogger;
+import com.sodol.infra.SandboxRegistryRealPaths;
 import com.sodol.japp.elog.ElogFile;
 import com.sodol.japp.elog.ElogGrammar;
 import org.slf4j.Logger;
@@ -35,6 +36,7 @@ public class ElogEditorChecks {
         try {
             checks.grammarChecks();
             checks.fileChecks();
+            checks.pathChecks();
             checks.report.add("PASS: " + checks.passed + " checks");
             log.info("PASS: {} checks", checks.passed);
         } catch (Exception | AssertionError ex) {
@@ -133,6 +135,22 @@ public class ElogEditorChecks {
             if (token.name().equals(name) && occurrence-- == 0) return token;
         }
         throw new AssertionError("Missing token " + name + " in " + analysis.source());
+    }
+
+    private void pathChecks() throws Exception {
+        Path opened = SYSLIB.resolve("radix_int.elog").toAbsolutePath().normalize();
+        log.trace("Resolving existing linked-path fixture {}", opened);
+        check(!opened.toRealPath().equals(opened), "Fixture reaches radix_int.elog through the elog_dropbox link");
+        Path document = ElogFile.canonicalPath(opened);
+        check(document.equals(opened), "Editor retains the opened project path through elog_dropbox");
+        Path project = WORKING_DIR.resolveSibling("elog");
+        log.trace("Creating sandbox for Elog project {}", project);
+        SandboxRegistryRealPaths sandbox = new SandboxRegistryRealPaths(project.toString(),
+                new String[] {project.toString()});
+        check(sandbox.resolve(document.toString()).equals(document),
+                "Editor path remains accessible to guided reading within the project sandbox");
+        check(ElogFile.canonicalPath(sandbox.resolve(opened.toString())).equals(document),
+                "Guided-reading path lookup retains the open document identity");
     }
 
     private void fileChecks() throws Exception {
