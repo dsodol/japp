@@ -28,11 +28,8 @@ import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Display;
-import org.eclipse.swt.widgets.FileDialog;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Text;
-import org.eclipse.swt.widgets.Tree;
-import org.eclipse.swt.widgets.TreeItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -85,9 +82,7 @@ public abstract class WebChatFrame extends ContentFrame implements DS_SingleRowC
     // tailing and grepping the log — the two things the dump exists to support.
     private static final int DOM_LOG_CHUNK = 8_000;
 
-    // ORM-persisted settings. These ride in the frame's persistence suffix (see
-    // ContentFrame#getPersistenceSuffix), which BaseApp captures for every pinned frame — that
-    // is what makes the tracked-file list survive a restart per frame rather than per class.
+    // ORM-persisted frame settings. Shared file sets are persisted by TrackedFilesPanel.
     @DS_ORM protected String frameUuid;
     @DS_ORM protected int browserWeight = 80;
     @DS_ORM protected int inputWeight = 20;
@@ -95,16 +90,10 @@ public abstract class WebChatFrame extends ContentFrame implements DS_SingleRowC
     // Last URL shown in the browser. Persisted so a pinned frame reopens where
     // it was. Kept live by the WebView2 SourceChanged listener.
     @DS_ORM protected String currentUrl = "";
-    // Tracked files, before file sets existed: a flat per-frame list. Kept only so a frame pinned
-    // by an older build still loads; migrateLegacyTrackedFiles() empties it into localSet on the
-    // first build of the tab, after which it is written out empty.
+    // Read old pinned-frame settings for the one-time import into the common set library.
     @DS_ORM(elementClass = TrackedFileCfg.class)
     protected List<TrackedFileCfg> trackedFiles = new ArrayList<>();
-    // This frame's own set: the files that belong to this chat alone, with their own wording.
-    // "Make permanent" in the sets dialog copies it into the shared library.
     @DS_ORM protected FileSet localSet = new FileSet("");
-    // Permanent sets this frame uses, by id. References rather than copies, so editing a set in
-    // the library changes every chat that chose it.
     @DS_ORM(elementClass = FileSetRefCfg.class)
     protected List<FileSetRefCfg> chosenSets = new ArrayList<>();
 
@@ -115,7 +104,7 @@ public abstract class WebChatFrame extends ContentFrame implements DS_SingleRowC
     private CTabFolder topFolder;
     private DS_WebView2 webView;
     private WebChatInputArea chatInputArea;
-    private Tree trackedTree;
+    private TrackedFilesPanel trackedFilesPanel;
     private Label debugStatusLabel;
     private boolean isActive = false;
     private final List<HistoryDialog.HistoryEntry> history = new ArrayList<>();
@@ -656,9 +645,13 @@ public abstract class WebChatFrame extends ContentFrame implements DS_SingleRowC
         webView = new DS_WebView2(topFolder, SWT.NONE, null, userDataPath);
         browserTab.setControl(webView);
 
-        CTabItem trackedTab = new CTabItem(topFolder, SWT.NONE);
-        trackedTab.setText("Tracked files");
-        trackedTab.setControl(createTrackedFilesPanel(topFolder));
+        trackedFilesPanel = new TrackedFilesPanel(topFolder, getApp(),
+                getClass().getName() + ":" + frameUuid, getTitle() + " files", true,
+                () -> chatInputArea == null || chatInputArea.isDisposed()
+                        ? null : chatInputArea.getInputText(), saveToNode());
+        trackedFiles.clear();
+        localSet = new FileSet("");
+        chosenSets.clear();
 
         CTabItem debugTab = new CTabItem(topFolder, SWT.NONE);
         debugTab.setText("Debug");
@@ -707,244 +700,6 @@ public abstract class WebChatFrame extends ContentFrame implements DS_SingleRowC
         // Input backup: start timer on focus, stop on focus lost
         chatInputArea.getInputText().addListener(SWT.FocusIn, e -> startBackupTimer());
         chatInputArea.getInputText().addListener(SWT.FocusOut, e -> stopBackupTimer());
-    }
-
-    // =========================================================================
-    // Tracked Files
-    // =========================================================================
-
-    /**
-     * The tracked-files tab: a tree of file sets plus Add / Remove / Re-read selected / Sets.
-     * Double-click or "Re-read selected" writes one instruction line per file into the input box
-     * below, worded by the set the file arrived in.
-     *
-     * <p>The top level is one node per set — this frame's local set first, then every permanent
-     * set the frame has chosen — and the files hang beneath their set. Grouping by set is what
-     * lets the same path be worded one way here and another way elsewhere.
-     */
-    private Composite createTrackedFilesPanel(Composite parent) {
-        migrateLegacyTrackedFiles();
-
-        Composite trackedPanel = new Composite(parent, SWT.NONE);
-        GridLayout trackedLayout = new GridLayout(2, false);
-        trackedLayout.marginWidth = 8;
-        trackedLayout.marginHeight = 8;
-        trackedPanel.setLayout(trackedLayout);
-
-        trackedTree = new Tree(trackedPanel, SWT.BORDER | SWT.V_SCROLL | SWT.MULTI);
-        trackedTree.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-        trackedTree.addListener(SWT.DefaultSelection, e -> insertReReadForSelection());
-
-        Composite trackedButtons = new Composite(trackedPanel, SWT.NONE);
-        trackedButtons.setLayout(new GridLayout(1, true));
-        trackedButtons.setLayoutData(new GridData(SWT.LEFT, SWT.TOP, false, false));
-
-        Button addButton = new Button(trackedButtons, SWT.PUSH);
-        addButton.setText("Add...");
-        addButton.setToolTipText("Add files to this chat's local set");
-        addButton.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
-        addButton.addListener(SWT.Selection, e -> addTrackedFiles());
-
-        Button removeButton = new Button(trackedButtons, SWT.PUSH);
-        removeButton.setText("Remove");
-        removeButton.setToolTipText("Remove local files, or stop using a permanent set");
-        removeButton.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
-        removeButton.addListener(SWT.Selection, e -> removeSelectedTracked());
-
-        Button reReadButton = new Button(trackedButtons, SWT.PUSH);
-        reReadButton.setText("Re-read selected");
-        reReadButton.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
-        reReadButton.addListener(SWT.Selection, e -> insertReReadForSelection());
-
-        Button setsButton = new Button(trackedButtons, SWT.PUSH);
-        setsButton.setText("Sets...");
-        setsButton.setToolTipText("Choose which permanent sets this chat uses, and edit their wording");
-        setsButton.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
-        setsButton.addListener(SWT.Selection, e -> openFileSetsDialog());
-
-        refreshTrackedTree();
-        return trackedPanel;
-    }
-
-    /**
-     * Move a pre-file-set tracked list into the local set. Frames pinned by an older build carry
-     * their files in {@code trackedFiles}; emptying it here means the next save writes only the
-     * new shape, and the old field stays present purely so that load still works.
-     */
-    private void migrateLegacyTrackedFiles() {
-        if (trackedFiles.isEmpty()) {
-            return;
-        }
-        int moved = 0;
-        for (TrackedFileCfg tracked : trackedFiles) {
-            if (localSet.addPath(tracked.getPath())) {
-                moved++;
-            }
-        }
-        trackedFiles.clear();
-        log.info("Migrated {} tracked files into the local file set of {} #{}",
-                moved, getSiteName(), displayNumber);
-    }
-
-    /** Add files to this frame's local set. Permanent sets are edited in the sets dialog. */
-    private void addTrackedFiles() {
-        FileDialog fd = new FileDialog(getShell(), SWT.OPEN | SWT.MULTI);
-        fd.setText("Add files to the local set");
-        if (fd.open() == null) return;
-        String filterPath = fd.getFilterPath();
-        for (String name : fd.getFileNames()) {
-            localSet.addPath(Path.of(filterPath, name).toString());
-        }
-        refreshTrackedTree();
-    }
-
-    /**
-     * Remove whatever the selection means: a permanent set node stops being used by this frame,
-     * a local file leaves the local set.
-     *
-     * <p>Files inside a permanent set are left alone. Deleting one from here would silently
-     * change every other frame using that set, so that belongs in the sets dialog where the
-     * consequence is visible.
-     */
-    private void removeSelectedTracked() {
-        TreeItem[] selection = trackedTree.getSelection();
-        if (selection.length == 0) return;
-
-        int skipped = 0;
-        for (TreeItem item : selection) {
-            TreeItem parentItem = item.getParentItem();
-            if (parentItem == null) {
-                FileSet set = (FileSet) item.getData();
-                if (set == localSet) {
-                    skipped++;  // the local set is the frame's own; there is nothing to detach
-                    continue;
-                }
-                chosenSets.removeIf(ref -> ref.getSetId().equals(set.getId()));
-            } else {
-                FileSet owner = (FileSet) parentItem.getData();
-                if (owner != localSet) {
-                    skipped++;
-                    continue;
-                }
-                localSet.removePath((String) item.getData());
-            }
-        }
-
-        refreshTrackedTree();
-        if (skipped > 0) {
-            log.debug("Remove ignored {} selected rows: the local set node, or files of a permanent set",
-                    skipped);
-        }
-    }
-
-    /**
-     * Rebuild the tree: the local set first, then the chosen permanent sets.
-     *
-     * <p>Unlike the flat list this replaces, nothing here depends on widget and model staying in
-     * the same order — every node carries the object it stands for.
-     */
-    private void refreshTrackedTree() {
-        if (trackedTree == null || trackedTree.isDisposed()) return;
-        trackedTree.removeAll();
-        addSetNode(localSet, localSetLabel());
-        for (FileSet set : resolveChosenSets()) {
-            addSetNode(set, set.getDisplayName());
-        }
-    }
-
-    private void addSetNode(FileSet set, String label) {
-        set.sortFiles();
-        TreeItem setItem = new TreeItem(trackedTree, SWT.NONE);
-        setItem.setText(label + "  (" + set.getFiles().size() + ")");
-        setItem.setData(set);
-        for (TrackedFileCfg file : set.getFiles()) {
-            TreeItem fileItem = new TreeItem(setItem, SWT.NONE);
-            fileItem.setText(file.getPath());
-            fileItem.setData(file.getPath());
-        }
-        setItem.setExpanded(true);
-    }
-
-    private String localSetLabel() {
-        String name = localSet.getName().trim();
-        return name.isEmpty() ? "Local files" : "Local files: " + name;
-    }
-
-    /**
-     * The permanent sets this frame has chosen, read from the library each time rather than
-     * cached. Reading is what makes an edit in another frame's dialog show up here, and what
-     * makes a set deleted from the library simply stop appearing instead of lingering as a
-     * stale copy. Ids that no longer resolve are skipped.
-     */
-    private List<FileSet> resolveChosenSets() {
-        List<FileSet> resolved = new ArrayList<>();
-        if (chosenSets.isEmpty()) return resolved;
-
-        List<FileSet> library = new FileSetStore(getApp()).load();
-        for (FileSetRefCfg ref : chosenSets) {
-            for (FileSet set : library) {
-                if (set.getId().equals(ref.getSetId())) {
-                    resolved.add(set);
-                    break;
-                }
-            }
-        }
-        return resolved;
-    }
-
-    /**
-     * Insert a re-read line for every selected file. A selected set node stands for all of its
-     * files. Shared by double-click and the button.
-     */
-    private void insertReReadForSelection() {
-        for (TreeItem item : trackedTree.getSelection()) {
-            TreeItem parentItem = item.getParentItem();
-            if (parentItem == null) {
-                FileSet set = (FileSet) item.getData();
-                for (TrackedFileCfg file : set.getFiles()) {
-                    insertReReadLine(set.renderReReadLine(file.getPath()));
-                }
-            } else {
-                FileSet owner = (FileSet) parentItem.getData();
-                insertReReadLine(owner.renderReReadLine((String) item.getData()));
-            }
-        }
-    }
-
-    /**
-     * Insert one instruction line into the input box as its own line: if the caret sits mid-line,
-     * break first so the directive never fuses with already-typed text.
-     */
-    private void insertReReadLine(String line) {
-        if (chatInputArea == null || chatInputArea.isDisposed()) return;
-        Text text = chatInputArea.getInputText();
-        int caret = text.getCaretPosition();
-        boolean atLineStart = caret == 0 || text.getText().charAt(caret - 1) == '\n';
-        chatInputArea.insertAtCaret((atLineStart ? "" : "\n") + line + "\n");
-    }
-
-    /**
-     * Open the sets dialog and take its result. The dialog edits copies, so a cancelled dialog
-     * leaves both the local set and the chosen references exactly as they were.
-     */
-    private void openFileSetsDialog() {
-        List<String> chosenIds = new ArrayList<>();
-        for (FileSetRefCfg ref : chosenSets) {
-            chosenIds.add(ref.getSetId());
-        }
-
-        FileSetsDialog dialog = new FileSetsDialog(getShell(), getApp(), localSet, chosenIds);
-        if (!dialog.open()) return;
-
-        localSet.copyContentFrom(dialog.getLocalSet());
-        chosenSets.clear();
-        for (String id : dialog.getChosenIds()) {
-            chosenSets.add(new FileSetRefCfg(id));
-        }
-
-        refreshTrackedTree();
-        log.debug("File sets applied to {} #{}: {} local files, {} chosen sets",
-                getSiteName(), displayNumber, localSet.getFiles().size(), chosenSets.size());
     }
 
     // =========================================================================
@@ -1064,7 +819,9 @@ public abstract class WebChatFrame extends ContentFrame implements DS_SingleRowC
                 currentUrl = liveUrl;
             }
         }
-        return super.getPersistenceSuffix();
+        ObjectNode suffix = super.getPersistenceSuffix();
+        if (trackedFilesPanel != null) suffix.remove(List.of("trackedFiles", "localSet", "chosenSets"));
+        return suffix;
     }
 
     @Override
@@ -1072,6 +829,7 @@ public abstract class WebChatFrame extends ContentFrame implements DS_SingleRowC
         if (t.becameVisible()) {
             log.trace("{} frame activated", getSiteName());
             isActive = true;
+            if (trackedFilesPanel != null) trackedFilesPanel.refresh();
 
             // Make this the target for /api/browser/script DOM inspection while it is the visible frame.
             DebugApiServer.setDebuggableFrameSupplier(() -> this);

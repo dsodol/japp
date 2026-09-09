@@ -8,6 +8,7 @@ import com.sodol.japp.core.cfg.DS_Label;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.subapps.default_subapp.FileBrowser2Frame;
 import com.sodol.japp.ui.ToolbarButton;
+import com.sodol.japp.shared.FileSourceView;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.FileDialog;
 import org.eclipse.swt.widgets.MenuItem;
@@ -15,13 +16,15 @@ import org.eclipse.swt.widgets.Menu;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.function.Consumer;
+import java.util.function.BiPredicate;
 
 public class TinyMceEditorSubapp extends Subapp implements DS_SingleRowCfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -41,7 +44,7 @@ public class TinyMceEditorSubapp extends Subapp implements DS_SingleRowCfg {
     private ToolbarButton toolbarButton;
     private MenuItem newMenuItem;
     private MenuItem openMenuItem;
-    private Consumer<Path> doubleClickCallback;
+    private BiPredicate<Path, Integer> fileOpenHandler;
 
     private final TinyMceTocFrame tocFrame;
 
@@ -72,18 +75,25 @@ public class TinyMceEditorSubapp extends Subapp implements DS_SingleRowCfg {
     }
 
     private void registerFileBrowserHandler() {
-        doubleClickCallback = this::handleDoubleClick;
+        fileOpenHandler = this::handleFileOpen;
         FileBrowser2Frame fb = getApp().getdefaultSubapp().getFileBrowserFrame();
-        fb.addOnDoubleClick(doubleClickCallback);
+        fb.addFileOpenHandler(fileOpenHandler);
         log.debug("Registered double-click callback with FileBrowser2");
     }
 
-    private void handleDoubleClick(Path path) {
-        if (path == null || !Files.isRegularFile(path)) return;
+    private boolean handleFileOpen(Path path, Integer line) {
+        if (path == null || !Files.isRegularFile(path)) return false;
         String name = path.getFileName().toString().toLowerCase();
-        if (name.endsWith(".html") || name.endsWith(".htm")) {
-            openFile(path);
+        if (!(name.endsWith(".html") || name.endsWith(".htm"))) return false;
+        TinyMceEditorFrame frame = openFile(path);
+        if (line > 0) {
+            try {
+                FileSourceView.show(frame, path, line);
+            } catch (IOException ex) {
+                throw new UncheckedIOException(ex);
+            }
         }
+        return true;
     }
 
     // =========================================================================
@@ -270,12 +280,12 @@ public class TinyMceEditorSubapp extends Subapp implements DS_SingleRowCfg {
             openMenuItem = null;
         }
 
-        if (doubleClickCallback != null) {
+        if (fileOpenHandler != null) {
             FileBrowser2Frame fb = getApp().getdefaultSubapp().getFileBrowserFrame();
             if (fb != null) {
-                fb.removeOnDoubleClick(doubleClickCallback);
+                fb.removeFileOpenHandler(fileOpenHandler);
             }
-            doubleClickCallback = null;
+            fileOpenHandler = null;
         }
 
         log.info("TinyMceEditorSubapp stopped");

@@ -91,6 +91,7 @@ function setupElogEditor() {
         event.preventDefault();
         post({ type: 'contextmenu' });
     });
+    elogAssistanceSetup();
     post({ type: 'ready' });
 }
 

@@ -12,7 +12,11 @@ import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.lang.invoke.MethodHandles;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiPredicate;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -30,6 +34,7 @@ public class FileBrowser2Frame extends SingletonFrame implements DS_SingleRowCfg
     @DS_ORM protected String selectedFileName;
 
     private FilePanel filePanel;
+    private final List<BiPredicate<Path, Integer>> fileOpenHandlers = new ArrayList<>();
 
     public FileBrowser2Frame(Subapp owner) {
         super(owner);
@@ -80,6 +85,7 @@ public class FileBrowser2Frame extends SingletonFrame implements DS_SingleRowCfg
 
         filePanel = new FilePanel(this, SWT.NONE, this, getApp());
         filePanel.setSettingsKeyPrefix(SETTINGS_PREFIX);
+        filePanel.addOnDoubleClick(path -> openFile(path, 0));
 
         // Track directory and selection changes for persistence
         filePanel.addOnDirectoryChanged(path -> {
@@ -181,22 +187,32 @@ public class FileBrowser2Frame extends SingletonFrame implements DS_SingleRowCfg
     // Callback registration (delegated to FilePanel)
     // =========================================================================
 
-    /**
-     * Add a callback for file double-click events.
-     */
-    public void addOnDoubleClick(Consumer<Path> callback) {
-        if (filePanel != null) {
-            filePanel.addOnDoubleClick(callback);
-        }
+    /** Editors return true when they handle the file. Line 0 means the normal saved position. */
+    public void addFileOpenHandler(BiPredicate<Path, Integer> handler) {
+        fileOpenHandlers.add(handler);
     }
 
-    /**
-     * Remove a double-click callback.
-     */
-    public void removeOnDoubleClick(Consumer<Path> callback) {
-        if (filePanel != null) {
-            filePanel.removeOnDoubleClick(callback);
+    public void removeFileOpenHandler(BiPredicate<Path, Integer> handler) {
+        fileOpenHandlers.remove(handler);
+    }
+
+    /** Same registered editors and extension settings as a file double-click; lines are 1-based. */
+    public boolean openFile(Path path, int line) {
+        if (line < 0) throw new IllegalArgumentException("Line must be zero or positive.");
+        if (path == null || !Files.isRegularFile(path)) return false;
+        path = path.toAbsolutePath().normalize();
+        boolean opened = false;
+        RuntimeException failure = null;
+        for (BiPredicate<Path, Integer> handler : List.copyOf(fileOpenHandlers)) {
+            try {
+                opened |= handler.test(path, line);
+            } catch (RuntimeException ex) {
+                log.warn("Registered editor could not open {}:{}", path, line, ex);
+                if (failure == null) failure = ex;
+            }
         }
+        if (!opened && failure != null) throw failure;
+        return opened;
     }
 
     /**

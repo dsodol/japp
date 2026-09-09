@@ -813,10 +813,22 @@ public class FileViewerFrame extends ContentFrame implements DS_SingleRowCfg {
         }
     }
 
-    /**
-     * Scroll to a heading by ID.
-     * Called by TOCFrame when user clicks a TOC item.
-     */
+    /** Reveal a 1-based source line, switching rendered HTML/Markdown to source when needed. */
+    public void goToLine(int line) {
+        if (line < 1 || isDisposed()) return;
+        if (hasRenderedView(getExtension(filePath)) && !showingSource) {
+            viewModeCombo.select(1);
+            onViewModeChanged();
+        }
+        // Opening/activating a frame lays out its renderer before the queued reveal.
+        getDisplay().asyncExec(() -> {
+            if (!isDisposed() && currentRenderer instanceof TextRenderer text && !text.isDisposed()) {
+                text.showLine(line);
+            }
+        });
+    }
+
+    /** Called by TOCFrame when a heading is clicked. */
     public void scrollToHeading(String headingId) {
         if (currentRenderer instanceof MarkdownRenderer mr && !mr.isDisposed()) {
             mr.scrollToHeading(headingId);

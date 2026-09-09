@@ -20,6 +20,26 @@ The source pane supports selection, Copy, and Select all. Ctrl+F opens its own l
 
 Drag the divider to resize the panes. Source visibility and the split width are saved with each saved document and restored when it is reopened.
 
+## Projects and code assistance
+
+Use the **Projects** toolbar button or File → New → **Elog projects**. Each project has a name, one or more **Source directories**, and an optional syslib directory. Use **Add directory…** to add source directories and **Remove selected** to remove entries from the list. **Save project** adds or updates the registration; **Remove project** removes only the registration. Closing the management frame leaves indexing and assistance active.
+
+Opening an `.elog` file under any of a project's source directories automatically associates it with that project. Assistance combines files across all of its directories and their subdirectories, together with the shared syslib. The most specific matching source directory across all projects determines file ownership, so a nested directory registered to another project is excluded. A more deeply registered directory can belong to the original project again. The same source directory cannot be assigned to two projects.
+
+All source directories and the configured syslib are scanned recursively for `.elog` files, with overlapping paths included once. Project registrations are stored in `ElogProjects.json` inside the application's configuration directory. Existing single-directory registrations load as one-entry directory lists and are written in the new format when projects are saved.
+
+The index updates in the background, including for closed files. Open tabs contribute their current unsaved text. Closing a tab restores its disk contents to the index; Save as changes its project association. **Reindex** forces a complete re-read. The project table and editor status line show indexing progress and errors. A file outside registered projects uses its own source for assistance. A syslib file opened directly uses library context; navigating into syslib from a project preserves that project's context for the tab.
+
+- **Ctrl+Space** requests completion. Suggestions also appear after a dot or two identifier characters. Enter, Tab, or a click accepts the selected suggestion; Escape dismisses it. Suggestions show their kind and source file. Text changes only when a suggestion is accepted.
+- **Ctrl+B** or Ctrl+click goes to a declaration. Multiple matches appear in a chooser.
+- Hovering over a name, or **Ctrl+Q**, shows its declaration, preceding line comments, and source location.
+- **Alt+F7** lists references across the current project and syslib. Select a result to open its location.
+- These commands are also available in the context menu. MCP mode allows information and navigation; completion insertion remains disabled.
+
+Assistance respects package names, local shadowing, declaration order in ordered scopes, forward declarations in unordered scopes, and the namespace transparency of envelopes. It indexes explicit predicates, objects, fields, functions, macros, and enaming members. Member lookup follows declared descriptions and straightforward positive unary predicate relationships, including field chains. It tolerates unfinished sentences and blocks.
+
+This is source-level assistance: it does not execute Elog, expand arbitrary macros, or perform the complete Omega inference process. Generic predicate parameters and more complex inferred relationships may therefore have no resolved members. Unresolved names are not reported as semantic errors. The implementation is entirely within japp and has no code dependencies on the Elog or Astra projects.
+
 ## MCP collaboration
 
 Run ElogEditor in the same application as HeadlessRider, Claude Code UI, or Codex UI. The toolbar's session chooser lists open chats from all enabled providers, including a short session id to distinguish equal titles. Save the document, select its collaboration session, then check **MCP mode**. The checkbox remains unavailable while the document is unsaved or dirty, or no available session is selected.
@@ -54,11 +74,11 @@ The new tool registration becomes available after rebuilding and restarting the 
 
 ## Updating the grammar
 
-The grammar directory is configurable in Options → ElogEditor → Grammar Directory. Its current default is `C:\Users\dsodo\project\2026\elog\elog_design\elog_dropbox`. Relative paths are resolved against the application's working directory. Existing settings migrate the original `data/elog` default to this location once; subsequent directory choices are retained. That directory contains:
+Choose the **Lexer file** and **Parser file** in the Elog projects frame, then use **Apply grammar files**. They are also available as Lexer Grammar File and Parser Grammar File in Options → ElogEditor. Each setting names one file; the files may have different names and reside in different directories. Relative paths are resolved against the application's working directory.
 
-- `ElogLexer.g4`: a separate ANTLR4 lexer grammar defining tokens and comments.
-- `ElogParser.g4`: a separate ANTLR4 parser grammar with `options { tokenVocab=ElogLexer; }` and a `document` entry rule.
+New settings use the grammar files supplied in japp's `data/elog`. Existing grammar-directory settings migrate to two explicit file paths. Migration also recognizes the move from `elog_dropbox` to its `omega` subdirectory when the old files are absent and both relocated files exist.
 
+The lexer file must contain a lexer grammar. The parser file must contain a parser grammar whose `tokenVocab` names that lexer grammar and which has a `document` entry rule.
 Save changes to either file. With automatic reload enabled, ElogEditor checks their contents every two seconds, builds replacement interpreter definitions in its background worker, and reanalyzes open documents. File → Reload Elog grammar forces another attempt. A failed update preserves the last successfully loaded grammar. The status line and Syntax details expose the error. If the initial grammar cannot load, ordinary text editing remains available.
 
 Keep both files self-contained and declarative: ANTLR grammar imports, embedded target-language actions, and semantic predicates are rejected. Standard lexer commands such as `channel(HIDDEN)` are supported. Keep comments on the hidden channel instead of skipping them so the editor can color them. Keep whitespace token names beginning with `WHITESPACE`.
@@ -83,7 +103,7 @@ The supplied lexer covers the current Omega examples: Unicode upper/lowercase na
 
 The 2026-09-07 notation includes `$local _a;`, `$peers radix:Integer, maxDigit:Integer;`, and anonymous values such as `AxiomaticInteger.Two()`. These use the existing keyword, name, punctuation, and call syntax; no additional lexer tokens are needed. The current notation document no longer contains the earlier `$alias` section, but `omega/syslib/radix_int.elog` still uses `$alias`; the editor continues to accept it.
 
-The initial parser checks sentence and scope structure. It intentionally accepts general term sequences and an unfinished final sentence, allowing documents to be edited while Omega evolves. It does not resolve declarations, types, operator precedence, normalization, or inference. Those require the future Omega engine and a more specific language grammar. String escapes are recognized lexically; this editor does not assign them semantic values.
+The editor grammar checks sentence and scope structure. It accepts general term sequences and an unfinished final sentence, allowing documents to be edited while Omega evolves. The separate source index described above provides declaration and member lookup. Operator precedence, normalization, and complete semantic inference belong to an interpreter. String escapes are recognized lexically; this editor does not assign them semantic values.
 
 ## Keyboard commands
 
@@ -108,12 +128,16 @@ Commands follow the default IntelliJ IDEA Windows keymap for the supported editi
 | Ctrl+F / Ctrl+R | Find / replace |
 | F3 / Shift+F3 | Find next / previous |
 | Ctrl+G | Go to line, optionally `line:column` |
+| Ctrl+Space | Complete code |
+| Ctrl+B / Ctrl+click | Go to definition |
+| Ctrl+Q | Quick information |
+| Alt+F7 | Find usages |
 | Ctrl+Shift+M | Go to matching bracket |
 | Alt+Left / Right | Previous / next Elog editor tab in the same panel |
 | Ctrl+F4 | Close the document |
 | Escape in the find bar | Close the find bar |
 
-Search is literal and offers Match case, Replace, and Replace all. This version does not include multiple carets, code completion, folding, or a language formatter.
+Search is literal and offers Match case, Replace, and Replace all. This version does not include multiple carets, folding, or a language formatter.
 
 ## Files and settings
 
@@ -121,9 +145,11 @@ UTF-8 files (with or without BOM) and UTF-16 files with a BOM retain their encod
 
 Saves write a sibling temporary file and replace the destination, requesting an atomic move where supported. A save failure keeps the buffer dirty. External file changes are checked while a document is visible and again before saving; overwriting an externally changed document requires confirmation. Reload file reads the new contents after confirming any unsaved changes.
 
-Grammar directory, automatic reload, indentation width, font, colors, search case preference, and last directory are stored in `ElogEditor.json` inside japp's active configuration directory.
+Lexer and parser grammar file paths, automatic reload, indentation width, font, colors, ligatures, search case preference, and last directory are stored in `ElogEditor.json` inside japp's active configuration directory. Project registrations are stored separately in `ElogProjects.json`.
 
 ## Developer verification
+
+`com.sodol.japp.cli_util_apps.test.ElogAssistanceChecks` contains headless checks for custom grammar file paths, completion and navigation, scope boundaries, package names, unsaved buffers, multiple source directories, overlapping and nested project directories, shared syslib, external changes, and configuration migration and persistence. It uses japp's bundled grammars and temporary source fixtures, opens no windows, and writes a dated report under `test_reports/`. Running it requires the permission specified in `CLAUDE.md`.
 
 Compile through the japp MCP `compile` tool with `mode=ds_build`. The headless utility is `src/main/java/com/sodol/japp/cli_util_apps/test/ElogEditorChecks.java`. It checks interpreted grammar loading and replacement, invalid grammar rejection, Unicode offsets, the current Omega system library, byte-preserving saves, external modifications, and failed saves. It creates temporary fixtures and a dated report under `test_reports/`.
 

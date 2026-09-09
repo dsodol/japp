@@ -8,16 +8,19 @@ import com.sodol.japp.core.Subapp;
 import com.sodol.japp.dsml.properties_ui.DsmlPropertiesFrame;
 import com.sodol.japp.subapps.default_subapp.FileBrowser2Frame;
 import com.sodol.japp.ui.ToolbarButton;
+import com.sodol.japp.shared.FileSourceView;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.function.Consumer;
+import java.util.function.BiPredicate;
 
 public class DsmlEditorSubapp extends Subapp {
 
@@ -26,7 +29,7 @@ public class DsmlEditorSubapp extends Subapp {
     private final Map<String, DsmlEditorFrame> openFrames = new HashMap<>();
 
     private ToolbarButton newFrameButton;
-    private Consumer<Path> doubleClickCallback;
+    private BiPredicate<Path, Integer> fileOpenHandler;
     private DsmlPropertiesFrame propertiesFrame;
 
     public DsmlEditorSubapp(App app) {
@@ -41,35 +44,43 @@ public class DsmlEditorSubapp extends Subapp {
                 this::createNewFrameFromUI
         );
 
-        doubleClickCallback = this::handleDoubleClick;
+        fileOpenHandler = this::handleFileOpen;
         FileBrowser2Frame fb = getApp().getdefaultSubapp().getFileBrowserFrame();
-        fb.addOnDoubleClick(doubleClickCallback);
+        fb.addFileOpenHandler(fileOpenHandler);
         log.debug("Registered double-click callback with FileBrowser2");
 
         propertiesFrame = new DsmlPropertiesFrame(this);
         propertiesFrame.createContent();
     }
 
-    private void handleDoubleClick(Path path) {
-        if (path == null || !Files.isRegularFile(path)) return;
+    private boolean handleFileOpen(Path path, Integer line) {
+        if (path == null || !Files.isRegularFile(path)) return false;
         String name = path.getFileName().toString().toLowerCase();
-        if (name.endsWith(".dsml")) {
-            openFile(path);
+        if (!(name.endsWith(".dsml"))) return false;
+        DsmlEditorFrame frame = openFile(path);
+        if (line > 0) {
+            try {
+                FileSourceView.show(frame, path, line);
+            } catch (IOException ex) {
+                throw new UncheckedIOException(ex);
+            }
         }
+        return true;
     }
 
-    public void openFile(Path path) {
+    public DsmlEditorFrame openFile(Path path) {
         DsmlEditorFrame existing = openFrames.get(path.toString());
         if (existing != null) {
             getApp().showAndActivateFrame(existing);
             log.debug("Activated existing editor for: {}", path.getFileName());
-            return;
+            return existing;
         }
 
         DsmlEditorFrame frame = createFrame(path);
         frame.createContent();
         getApp().route(frame, frame.getDefaultPanel());
         log.info("Opened editor for: {}", path.getFileName());
+        return frame;
     }
 
     public void createNewFrameFromUI() {
@@ -159,12 +170,12 @@ public class DsmlEditorSubapp extends Subapp {
             getApp().getToolbar().requestLayout();
         }
 
-        if (doubleClickCallback != null) {
+        if (fileOpenHandler != null) {
             FileBrowser2Frame fb = getApp().getdefaultSubapp().getFileBrowserFrame();
             if (fb != null) {
-                fb.removeOnDoubleClick(doubleClickCallback);
+                fb.removeFileOpenHandler(fileOpenHandler);
             }
-            doubleClickCallback = null;
+            fileOpenHandler = null;
         }
 
         if (propertiesFrame != null && !propertiesFrame.isDisposed()) {

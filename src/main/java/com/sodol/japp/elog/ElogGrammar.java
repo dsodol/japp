@@ -23,13 +23,12 @@ import java.util.*;
 public final class ElogGrammar {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-    public record Sources(Path directory, String lexer, String parser) {
-        public static Sources read(Path directory) throws IOException {
-            Path normalized = directory.toAbsolutePath().normalize();
-            log.trace("Reading Elog grammars from {}", normalized);
-            return new Sources(normalized,
-                    Files.readString(normalized.resolve("ElogLexer.g4")),
-                    Files.readString(normalized.resolve("ElogParser.g4")));
+    public record Sources(Path lexerFile, Path parserFile, String lexer, String parser) {
+        public static Sources read(Path lexerFile, Path parserFile) throws IOException {
+            Path lexerPath = lexerFile.toAbsolutePath().normalize();
+            Path parserPath = parserFile.toAbsolutePath().normalize();
+            log.trace("Reading Elog lexer {} and parser {}", lexerPath, parserPath);
+            return new Sources(lexerPath, parserPath, Files.readString(lexerPath), Files.readString(parserPath));
         }
     }
 
@@ -58,7 +57,7 @@ public final class ElogGrammar {
         tool.removeListeners();
         tool.addListener(messages);
         GrammarRootAST lexerAst = readGrammar(tool, sources.lexer(),
-                sources.directory().resolve("ElogLexer.g4"));
+                sources.lexerFile());
         messages.check();
         if (lexerAst.grammarType != ANTLRParser.LEXER) {
             throw new IOException("ElogLexer.g4 must contain a lexer grammar.");
@@ -69,7 +68,7 @@ public final class ElogGrammar {
         messages.check();
 
         GrammarRootAST parserAst = readGrammar(tool, sources.parser(),
-                sources.directory().resolve("ElogParser.g4"));
+                sources.parserFile());
         messages.check();
         if (parserAst.grammarType != ANTLRParser.PARSER) {
             throw new IOException("ElogParser.g4 must contain a parser grammar.");
@@ -107,7 +106,7 @@ public final class ElogGrammar {
                     + " (grammar line " + node.getLine() + ").");
         }
         if (type == ANTLRParser.IMPORT) {
-            throw new IOException("Keep the reloadable grammar in ElogLexer.g4 and ElogParser.g4;"
+            throw new IOException("Keep the reloadable grammar in the configured lexer and parser files;"
                     + " additional grammar imports are not loaded.");
         }
         for (int i = 0; i < node.getChildCount(); i++) {

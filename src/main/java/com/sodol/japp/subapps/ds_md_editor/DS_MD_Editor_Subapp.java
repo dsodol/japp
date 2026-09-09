@@ -7,16 +7,19 @@ import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.subapps.default_subapp.FileBrowser2Frame;
 import com.sodol.japp.ui.ToolbarButton;
+import com.sodol.japp.shared.FileSourceView;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.function.Consumer;
+import java.util.function.BiPredicate;
 
 public class DS_MD_Editor_Subapp extends Subapp {
 
@@ -25,7 +28,7 @@ public class DS_MD_Editor_Subapp extends Subapp {
     private final Map<String, DS_MD_Editor_Frame> openFrames = new HashMap<>();
 
     private ToolbarButton newFrameButton;
-    private Consumer<Path> doubleClickCallback;
+    private BiPredicate<Path, Integer> fileOpenHandler;
 
     public DS_MD_Editor_Subapp(App app) {
         super(app);
@@ -39,32 +42,40 @@ public class DS_MD_Editor_Subapp extends Subapp {
                 this::createNewFrame
         );
 
-        doubleClickCallback = this::handleDoubleClick;
+        fileOpenHandler = this::handleFileOpen;
         FileBrowser2Frame fb = getApp().getdefaultSubapp().getFileBrowserFrame();
-        fb.addOnDoubleClick(doubleClickCallback);
+        fb.addFileOpenHandler(fileOpenHandler);
         log.debug("Registered double-click callback with FileBrowser2");
     }
 
-    private void handleDoubleClick(Path path) {
-        if (path == null || !Files.isRegularFile(path)) return;
+    private boolean handleFileOpen(Path path, Integer line) {
+        if (path == null || !Files.isRegularFile(path)) return false;
         String name = path.getFileName().toString().toLowerCase();
-        if (name.endsWith(".md")) {
-            openFile(path);
+        if (!(name.endsWith(".md"))) return false;
+        DS_MD_Editor_Frame frame = openFile(path);
+        if (line > 0) {
+            try {
+                FileSourceView.show(frame, path, line);
+            } catch (IOException ex) {
+                throw new UncheckedIOException(ex);
+            }
         }
+        return true;
     }
 
-    public void openFile(Path path) {
+    public DS_MD_Editor_Frame openFile(Path path) {
         DS_MD_Editor_Frame existing = openFrames.get(path.toString());
         if (existing != null) {
             getApp().showAndActivateFrame(existing);
             log.debug("Activated existing editor for: {}", path.getFileName());
-            return;
+            return existing;
         }
 
         DS_MD_Editor_Frame frame = createFrame(path);
         frame.createContent();
         getApp().route(frame, frame.getDefaultPanel());
         log.info("Opened editor for: {}", path.getFileName());
+        return frame;
     }
 
     public DS_MD_Editor_Frame createNewFrame() {
@@ -142,12 +153,12 @@ public class DS_MD_Editor_Subapp extends Subapp {
             getApp().getToolbar().requestLayout();
         }
 
-        if (doubleClickCallback != null) {
+        if (fileOpenHandler != null) {
             FileBrowser2Frame fb = getApp().getdefaultSubapp().getFileBrowserFrame();
             if (fb != null) {
-                fb.removeOnDoubleClick(doubleClickCallback);
+                fb.removeFileOpenHandler(fileOpenHandler);
             }
-            doubleClickCallback = null;
+            fileOpenHandler = null;
         }
 
         for (DS_MD_Editor_Frame frame : new ArrayList<>(openFrames.values())) {

@@ -194,9 +194,19 @@ public class TextRenderer extends Composite {
         syncGutterScroll();
     }
 
-    /**
-     * Get the total line count.
-     */
+    /** Select and reveal a 1-based source line, clamping references beyond the end of the file. */
+    public void showLine(int line) {
+        if (content.isDisposed() || line < 1) return;
+        int row = Math.min(line, content.getLineCount()) - 1;
+        int start = content.getOffsetAtLine(row);
+        content.setSelection(start, start + content.getLine(row).length());
+        content.showSelection();
+        content.setTopIndex(Math.max(0, row - 3));
+        syncGutterScroll();
+        content.setFocus();
+    }
+
+    /** Get the total line count. */
     public int getLineCount() {
         return lineCount;
     }

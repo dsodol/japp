@@ -9,20 +9,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * A named set of files plus the rule that turns a local path into a re-read instruction.
- *
- * <p>Two kinds of set exist and they differ only in where they are stored. A frame's <b>local</b>
- * set rides in that frame's persistence suffix and belongs to it alone. A <b>permanent</b> set
- * lives in the shared library file (see {@link FileSetStore}) and any frame may choose it. The
- * class is the same either way, which is what lets a local set be promoted into the library
- * without converting anything.
- *
- * <p>The transform exists because someone else does the reading. The paths are local, but a web
- * chat reaches the same files through cloud storage under a different root, so the instruction
- * has to name the file the way the reader sees it. Stripping
- * {@code C:\Users\me\project\elog\elog_design} with an empty replacement, under a template
- * reading "re-read from dropbox" followed by the path placeholder, turns a local design file into
- * {@code re-read from dropbox \elog_dropbox\spec.md}.
+ * A shared named set of local file paths and the wording used by web chats.
+ * Frames remember only references to these sets. Agent frames use the original paths and
+ * plain re-read instructions while preserving the web-chat transformation in the library.
  */
 public class FileSet implements DS_Cfg {
 
@@ -123,6 +112,14 @@ public class FileSet implements DS_Cfg {
             return template.replace(PATH_PLACEHOLDER, shown);
         }
         return template + " " + shown;
+    }
+
+    /**
+     * Agent frames bypass both path rewriting and web-chat wording.
+     * This changes only the generated instruction, never the shared set.
+     */
+    public String renderReReadLine(String path, boolean applyTransform) {
+        return applyTransform ? renderReReadLine(path) : "re-read " + (path == null ? "" : path);
     }
 
     /**

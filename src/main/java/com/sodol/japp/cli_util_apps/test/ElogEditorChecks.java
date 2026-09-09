@@ -63,7 +63,8 @@ public class ElogEditorChecks {
     }
 
     private void grammarChecks() throws Exception {
-        ElogGrammar.Sources sources = ElogGrammar.Sources.read(WORKING_DIR.resolve("data/elog"));
+        ElogGrammar.Sources sources = ElogGrammar.Sources.read(WORKING_DIR.resolve("data/elog/ElogLexer.g4"),
+                WORKING_DIR.resolve("data/elog/ElogParser.g4"));
         ElogGrammar grammar = ElogGrammar.load(sources);
         String source = "$Predicate Человек;\r\n_x, Человек(_x) -> ¬A(_x);\r\n"
                 + "/* multi\r\nline */\r\n_T ≡ X; X = \"😀\"; .. { [x, y]; };";
@@ -98,13 +99,13 @@ public class ElogEditorChecks {
 
         String changedLexer = sources.lexer().replace("OP_EQUAL : '=';", "OP_EQUAL : '=' | '==';");
         check(!changedLexer.equals(sources.lexer()), "Runtime grammar fixture changes an operator");
-        ElogGrammar changed = ElogGrammar.load(new ElogGrammar.Sources(sources.directory(), changedLexer, sources.parser()));
+        ElogGrammar changed = ElogGrammar.load(new ElogGrammar.Sources(sources.lexerFile(), sources.parserFile(), changedLexer, sources.parser()));
         check(token(changed.analyze("x==y;"), "OP_EQUAL", 0).length() == 2, "Changed grammar works without Java generation");
         check(token(grammar.analyze("x==y;"), "OP_EQUAL", 0).length() == 1, "Previous grammar remains independent");
 
         boolean rejected = false;
         try {
-            ElogGrammar.load(new ElogGrammar.Sources(sources.directory(), sources.lexer(),
+            ElogGrammar.load(new ElogGrammar.Sources(sources.lexerFile(), sources.parserFile(), sources.lexer(),
                     "parser grammar ElogParser; document : ("));
         } catch (IOException ex) { rejected = true; }
         check(rejected, "Invalid grammar is rejected");
@@ -114,7 +115,7 @@ public class ElogEditorChecks {
         try {
             String withAction = sources.lexer().replace("lexer grammar ElogLexer;",
                     "lexer grammar ElogLexer;\n@members { int unsupportedAction; }");
-            ElogGrammar.load(new ElogGrammar.Sources(sources.directory(), withAction, sources.parser()));
+            ElogGrammar.load(new ElogGrammar.Sources(sources.lexerFile(), sources.parserFile(), withAction, sources.parser()));
         } catch (IOException ex) { rejected = true; }
         check(rejected, "Embedded Java actions are rejected");
 

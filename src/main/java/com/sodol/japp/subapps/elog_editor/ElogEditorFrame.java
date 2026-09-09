@@ -9,6 +9,7 @@ import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.elog.ElogFile;
 import com.sodol.japp.elog.ElogGrammar;
+import com.sodol.japp.elog.ElogAssistance;
 import com.sodol.japp.subapps.default_subapp.snippets.SnippetsFrame;
 import com.sodol.japp.ui.ToolbarButton;
 import com.sodol.japp.webview2.DS_WebView2;
@@ -73,6 +74,11 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         EXTEND("Extend selection\tCtrl+W", "extend", false),
         SHRINK("Shrink selection\tCtrl+Shift+W", "shrink", false),
         FIND("Find\tCtrl+F", null, false), REPLACE("Replace\tCtrl+R", null, true),
+        COMPLETE("Complete code\tCtrl+Space", null, true),
+        DEFINITION("Go to definition\tCtrl+B", null, false),
+        INFORMATION("Quick information\tCtrl+Q", null, false),
+        USAGES("Find usages\tAlt+F7", null, false),
+        PROJECTS("Elog projects", null, false),
         GO_LINE("Go to line\tCtrl+G", null, false),
         MATCH_BRACKET("Matching bracket\tCtrl+Shift+M", "matchBracket", false),
         PREVIOUS_TAB("Previous editor tab\tAlt+Left", null, false),
@@ -150,6 +156,11 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     private String analysisError;
     private Menu contextMenu;
     private MenuItem ligaturesMenuItem;
+    private int assistanceRequestId = -1;
+    private int assistanceResultId = -1;
+    private List<ElogAssistance.Item> assistanceItems = List.of();
+    private String preferredAssistanceProject = "";
+    private int pendingSelectionEnd = -1;
 
     public ElogEditorFrame(ElogEditorSubapp owner, Path path, ElogFile.Contents contents) {
         super(owner);
@@ -282,6 +293,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     private void createToolbar() {
         toolbar = new SectionedBar3(this, getApp().getAppFontDataCfg().toFontData());
         SectionedBar3.ToolbarSection files = toolbar.getSectionLeft();
+        files.addButton("Projects", "Configure Elog projects and grammar files", getOwnerSubapp()::showProjects);
         files.addButton("Source", "Toggle source view", this::toggleSourceView);
         saveButton = files.addButton("Save", "Save this document", this::saveDocument);
         saveAsButton = files.addButton("Save as...", "Save this document to another file", this::saveAs);
@@ -399,12 +411,16 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
                 case 'F' -> command = () -> perform(Action.FIND);
                 case 'R' -> command = () -> perform(Action.REPLACE);
                 case 'G' -> command = () -> perform(Action.GO_LINE);
+                case 'B' -> command = this::goToDefinition;
+                case 'Q' -> command = this::quickInformation;
+                case 0x20 -> command = this::completeCode;
                 case 0x73 -> command = () -> perform(Action.CLOSE);  // F4
                 case 'P', 0x74 -> command = () -> {};                 // print, F5
                 default -> { }
             }
         } else if (alt && !ctrl) {
-            if (virtualKey == 0x25) command = () -> perform(Action.PREVIOUS_TAB);   // Left
+            if (virtualKey == 0x76) command = this::findUsages;                       // F7
+            else if (virtualKey == 0x25) command = () -> perform(Action.PREVIOUS_TAB);   // Left
             else if (virtualKey == 0x27) command = () -> perform(Action.NEXT_TAB);  // Right
         } else if (!ctrl) {
             if (virtualKey == 0x72) command = () -> findBar.find(shift);            // F3
@@ -434,6 +450,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
                 case "focus" -> onFocusMessage(node.path("focused").asBoolean());
                 case "key" -> onKeyMessage(node.path("name").asText(""));
                 case "contextmenu" -> showContextMenu();
+                case "assist" -> assistanceRequested(node);
+                case "assistNavigate" -> navigateAssistance(node.path("id").asInt(-1), node.path("index").asInt(-1));
                 case "error" -> getOwnerSubapp().showError(node.path("title").asText("ElogEditor"),
                         node.path("message").asText(""));
                 default -> log.debug("Unknown ElogEditor bridge message: {}", node.path("type").asText());
@@ -450,6 +468,10 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         request.put("caret", caretOffset);
         request.put("top", topLine);
         script("elogSetContent(" + request + ")");
+        if (pendingSelectionEnd >= 0) {
+            selectSourceRange(caretOffset, pendingSelectionEnd);
+            pendingSelectionEnd = -1;
+        }
         if (sourceVisible) refreshSource();
         updateToolbar();
         requestAnalysis();
@@ -524,6 +546,16 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         }
     }
 
+    /** Reveal a 1-based source line; an opening WebView applies the selection after it is ready. */
+    public void goToLine(int line) {
+        if (line < 1 || isDisposed()) return;
+        int row = Math.min(line, lineCount()) - 1;
+        topLine = Math.max(0, row - 3);
+        int start = lineStart(row);
+        selectSourceRange(start, start);
+        focusEditor();
+    }
+
     void focusEditor() {
         if (webView == null || webView.isDisposed()) return;
         webView.setFocusInBrowser();
@@ -565,6 +597,10 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         return end < 0 ? content.substring(start) : content.substring(start, end);
     }
 
+    String sourceText() { return content; }
+
+    String assistanceProjectId() { return preferredAssistanceProject; }
+
     int selectionStart() { return selectionStart; }
 
     String selectionText() {
@@ -589,6 +625,10 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     void documentChanged() {
         highlightedLine = -1;
         revision++;
+        assistanceRequestId = -1;
+        getOwnerSubapp().cancelAssistance(this);
+        assistanceResultId = -1;
+        assistanceItems = List.of();
         analysis = null;
         analysisError = null;
         dirty = !content.equals(savedText);
@@ -903,9 +943,10 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         String delimiter = saved.delimiter().equals("\r\n") ? "CRLF" : saved.delimiter().equals("\n") ? "LF" : "CR";
         String grammarStatus = getOwnerSubapp().grammarStatus();
         String firstGrammarLine = grammarStatus.split("\n", 2)[0];
-        String tooltip = (filePath == null ? getTitle() : filePath.toString()) + "\n" + grammarStatus;
+        String projectStatus = getOwnerSubapp().projectStatus(filePath, preferredAssistanceProject);
+        String tooltip = (filePath == null ? getTitle() : filePath.toString()) + "\n" + grammarStatus + "\n" + projectStatus;
         boolean changed = setLabel(positionLabel, "Ln " + (caretLine + 1) + ", Col " + (caretColumn + 1), tooltip);
-        changed |= setLabel(documentLabel, saved.charset().name() + "  " + delimiter
+        changed |= setLabel(documentLabel, saved.charset().name() + "  " + delimiter + "   " + projectStatus
                 + (mcpMode ? "   MCP mode (read-only)" : "")
                 + (mcpMode && !selectedSessionAvailable() ? "   MCP SESSION UNAVAILABLE" : "")
                 + (highlightedLine >= 0 ? "   MCP row " + (highlightedLine + 1) : "")
@@ -1153,6 +1194,11 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
             case FIND -> findBar.show(false);
             case REPLACE -> findBar.show(true);
             case GO_LINE -> new GoToLine().open();
+            case COMPLETE -> completeCode();
+            case DEFINITION -> goToDefinition();
+            case INFORMATION -> quickInformation();
+            case USAGES -> findUsages();
+            case PROJECTS -> getOwnerSubapp().showProjects();
             case PREVIOUS_TAB -> switchTab(-1);
             case NEXT_TAB -> switchTab(1);
             case SAVE -> getOwnerSubapp().saveAll();
@@ -1283,6 +1329,75 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         scriptResult("elogReplaceAll(" + request + ")", node -> onCount.accept(node.path("count").asInt()));
     }
 
+
+    private void completeCode() {
+        if (isUserEditable()) script("elogRequestAssistance('complete')");
+    }
+
+    private void goToDefinition() { script("elogRequestAssistance('definition')"); }
+
+    private void quickInformation() { script("elogRequestAssistance('hover')"); }
+
+    private void findUsages() { script("elogRequestAssistance('usages')"); }
+
+    private void assistanceRequested(JsonNode request) {
+        String kind = request.path("kind").asText("");
+        if (!Set.of("complete", "definition", "hover", "usages").contains(kind)) return;
+        if (kind.equals("complete") && !isUserEditable()) return;
+        assistanceRequestId = request.path("id").asInt(-1);
+        getOwnerSubapp().requestAssistance(this, kind, request.path("offset").asInt(caretOffset),
+                assistanceRequestId, request.path("version").asInt());
+    }
+
+    void receiveAssistance(int requestId, int version, ElogAssistance.Result result) {
+        if (requestId != assistanceRequestId) return;
+        assistanceResultId = requestId;
+        assistanceItems = result.items();
+        ObjectNode response = JSON.createObjectNode();
+        response.put("id", requestId);
+        response.put("version", version);
+        response.put("kind", result.kind());
+        response.put("from", result.from());
+        response.put("to", result.to());
+        response.put("message", result.message());
+        ArrayNode items = response.putArray("items");
+        for (ElogAssistance.Item item : result.items()) {
+            ObjectNode entry = items.addObject();
+            entry.put("label", item.label());
+            entry.put("insertText", item.insertText());
+            entry.put("detail", item.detail());
+            entry.put("canNavigate", item.location() != null);
+        }
+        script("elogShowAssistance(" + response + ")");
+    }
+
+    private void navigateAssistance(int requestId, int index) {
+        if (requestId != assistanceResultId || index < 0 || index >= assistanceItems.size()) return;
+        ElogAssistance.Location location = assistanceItems.get(index).location();
+        if (location == null) return; // Keywords and package suggestions have no declaration.
+        ElogEditorFrame target = location.file() == null || location.file().equals(filePath)
+                ? this : getOwnerSubapp().openFile(location.file());
+        if (target == null) return; // openFile has already reported a read failure.
+        if (!target.content.equals(location.source())) {
+            getOwnerSubapp().showError("Source changed", "The target file changed. Request assistance again to refresh its locations.");
+            return;
+        }
+        target.preferredAssistanceProject = getOwnerSubapp().contextProjectId(filePath, preferredAssistanceProject);
+        target.selectSourceRange(location.start(), location.end());
+        target.updateStatus();
+        target.focusEditor();
+    }
+
+    private void selectSourceRange(int start, int end) {
+        caretOffset = Math.max(0, Math.min(start, content.length()));
+        int selectionTo = Math.max(caretOffset, Math.min(end, content.length()));
+        if (!editorReady) {
+            pendingSelectionEnd = selectionTo;
+            return;
+        }
+        script("elogSelectSourceRange({from:" + caretOffset + ",to:" + selectionTo + "})");
+    }
+
     // =========================================================================
     // Context menu
     // =========================================================================
@@ -1301,6 +1416,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         addContextActions(selection, Action.EXTEND, Action.SHRINK, Action.MATCH_BRACKET, Action.GO_LINE,
                 Action.PREVIOUS_TAB, Action.NEXT_TAB);
         addContextActions(contextMenu, Action.FIND, Action.REPLACE);
+        new MenuItem(contextMenu, SWT.SEPARATOR);
+        addContextActions(contextMenu, Action.COMPLETE, Action.DEFINITION, Action.INFORMATION, Action.USAGES, Action.PROJECTS);
         new MenuItem(contextMenu, SWT.SEPARATOR);
         ligaturesMenuItem = new MenuItem(contextMenu, SWT.CHECK);
         ligaturesMenuItem.setText("Ligatures");

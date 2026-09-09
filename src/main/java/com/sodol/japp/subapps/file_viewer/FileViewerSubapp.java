@@ -28,7 +28,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.function.Consumer;
+import java.util.function.BiPredicate;
 
 /**
  * Subapp managing FileViewerFrame instances.
@@ -44,7 +44,7 @@ public class FileViewerSubapp extends Subapp {
     // filePath <-> FileViewerFrame
     private final Map<String, FileViewerFrame> openFrames = new HashMap<>();
 
-    private Consumer<Path> doubleClickCallback;
+    private BiPredicate<Path, Integer> fileOpenHandler;
     private MenuItem openMenuItem;
 
     // Settings
@@ -64,8 +64,8 @@ public class FileViewerSubapp extends Subapp {
 
         // Register double-click callback with FileBrowser2
         FileBrowser2Frame fb = this.getApp().getdefaultSubapp().getFileBrowserFrame();
-            doubleClickCallback = this::handleDoubleClick;
-            fb.addOnDoubleClick(doubleClickCallback);
+            fileOpenHandler = this::handleFileOpen;
+            fb.addFileOpenHandler(fileOpenHandler);
             log.debug("Registered double-click callback with FileBrowser2");
 
         log.debug("FileViewerSubapp initialized");
@@ -99,15 +99,16 @@ public class FileViewerSubapp extends Subapp {
      * Handle double-click from FileBrowser2.
      * Only opens regular files (not directories).
      */
-    private void handleDoubleClick(Path path) {
-        if (path != null && Files.isRegularFile(path)) {
-            String name = path.getFileName().toString().toLowerCase();
-            if (name.endsWith(".dsml")) return;
-            if (name.endsWith(".elog") && app.getSubapp(
-                    com.sodol.japp.subapps.elog_editor.ElogEditorSubapp.class) != null) return;
-            if (!subappSettings.isOpenEnabled(extensionOf(name))) return;
-            openFile(path);
-        }
+    private boolean handleFileOpen(Path path, Integer line) {
+        if (path == null || !Files.isRegularFile(path)) return false;
+        String name = path.getFileName().toString().toLowerCase();
+        if (name.endsWith(".dsml")) return false;
+        if (name.endsWith(".elog") && app.getSubapp(
+                com.sodol.japp.subapps.elog_editor.ElogEditorSubapp.class) != null) return false;
+        if (!subappSettings.isOpenEnabled(extensionOf(name))) return false;
+        FileViewerFrame frame = openFile(path);
+        if (line > 0) frame.goToLine(line);
+        return true;
     }
 
     private static String extensionOf(String lowercaseName) {
@@ -123,19 +124,20 @@ public class FileViewerSubapp extends Subapp {
      * Open a file in a FileViewer.
      * Handles deduplication.
      */
-    public void openFile(Path path) {
+    public FileViewerFrame openFile(Path path) {
         // Check for existing frame (deduplication)
         FileViewerFrame existing = openFrames.get(path.toString());
         if (existing != null) {
             this.getApp().showAndActivateFrame(existing);
             log.debug("Activated existing viewer for: {}", path.getFileName());
-            return;
+            return existing;
         }
 
         // Create and route new frame
         FileViewerFrame frame = createFrame(path);
         app.route(frame, frame.getDefaultPanel());
         log.debug("Opened new viewer for: {}", path.getFileName());
+        return frame;
     }
 
     // =========================================================================
@@ -283,12 +285,12 @@ public class FileViewerSubapp extends Subapp {
         }
 
         // Unregister double-click callback
-        if (doubleClickCallback != null) {
+        if (fileOpenHandler != null) {
             FileBrowser2Frame fb = this.getApp().getdefaultSubapp().getFileBrowserFrame();
             if (fb != null) {
-                fb.removeOnDoubleClick(doubleClickCallback);
+                fb.removeFileOpenHandler(fileOpenHandler);
             }
-            doubleClickCallback = null;
+            fileOpenHandler = null;
         }
 
         // Close all frames
