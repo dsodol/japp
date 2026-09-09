@@ -8,6 +8,7 @@
             --elog-font: "JetBrains Mono", Consolas, "Courier New", monospace;
             --elog-font-size: 11pt;
             --elog-line-height: 125%;
+            --elog-ligatures: none;
             --elog-keyword: #000080;
             --elog-predicate: #660E7A;
             --elog-comment: #667766;
@@ -33,9 +34,14 @@
             font-family: var(--elog-font);
             font-size: var(--elog-font-size);
             line-height: var(--elog-line-height);
-            font-variant-ligatures: none;
             color: #000000;
             background: #ffffff;
+        }
+        .CodeMirror,
+        .CodeMirror pre.CodeMirror-line,
+        .CodeMirror pre.CodeMirror-line-like {
+            -webkit-font-variant-ligatures: var(--elog-ligatures);
+            font-variant-ligatures: var(--elog-ligatures);
         }
         .CodeMirror-gutters {
             background: #f0f0f0;

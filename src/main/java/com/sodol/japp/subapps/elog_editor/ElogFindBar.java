@@ -16,8 +16,8 @@ final class ElogFindBar extends Composite {
     private final Label result;
     private int anchor;
 
-    ElogFindBar(ElogEditorFrame frame) {
-        super(frame, SWT.NONE);
+    ElogFindBar(ElogEditorFrame frame, Composite parent) {
+        super(parent, SWT.NONE);
         this.frame = frame;
         setLayout(new GridLayout(1, false));
         GridData data = new GridData(SWT.FILL, SWT.CENTER, true, false);

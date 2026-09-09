@@ -127,6 +127,11 @@ function postScroll() {
 // Java -> JS: document and options
 // =========================================================================
 
+/** Snapshot the current browser document and caret for the native source view. */
+function elogGetSource() {
+    return { text: cm.getValue(), caret: cm.indexFromPos(cm.getCursor('head')) };
+}
+
 /** Replace the whole document. keepView preserves cursor and scroll (disk reload). */
 function elogSetContent(request) {
     var cursor = cm.getCursor('head');
@@ -159,6 +164,9 @@ function elogSetOptions(options) {
     var root = document.documentElement.style;
     if (options.fontFamily) root.setProperty('--elog-font', options.fontFamily);
     if (options.fontSize) root.setProperty('--elog-font-size', options.fontSize + 'pt');
+    if (options.ligatures !== undefined) {
+        root.setProperty('--elog-ligatures', options.ligatures ? 'contextual' : 'none');
+    }
     if (options.lineHeightPercent !== undefined) root.setProperty('--elog-line-height', options.lineHeightPercent + '%');
     if (options.colors) {
         for (var name in options.colors) root.setProperty('--elog-' + name, options.colors[name]);

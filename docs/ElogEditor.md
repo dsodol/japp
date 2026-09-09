@@ -10,6 +10,16 @@ Each document has a `SectionedBar3` toolbar, matching the other japp editor fram
 
 The editor provides a light theme, line numbers, syntax colors, bracket matching, syntax details, literal find/replace, undo/redo, and line editing commands. Pinned saved documents restore their file, caret position, and scroll position through japp's frame persistence. Unsaved buffer contents are not persisted across a restart; closing a dirty document, exiting, or disabling the subapp prompts to save, discard, or cancel.
 
+Right-click in the editor and use **Ligatures** to turn the selected font's ligatures on or off. This controls visual joining of character sequences such as `=>`. The setting defaults to off, applies immediately to all ElogEditor tabs, and is saved with the editor preferences. It is also available in MCP mode and does not change document text.
+
+## Source view
+
+The **Source** toolbar button shows a read-only source pane beside the editor and fills it with the current document, including unsaved edits. **Refresh Source** takes a new snapshot directly from the editor and positions the source caret at the editor's caret. The snapshot stays unchanged while you type, so use Refresh Source to inspect later changes.
+
+The source pane supports selection, Copy, and Select all. Ctrl+F opens its own literal, case-insensitive find bar; Enter or F3 finds the next match, Shift+Enter or Shift+F3 finds the previous match, and Escape closes the bar. Searching and selecting source text do not move the editing caret. The source pane remains read-only in both ordinary editing and MCP mode.
+
+Drag the divider to resize the panes. Source visibility and the split width are saved with each saved document and restored when it is reopened.
+
 ## MCP collaboration
 
 Run ElogEditor in the same application as HeadlessRider, Claude Code UI, or Codex UI. The toolbar's session chooser lists open chats from all enabled providers, including a short session id to distinguish equal titles. Save the document, select its collaboration session, then check **MCP mode**. The checkbox remains unavailable while the document is unsaved or dirty, or no available session is selected.

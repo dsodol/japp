@@ -14,6 +14,7 @@ import com.sodol.japp.ui.ToolbarButton;
 import com.sodol.japp.webview2.DS_WebView2;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.CTabItem;
+import org.eclipse.swt.custom.SashForm;
 import org.eclipse.swt.dnd.Clipboard;
 import org.eclipse.swt.dnd.TextTransfer;
 import org.eclipse.swt.dnd.Transfer;
@@ -97,6 +98,9 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     @DS_ORM protected int topLine;
     @DS_ORM private boolean mcpMode;
     @DS_ORM private String collaborationSessionId;
+    @DS_ORM private boolean sourceVisible;
+    @DS_ORM private int sashWeightEditor = 60;
+    @DS_ORM private int sashWeightSource = 40;
     protected ElogFindBar findBar;
     protected ElogGrammar.Analysis analysis;
     protected long revision;
@@ -110,6 +114,10 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     private String content = "";
     private String savedText = "";
     private DS_WebView2 webView;
+    private SashForm sashForm;
+    private Composite editorPane;
+    private ElogSourcePane sourcePane;
+    private ToolbarButton refreshSourceButton;
     private boolean editorReady;
     private boolean editorFocused;
     private boolean canUndo;
@@ -141,6 +149,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     private boolean externalChange;
     private String analysisError;
     private Menu contextMenu;
+    private MenuItem ligaturesMenuItem;
 
     public ElogEditorFrame(ElogEditorSubapp owner, Path path, ElogFile.Contents contents) {
         super(owner);
@@ -194,11 +203,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         setLayout(layout);
 
         createToolbar();
-        findBar = new ElogFindBar(this);
-
-        Path userDataPath = getApp().getWorkingDirectory().toAbsolutePath().resolve("data_runtime/webview2_elog_editor");
-        webView = new DS_WebView2(this, SWT.NONE, this::onWebViewReady, userDataPath);
-        webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        createMainContent();
 
         createStatusBar();
         createContextMenu();
@@ -210,14 +215,80 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         writeBackup();  // snapshot of the document as opened, like TMC
     }
 
+    private void createMainContent() {
+        sashForm = new SashForm(this, SWT.HORIZONTAL);
+        sashForm.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        editorPane = new Composite(sashForm, SWT.NONE);
+        GridLayout layout = new GridLayout(1, false);
+        layout.marginWidth = 0;
+        layout.marginHeight = 0;
+        layout.verticalSpacing = 0;
+        editorPane.setLayout(layout);
+        findBar = new ElogFindBar(this, editorPane);
+
+        Path userDataPath = getApp().getWorkingDirectory().toAbsolutePath().resolve("data_runtime/webview2_elog_editor");
+        webView = new DS_WebView2(editorPane, SWT.NONE, this::onWebViewReady, userDataPath);
+        webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        sourcePane = new ElogSourcePane(sashForm, this);
+        sourcePane.addListener(SWT.Resize, this::sourcePaneResized);
+        sashForm.setWeights(new int[]{sashWeightEditor, sashWeightSource});
+        sashForm.setMaximizedControl(sourceVisible ? null : editorPane);
+    }
+
+    private void toggleSourceView() {
+        if (sourceVisible) {
+            rememberSourceWeights();
+            sourcePane.hideFindBar();
+            sourceVisible = false;
+            sashForm.setMaximizedControl(editorPane);
+            focusEditor();
+        } else {
+            sourceVisible = true;
+            sashForm.setMaximizedControl(null);
+            sashForm.setWeights(new int[]{sashWeightEditor, sashWeightSource});
+            refreshSource();
+        }
+        saveDocumentSettings();
+        updateToolbar();
+    }
+
+    private void refreshSource() {
+        scriptResult("elogGetSource()", this::sourceReceived);
+    }
+
+    private void sourceReceived(JsonNode snapshot) {
+        sourcePane.showSource(snapshot.path("text").asText(""), snapshot.path("caret").asInt());
+    }
+
+    private void sourcePaneResized(Event event) {
+        // SashForm updates its weights after resizing its children.
+        getDisplay().asyncExec(this::saveSourceLayout);
+    }
+
+    private void saveSourceLayout() {
+        if (isDisposed()) return;
+        if (rememberSourceWeights()) saveDocumentSettings();
+    }
+
+    private boolean rememberSourceWeights() {
+        if (!sourceVisible) return false;
+        int[] weights = sashForm.getWeights();
+        if (weights[0] == sashWeightEditor && weights[1] == sashWeightSource) return false;
+        sashWeightEditor = weights[0];
+        sashWeightSource = weights[1];
+        return true;
+    }
+
     private void createToolbar() {
         toolbar = new SectionedBar3(this, getApp().getAppFontDataCfg().toFontData());
         SectionedBar3.ToolbarSection files = toolbar.getSectionLeft();
+        files.addButton("Source", "Toggle source view", this::toggleSourceView);
         saveButton = files.addButton("Save", "Save this document", this::saveDocument);
         saveAsButton = files.addButton("Save as...", "Save this document to another file", this::saveAs);
         reloadButton = files.addButton("Reload", "Reload this document from disk", this::reloadFromDisk);
 
         SectionedBar3.ToolbarSection edits = toolbar.getSectionCenter();
+        refreshSourceButton = edits.addButton("Refresh Source", "Pull editor content into source view", this::refreshSource);
         undoButton = edits.addButton("Undo", "Undo (Ctrl+Z)", () -> perform(Action.UNDO));
         redoButton = edits.addButton("Redo", "Redo (Ctrl+Shift+Z)", () -> perform(Action.REDO));
         edits.addButton("Find", "Find (Ctrl+F)", () -> perform(Action.FIND));
@@ -259,6 +330,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     }
 
     private void updateToolbar() {
+        refreshSourceButton.setEnabled(editorReady && sourceVisible);
         saveButton.setEnabled(isUserEditable() && (dirty || filePath == null));
         saveAsButton.setEnabled(isUserEditable());
         replaceButton.setEnabled(isUserEditable());
@@ -378,6 +450,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         request.put("caret", caretOffset);
         request.put("top", topLine);
         script("elogSetContent(" + request + ")");
+        if (sourceVisible) refreshSource();
+        updateToolbar();
         requestAnalysis();
         if (getFrameState() == FrameState.ACTIVE_FOCUS) focusEditor();
     }
@@ -625,6 +699,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         toolbar.updateFont(getApp().getAppFontDataCfg().toFontData());
         statusBar.updateFont(getApp().getAppFontDataCfg().toFontData());
         updateStatusBarFont();
+        sourcePane.updateFont(getOwnerSubapp().editorFont.toFontData());
         pushOptions();
     }
 
@@ -634,6 +709,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         ObjectNode options = JSON.createObjectNode();
         options.put("fontFamily", "\"" + font.getName().replace("\"", "") + "\", Consolas, \"Courier New\", monospace");
         options.put("fontSize", Math.max(6, font.getHeight()));
+        options.put("ligatures", owner.fontLigatures);
         options.put("lineHeightPercent", 100 + Math.max(0, Math.min(owner.lineSpacingPercent, 200)));
         options.put("tabWidth", Math.max(1, Math.min(owner.tabWidth, 16)));
         options.put("readOnly", !isUserEditable());
@@ -1010,6 +1086,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     @Override
     public void saveInnerUISettings() {
         // caretOffset and topLine are kept current by the cursor and scroll messages.
+        rememberSourceWeights();
     }
 
     void restorePosition(int caret, int top) {
@@ -1043,14 +1120,15 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         BaseAppMenu menu = getApp().getMenu();
         getApp().setSaveHandler(getOwnerSubapp()::saveAll);
         menu.setSaveAsHandler(isUserEditable() ? this::saveAs : null);
-        boolean sourceFocus = editorFocused;
+        boolean rawSourceFocus = sourcePane.isTextFocused();
         boolean searchFocus = getDisplay().getFocusControl() instanceof Text;
+        boolean sourceFocus = editorFocused && !rawSourceFocus && !searchFocus;
         menu.setUndoHandler(sourceFocus && canUndo && isUserEditable() ? () -> perform(Action.UNDO) : null);
         menu.setRedoHandler(sourceFocus && canRedo && isUserEditable() ? () -> perform(Action.REDO) : null);
         menu.setCutHandler(searchFocus || (sourceFocus && isUserEditable()) ? this::cut : null);
-        menu.setCopyHandler(searchFocus || sourceFocus ? this::copy : null);
+        menu.setCopyHandler(searchFocus || sourceFocus || rawSourceFocus ? this::copy : null);
         menu.setPasteHandler(searchFocus || (sourceFocus && isUserEditable()) ? this::paste : null);
-        menu.setSelectAllHandler(searchFocus || sourceFocus ? this::selectAll : null);
+        menu.setSelectAllHandler(searchFocus || sourceFocus || rawSourceFocus ? this::selectAll : null);
     }
 
     private void releaseMenus() {
@@ -1107,6 +1185,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
 
     private void copy() {
         if (getDisplay().getFocusControl() instanceof Text field) { field.copy(); return; }
+        if (sourcePane.isTextFocused()) { sourcePane.copy(); return; }
         int[] range = copyRange();
         if (range[1] > range[0]) toClipboard(content.substring(range[0], range[1]));
         focusEditor();
@@ -1131,6 +1210,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
 
     private void selectAll() {
         if (getDisplay().getFocusControl() instanceof Text field) field.selectAll();
+        else if (sourcePane.isTextFocused()) sourcePane.selectAll();
         else perform(Action.SELECT_ALL);
     }
 
@@ -1222,8 +1302,16 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
                 Action.PREVIOUS_TAB, Action.NEXT_TAB);
         addContextActions(contextMenu, Action.FIND, Action.REPLACE);
         new MenuItem(contextMenu, SWT.SEPARATOR);
+        ligaturesMenuItem = new MenuItem(contextMenu, SWT.CHECK);
+        ligaturesMenuItem.setText("Ligatures");
+        ligaturesMenuItem.addListener(SWT.Selection, this::ligaturesChanged);
+        new MenuItem(contextMenu, SWT.SEPARATOR);
         addContextActions(contextMenu, Action.SAVE, Action.RELOAD, Action.CLOSE);
         contextMenu.addListener(SWT.Show, event -> updateContextMenu(contextMenu));
+    }
+
+    private void ligaturesChanged(Event event) {
+        getOwnerSubapp().setFontLigatures(((MenuItem) event.widget).getSelection());
     }
 
     private Menu contextSubmenu(String label) {
@@ -1252,6 +1340,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     }
 
     private void updateContextMenu(Menu menu) {
+        if (menu == contextMenu) ligaturesMenuItem.setSelection(getOwnerSubapp().fontLigatures);
         for (MenuItem item : menu.getItems()) {
             if (item.getMenu() != null) updateContextMenu(item.getMenu());
             Action action = (Action) item.getData();

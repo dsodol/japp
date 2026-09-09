@@ -40,6 +40,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg {
     @DS_ORM protected int analysisDelayMs = 500;
     @DS_ORM protected boolean matchCaseSearch;
     @DS_ORM protected FontDataCfg editorFont = new FontDataCfg();
+    @DS_ORM protected boolean fontLigatures;
     @DS_ORM protected String keywordColor = "#000080";
     @DS_ORM protected String predicateColor = "#660E7A";
     @DS_ORM protected String commentColor = "#667766";
@@ -134,6 +135,13 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg {
     @Override
     public void saveSubapp() {
         saveCfg(settingsPath());
+    }
+
+    void setFontLigatures(boolean enabled) {
+        fontLigatures = enabled;
+        saveSubapp();
+        onAppConfigChanged();
+        log.debug("ElogEditor font ligatures: {}", enabled);
     }
 
     public ElogEditorFrame createNew() {
