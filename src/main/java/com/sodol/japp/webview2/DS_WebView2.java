@@ -555,11 +555,18 @@ public class DS_WebView2 extends DS_CustomControl {
     public void restrictToVirtualHost(String allowedPrefix, WebResourceRequestedHandler handler) {
         addWebResourceRequestedFilter("*", 0);
         addWebResourceRequested(request -> {
-            if (request.getUri().startsWith(allowedPrefix)) {
+            String uri = request.getUri();
+            if (uri.startsWith(allowedPrefix)) {
                 handler.onRequest(request);
                 return;
             }
-            log.warn("Blocked request outside {}: {} {}", allowedPrefix, request.getMethod(), request.getUri());
+            if (uri.endsWith("/favicon.ico")) {
+                // Chromium asks for this on every document load; the page never did. Not worth a warning.
+                log.trace("No favicon for {}", uri);
+                request.setResponse(204, "No Content", "image/x-icon", new byte[0]);
+                return;
+            }
+            log.warn("Blocked request outside {}: {} {}", allowedPrefix, request.getMethod(), uri);
             request.setResponse(403, "Blocked", "text/plain",
                     "This view is offline; only its own virtual host is served.".getBytes(StandardCharsets.UTF_8));
         });
