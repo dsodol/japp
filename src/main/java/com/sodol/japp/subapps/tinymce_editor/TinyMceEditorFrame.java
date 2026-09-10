@@ -63,7 +63,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     private static final int BACKUP_INTERVAL_MS = 30_000;
 
     private final TinyMceEditorSubapp subapp;
-    private TinyMceToolbar toolbar;
+    private SectionedBar3 toolbar;
     private SashForm sashForm;
     private DS_WebView2 webView;
     private StyledText sourceText;
@@ -270,7 +270,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     }
 
     private void createToolbar() {
-        toolbar = new TinyMceToolbar(this, getApp().getAppFontDataCfg().toFontData());
+        toolbar = new SectionedBar3(this, getApp().getAppFontDataCfg().toFontData());
 
         // Left: source toggle + ID gen + auto-number
         toolbar.getSectionLeft().addButton("Source", "Toggle HTML source view", this::toggleSourceView);

@@ -6,6 +6,7 @@ import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.layout.RowData;
 import org.eclipse.swt.layout.RowLayout;
 import com.sodol.japp.ui.ToolbarButton;
 import org.eclipse.swt.widgets.*;
@@ -25,6 +26,10 @@ public class SectionedBar3 extends Composite {
     protected List<ToolbarSection> leftSections = new ArrayList<>();
     protected List<ToolbarSection> rightSections = new ArrayList<>();
     protected Set<Label> separators = new HashSet<>();
+
+    /** Separators re-sized through RowData once wrapping is on; RowLayout ignores their GridData. */
+    private final List<Label> wrappedSeparators = new ArrayList<>();
+    private boolean wrapping;
 
     public SectionedBar3(Composite parent, FontData fontData) {
         super(parent, SWT.BORDER);
@@ -105,6 +110,7 @@ public class SectionedBar3 extends Composite {
      * The section is owned by the caller.
      */
     public ToolbarSection addLeftSection() {
+        if (wrapping) throw new IllegalStateException("add sections before enableWrapping()");
         // Create the new section
         Composite comp = createSectionComposite(SWT.LEFT);
         ToolbarSection section = new ToolbarSection(comp);
@@ -127,6 +133,7 @@ public class SectionedBar3 extends Composite {
      * The section is owned by the caller.
      */
     public ToolbarSection addRightSection() {
+        if (wrapping) throw new IllegalStateException("add sections before enableWrapping()");
         // Create the new section
         Composite comp = createSectionComposite(SWT.RIGHT);
         ToolbarSection section = new ToolbarSection(comp);
@@ -182,10 +189,122 @@ public class SectionedBar3 extends Composite {
         }
         layout(true, true);
         getParent().layout(true, true);
+        if (wrapping) {
+            // Row height may change with the font, so the separators and the bar height are re-measured.
+            applyWrappedSeparatorHeights();
+            adjustHeightToWidth();
+        }
     }
 
     public Font getBarFont() {
         return font;
+    }
+
+    // =========================================================================
+    // Wrapping
+    // =========================================================================
+
+    /**
+     * Let the sections wrap onto extra lines when the bar is too narrow, growing the bar's height to
+     * match. Wrapping happens at section granularity: a section composite is one indivisible item, so
+     * a group of related controls is never split across two lines.
+     *
+     * <p>Cost: the fixed-column GridLayout right-aligned the right section and let the center section
+     * grab excess width. RowLayout has no such notion, so everything packs to the left and
+     * left/center/right become ordering, not position.
+     *
+     * <p>Call once, after every section has been added: addLeftSection()/addRightSection() need the
+     * GridLayout and refuse to run afterwards. Calling it again does nothing.
+     */
+    public void enableWrapping() {
+        if (wrapping) return;
+        wrapping = true;
+
+        // Take ownership of the separators: updateSeparatorHeights() sizes them through
+        // GridData.heightHint, which RowLayout ignores, and a vertical SWT separator with no explicit
+        // height reports a large default that would set the row height on its own. Emptying the base
+        // set also stops updateSeparatorHeights() casting RowData to GridData.
+        wrappedSeparators.addAll(separators);
+        separators.clear();
+
+        // RowLayout.layoutHorizontal() casts every child's layout data straight to RowData with no
+        // instanceof guard, so the GridData attached above is fatal on the first layout pass. Strip
+        // it from every child; applyWrappedSeparatorHeights() puts RowData back where needed. The
+        // bar's own layout data stays GridData - that belongs to the parent frame's GridLayout.
+        for (Control child : getChildren()) {
+            child.setLayoutData(null);
+        }
+
+        RowLayout rl = new RowLayout(SWT.HORIZONTAL);
+        rl.wrap = true;
+        rl.center = true;
+        rl.spacing = 5;          // matches GridLayout's default horizontalSpacing
+        rl.marginTop = 0;
+        rl.marginBottom = 0;
+        rl.marginLeft = 0;
+        rl.marginRight = 0;
+        rl.marginWidth = 0;
+        rl.marginHeight = 0;
+        setLayout(rl);
+
+        applyWrappedSeparatorHeights();
+
+        addListener(SWT.Resize, e -> adjustHeightToWidth());
+
+        requestLayout();
+    }
+
+    public boolean isWrapping() {
+        return wrapping;
+    }
+
+    /** Size every separator to the current row height. */
+    private void applyWrappedSeparatorHeights() {
+        int height = rowHeight();
+        for (Label separator : wrappedSeparators) {
+            if (separator.isDisposed()) continue;
+            separator.setLayoutData(new RowData(SWT.DEFAULT, height));
+        }
+    }
+
+    /** Height of the tallest section, i.e. the height one row of the bar needs. */
+    private int rowHeight() {
+        int height = 0;
+        height = Math.max(height, sectionHeight(sectionLeft));
+        height = Math.max(height, sectionHeight(sectionCenter));
+        height = Math.max(height, sectionHeight(sectionRight));
+        for (ToolbarSection section : leftSections) {
+            height = Math.max(height, sectionHeight(section));
+        }
+        for (ToolbarSection section : rightSections) {
+            height = Math.max(height, sectionHeight(section));
+        }
+        return height;
+    }
+
+    private static int sectionHeight(ToolbarSection section) {
+        Composite comp = section.getComposite();
+        if (comp.isDisposed()) return 0;
+        return comp.computeSize(SWT.DEFAULT, SWT.DEFAULT, true).y;
+    }
+
+    /**
+     * Feed the bar's real width back into its own height. A GridLayout parent asks a child for its
+     * preferred size with no width hint, which for a wrapping layout answers "one row", so without
+     * this the bar would be given a single row of height while its contents wrapped into two.
+     *
+     * <p>The heightHint comparison is what keeps resize -> layout -> resize from looping.
+     */
+    private void adjustHeightToWidth() {
+        if (isDisposed()) return;
+        int widthHint = getClientArea().width;
+        if (widthHint <= 0) return;
+
+        int height = computeSize(widthHint, SWT.DEFAULT, true).y;
+        if (getLayoutData() instanceof GridData gd && gd.heightHint != height) {
+            gd.heightHint = height;
+            getParent().layout(true, true);
+        }
     }
 
     private void updateSeparatorHeights() {
@@ -336,6 +455,6 @@ public class SectionedBar3 extends Composite {
 
     @Override
     public String toString() {
-        return "SectionedBar3{}";
+        return "SectionedBar3{wrapping=" + wrapping + "}";
     }
 }
