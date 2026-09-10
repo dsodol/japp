@@ -103,12 +103,19 @@ public class FileViewerSubapp extends Subapp {
         if (path == null || !Files.isRegularFile(path)) return false;
         String name = path.getFileName().toString().toLowerCase();
         if (name.endsWith(".dsml")) return false;
-        if (name.endsWith(".elog") && app.getSubapp(
-                com.sodol.japp.subapps.elog_editor.ElogEditorSubapp.class) != null) return false;
+        if (name.endsWith(".elog") && hasElogEditor()) return false;
         if (!subappSettings.isOpenEnabled(extensionOf(name))) return false;
         FileViewerFrame frame = openFile(path);
         if (line > 0) frame.goToLine(line);
         return true;
+    }
+
+    /** ElogEditor lives in the elog_ide project, so it is looked up by name rather than by class. */
+    private boolean hasElogEditor() {
+        for (Subapp subapp : app.findSubapps(Subapp.class)) {
+            if (subapp.getClass().getName().equals("com.sodol.japp.subapps.elog_editor.ElogEditorSubapp")) return true;
+        }
+        return false;
     }
 
     private static String extensionOf(String lowercaseName) {
