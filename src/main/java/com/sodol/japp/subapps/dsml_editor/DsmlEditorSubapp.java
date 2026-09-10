@@ -46,7 +46,7 @@ public class DsmlEditorSubapp extends Subapp {
 
         fileOpenHandler = this::handleFileOpen;
         FileBrowser2Frame fb = getApp().getdefaultSubapp().getFileBrowserFrame();
-        fb.addFileOpenHandler(fileOpenHandler);
+        fb.addFileOpenHandler(fileOpenHandler, ".dsml");
         log.debug("Registered double-click callback with FileBrowser2");
 
         propertiesFrame = new DsmlPropertiesFrame(this);

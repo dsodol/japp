@@ -15,7 +15,10 @@ import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.function.BiPredicate;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -35,6 +38,8 @@ public class FileBrowser2Frame extends SingletonFrame implements DS_SingleRowCfg
 
     private FilePanel filePanel;
     private final List<BiPredicate<Path, Integer>> fileOpenHandlers = new ArrayList<>();
+    /** Lowercase extension with its dot, e.g. ".elog", to the dedicated editor that owns it. */
+    private final Map<String, BiPredicate<Path, Integer>> extensionOwners = new HashMap<>();
 
     public FileBrowser2Frame(Subapp owner) {
         super(owner);
@@ -192,8 +197,43 @@ public class FileBrowser2Frame extends SingletonFrame implements DS_SingleRowCfg
         fileOpenHandlers.add(handler);
     }
 
+    /**
+     * Register a dedicated editor for the given extensions (with or without the leading dot).
+     * Every handler still sees every double-click; ownership only tells generic viewers such as
+     * FileViewer to step aside, see {@link #hasDedicatedEditor(Path)}. An extension has one owner;
+     * a later registration for the same extension replaces the earlier one with a warning.
+     */
+    public void addFileOpenHandler(BiPredicate<Path, Integer> handler, String... ownedExtensions) {
+        addFileOpenHandler(handler);
+        for (String extension : ownedExtensions) {
+            String key = normalizeExtension(extension);
+            BiPredicate<Path, Integer> previous = extensionOwners.put(key, handler);
+            if (previous != null && previous != handler) {
+                log.warn("Extension {} already had a dedicated editor; the new registration replaces it", key);
+            }
+        }
+    }
+
     public void removeFileOpenHandler(BiPredicate<Path, Integer> handler) {
         fileOpenHandlers.remove(handler);
+        extensionOwners.values().removeIf(owner -> owner == handler);
+    }
+
+    /** True when a registered editor has claimed this file's extension as its own. */
+    public boolean hasDedicatedEditor(Path path) {
+        if (path == null || path.getFileName() == null) return false;
+        String name = path.getFileName().toString();
+        int dot = name.lastIndexOf('.');
+        if (dot < 0) return false;
+        return extensionOwners.containsKey(name.substring(dot).toLowerCase(Locale.ROOT));
+    }
+
+    private static String normalizeExtension(String extension) {
+        String trimmed = extension.trim().toLowerCase(Locale.ROOT);
+        if (trimmed.isEmpty() || trimmed.equals(".")) {
+            throw new IllegalArgumentException("Extension must not be empty: '" + extension + "'");
+        }
+        return trimmed.startsWith(".") ? trimmed : "." + trimmed;
     }
 
     /** Same registered editors and extension settings as a file double-click; lines are 1-based. */
