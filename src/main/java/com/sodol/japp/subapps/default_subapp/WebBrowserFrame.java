@@ -128,7 +128,7 @@ public class WebBrowserFrame extends ContentFrame implements DS_SingleRowCfg {
     private void onWebViewReady() {
         webViewReady = true;
         long ms = (System.nanoTime() - webViewCreatedNanos) / 1_000_000;
-        log.info("WebBrowser: WebView2 controller ready in {} ms", ms);
+        log.debug("WebBrowser: WebView2 controller ready in {} ms", ms);
         setStatus("WebView2 ready in " + ms + " ms");
         webView.setSourceChangedListener(this::sourceChanged);
         String target = pendingUrl;
@@ -159,14 +159,14 @@ public class WebBrowserFrame extends ContentFrame implements DS_SingleRowCfg {
         }
         navigationStartedNanos = System.nanoTime();
         setStatus("Loading...");
-        log.info("WebBrowser: navigating to {}", target);
+        log.debug("WebBrowser: navigating to {}", target);
         webView.navigate(target, this::navigationCompleted);
     }
 
     private void navigationCompleted() {
         if (isDisposed()) return;
         long ms = (System.nanoTime() - navigationStartedNanos) / 1_000_000;
-        log.info("WebBrowser: navigation completed in {} ms ({})", ms, url);
+        log.debug("WebBrowser: navigation completed in {} ms ({})", ms, url);
         setStatus("Loaded in " + ms + " ms");
     }
 
