@@ -29,6 +29,7 @@ public class DefaultSubapp extends Subapp {
     protected TypeSimFrame typeSimFrame;
     protected TokenCounterFrame tokenCounterFrame;
     protected McpProcessesFrame mcpProcessesFrame;
+    protected WebBrowserFavorites browserFavorites;
 
     public DefaultSubapp(App app) {
         super(app);
@@ -60,9 +61,13 @@ public class DefaultSubapp extends Subapp {
         // Add context menu item for token counting
         fileBrowserFrame.addContextMenuExtender(this::addTokenCountMenuItem);
 
+        browserFavorites = new WebBrowserFavorites();
+        browserFavorites.loadCfg();
         MenuItem browserItem = new MenuItem(app.getMenu().getNewMenu(), SWT.PUSH);
         browserItem.setText("Web Browser");
         browserItem.addListener(SWT.Selection, e -> openBrowser(WebBrowserFrame.DEFAULT_URL));
+        app.getToolbar().getSubappsSection().addButton("WB", "New Web Browser tab",
+                () -> openBrowser(WebBrowserFrame.DEFAULT_URL));
     }
 
     /** Open a new WebView2 browser tab at the given URL; every call creates another tab. */
@@ -71,6 +76,18 @@ public class DefaultSubapp extends Subapp {
         app.route(frame, frame.getDefaultPanel());
         app.showAndActivateFrame(frame);
         return frame;
+    }
+
+    public WebBrowserFavorites getBrowserFavorites() {
+        return browserFavorites;
+    }
+
+    /** Persist the favorites and rebuild the favorites bar of every open browser tab. */
+    public void browserFavoritesChanged() {
+        browserFavorites.saveCfg();
+        for (ContentFrame frame : frames) {
+            if (frame instanceof WebBrowserFrame browser && !browser.isDisposed()) browser.rebuildFavoritesBar();
+        }
     }
 
     @Override
