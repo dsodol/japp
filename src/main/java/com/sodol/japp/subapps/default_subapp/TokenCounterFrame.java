@@ -1,5 +1,6 @@
 package com.sodol.japp.subapps.default_subapp;
 
+import com.sodol.japp.core.DSPanel;
 import com.sodol.japp.core.FrameState;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
@@ -52,6 +53,7 @@ public class TokenCounterFrame extends SingletonFrame {
     protected Button stopButton;
 
     protected ClaudeTokenCounter tokenCounter;
+    protected boolean apiKeyLoaded;
     protected Thread countingThread;
     protected volatile boolean cancelled;
 
@@ -77,8 +79,20 @@ public class TokenCounterFrame extends SingletonFrame {
 
         createToolbar();
         createTree();
+    }
 
-        // Load API key
+    @Override
+    protected void moveTo(DSPanel newPanel) {
+        super.moveTo(newPanel);
+        if (newPanel.getName() != PanelName.STAGING) {
+            ensureApiKeyLoaded();
+        }
+    }
+
+    /** The key file is read on first show, not at construction; the frame starts hidden. */
+    private void ensureApiKeyLoaded() {
+        if (apiKeyLoaded) return;
+        apiKeyLoaded = true;
         Path keyDir = Path.of(getApp().getPerMachineStoragePathDir());
         if (!tokenCounter.loadApiKey(keyDir)) {
             totalLabel.setText("No API key (~/.japp/.claude_api_key)");
@@ -145,6 +159,7 @@ public class TokenCounterFrame extends SingletonFrame {
         cancelCounting();
 
         // Check API key
+        ensureApiKeyLoaded();
         if (!tokenCounter.hasApiKey()) {
             log.debug("No API key available; aborting count for: {}", path);
             totalLabel.setText("No API key");

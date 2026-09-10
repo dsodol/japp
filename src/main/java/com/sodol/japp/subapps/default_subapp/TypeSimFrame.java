@@ -3,6 +3,7 @@ package com.sodol.japp.subapps.default_subapp;
 import com.sodol.infra.windows.GDI32;
 import com.sodol.infra.windows.User32;
 import com.sodol.japp.core.ContentFrame;
+import com.sodol.japp.core.DSPanel;
 import com.sodol.japp.core.FontDataCfg;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
@@ -112,7 +113,22 @@ public class TypeSimFrame extends SingletonFrame {
 
             startTyping();
         });
+    }
 
+    @Override
+    protected void moveTo(DSPanel newPanel) {
+        super.moveTo(newPanel);
+        if (newPanel.getName() != PanelName.STAGING) {
+            ensureRobot();
+        }
+    }
+
+    /**
+     * Creating the Robot initialises the whole AWT toolkit, which costs hundreds of ms at startup.
+     * Done on first show instead of at construction; the frame is usually never shown.
+     */
+    private void ensureRobot() {
+        if (robot != null) return;
         try {
             robot = new Robot();
         } catch (AWTException e) {

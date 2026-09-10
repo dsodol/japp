@@ -77,9 +77,7 @@ public class CursorInfoFrame extends SingletonFrame {
         text.setFont(font);
         text.setText("Waiting for activation...");
         log.debug("CursorInfoFrame created");
-
-        // Start polling immediately since frame is created when needed
-        startPolling();
+        // Polling starts in moveTo() on first show; the frame is built hidden at startup.
     }
 
     /**
