@@ -1,6 +1,8 @@
 package com.sodol.japp.subapps.default_subapp;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.App;
+import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.subapps.default_subapp.snippets.SnippetsFrame;
 import com.sodol.japp.ui.options.OptionsDlg;
@@ -57,6 +59,31 @@ public class DefaultSubapp extends Subapp {
 
         // Add context menu item for token counting
         fileBrowserFrame.addContextMenuExtender(this::addTokenCountMenuItem);
+
+        MenuItem browserItem = new MenuItem(app.getMenu().getNewMenu(), SWT.PUSH);
+        browserItem.setText("Web Browser");
+        browserItem.addListener(SWT.Selection, e -> openBrowser(WebBrowserFrame.DEFAULT_URL));
+    }
+
+    /** Open a new WebView2 browser tab at the given URL; every call creates another tab. */
+    public WebBrowserFrame openBrowser(String url) {
+        WebBrowserFrame frame = new WebBrowserFrame(this, url);
+        app.route(frame, frame.getDefaultPanel());
+        app.showAndActivateFrame(frame);
+        return frame;
+    }
+
+    @Override
+    public ContentFrame getOrCreateFrame(String frameClassName, ObjectNode suffix) {
+        if (frameClassName.equals(WebBrowserFrame.class.getName())) {
+            return openBrowser(suffix == null ? null : suffix.path("url").asText(null));
+        }
+        return super.getOrCreateFrame(frameClassName, suffix);
+    }
+
+    @Override
+    public void onFrameClosed(ContentFrame frame) {
+        frames.remove(frame);
     }
 
     private void addTokenCountMenuItem(Menu menu, Path path) {
