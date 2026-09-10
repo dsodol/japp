@@ -570,7 +570,8 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         createEditorFindBar(editorPane);
 
         Path userDataPath = getApp().getWorkingDirectory().resolve("data_runtime/webview2_tinymce");
-        webView = new DS_WebView2(editorPane, SWT.NONE, this::onWebViewReady, userDataPath);
+        // Offline: TinyMCE and its plugins are served from disk; nothing from this view may reach the network.
+        webView = new DS_WebView2(editorPane, SWT.NONE, this::onWebViewReady, userDataPath, true);
         webView.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         // Source pane wraps a hidden find bar above the source text.
@@ -1059,9 +1060,8 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         webViewReadyTime = System.currentTimeMillis();
         log.debug("WebView2 ready for TinyMCE editor ({}ms since construct)", webViewReadyTime - constructTime);
 
-        // Set up resource interception for TinyMCE files
-        webView.addWebResourceRequestedFilter(VIRTUAL_BASE + "*", 0);
-        webView.addWebResourceRequested(this::handleResourceRequest);
+        // Serve TinyMCE files from disk; every request outside the virtual host is refused by DS_WebView2.
+        webView.restrictToVirtualHost(VIRTUAL_BASE, this::handleResourceRequest);
 
         // Listen for bridge messages from JS
         webView.addMessageListener(this::handleMessage);
@@ -1088,10 +1088,10 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     // Resource Interception
     // =========================================================================
 
+    /** Only called for URIs under VIRTUAL_BASE; DS_WebView2 refuses everything else. */
     private void handleResourceRequest(DS_WebView2.WebResourceRequestInfo request) {
         long t0 = System.nanoTime();
         String uri = request.getUri();
-        if (!uri.startsWith(VIRTUAL_BASE)) return;
 
         String relativePath = uri.substring(VIRTUAL_BASE.length());
         // Strip query string if present
