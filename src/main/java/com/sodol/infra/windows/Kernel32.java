@@ -49,6 +49,8 @@ public final class Kernel32 {
     private static final MethodHandle deleteProcThreadAttributeList;
     private static final MethodHandle createProcessW;
     private static final MethodHandle getLastError;
+    private static final MethodHandle setEnvironmentVariableW;
+    private static final MethodHandle getEnvironmentVariableW;
     private static final MethodHandle waitForSingleObject;
     private static final MethodHandle getExitCodeProcess;
     private static final MethodHandle getProcessId;
@@ -218,6 +220,18 @@ public final class Kernel32 {
         getLastError = LINKER.downcallHandle(
                 KERNEL32.find("GetLastError").orElseThrow(),
                 FunctionDescriptor.of(ValueLayout.JAVA_INT)
+        );
+
+        // BOOL SetEnvironmentVariableW(LPCWSTR lpName, LPCWSTR lpValue)
+        setEnvironmentVariableW = LINKER.downcallHandle(
+                KERNEL32.find("SetEnvironmentVariableW").orElseThrow(),
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+        );
+
+        // DWORD GetEnvironmentVariableW(LPCWSTR lpName, LPWSTR lpBuffer, DWORD nSize)
+        getEnvironmentVariableW = LINKER.downcallHandle(
+                KERNEL32.find("GetEnvironmentVariableW").orElseThrow(),
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_INT)
         );
 
         // DWORD WaitForSingleObject(HANDLE hHandle, DWORD dwMilliseconds)
@@ -638,6 +652,34 @@ public final class Kernel32 {
             return handle;
         } catch (Throwable t) {
             throw new RuntimeException("CreateMutexW failed", t);
+        }
+    }
+
+    // --- Process environment (the live Win32 block; System.getenv() is a startup snapshot) ---
+
+    /** Set or, with a null value, delete a variable in this process's Win32 environment block. */
+    public static boolean SetEnvironmentVariable(String name, String value) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment nameSeg = arena.allocateFrom(name, StandardCharsets.UTF_16LE);
+            MemorySegment valueSeg = value == null ? MemorySegment.NULL : arena.allocateFrom(value, StandardCharsets.UTF_16LE);
+            int result = (int) setEnvironmentVariableW.invokeExact(nameSeg, valueSeg);
+            return result != 0;
+        } catch (Throwable t) {
+            throw new RuntimeException("SetEnvironmentVariableW failed", t);
+        }
+    }
+
+    /** Read a variable from this process's Win32 environment block; null when unset. */
+    public static String GetEnvironmentVariable(String name) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment nameSeg = arena.allocateFrom(name, StandardCharsets.UTF_16LE);
+            int capacity = 32 * 1024;
+            MemorySegment buffer = arena.allocate((long) capacity * 2);
+            int length = (int) getEnvironmentVariableW.invokeExact(nameSeg, buffer, capacity);
+            if (length <= 0 || length >= capacity) return null;
+            return buffer.getString(0, StandardCharsets.UTF_16LE);
+        } catch (Throwable t) {
+            throw new RuntimeException("GetEnvironmentVariableW failed", t);
         }
     }
 

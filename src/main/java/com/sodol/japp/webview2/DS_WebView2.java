@@ -1,5 +1,6 @@
 package com.sodol.japp.webview2;
 
+import com.sodol.infra.windows.Kernel32;
 import com.sodol.japp.webview2.ffi.*;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.internal.win32.OS;
@@ -180,6 +181,25 @@ public class DS_WebView2 extends DS_CustomControl {
     // ========== User Data Directory ==========
 
     private final Path userDataPath;
+    private final boolean offline;
+
+    /**
+     * Read by WebView2Loader when the environment is created; the runtime appends the value to the
+     * browser process command line. One browser process serves one user data folder, so every
+     * DS_WebView2 sharing a folder must ask for the same arguments.
+     */
+    private static final String ADDITIONAL_ARGS_ENV = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
+
+    /** SmartScreen reputation checks stall every navigation to an unknown host for about two seconds. */
+    private static final String ONLINE_BROWSER_ARGS = "--disable-features=msSmartScreenProtection";
+
+    /**
+     * Offline: on top of the above, every host name resolves to NXDOMAIN, so nothing the browser
+     * process itself does (preconnect, prefetch, update pings, telemetry) can reach the network.
+     * Page requests are additionally refused by {@link #restrictToVirtualHost}.
+     */
+    private static final String OFFLINE_BROWSER_ARGS = ONLINE_BROWSER_ARGS
+            + " --host-resolver-rules=\"MAP * ~NOTFOUND\" --no-proxy-server --disable-background-networking";
 
     // ========== Constructors ==========
 
@@ -192,12 +212,22 @@ public class DS_WebView2 extends DS_CustomControl {
      * @param userDataPath absolute directory for WebView2 user data (cookies, cache, sessions)
      */
     public DS_WebView2(Composite parent, int style, Runnable onReady, Path userDataPath) {
+        this(parent, style, onReady, userDataPath, false);
+    }
+
+    /**
+     * @param offline true for a WebView2 that must never reach the network: DNS is disabled for its
+     *                browser process and the caller serves all content through
+     *                {@link #restrictToVirtualHost}. Use a user data folder dedicated to offline views.
+     */
+    public DS_WebView2(Composite parent, int style, Runnable onReady, Path userDataPath, boolean offline) {
         super(parent, style);
         if (!userDataPath.isAbsolute()) {
             throw new IllegalArgumentException("userDataPath must be absolute: " + userDataPath);
         }
         this.arena = Arena.ofShared();
         this.userDataPath = userDataPath;
+        this.offline = offline;
 
         addListener(SWT.Dispose, e -> releaseComObjects());
         addListener(SWT.Resize, e -> updateWebView2Bounds());
@@ -251,9 +281,19 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment userDataPathSeg = toWideString(userDataPath.toAbsolutePath().toString());
         // log.trace("startWebView2Init: userDataFolder={}", userDataFolder.toAbsolutePath());
 
-        int hr = WebView2.CreateCoreWebView2EnvironmentWithOptions(
-                MemorySegment.NULL, userDataPathSeg, MemorySegment.NULL, envHandler);
-        // log.info("startWebView2Init: CreateCoreWebView2EnvironmentWithOptions hr=0x{}", Integer.toHexString(hr));
+        // The loader reads the variable inside the create call, so it is set only around that call.
+        String browserArgs = offline ? OFFLINE_BROWSER_ARGS : ONLINE_BROWSER_ARGS;
+        String previousArgs = Kernel32.GetEnvironmentVariable(ADDITIONAL_ARGS_ENV);
+        Kernel32.SetEnvironmentVariable(ADDITIONAL_ARGS_ENV, browserArgs);
+        int hr;
+        try {
+            hr = WebView2.CreateCoreWebView2EnvironmentWithOptions(
+                    MemorySegment.NULL, userDataPathSeg, MemorySegment.NULL, envHandler);
+        } finally {
+            Kernel32.SetEnvironmentVariable(ADDITIONAL_ARGS_ENV, previousArgs);
+        }
+        log.debug("startWebView2Init: userDataFolder={}, offline={}, browserArgs={}, hr=0x{}",
+                userDataPath, offline, browserArgs, Integer.toHexString(hr));
 
         if (hr != 0) {
             log.error("startWebView2Init: failed with hr=0x{}", Integer.toHexString(hr));
@@ -504,6 +544,25 @@ public class DS_WebView2 extends DS_CustomControl {
 
         int hr = ICoreWebView2Vtbl.AddWebResourceRequestedFilter.invoke(fn, wv, toWideString(uriPattern), resourceContext);
         // log.info("addWebResourceRequestedFilter: hr=0x{}", Integer.toHexString(hr));
+    }
+
+    /**
+     * Intercept every request this WebView makes, in every resource context including documents,
+     * scripts, fetch/XHR, images, fonts, media and websockets. Requests whose URI starts with
+     * {@code allowedPrefix} go to {@code handler}; everything else is answered with 403 here and
+     * never reaches the network. Call from the onReady callback, before the first navigate().
+     */
+    public void restrictToVirtualHost(String allowedPrefix, WebResourceRequestedHandler handler) {
+        addWebResourceRequestedFilter("*", 0);
+        addWebResourceRequested(request -> {
+            if (request.getUri().startsWith(allowedPrefix)) {
+                handler.onRequest(request);
+                return;
+            }
+            log.warn("Blocked request outside {}: {} {}", allowedPrefix, request.getMethod(), request.getUri());
+            request.setResponse(403, "Blocked", "text/plain",
+                    "This view is offline; only its own virtual host is served.".getBytes(StandardCharsets.UTF_8));
+        });
     }
 
     /**
