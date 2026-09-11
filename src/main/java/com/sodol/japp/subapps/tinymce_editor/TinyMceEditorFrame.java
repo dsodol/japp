@@ -8,7 +8,9 @@ import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.subapps.default_subapp.snippets.SnippetsFrame;
 import com.sodol.japp.ui.FileChangeWatcher;
 import com.sodol.japp.ui.FileStatusHeader;
+import com.sodol.japp.webview2.DS_HostObject;
 import com.sodol.japp.webview2.DS_WebView2;
+import com.sodol.japp.webview2.DS_WinSpellChecker;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.SashForm;
 import org.eclipse.swt.custom.StyledText;
@@ -119,6 +121,13 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
 
     @DS_ORM private boolean spellcheckEnabled = true;   // browser spellcheck (red squiggles), persisted
     private Button spellcheckCheck;                      // toolbar checkbox
+
+    // Spelling suggestions for the TinyMCE context menu (Chromium never exposes its
+    // own): the page asks the tmcSpell host object, answered by the Windows spell
+    // checker. Created lazily on first lookup; a failure disables lookups for good.
+    private DS_HostObject spellHost;
+    private DS_WinSpellChecker winSpell;
+    private boolean winSpellFailed;
 
     public TinyMceEditorFrame(TinyMceEditorSubapp subapp, Path filePath) {
         super(subapp);
@@ -263,6 +272,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         fileWatcher = new FileChangeWatcher(getDisplay(), this::onFileChangedExternally);
         addDisposeListener(e -> {
             if (fileWatcher != null) fileWatcher.dispose();
+            if (winSpell != null) winSpell.dispose();
             releaseProtection();
         });
 
@@ -1066,6 +1076,12 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         // Listen for bridge messages from JS
         webView.addMessageListener(this::handleMessage);
 
+        // Spelling suggestions: JS calls chrome.webview.hostObjects.sync.tmcSpell.suggest(word)
+        // while building the context menu (must be synchronous). Registered before navigation.
+        spellHost = new DS_HostObject("tmcSpell");
+        spellHost.addMethod("suggest", args -> suggestSpelling(args.length > 0 ? String.valueOf(args[0]) : ""));
+        webView.addHostObjectToScript("tmcSpell", spellHost);
+
         // Handle accelerator keys in Java
         webView.setAcceleratorKeyFilter((virtualKey, ctrl, shift, alt) -> {
             if (ctrl && virtualKey == 'S') {
@@ -1160,6 +1176,31 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
             }
         } catch (Exception e) {
             log.error("Failed to parse bridge message: {}", message, e);
+        }
+    }
+
+    /**
+     * tmcSpell host-object callback (UI thread): JSON {"misspelled":bool,"suggestions":[..]}
+     * for one word, or null when the Windows spell checker is unavailable (the page then
+     * shows no spelling section). The checker is created on first use.
+     */
+    private String suggestSpelling(String word) {
+        if (word.isEmpty() || winSpellFailed) return null;
+        try {
+            if (winSpell == null) {
+                winSpell = DS_WinSpellChecker.forDefaultLocale();
+                log.info("Spelling suggestions via Windows spell checker ({})", winSpell.getLanguageTag());
+            }
+            List<String> suggestions = winSpell.suggest(word);
+            var node = mapper.createObjectNode();
+            node.put("misspelled", suggestions != null);
+            var arr = node.putArray("suggestions");
+            if (suggestions != null) suggestions.forEach(arr::add);
+            return mapper.writeValueAsString(node);
+        } catch (Exception e) {
+            winSpellFailed = true;
+            log.error("Windows spell checker unavailable; spelling suggestions disabled", e);
+            return null;
         }
     }
 

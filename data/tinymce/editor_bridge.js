@@ -552,6 +552,93 @@ function showReadOnlyHint(editor) {
 }
 
 // =========================================================================
+// Spelling suggestions (context menu section, see setupEditorBridge)
+// =========================================================================
+
+// Context menu items for the word at `point` (iframe viewport coords of the
+// right-click, or null for keyboard-triggered menus -> caret word). Empty
+// array when there is nothing to offer, so the section stays hidden.
+function spellingMenuItems(editor, point) {
+    if (editor.mode.isReadOnly()) return [];
+    var word = wordAtPoint(editor, point);
+    if (!word) return [];
+    var result = lookupSpelling(word.text);
+    if (!result || !result.misspelled) return [];
+    var items = result.suggestions.slice(0, 8).map(function (s) {
+        return {
+            type: 'item',
+            text: s,
+            onAction: function () { replaceWord(editor, word, s); }
+        };
+    });
+    if (items.length === 0) {
+        items.push({ type: 'item', text: 'No spelling suggestions', enabled: false, onAction: function () {} });
+    }
+    return items;
+}
+
+// Synchronous Java call; returns {misspelled, suggestions} or null when the
+// host object is missing or the Windows spell checker is unavailable.
+function lookupSpelling(word) {
+    try {
+        var host = chrome.webview.hostObjects.sync.tmcSpell;
+        var json = host.suggest(word);
+        return json ? JSON.parse(json) : null;
+    } catch (e) {
+        console.error('spelling lookup failed:', e);
+        return null;
+    }
+}
+
+// The word in the text node under `point` (falls back to the caret):
+// {node, start, end, text} or null when the position is not inside a word.
+// Word characters: letters, marks, digits, apostrophes (straight and curly).
+function wordAtPoint(editor, point) {
+    var doc = editor.getDoc();
+    var node = null, offset = 0;
+    if (point && doc.caretRangeFromPoint) {
+        var hit = doc.caretRangeFromPoint(point.x, point.y);
+        if (hit) { node = hit.startContainer; offset = hit.startOffset; }
+    }
+    if (!node || node.nodeType !== 3) {
+        var rng = editor.selection.getRng();
+        node = rng.startContainer;
+        offset = rng.startOffset;
+    }
+    if (!node || node.nodeType !== 3) return null;
+
+    var text = node.nodeValue;
+    var curlyApos = String.fromCharCode(8217);
+    var isWordChar = function (ch) {
+        return ch === "'" || ch === curlyApos || /[\p{L}\p{M}\p{N}]/u.test(ch);
+    };
+    var isApos = function (ch) { return ch === "'" || ch === curlyApos; };
+
+    var start = offset, end = offset;
+    while (start > 0 && isWordChar(text.charAt(start - 1))) start--;
+    while (end < text.length && isWordChar(text.charAt(end))) end++;
+    // Apostrophes are word-internal only (don't), never leading/trailing quotes.
+    while (start < end && isApos(text.charAt(start))) start++;
+    while (end > start && isApos(text.charAt(end - 1))) end--;
+    if (start === end) return null;
+    return { node: node, start: start, end: end, text: text.substring(start, end) };
+}
+
+// Replace the word (captured when the menu opened) with `replacement` as one
+// undo step. No-op if the text node has since left the document.
+function replaceWord(editor, word, replacement) {
+    if (!word.node.parentNode || word.end > word.node.nodeValue.length) return;
+    var rng = editor.getDoc().createRange();
+    rng.setStart(word.node, word.start);
+    rng.setEnd(word.node, word.end);
+    editor.undoManager.transact(function () {
+        editor.selection.setRng(rng);
+        editor.insertContent(editor.dom.encode(replacement));
+    });
+    editor.focus();
+}
+
+// =========================================================================
 // JS -> Java event posting
 // =========================================================================
 
@@ -572,6 +659,21 @@ function postToJava(type, data) {
 // =========================================================================
 
 function setupEditorBridge(editor) {
+    // Context menu: spelling suggestions for the word under the pointer.
+    // Chromium squiggles misspelled words but never exposes its suggestions to
+    // the page (nor to the WebView2 host), so the word is looked up in the
+    // Windows spell checker through the tmcSpell host object. The call is
+    // synchronous because TinyMCE builds the context menu synchronously.
+    // This listener runs before the theme's own contextmenu handler (the
+    // theme registers on init, after setup), so the point is ready in time.
+    var lastContextPoint = null;
+    editor.on('contextmenu', function (e) {
+        lastContextPoint = (e.button === 2) ? { x: e.clientX, y: e.clientY } : null;
+    });
+    editor.ui.registry.addContextMenu('spelling', {
+        update: function () { return spellingMenuItems(editor, lastContextPoint); }
+    });
+
     // Context menu: "Sync TOC" everywhere in the editor body. The TinyMCE menu
     // already shows on every editable right-click (the link plugin's section
     // returns 'link' for any editable element), so this adds an item rather

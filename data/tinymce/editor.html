@@ -34,9 +34,11 @@
             // (its onClose scrolls the document); the plugin stays loaded as the
             // search engine, driven via editor_bridge.js editorFind/editorReplace.
             removed_menuitems: 'searchreplace',
-            // Default sections that are actually loaded (link image table) plus
-            // the bridge's Sync TOC item (setupEditorBridge registers it).
-            contextmenu: 'link image table synctoc',
+            // Bridge sections first: 'spelling' (Windows spell checker suggestions
+            // for the word under the pointer), then the default sections that are
+            // actually loaded (link image table), then the bridge's Sync TOC item.
+            // setupEditorBridge registers spelling and synctoc.
+            contextmenu: 'spelling link image table synctoc',
             statusbar: true,
             style_formats_merge: true,
             style_formats: [
