@@ -28,7 +28,6 @@ public class ControlClickEndpoint {
 
     public static void handle(App app, HttpExchange exchange) throws IOException {
         if (!HttpHelpers.requireMethod(exchange, "POST")) return;
-        new DebugApiUtils().ensureCursorActivated(app);
 
         try {
             JsonNode body = HttpHelpers.parseBody(exchange);

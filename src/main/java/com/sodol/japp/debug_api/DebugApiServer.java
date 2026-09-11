@@ -89,6 +89,8 @@ public class DebugApiServer {
                 server.createContext("/api/manual", exchange -> ManualEndpoint.handle(app, exchange));
                 server.createContext("/api/browser/script", exchange -> BrowserScriptEndpoint.handle(app, exchange));
                 server.createContext("/api/cursor/info", exchange -> CursorInfoEndpoint.handle(app, exchange));
+                server.createContext("/api/cursor/show", exchange -> CursorShowEndpoint.handle(app, exchange));
+                server.createContext("/api/cursor/hide", exchange -> CursorHideEndpoint.handle(app, exchange));
                 server.createContext("/api/menu/click", exchange -> MenuClickEndpoint.handle(app, exchange));
                 server.createContext("/api/control/click", exchange -> ControlClickEndpoint.handle(app, exchange));
                 server.createContext("/api/scroll", exchange -> ScrollEndpoint.handle(app, exchange));
@@ -107,7 +109,7 @@ public class DebugApiServer {
                 server.start();
                 log.info("Debug API started on port {}", actualPort);
 
-                // Debug cursor is activated on first API request via DebugApiUtils.ensureCursorActivated()
+                // The debug cursor overlay stays off until POST /api/cursor/show
 
                 return;  // Success
 

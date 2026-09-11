@@ -29,7 +29,6 @@ public class InputClickEndpoint {
 
     public static void handle(App app, HttpExchange exchange) throws IOException {
         if (!HttpHelpers.requireMethod(exchange, "POST")) return;
-        new DebugApiUtils().ensureCursorActivated(app);
         Robot r = MouseHelpers.requireRobot(exchange);
         if (r == null) return;
 

@@ -1,7 +1,6 @@
 package com.sodol.japp.debug_api.endpoints;
 
 import com.sodol.japp.core.App;
-import com.sodol.japp.debug_api.DebugApiUtils;
 import com.sodol.japp.debug_api.HttpHelpers;
 import com.sun.net.httpserver.HttpExchange;
 import org.eclipse.swt.widgets.Display;
@@ -17,7 +16,6 @@ public class StatusEndpoint {
 
     public static void handle(App app, HttpExchange exchange) throws IOException {
         if (!HttpHelpers.requireMethod(exchange, "GET")) return;
-        new DebugApiUtils().ensureCursorActivated(app);
 
         Display display = app.getDisplay();
         Shell shell = app.getShell();

@@ -128,4 +128,10 @@ public interface App {
 
     void openLoggingOptions(String initialFilter);
 
+    /**
+     * Exit the application for real: bypasses minimize-on-close, then runs the normal close
+     * sequence (subapps are asked, layout is saved). Must be called on the display thread.
+     */
+    void requestExit();
+
 }

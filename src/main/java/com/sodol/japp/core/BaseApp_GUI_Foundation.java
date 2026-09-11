@@ -259,10 +259,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         appMenu.getGeneralItem().addListener(SWT.Selection, e -> openGeneralOptions());
         appMenu.getLoggingItem().addListener(SWT.Selection, e -> openLoggingOptions());
 
-        appMenu.getExitItem().addListener(SWT.Selection, e -> {
-            forceExit = true;
-            shell.close();
-        });
+        appMenu.getExitItem().addListener(SWT.Selection, e -> requestExit());
 
         appMenu.getSaveLayoutItem().addListener(SWT.Selection, e -> saveLayoutAndFrames());
 
@@ -613,10 +610,7 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
     protected void showPersistentTrayIcon() {
         if (trayIconManager == null) {
             trayIconManager = new TrayIconManager(display, shell, appIcon, getAppName(),
-                    this::bringToFront, () -> {
-                forceExit = true;
-                shell.close();
-            });
+                    this::bringToFront, this::requestExit);
         }
         trayIconManager.show();
         this.trayItem = trayIconManager.getTrayItem();
@@ -647,14 +641,22 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
         clearCriticalState();
     }
 
+    /**
+     * Exit for real: File > Exit, the tray menu, the debug API and subapps all come here.
+     * Bypasses minimize-on-close; the shell's close handler then runs the normal exit sequence.
+     */
+    public void requestExit() {
+        forceExit = true;
+        if (shell != null && !shell.isDisposed()) {
+            shell.close();
+        }
+    }
+
     public void hideToTray(Runnable onRestore) {
         // Use TrayIconManager for enhanced functionality (badge, force-visible)
         if (trayIconManager == null) {
             trayIconManager = new TrayIconManager(display, shell, appIcon, getAppName(),
-                    onRestore, () -> {
-                forceExit = true;
-                shell.close();
-            });
+                    onRestore, this::requestExit);
             trayIconManager.show();
         }
         // If already showing (persistent mode), just hide the window

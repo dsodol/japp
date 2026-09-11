@@ -34,7 +34,6 @@ public class DebugApiUtils {
     private static Shell markerShell;
     // Written on the SWT UI thread (frame focus), read on the HTTP worker thread; volatile for visibility.
     private static volatile Supplier<DebuggableFrame> debuggableFrameSupplier;
-    private static boolean cursorActivated = false;
 
 
 
@@ -59,21 +58,29 @@ public class DebugApiUtils {
     // ========== Cursor Activation ==========
 
     /**
-     * Ensure debug cursor is activated. Called on first API request.
+     * Show or hide the debug cursor overlay. It is off by default and nothing activates it
+     * implicitly: the overlay follows the mouse across the whole screen, which is unwanted while
+     * an app is being driven in the background. POST /api/cursor/show and /api/cursor/hide call this.
+     *
+     * @return whether the overlay is active afterwards
      */
-    public void ensureCursorActivated(App app) {
-        if (cursorActivated) {
-            return;
-        }
-        cursorActivated = true;
+    public static boolean setCursorActive(App app, boolean active) {
         DebugCursor cursor = app.getDebugCursor();
         Display display = app.getDisplay();
-        if (cursor != null) {
-            display.asyncExec(() -> {
-                cursor.activate(display);
-                log.info("Debug cursor activated (first API request)");
-            });
+        if (cursor == null || display == null || display.isDisposed()) {
+            return false;
         }
+        java.util.concurrent.atomic.AtomicBoolean result = new java.util.concurrent.atomic.AtomicBoolean();
+        display.syncExec(() -> {
+            if (active) {
+                cursor.activate(display);
+            } else {
+                cursor.deactivate();
+            }
+            result.set(cursor.isActive());
+        });
+        log.info("Debug cursor {} through the API", result.get() ? "shown" : "hidden");
+        return result.get();
     }
 
     // ========== Window Helpers ==========

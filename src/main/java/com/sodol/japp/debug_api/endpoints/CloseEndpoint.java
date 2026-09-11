@@ -3,7 +3,6 @@ package com.sodol.japp.debug_api.endpoints;
 import com.sodol.japp.core.App;
 import com.sodol.japp.debug_api.HttpHelpers;
 import com.sun.net.httpserver.HttpExchange;
-import org.eclipse.swt.widgets.Shell;
 
 import java.io.IOException;
 
@@ -18,11 +17,7 @@ public class CloseEndpoint {
         HttpHelpers.sendResponse(exchange, 200,
                 HttpHelpers.successResponse(java.util.Map.of("closing", true)));
 
-        Shell shell = app.getShell();
-        app.getDisplay().asyncExec(() -> {
-            if (!shell.isDisposed()) {
-                shell.close();
-            }
-        });
+        // requestExit bypasses minimize-on-close; a plain shell.close() would only hide to the tray.
+        app.getDisplay().asyncExec(app::requestExit);
     }
 }

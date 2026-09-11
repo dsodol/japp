@@ -515,7 +515,7 @@ All fields optional — omitted fields keep current value. Auto-unmaximizes if w
 }
 ```
 
-**Note:** Returns immediately, then closes asynchronously.
+**Note:** Returns immediately, then closes asynchronously. Exits even when the app is configured to minimize to the tray on close.
 
 ---
 
@@ -559,7 +559,37 @@ All fields optional — omitted fields keep current value. Auto-unmaximizes if w
 }
 ```
 
-#### 3.8.3 `/api/browser/script`
+#### 3.8.3 `/api/cursor/show`
+
+**Method:** POST
+
+**Purpose:** Show the debug cursor overlay: a large marker that follows the mouse across the whole screen while the system cursor is hidden over the main window. The overlay is **off by default** and nothing switches it on implicitly, because it is visible even when the app window is minimized.
+
+**Parameters:** None
+
+**Response:**
+```json
+{
+  "active": true
+}
+```
+
+#### 3.8.4 `/api/cursor/hide`
+
+**Method:** POST
+
+**Purpose:** Hide the debug cursor overlay and restore the system cursor.
+
+**Parameters:** None
+
+**Response:**
+```json
+{
+  "active": false
+}
+```
+
+#### 3.8.5 `/api/browser/script`
 
 **Method:** POST
 
@@ -638,6 +668,7 @@ These endpoints integrate with Claude Code sessions via HeadlessRider.
 4. Look for: "Debug API started on port XXXX"
 5. GET /api/status to confirm responsive
 6. POST /api/window/activate if window is in background
+7. POST /api/cursor/show only if you want the highlighted cursor; hide it again with /api/cursor/hide
 ```
 
 ### 4.2 Clicking a Control
