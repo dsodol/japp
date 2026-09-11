@@ -54,6 +54,9 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
 
     protected TrayItem trayItem;
     protected TrayIconManager trayIconManager;
+    /** All sizes loaded from the app .ico (owned by iconCache). Window icon itself comes from the exe. */
+    protected Image[] appIcons;
+    /** Size closest to 32px from appIcons. Used by the tray icon and getAppIcon(). */
     protected Image appIcon;
 
     protected BaseAppToolbar toolbar;
@@ -130,7 +133,33 @@ public class BaseApp_GUI_Foundation extends BaseApp_Generic_Foundation implement
             // Fallback to default
             appIcons = iconCache.get(IconCache.APP);
         }
+        this.appIcons = appIcons;
+        this.appIcon = pickIconClosestTo(appIcons, 32);
+        if (appIcon == null) {
+            log.warn("App icon not loaded (iconPath={}), tray icon will be empty", iconPath);
+        } else {
+            log.debug("App icon: {}x{} from {} size(s)", appIcon.getBounds().width, appIcon.getBounds().height, appIcons.length);
+        }
+    }
 
+    /** Returns the image whose width is closest to targetSize, or null if the array is empty. */
+    protected static Image pickIconClosestTo(Image[] images, int targetSize) {
+        if (images == null) {
+            return null;
+        }
+        Image best = null;
+        int bestDiff = Integer.MAX_VALUE;
+        for (Image img : images) {
+            if (img == null || img.isDisposed()) {
+                continue;
+            }
+            int diff = Math.abs(img.getBounds().width - targetSize);
+            if (diff < bestDiff) {
+                best = img;
+                bestDiff = diff;
+            }
+        }
+        return best;
     }
 
     protected void initDisplay() {

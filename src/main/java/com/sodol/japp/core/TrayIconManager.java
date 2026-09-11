@@ -227,6 +227,8 @@ public class TrayIconManager {
 
         if (currentIcon != null) {
             trayItem.setImage(currentIcon);
+        } else {
+            log.warn("No base icon for tray item '{}', tray icon will be empty", appName);
         }
     }
 
