@@ -4,8 +4,10 @@ import com.sodol.japp.core.IconCache;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.core.SingletonFrame;
+import com.sodol.japp.elog.ElogFile;
 import com.sodol.japp.elog.Project;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.graphics.GC;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
@@ -13,6 +15,7 @@ import org.eclipse.swt.widgets.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.File;
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.DirectoryStream;
@@ -41,6 +44,11 @@ public final class ElogProjectsFrame extends SingletonFrame {
     /** {@code top} marks a configured directory (removable) rather than a subdirectory found on disk. */
     private record DirNode(Project project, Kind kind, Path directory, boolean top) {}
     private record FileNode(Project project, Path file) {}
+
+    /** Label of a root or syslib row: the path is shortened from the left to the tree's width, the prefix and suffix stay. */
+    private record DirLabel(String prefix, Path path, String suffix) {
+        String full() { return prefix + path + suffix; }
+    }
     private static final Object PLACEHOLDER = new Object();
 
     private SectionedBar3 toolbar;
@@ -82,6 +90,8 @@ public final class ElogProjectsFrame extends SingletonFrame {
         tree.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
         tree.setFont(toolbar.getBarFont());
         tree.addListener(SWT.Expand, e -> expanded((TreeItem) e.item));
+        tree.addListener(SWT.Expand, e -> getDisplay().asyncExec(this::fitLabels));  // rows become visible, get bounds
+        tree.addListener(SWT.Resize, e -> fitLabels());
         tree.addListener(SWT.Collapse, e -> expandedKeys.remove(key((TreeItem) e.item)));
         tree.addListener(SWT.DefaultSelection, e -> activate((TreeItem) e.item));
         tree.addListener(SWT.MenuDetect, this::showMenu);
@@ -131,6 +141,7 @@ public final class ElogProjectsFrame extends SingletonFrame {
         } finally {
             tree.setRedraw(true);
         }
+        fitLabels();
         updateStatusLine();
         log.trace("Elog project tree rebuilt: {} projects, selection {}", shownProjects.size(), selected);
     }
@@ -174,7 +185,7 @@ public final class ElogProjectsFrame extends SingletonFrame {
         item.setData(new ProjectNode(project));
         item.setText(project.name());
         describeProject(item, project);
-        for (Path root : project.roots()) createDirItem(item, new DirNode(project, Kind.SOURCE, root, true), root.toString());
+        for (Path root : project.roots()) topDirItem(item, new DirNode(project, Kind.SOURCE, root, true), "", "");
 
         Path syslib = project.syslib() != null ? project.syslib() : getOwnerSubapp().defaultSyslibDir();
         if (syslib == null) {
@@ -183,10 +194,56 @@ public final class ElogProjectsFrame extends SingletonFrame {
             none.setImage(icon(IconCache.FOLDER));
             none.setText("Syslib: (none)");
         } else {
-            String label = "Syslib: " + syslib + (project.syslib() == null ? "  (default)" : "");
-            createDirItem(item, new DirNode(project, Kind.SYSLIB, syslib, true), label);
+            topDirItem(item, new DirNode(project, Kind.SYSLIB, syslib, true), "Syslib: ", project.syslib() == null ? "  (default)" : "");
         }
         restoreExpansion(item);
+    }
+
+    /** A root or syslib row: the full path labels it, fitted from the left by fitLabels(); the tooltip has it whole. */
+    private TreeItem topDirItem(TreeItem parent, DirNode node, String prefix, String suffix) {
+        boolean available = Files.isDirectory(node.directory());
+        DirLabel label = new DirLabel(prefix, node.directory(), suffix + (available ? "" : "  (unavailable)"));
+        TreeItem item = createDirItem(parent, node, label.full());
+        item.setData("label", label);
+        item.setData("tooltip", node.directory().toString());
+        return item;
+    }
+
+    /**
+     * Root and syslib rows show as much of the end of their path as the tree is wide: leading
+     * segments are replaced by an ellipsis. Rows under a collapsed project have no bounds yet and
+     * are fitted when it expands.
+     */
+    private void fitLabels() {
+        if (tree == null || tree.isDisposed()) return;
+        int width = tree.getClientArea().width;
+        if (width <= 0) return;
+        GC gc = new GC(tree);
+        try {
+            for (TreeItem project : tree.getItems()) {
+                if (!project.getExpanded()) continue;
+                for (TreeItem item : project.getItems()) {
+                    if (!(item.getData("label") instanceof DirLabel label)) continue;
+                    int available = width - item.getTextBounds(0).x - 6;
+                    String text = fit(gc, label, available);
+                    if (!text.equals(item.getText())) item.setText(text);
+                }
+            }
+        } finally {
+            gc.dispose();
+        }
+    }
+
+    private static String fit(GC gc, DirLabel label, int available) {
+        String full = label.full();
+        if (gc.textExtent(full).x <= available) return full;
+        Path path = label.path();
+        int count = path.getNameCount();
+        for (int from = 1; from < count; from++) {
+            String text = label.prefix() + "…" + File.separator + path.subpath(from, count) + label.suffix();
+            if (gc.textExtent(text).x <= available) return text;
+        }
+        return label.prefix() + "…" + File.separator + path.getFileName() + label.suffix();
     }
 
     /** Icon and tooltip of a project row; the label is the name alone and never changes with the index. */
@@ -209,8 +266,7 @@ public final class ElogProjectsFrame extends SingletonFrame {
             TreeItem placeholder = new TreeItem(item, SWT.NONE);
             placeholder.setData(PLACEHOLDER);
         } else if (node.directory() != null) {
-            item.setForeground(getDisplay().getSystemColor(SWT.COLOR_RED));
-            item.setText(label + "  (unavailable)");
+            item.setForeground(getDisplay().getSystemColor(SWT.COLOR_RED));  // the label says "(unavailable)", see topDirItem
         }
         restoreExpansion(item);
         return item;
@@ -321,6 +377,7 @@ public final class ElogProjectsFrame extends SingletonFrame {
             menuItem(menu, "Properties", () -> getOwnerSubapp().openProject(project, 0));
             menuItem(menu, "Check", () -> getOwnerSubapp().openProject(project, 1));
             new MenuItem(menu, SWT.SEPARATOR);
+            menuItem(menu, "New file...", () -> newFile(project, project.roots().get(0), item));
             menuItem(menu, "Add source directory...", () -> addDirectory(project, Kind.SOURCE));
             new MenuItem(menu, SWT.SEPARATOR);
             menuItem(menu, "Reindex", getOwnerSubapp()::reindexProjects);
@@ -328,13 +385,15 @@ public final class ElogProjectsFrame extends SingletonFrame {
             menuItem(menu, "Remove project", () -> remove(project));
         } else if (data instanceof DirNode node && node.top()) {
             Project project = node.project();
+            if (node.directory() != null) menuItem(menu, "New file...", () -> newFile(project, node.directory(), item));
             switch (node.kind()) {
                 case SOURCE -> menuItem(menu, "Remove source directory", () -> removeSource(project, node.directory()))
                         .setEnabled(project.roots().size() > 1);
                 case SYSLIB -> menuItem(menu, "Properties", () -> getOwnerSubapp().openProject(project, 0));
             }
             if (node.directory() != null) menuItem(menu, "Refresh", () -> reload(item));
-        } else if (data instanceof DirNode) {
+        } else if (data instanceof DirNode node) {
+            menuItem(menu, "New file...", () -> newFile(node.project(), node.directory(), item));
             menuItem(menu, "Refresh", () -> reload(item));
         } else if (data instanceof FileNode node) {
             menuItem(menu, "Open", () -> getOwnerSubapp().openFile(node.file(), node.project().id()));
@@ -366,6 +425,45 @@ public final class ElogProjectsFrame extends SingletonFrame {
     // =========================================================================
     // Editing projects
     // =========================================================================
+
+    /**
+     * "New file...": the name is asked with the native save dialog opened in {@code directory}; an
+     * empty .elog file is created (an existing one is opened, not overwritten), the tree node showing
+     * that directory is reloaded, and the file opens in ElogEditor with the project's context. The
+     * service picks the file up on its next index pass.
+     */
+    private void newFile(Project project, Path directory, TreeItem item) {
+        FileDialog dialog = new FileDialog(getShell(), SWT.SAVE);
+        dialog.setText("New Elog file in " + directory);
+        dialog.setFilterPath(directory.toString());
+        dialog.setFilterExtensions(new String[]{"*.elog"});
+        dialog.setFilterNames(new String[]{"Elog documents (*.elog)"});
+        dialog.setFileName("untitled.elog");
+        dialog.setOverwrite(false);
+        String selected = dialog.open();
+        if (selected == null) return;
+        Path path = Path.of(selected);
+        if (!path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".elog")) {
+            path = path.resolveSibling(path.getFileName() + ".elog");
+        }
+        try {
+            if (!Files.exists(path)) ElogFile.write(path, "", ElogFile.empty());
+        } catch (IOException ex) {
+            getOwnerSubapp().showError("Cannot create Elog file", path + "\n\n" + ex.getMessage());
+            return;
+        }
+        if (item != null && !item.isDisposed()) {
+            if (item.getData() instanceof ProjectNode) {
+                item.setExpanded(true);
+                for (TreeItem child : item.getItems()) {
+                    if (child.getData() instanceof DirNode dir && directory.equals(dir.directory())) reload(child);
+                }
+            } else {
+                reload(item);
+            }
+        }
+        getOwnerSubapp().openFile(path, project.id());
+    }
 
     private void newProject() {
         Project project = ElogProjectDialog.open(getShell(), getOwnerSubapp());
