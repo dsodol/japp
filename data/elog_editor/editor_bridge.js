@@ -13,6 +13,7 @@ var cm = null;
 var elogRanges = [];          // syntax ranges [start, end] from the Java analysis, for extend selection
 var elogPairs = {};           // bracket offset -> matching bracket offset
 var elogSpanMarks = [];       // active token marks
+var elogFindingMarks = [];    // active diagnostics marks (unknown keywords, unresolved names), wavy underlines with the message as title
 var elogBracketMarks = [];    // active bracket outline marks
 var elogHighlightedLine = -1; // 0-based guided-reading row, -1 when none
 var elogSelectionHistory = [];
@@ -249,6 +250,15 @@ function elogApplyAnalysis(analysis) {
             var span = spans[s];
             elogSpanMarks.push(cm.markText(cm.posFromIndex(span[0]), cm.posFromIndex(span[1]),
                 { className: 'cm-elog-' + span[2] }));
+        }
+        for (var f = 0; f < elogFindingMarks.length; f++) elogFindingMarks[f].clear();
+        elogFindingMarks = [];
+        var findings = analysis.findings || [];
+        for (var d = 0; d < findings.length; d++) {
+            var finding = findings[d];
+            if (finding.end <= finding.start) continue;
+            elogFindingMarks.push(cm.markText(cm.posFromIndex(finding.start), cm.posFromIndex(finding.end),
+                { className: 'cm-elog-finding-' + (finding.severity === 'warning' ? 'warning' : 'error'), title: finding.message }));
         }
     });
     elogOutlineBrackets();

@@ -77,6 +77,8 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     @DS_ORM protected String editorResourceDirectory = "data/elog_editor";
     /** Expanded rows of the projects tree, one node key per line, so the tree reopens as it was left. */
     @DS_ORM @DS_No_UI_Gen protected String projectsTreeExpanded = "";
+    /** Live diagnostics painted while typing, chosen in the editor's context menu: off, keywords, or names (keywords and names). */
+    @DS_ORM @DS_No_UI_Gen protected String liveDiagnostics = "names";
 
     private final ElogWebClient client = new ElogWebClient(this::serverUrl);
     private final Map<Path, ElogEditorFrame> openFiles = new LinkedHashMap<>();
@@ -408,7 +410,8 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     void analyze(ElogEditorFrame frame, long revision, String source) {
         if (!active) return;
         Display display = app.getDisplay();
-        client.analyze(frame.engineVersion(), frame.filePath, frame.assistanceProjectId(), source).whenComplete((analysis, failure) -> {
+        client.analyze(frame.engineVersion(), frame.filePath, frame.assistanceProjectId(), source, diagnosticsLevel(),
+                dirtyBuffers(frame)).whenComplete((analysis, failure) -> {
             if (display.isDisposed()) return;
             display.asyncExec(() -> {
                 if (!active || frame.isDisposed() || frame.revision != revision) return;
@@ -624,9 +627,33 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         saveCfg(settingsPath());
     }
 
-    /** Analysis of a text that is no document here, by {@code version} ("" for the service's default, or latest). */
+    /** Analysis of a text that is no document here, by {@code version} ("" for the service's default, or latest), with the live diagnostics level. */
     public java.util.concurrent.CompletableFuture<Analysis> analyzeText(String version, String text) {
-        return client.analyze(version, null, "", text);
+        return client.analyze(version, null, "", text, diagnosticsLevel(), Map.of());
+    }
+
+    /** The analyze request's diagnostics level for the current setting: off asks for syntax only. */
+    private String diagnosticsLevel() {
+        return switch (liveDiagnostics()) {
+            case "keywords" -> "keywords";
+            case "names" -> "names";
+            default -> "syntax";
+        };
+    }
+
+    /** {@code off}, {@code keywords} or {@code names}; anything unknown reads as names. */
+    String liveDiagnostics() {
+        String level = liveDiagnostics == null ? "" : liveDiagnostics.strip().toLowerCase();
+        return level.equals("off") || level.equals("keywords") ? level : "names";
+    }
+
+    /** From the editor context menu: save the level and re-analyze every open document with it. */
+    void setLiveDiagnostics(String level) {
+        if (level.equals(liveDiagnostics())) return;
+        liveDiagnostics = level;
+        saveCfg(settingsPath());
+        for (ElogEditorFrame frame : editorFrames()) frame.requestAnalysis();
+        log.debug("ElogEditor live diagnostics: {}", level);
     }
 
     /**

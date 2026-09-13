@@ -70,10 +70,21 @@ public final class ElogWebClient {
 
     /** {@code version} empty means the engine of the document's project; otherwise the versioned route, {@code latest} allowed. */
     public CompletableFuture<Analysis> analyze(String version, Path path, String projectId, String text) {
+        return analyze(version, path, projectId, text, "", Map.of());
+    }
+
+    /**
+     * {@code diagnostics} is {@code syntax} (or empty), {@code keywords} or {@code names}: what the answer's findings
+     * cover; {@code buffers} are the caller's other unsaved texts, consulted for names.
+     */
+    public CompletableFuture<Analysis> analyze(String version, Path path, String projectId, String text, String diagnostics,
+                                               Map<Path, String> buffers) {
         ObjectNode body = JSON.createObjectNode();
         if (path != null) body.put("path", path.toString());
         if (!projectId.isEmpty()) body.put("project", projectId);
         body.put("text", text);
+        if (diagnostics != null && !diagnostics.isEmpty()) body.put("diagnostics", diagnostics);
+        putBuffers(body, buffers);
         return post(versioned(version, "/analyze"), body).thenApply(ElogWebClient::parseAnalysis);
     }
 
@@ -199,8 +210,13 @@ public final class ElogWebClient {
         for (JsonNode issue : node.path("issues")) {
             issues.add(new Analysis.Issue(issue.path("start").asInt(), issue.path("end").asInt(), issue.path("message").asText("")));
         }
+        List<Analysis.Finding> findings = new ArrayList<>();
+        for (JsonNode finding : node.path("findings")) {
+            findings.add(new Analysis.Finding(finding.path("start").asInt(), finding.path("end").asInt(),
+                    finding.path("category").asText(""), finding.path("severity").asText("error"), finding.path("message").asText("")));
+        }
         String error = node.hasNonNull("error") ? node.path("error").asText() : null;
-        return new Analysis(List.copyOf(spans), List.copyOf(ranges), Map.copyOf(pairs), List.copyOf(issues), error);
+        return new Analysis(List.copyOf(spans), List.copyOf(ranges), Map.copyOf(pairs), List.copyOf(issues), List.copyOf(findings), error);
     }
 
     static AssistResult parseAssist(JsonNode node) {

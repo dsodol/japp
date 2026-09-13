@@ -661,7 +661,7 @@ var elogBlockSpans = [];    // per block index: [[start, end, ink], ...] of the 
 var elogBlockRanges = [];   // per block index: { ink: [Range, ...] } built from the spans
 var elogAnalyzeTimer = null;
 var elogAnalyzeSeq = 0;
-var ELOG_INKS = ['keyword', 'predicate', 'comment', 'string', 'number', 'operator', 'bracket', 'error'];
+var ELOG_INKS = ['keyword', 'predicate', 'comment', 'string', 'number', 'operator', 'bracket', 'error', 'warning'];
 
 function elogBlocks(editor) {
     var doc = editor.getDoc();

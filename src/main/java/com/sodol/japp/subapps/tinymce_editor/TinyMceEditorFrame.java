@@ -1239,6 +1239,11 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
                 for (Analysis.Span span : analysis.spans()) {
                     spans.add(mapper.createArrayNode().add(span.start()).add(span.end()).add(span.ink()));
                 }
+                // Diagnostics ride along as spans: the error ink is the red wavy underline, warning its amber twin.
+                for (Analysis.Finding finding : analysis.findings()) {
+                    String ink = finding.severity().equals("warning") ? "warning" : "error";
+                    spans.add(mapper.createArrayNode().add(finding.start()).add(finding.end()).add(ink));
+                }
                 webView.executeScript("elogBlockAnalyzed(" + index + ", " + seq + ", " + spans + ")", null);
             });
         });

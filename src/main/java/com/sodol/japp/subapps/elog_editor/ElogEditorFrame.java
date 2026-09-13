@@ -171,6 +171,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     private String analysisError;
     private Menu contextMenu;
     private MenuItem ligaturesMenuItem;
+    private MenuItem[] diagnosticsMenuItems = new MenuItem[0];
     private int assistanceRequestId = -1;
     private int assistanceResultId = -1;
     private List<AssistResult.Item> assistanceItems = List.of();
@@ -882,11 +883,19 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         ArrayNode spans = request.putArray("spans");
         ArrayNode ranges = request.putArray("ranges");
         ObjectNode pairs = request.putObject("pairs");
+        ArrayNode findings = request.putArray("findings");
         if (analysis != null) {
             for (Analysis.Span span : analysis.spans()) spans.addArray().add(span.start()).add(span.end()).add(span.ink());
             for (Analysis.Range range : analysis.ranges()) ranges.addArray().add(range.start()).add(range.end());
             for (Map.Entry<Integer, Integer> pair : analysis.pairs().entrySet()) {
                 pairs.put(Integer.toString(pair.getKey()), pair.getValue());
+            }
+            for (Analysis.Finding finding : analysis.findings()) {
+                ObjectNode entry = findings.addObject();
+                entry.put("start", finding.start());
+                entry.put("end", finding.end());
+                entry.put("severity", finding.severity());
+                entry.put("message", finding.message());
             }
         }
         script("elogApplyAnalysis(" + request + ")");
@@ -1136,6 +1145,13 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
                 if (message.length() > 12000) break;
             }
             if (analysis.issues().isEmpty()) message.append("\nNo syntax issues.");
+            for (Analysis.Finding finding : analysis.findings()) {
+                message.append("\n").append(finding.severity()).append(": ").append(finding.message());
+                if (message.length() > 12000) break;
+            }
+            if (analysis.findings().isEmpty() && !getOwnerSubapp().liveDiagnostics().equals("off")) {
+                message.append("\nNo keyword or name findings.");
+            }
         }
         MessageBox dialog = new MessageBox(getShell(), SWT.OK | SWT.ICON_INFORMATION);
         dialog.setText("ElogEditor syntax");
@@ -1599,6 +1615,12 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         ligaturesMenuItem = new MenuItem(contextMenu, SWT.CHECK);
         ligaturesMenuItem.setText("Ligatures");
         ligaturesMenuItem.addListener(SWT.Selection, this::ligaturesChanged);
+        Menu diagnostics = contextSubmenu("Live diagnostics");
+        diagnosticsMenuItems = new MenuItem[] {
+                diagnosticsItem(diagnostics, "Off", "off"),
+                diagnosticsItem(diagnostics, "Unknown keywords", "keywords"),
+                diagnosticsItem(diagnostics, "Unknown keywords and unresolved names", "names")
+        };
         new MenuItem(contextMenu, SWT.SEPARATOR);
         addContextActions(contextMenu, Action.SAVE, Action.RELOAD, Action.CLOSE);
         contextMenu.addListener(SWT.Show, event -> updateContextMenu(contextMenu));
@@ -1606,6 +1628,17 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
 
     private void ligaturesChanged(Event event) {
         getOwnerSubapp().setFontLigatures(((MenuItem) event.widget).getSelection());
+    }
+
+    /** One radio row of the Live diagnostics submenu; its data is the level the subapp stores. */
+    private MenuItem diagnosticsItem(Menu menu, String label, String level) {
+        MenuItem item = new MenuItem(menu, SWT.RADIO);
+        item.setText(label);
+        item.setData("level", level);
+        item.addListener(SWT.Selection, event -> {
+            if (item.getSelection()) getOwnerSubapp().setLiveDiagnostics(level);
+        });
+        return item;
     }
 
     private Menu contextSubmenu(String label) {
@@ -1634,7 +1667,11 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     }
 
     private void updateContextMenu(Menu menu) {
-        if (menu == contextMenu) ligaturesMenuItem.setSelection(getOwnerSubapp().fontLigatures);
+        if (menu == contextMenu) {
+            ligaturesMenuItem.setSelection(getOwnerSubapp().fontLigatures);
+            String level = getOwnerSubapp().liveDiagnostics();
+            for (MenuItem item : diagnosticsMenuItems) item.setSelection(level.equals(item.getData("level")));
+        }
         for (MenuItem item : menu.getItems()) {
             if (item.getMenu() != null) updateContextMenu(item.getMenu());
             Action action = (Action) item.getData();
