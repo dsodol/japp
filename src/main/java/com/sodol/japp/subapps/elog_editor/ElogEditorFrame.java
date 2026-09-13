@@ -12,6 +12,7 @@ import com.sodol.japp.elog.AssistResult;
 import com.sodol.japp.elog.CheckReport;
 import com.sodol.japp.elog.ElogBackup;
 import com.sodol.japp.elog.ElogFile;
+import com.sodol.japp.elog.ElogShortcuts;
 import com.sodol.japp.subapps.default_subapp.snippets.SnippetsFrame;
 import com.sodol.japp.ui.ToolbarButton;
 import com.sodol.japp.webview2.DS_WebView2;
@@ -902,10 +903,11 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         pushOptions();
     }
 
-    private void pushOptions() {
+    void pushOptions() {
         ElogEditorSubapp owner = getOwnerSubapp();
         FontData font = owner.editorFont.toFontData();
         ObjectNode options = JSON.createObjectNode();
+        options.set("shortcuts", ElogShortcuts.toJson(owner.shortcuts()));
         options.put("fontFamily", "\"" + font.getName().replace("\"", "") + "\", Consolas, \"Courier New\", monospace");
         options.put("fontSize", Math.max(6, font.getHeight()));
         options.put("ligatures", owner.fontLigatures);

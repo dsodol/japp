@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Project explorer: one tree, projects at the top level, below each its source directories and
@@ -92,7 +93,7 @@ public final class ElogProjectsFrame extends SingletonFrame {
         tree.addListener(SWT.Expand, e -> expanded((TreeItem) e.item));
         tree.addListener(SWT.Expand, e -> getDisplay().asyncExec(this::fitLabels));  // rows become visible, get bounds
         tree.addListener(SWT.Resize, e -> fitLabels());
-        tree.addListener(SWT.Collapse, e -> expandedKeys.remove(key((TreeItem) e.item)));
+        tree.addListener(SWT.Collapse, e -> collapsed((TreeItem) e.item));
         tree.addListener(SWT.DefaultSelection, e -> activate((TreeItem) e.item));
         tree.addListener(SWT.MenuDetect, this::showMenu);
         tree.addListener(SWT.MouseHover, e -> {
@@ -281,6 +282,24 @@ public final class ElogProjectsFrame extends SingletonFrame {
     private void expanded(TreeItem item) {
         expandedKeys.add(key(item));
         populate(item);
+        expansionChanged();
+    }
+
+    private void collapsed(TreeItem item) {
+        expandedKeys.remove(key(item));
+        expansionChanged();
+    }
+
+    /** Expanded rows from the subapp's settings, before the first refresh(); one node key per line. */
+    void setExpandedKeys(String joined) {
+        expandedKeys.clear();
+        if (joined == null) return;
+        for (String key : joined.split("\n")) if (!key.isBlank()) expandedKeys.add(key.strip());
+    }
+
+    /** Hand the expanded rows to the subapp, sorted so the saved form is stable. */
+    private void expansionChanged() {
+        getOwnerSubapp().projectsTreeExpansionChanged(String.join("\n", new TreeSet<>(expandedKeys)));
     }
 
     /** Replace the placeholder child with the directory's subdirectories and .elog files. */
@@ -348,6 +367,7 @@ public final class ElogProjectsFrame extends SingletonFrame {
     private void collapseAll() {
         expandedKeys.clear();
         for (TreeItem item : tree.getItems()) item.setExpanded(false);
+        expansionChanged();
     }
 
     // =========================================================================
@@ -420,6 +440,7 @@ public final class ElogProjectsFrame extends SingletonFrame {
         populate(item);
         item.setExpanded(true);
         expandedKeys.add(key(item));
+        expansionChanged();
     }
 
     // =========================================================================
@@ -471,6 +492,7 @@ public final class ElogProjectsFrame extends SingletonFrame {
         String key = "project|" + project.id();
         expandedKeys.add(key);
         if (!save(project)) expandedKeys.remove(key);
+        expansionChanged();
     }
 
     /** Quick single-directory addition from the context menu; the full form is in the project frame. */

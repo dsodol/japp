@@ -26,13 +26,17 @@ function elogAssistanceSetup() {
     });
     cm.on('scroll', elogDismissAssistance);
     cm.on('blur', function () {
+        elogCancelInputTimer();
         setTimeout(function () {
             if (!cm.hasFocus()) elogDismissAssistance();
         }, 100);
     });
+    // Automatic completion after a dot or two word characters. The timer set here must survive the
+    // 'changes' and 'cursorActivity' handlers of the same keystroke, which close the popup: closing
+    // never cancels it, only a new request, a keystroke that ends the word, or losing focus does.
     cm.on('inputRead', function (editor, change) {
         if (elogReadOnly || change.origin === 'paste') return;
-        if (elogAssistInputTimer) clearTimeout(elogAssistInputTimer);
+        elogCancelInputTimer();
         var line = cm.getLine(cm.getCursor().line).slice(0, cm.getCursor().ch);
         if (!/[.\p{L}_$][\p{L}\p{M}\p{N}_$]*$/u.test(line)) return;
         var word = line.match(/[\p{L}\p{M}\p{N}_$]+$/u);
@@ -73,8 +77,14 @@ function elogAssistanceSetup() {
     window.addEventListener('resize', elogDismissAssistance);
 }
 
+function elogCancelInputTimer() {
+    if (elogAssistInputTimer) clearTimeout(elogAssistInputTimer);
+    elogAssistInputTimer = null;
+}
+
 function elogRequestAssistance(kind, offset, automatic) {
     if (kind === 'complete' && elogReadOnly) return;
+    elogCancelInputTimer();
     elogDismissAssistance();
     if (offset === null || offset === undefined) offset = cm.indexFromPos(cm.getCursor('head'));
     elogAssistPending = {
@@ -93,10 +103,9 @@ function elogRequestAssistance(kind, offset, automatic) {
     });
 }
 
+/** Close the popup and forget the pending request; the automatic input timer is left alone, see inputRead. */
 function elogDismissAssistance() {
-    if (elogAssistInputTimer) clearTimeout(elogAssistInputTimer);
     if (elogAssistHoverTimer) clearTimeout(elogAssistHoverTimer);
-    elogAssistInputTimer = null;
     elogAssistHoverTimer = null;
     elogAssistPending = null;
     elogAssistResponse = null;
@@ -163,7 +172,10 @@ function elogShowAssistance(response) {
         'Enter': function () { elogAcceptAssistance(elogAssistSelected); },
         'Esc': elogDismissAssistance
     };
-    if (response.kind === 'complete') elogAssistKeys.Tab = function () { elogAcceptAssistance(elogAssistSelected); };
+    if (response.kind === 'complete') {
+        // A keyword shortcut wins over the list: "$P" Tab is the shortcut, not the first suggestion.
+        elogAssistKeys.Tab = function () { if (!elogExpandShortcut()) elogAcceptAssistance(elogAssistSelected); };
+    }
     if (response.kind === 'hover' && pending.automatic) elogAssistKeys = { 'Esc': elogDismissAssistance };
     cm.addKeyMap(elogAssistKeys);
 }

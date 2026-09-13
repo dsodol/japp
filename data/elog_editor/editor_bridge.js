@@ -20,6 +20,7 @@ var elogExtendedSelection = null;
 var elogReadOnly = false;
 var elogIndentWidth = 4;
 var elogScrollTimer = null;
+var elogShortcuts = {};       // keyword shortcuts: abbreviation -> expansion with an optional '|' caret mark (ElogShortcuts.txt)
 
 var OPENING = '([{⟪«';
 var CLOSING = ')]}⟫»';
@@ -46,7 +47,7 @@ function setupElogEditor() {
             'Ctrl-Y': function () { elogAction('deleteLine'); },
             'Shift-Alt-Up': function () { elogAction('moveUp'); },
             'Shift-Alt-Down': function () { elogAction('moveDown'); },
-            'Tab': function () { elogAction('indent'); },
+            'Tab': function () { if (!elogExpandShortcut()) elogAction('indent'); },
             'Shift-Tab': function () { elogAction('unindent'); },
             'Ctrl-/': function () { elogAction('lineComment'); },
             'Shift-Ctrl-/': function () { elogAction('blockComment'); },
@@ -183,7 +184,30 @@ function elogSetOptions(options) {
         elogReadOnly = options.readOnly;
         cm.setOption('readOnly', options.readOnly);
     }
+    if (options.shortcuts !== undefined) elogShortcuts = options.shortcuts || {};
     cm.refresh();
+}
+
+/**
+ * Tab after "$abbreviation": both are replaced by the shortcut's expansion, the caret landing at
+ * its '|' or at the end. False when no shortcut applies, so Tab keeps its other meanings.
+ */
+function elogExpandShortcut() {
+    if (elogReadOnly || cm.somethingSelected()) return false;
+    var cursor = cm.getCursor();
+    var before = cm.getLine(cursor.line).substring(0, cursor.ch);
+    var match = before.match(/\$([\p{L}\p{N}_]+)$/u);
+    if (!match || !Object.prototype.hasOwnProperty.call(elogShortcuts, match[1])) return false;
+    var expansion = elogShortcuts[match[1]];
+    if (typeof expansion !== 'string' || !expansion) return false;
+    var caretAt = expansion.indexOf('|');
+    var text = caretAt < 0 ? expansion : expansion.substring(0, caretAt) + expansion.substring(caretAt + 1);
+    var from = { line: cursor.line, ch: cursor.ch - match[0].length };
+    cm.operation(function () {
+        cm.replaceRange(text, from, cursor, '+input');
+        cm.setCursor({ line: cursor.line, ch: from.ch + (caretAt < 0 ? text.length : caretAt) });
+    });
+    return true;
 }
 
 function elogFocus() {
@@ -378,7 +402,9 @@ function openerTyped(open, close) {
         var context = elogContextAt(cm.indexFromPos(cursor));
         if (context.inComment || context.inString) return CodeMirror.Pass;
         // A sentence ends with ';' at top level and inside every bracket group; call arguments do not.
-        var endsSentence = /^\s*$/.test(line.substring(cursor.ch)) && (context.bracket === null || !context.bracket.call);
+        // '(' gets no ';': a call usually continues the sentence ("Character(ch) -> {").
+        var endsSentence = open !== '(' && /^\s*$/.test(line.substring(cursor.ch))
+            && (context.bracket === null || !context.bracket.call);
         cm.operation(function () {
             cm.replaceRange(open + close + (endsSentence ? ';' : ''), cursor, cursor, '+input');
             cm.setCursor({ line: cursor.line, ch: cursor.ch + 1 });

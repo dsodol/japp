@@ -9,11 +9,13 @@ import com.sodol.japp.elog.AssistResult;
 import com.sodol.japp.elog.CheckReport;
 import com.sodol.japp.elog.ElogFile;
 import com.sodol.japp.elog.ElogProjectRegistry;
+import com.sodol.japp.elog.ElogShortcuts;
 import com.sodol.japp.elog.ElogWebClient;
 import com.sodol.japp.elog.Project;
 import com.sodol.infra.SandboxRegistry;
 import com.sodol.japp.core.*;
 import com.sodol.japp.core.cfg.DS_Label;
+import com.sodol.japp.core.cfg.DS_No_UI_Gen;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.ui.ToolbarButton;
@@ -73,6 +75,8 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     @DS_ORM protected String lastDirectory = "";
     /** Directory holding editor.html, editor_bridge.js and the CodeMirror files; ElogIdeWeb serves the same files for its page. */
     @DS_ORM protected String editorResourceDirectory = "data/elog_editor";
+    /** Expanded rows of the projects tree, one node key per line, so the tree reopens as it was left. */
+    @DS_ORM @DS_No_UI_Gen protected String projectsTreeExpanded = "";
 
     private final ElogWebClient client = new ElogWebClient(this::serverUrl);
     private final Map<Path, ElogEditorFrame> openFiles = new LinkedHashMap<>();
@@ -88,6 +92,9 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     private String projectConfigError = "";
     /** Bumped when the registrations change; assistance started before a change is dropped. */
     private int projectRevision;
+    /** Keyword shortcuts from ElogShortcuts.txt in the configuration directory, re-read by the poll when the file changes. */
+    private Map<String, String> shortcuts = Map.of();
+    private long shortcutsStamp = -1;
 
     // ---- last known state of the language service, refreshed by the poll ----
     private boolean serverReachable;
@@ -114,6 +121,8 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
             saveCfg(settingsPath());
             log.info("Editor resource directory setting moved to {}", editorResourceDirectory);
         }
+        projectsFrame.setExpandedKeys(projectsTreeExpanded);
+        loadShortcuts();
         loadProjects();
         active = true;
         projectsFrame.refresh();
@@ -123,6 +132,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         addMenuItem(app.getMenu().getFileMenu(), "Open in ElogEditor...", this::openDialog);
         addMenuItem(app.getMenu().getFileMenu(), "Reindex Elog projects", this::reindexProjects);
         addMenuItem(app.getMenu().getFileMenu(), "Reload Elog grammar", this::reloadGrammar);
+        addMenuItem(app.getMenu().getFileMenu(), "Edit Elog keyword shortcuts", this::editShortcuts);
         toolbarButton = app.getToolbar().getSubappsSection().addButton("EL", "ElogEditor: new document", this::createNew);
         app.getdefaultSubapp().getFileBrowserFrame().addFileOpenHandler(fileOpenHandler, ".elog");
         poll();
@@ -210,7 +220,49 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
             frame.refreshSessions();
             if (frame.isMcpMode() || frame.getFrameState().isVisible()) frame.checkExternalChange();
         }
+        if (loadShortcuts()) for (ElogEditorFrame frame : editorFrames()) frame.pushOptions();
         refreshStatus();
+    }
+
+    // =========================================================================
+    // Keyword shortcuts
+    // =========================================================================
+
+    private Path shortcutsPath() {
+        return app.getConfigDirectory().resolve(ElogShortcuts.FILE_NAME);
+    }
+
+    /** Re-read the shortcuts file when it changed since the last look; true when the table was replaced. */
+    private boolean loadShortcuts() {
+        Path file = shortcutsPath();
+        try {
+            ElogShortcuts.writeDefaultsIfMissing(file);
+        } catch (IOException ex) {
+            log.warn("Cannot create {}: {}", file, ex.getMessage());
+        }
+        long stamp = ElogShortcuts.stamp(file);
+        if (stamp == shortcutsStamp) return false;
+        shortcutsStamp = stamp;
+        shortcuts = ElogShortcuts.load(file);
+        log.debug("Elog keyword shortcuts: {} from {}", shortcuts.size(), file);
+        return true;
+    }
+
+    /** The table the editor pages expand on Tab; see ElogShortcuts. */
+    Map<String, String> shortcuts() { return shortcuts; }
+
+    /** File → Edit Elog keyword shortcuts: the file opens in the system's text editor; the poll picks the change up. */
+    private void editShortcuts() {
+        Path file = shortcutsPath();
+        try {
+            ElogShortcuts.writeDefaultsIfMissing(file);
+        } catch (IOException ex) {
+            showError("Cannot create the shortcuts file", file + "\n\n" + ex.getMessage());
+            return;
+        }
+        if (!org.eclipse.swt.program.Program.launch(file.toString())) {
+            showError("Cannot open the shortcuts file", "No application is associated with\n" + file);
+        }
     }
 
     /** Ask the service for its status; the answer is applied on the SWT thread. One request at a time. */
@@ -564,6 +616,13 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
 
     /** Whether the subapp is running; other subapps (TinyMCE code blocks) ask before using the language client. */
     public boolean isServiceActive() { return active; }
+
+    /** The projects tree reports its expanded rows; they are saved at once so a crash loses nothing. */
+    void projectsTreeExpansionChanged(String keys) {
+        if (!active || keys.equals(projectsTreeExpanded)) return;
+        projectsTreeExpanded = keys;
+        saveCfg(settingsPath());
+    }
 
     /** Analysis of a text that is no document here, by {@code version} ("" for the service's default, or latest). */
     public java.util.concurrent.CompletableFuture<Analysis> analyzeText(String version, String text) {
