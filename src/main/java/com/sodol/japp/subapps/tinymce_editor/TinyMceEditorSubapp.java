@@ -39,6 +39,15 @@ public class TinyMceEditorSubapp extends Subapp implements DS_SingleRowCfg {
     @DS_Label("TinyMCE source directory")
     protected Path tinymceSrcDir = Path.of("data/tinymce");
 
+    /**
+     * ElogIdeWeb engine version that colours and edits Elog code blocks ({@code div.code-block}
+     * with {@code data-lang="elog"}): a registered version, {@code latest} for the newest one,
+     * or empty for the service's default. Used only while the ElogEditor subapp is enabled.
+     */
+    @DS_ORM
+    @DS_Label("Elog engine for code blocks")
+    protected String elogEngine = "latest";
+
     private final Map<Path, TinyMceEditorFrame> openFrames = new HashMap<>();
 
     private ToolbarButton toolbarButton;
@@ -63,6 +72,10 @@ public class TinyMceEditorSubapp extends Subapp implements DS_SingleRowCfg {
      */
     public Path getTinymceSrcDir() {
         return getApp().getWorkingDirectory().resolve(tinymceSrcDir).normalize();
+    }
+
+    public String getElogEngine() {
+        return elogEngine == null ? "" : elogEngine.strip();
     }
 
     @Override

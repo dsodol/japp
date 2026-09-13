@@ -2,7 +2,10 @@ package com.sodol.japp.subapps.tinymce_editor;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.sodol.japp.core.*;
+import com.sodol.japp.elog.Analysis;
+import com.sodol.japp.subapps.elog_editor.ElogEditorSubapp;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.subapps.default_subapp.snippets.SnippetsFrame;
@@ -1172,6 +1175,8 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
                 case "synctoc" -> getDisplay().asyncExec(() -> {
                     if (!isDisposed()) subapp.getTocFrame().refreshFor(this);
                 });
+                case "elogAnalyze" -> onElogAnalyze(msg.path("value"));
+                case "elogEdit" -> onElogEdit(msg.path("value"));
                 default -> log.debug("Unknown bridge message: {}", type);
             }
         } catch (Exception e) {
@@ -1202,6 +1207,91 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
             log.error("Windows spell checker unavailable; spelling suggestions disabled", e);
             return null;
         }
+    }
+
+    // =========================================================================
+    // Elog code blocks: colouring and editing through the ElogEditor subapp
+    // =========================================================================
+
+    /** The ElogEditor subapp while it is enabled here, else null: the page then gets no colouring and no editor. */
+    private ElogEditorSubapp elogEditor() {
+        ElogEditorSubapp elog = getApp().getSubapp(ElogEditorSubapp.class);
+        return elog != null && elog.isServiceActive() ? elog : null;
+    }
+
+    /** The page asks for the spans of one Elog block's text; the answer carries the request's sequence number back. */
+    private void onElogAnalyze(JsonNode value) {
+        ElogEditorSubapp elog = elogEditor();
+        if (elog == null) return;
+        int index = value.path("index").asInt(-1);
+        int seq = value.path("seq").asInt(-1);
+        String text = value.path("text").asText("");
+        Display display = getDisplay();
+        elog.analyzeText(subapp.getElogEngine(), text).whenComplete((analysis, failure) -> {
+            if (display.isDisposed()) return;
+            display.asyncExec(() -> {
+                if (isDisposed() || !editorReady) return;
+                if (failure != null) {
+                    log.debug("Elog code block analysis failed: {}", failure.getMessage());
+                    return;
+                }
+                ArrayNode spans = mapper.createArrayNode();
+                for (Analysis.Span span : analysis.spans()) {
+                    spans.add(mapper.createArrayNode().add(span.start()).add(span.end()).add(span.ink()));
+                }
+                webView.executeScript("elogBlockAnalyzed(" + index + ", " + seq + ", " + spans + ")", null);
+            });
+        });
+    }
+
+    /** "Edit in ElogEditor": the block's text opens in an ElogEditor tab whose Save writes it back into the block. */
+    private void onElogEdit(JsonNode value) {
+        int index = value.path("index").asInt(-1);
+        String text = value.path("text").asText("");
+        getDisplay().asyncExec(() -> {
+            if (isDisposed()) return;
+            ElogEditorSubapp elog = elogEditor();
+            if (elog == null) {
+                MessageBox box = new MessageBox(getShell(), SWT.ICON_INFORMATION | SWT.OK);
+                box.setText("Edit in ElogEditor");
+                box.setMessage("Enable the ElogEditor subapp (Options → Subapps) to edit Elog code blocks.");
+                box.open();
+                return;
+            }
+            String title = getTitle().replace("*", "") + " · block " + (index + 1);
+            String[] original = { text };
+            elog.openLinked(title, text, subapp.getElogEngine(), edited -> writeElogBlock(index, original, edited));
+        });
+    }
+
+    /**
+     * Save from the linked tab. The page replaces the block found by index and by the text it was
+     * opened with (or last written); a block changed in TinyMCE meanwhile is refused with a message.
+     */
+    private void writeElogBlock(int index, String[] original, String edited) {
+        if (isDisposed() || !editorReady) {
+            showElogWriteError("The TinyMCE document is closed. Use Save as to keep the text.");
+            return;
+        }
+        String script = "elogSetBlockText(" + index + ", " + jsonText(original[0]) + ", " + jsonText(edited) + ")";
+        webView.executeScript(script, result -> getDisplay().asyncExec(() -> {
+            if (isDisposed()) return;
+            if ("true".equals(result)) original[0] = edited;
+            else showElogWriteError("The code block was changed in TinyMCE since it was opened; the text was not written back. Use Save as to keep it.");
+        }));
+    }
+
+    private void showElogWriteError(String message) {
+        Shell shell = getDisplay().getActiveShell();
+        if (shell == null) return;
+        MessageBox box = new MessageBox(shell, SWT.ICON_WARNING | SWT.OK);
+        box.setText("Edit in ElogEditor");
+        box.setMessage(message);
+        box.open();
+    }
+
+    private static String jsonText(String text) {
+        return mapper.getNodeFactory().textNode(text).toString();
     }
 
     /** Seed the scroll position to apply once the document loads (pinned-frame restore). */

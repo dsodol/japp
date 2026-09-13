@@ -65,15 +65,25 @@ public final class ElogWebClient {
     }
 
     public CompletableFuture<Analysis> analyze(Path path, String projectId, String text) {
+        return analyze("", path, projectId, text);
+    }
+
+    /** {@code version} empty means the engine of the document's project; otherwise the versioned route, {@code latest} allowed. */
+    public CompletableFuture<Analysis> analyze(String version, Path path, String projectId, String text) {
         ObjectNode body = JSON.createObjectNode();
         if (path != null) body.put("path", path.toString());
         if (!projectId.isEmpty()) body.put("project", projectId);
         body.put("text", text);
-        return post("/api/analyze", body).thenApply(ElogWebClient::parseAnalysis);
+        return post(versioned(version, "/analyze"), body).thenApply(ElogWebClient::parseAnalysis);
     }
 
     public CompletableFuture<AssistResult> assist(Path path, String text, String kind, int offset, String projectId,
                                                   Map<Path, String> buffers) {
+        return assist("", path, text, kind, offset, projectId, buffers);
+    }
+
+    public CompletableFuture<AssistResult> assist(String version, Path path, String text, String kind, int offset,
+                                                  String projectId, Map<Path, String> buffers) {
         ObjectNode body = JSON.createObjectNode();
         if (path != null) body.put("path", path.toString());
         body.put("text", text);
@@ -81,7 +91,11 @@ public final class ElogWebClient {
         body.put("offset", offset);
         if (!projectId.isEmpty()) body.put("project", projectId);
         putBuffers(body, buffers);
-        return post("/api/assist", body).thenApply(ElogWebClient::parseAssist);
+        return post(versioned(version, "/assist"), body).thenApply(ElogWebClient::parseAssist);
+    }
+
+    private static String versioned(String version, String route) {
+        return version == null || version.isEmpty() ? "/api" + route : "/api/" + version + route;
     }
 
     public CompletableFuture<CheckReport> checkDocument(Path path, String text, String projectId, Map<Path, String> buffers) {

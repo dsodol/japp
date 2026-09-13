@@ -41,7 +41,7 @@ Drag the divider to resize the panes. Source visibility and the split width are 
 
 ## Projects and code assistance
 
-The **Elog projects** frame is a project tree, like an IDE's project explorer. It is a singleton in the lower-left panel, listed under ElogEditorSubapp in the tab bar's **Show Hidden** menu, and also reachable from the **Projects** toolbar button, File → New → **Elog projects**, and the editor context menu. Each project is a top-level node with its **source directories** and its **syslib**. Directories expand lazily to subdirectories and `.elog` files; double-clicking a file opens it in ElogEditor with that project's context.
+The **Elog projects** frame is a project tree, like an IDE's project explorer. It is a singleton in the lower-left panel, listed under ElogEditorSubapp in the tab bar's **Show Hidden** menu, and also reachable from the **Projects** toolbar button, File → New → **Elog projects**, and the editor context menu. Each project is a top-level node with its **source directories** and its **syslib**. Those rows show the end of their absolute path, shortened from the left with an ellipsis to the tree's width and refitted on resize; the full path is the row's tooltip. Directories expand lazily to subdirectories and `.elog` files; double-clicking a file opens it in ElogEditor with that project's context.
 
 **New project** on the toolbar or the context menu opens the project dialog. It edits every property at once: the name, the list of source directories (add, remove; at least one is required), the syslib as either the service's default from ElogIdeWeb's options or a custom directory with a Browse button, and the **engine**: the service's default or one of the versions it registers, listed from the last status. Choosing the first source directory while the name is empty fills the name with the directory's name. Validation is live: an empty name, a missing source directory, or an unavailable directory disables OK and shows the reason; a duplicate name, a missing default syslib, or an engine the service does not register is shown as a warning. Cancel leaves the registration unchanged.
 
@@ -52,7 +52,7 @@ Double-clicking a project, or **Open**, **Properties** or **Check** in its conte
 
 **Check** on an editor's toolbar verifies that document as typed, saved or not, and opens a check log pane under the editor. The document is resolved against its project's context, or standalone when it belongs to no project. The pane has a status line, a **Close** button, and the same report as the project check; clicking a `line:column` moves the caret in this editor. The split between editor and log is saved with the document.
 
-The context menu also offers quick actions. On a project: add a source directory, reindex, remove the registration. On a source directory: remove it (a project keeps at least one). On any directory: refresh. Closing the projects frame hides it; indexing and assistance stay active.
+The context menu also offers quick actions. On a project: **New file...** in its first source directory, add a source directory, reindex, remove the registration. On a source directory: New file..., remove it (a project keeps at least one). On any directory: New file..., refresh. New file asks the name with the save dialog opened in that directory, creates an empty `.elog` file (an existing file is opened, not overwritten), reloads the directory in the tree, and opens the file with the project's context. Closing the projects frame hides it; indexing and assistance stay active.
 
 - **Source directories** define the project's files: every `.elog` file below any of them, recursively. Directories may nest and the same directory may belong to several projects, so a file can be in more than one project. One project seeing another's code is done by adding that code's directory to both.
 - **Syslib** is consulted after the project's own files. A project without its own syslib uses the service's default syslib directory; the tree shows that with "(default)".
@@ -69,6 +69,13 @@ The service indexes projects in the background, including closed files. Open tab
 - These commands are also available in the context menu. MCP mode allows information and navigation; completion insertion remains disabled.
 
 Assistance is source-level: it does not execute Elog or perform the complete Omega inference. What each engine resolves is described in elog_ide's documentation (`docs/ElogIdeWeb.md`, `docs/astra_2026_09_11.md`).
+
+## TinyMCE code blocks
+
+The TinyMCE editor uses ElogEditor for Elog code inside documents. A code block marked with `data-lang="elog"` is an **Elog code block**: create one with the **Elog code block** style format, or right-click an existing code block and choose **Mark as Elog code** (**Unmark Elog code** reverts). Elog blocks get a purple left border.
+
+- **Colouring.** After each change the page sends the text of every changed Elog block to Java, which asks ElogIdeWeb through this subapp's client (`analyzeText`) and hands the spans back. The page paints them with the CSS Custom Highlight API, so the document's DOM and the saved file are untouched and TinyMCE's undo is unaffected. The engine is Options → TinyMCE → **Elog engine for code blocks**, `latest` by default. Nothing is coloured while the ElogEditor subapp is disabled or the service is unreachable.
+- **Edit in ElogEditor.** In the context menu of an Elog block. The block's text opens in an ElogEditor tab titled after the document and the block number, analyzed and assisted by the same engine, standalone (no project). Ctrl+S or Save in that tab writes the text back into the block as one undo step; the block is found by its position and by the text it was opened with, so a block edited in TinyMCE meanwhile is refused with a message rather than overwritten. Save as writes a file instead and turns the tab into an ordinary file tab. Check is not available for a linked tab, since the service checks documents by path.
 
 ## MCP collaboration
 

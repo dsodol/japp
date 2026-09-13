@@ -38,7 +38,7 @@
             // for the word under the pointer), then the default sections that are
             // actually loaded (link image table), then the bridge's Sync TOC item.
             // setupEditorBridge registers spelling and synctoc.
-            contextmenu: 'spelling link image table synctoc',
+            contextmenu: 'spelling elog link image table synctoc',
             statusbar: true,
             style_formats_merge: true,
             style_formats: [
@@ -46,6 +46,15 @@
                     title: 'Code block',
                     block: 'div',
                     classes: 'code-block',
+                    wrapper: true
+                },
+                {
+                    // data-lang marks the block for Elog colouring and "Edit in ElogEditor"
+                    // (editor_bridge.js, elog section); *[data-*] keeps it through the serializer.
+                    title: 'Elog code block',
+                    block: 'div',
+                    classes: 'code-block',
+                    attributes: { 'data-lang': 'elog' },
                     wrapper: true
                 }
             ],
@@ -68,6 +77,21 @@
                    body-level absolute div over each block's padding band. Same
                    font as the block so rows align 1:1; pointer-events none so
                    clicks land in the block. */
+                /* Elog colouring of code blocks marked data-lang="elog": painted with the CSS
+                   Custom Highlight API from the spans ElogIdeWeb returns (editor_bridge.js,
+                   elog section), so nothing is added to the DOM or the saved file. The colours
+                   are ElogEditor's defaults; ::highlight() allows colour and decoration only. */
+                '::highlight(elog-keyword) { color: #000080; }',
+                '::highlight(elog-predicate) { color: #660E7A; }',
+                '::highlight(elog-comment) { color: #667766; }',
+                '::highlight(elog-string) { color: #067D17; }',
+                '::highlight(elog-number) { color: #1750A5; }',
+                '::highlight(elog-operator) { color: #505050; }',
+                '::highlight(elog-bracket) { color: #324664; }',
+                '::highlight(elog-error) { color: #BE1E1E; text-decoration: underline wavy #BE1E1E; }',
+                'div.code-block[data-lang="elog"] {',
+                '    border-left: 3px solid #660E7A;',
+                '}',
                 '.ds-cb-gutter {',
                 '    position: absolute;',
                 '    width: 2.6em;',

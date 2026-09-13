@@ -176,6 +176,11 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     /** Persisted with the document settings, so a restored tab keeps the project it was opened from. */
     @DS_ORM private String preferredAssistanceProject = "";
     private int pendingSelectionEnd = -1;
+    /** A linked tab shows text owned elsewhere (a TinyMCE code block): its title, and Save hands the text to writeBack. */
+    private String linkTitle;
+    private java.util.function.Consumer<String> writeBack;
+    /** ElogIdeWeb engine version for analysis and assistance; empty means the engine of the document's project. */
+    private String engineVersion = "";
 
     public ElogEditorFrame(ElogEditorSubapp owner, Path path, ElogFile.Contents contents) {
         super(owner);
@@ -194,9 +199,21 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         return (ElogEditorSubapp) super.getOwnerSubapp();
     }
 
+    /** Before createContent(): make this tab a view of {@code text} owned elsewhere; see ElogEditorSubapp.openLinked. */
+    void link(String title, String version, String text, java.util.function.Consumer<String> writeBack) {
+        this.linkTitle = title;
+        this.engineVersion = version == null ? "" : version;
+        this.writeBack = writeBack;
+        content = normalize(text);
+        savedText = content;
+    }
+
+    String engineVersion() { return engineVersion; }
+
     @Override
     public String getTitle() {
-        String name = filePath == null ? "Untitled-" + untitledNumber + ".elog" : filePath.getFileName().toString();
+        String name = linkTitle != null ? linkTitle
+                : filePath == null ? "Untitled-" + untitledNumber + ".elog" : filePath.getFileName().toString();
         return (dirty ? "*" : "") + name;
     }
 
@@ -1171,7 +1188,20 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
 
     public boolean saveDocument() {
         if (!isUserEditable()) return false;
+        if (filePath == null && writeBack != null) return saveToLink();
         return filePath == null ? saveAs() : saveTo(filePath);
+    }
+
+    /** A linked tab saves by handing its text to the owner; the owner reports its own failures. */
+    private boolean saveToLink() {
+        writeBack.accept(content);
+        savedText = content;
+        dirty = false;
+        stopBackupTimer();
+        updateTabText();
+        updateMenus();
+        updateStatus();
+        return true;
     }
 
     public boolean saveAs() {
@@ -1204,6 +1234,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
             saved = written;
             savedText = content;
             filePath = path;
+            linkTitle = null;   // a linked tab saved as a file is a file tab from now on
+            writeBack = null;
             dirty = false;
             externalChange = false;
             externalError = null;

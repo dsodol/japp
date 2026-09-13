@@ -356,7 +356,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     void analyze(ElogEditorFrame frame, long revision, String source) {
         if (!active) return;
         Display display = app.getDisplay();
-        client.analyze(frame.filePath, frame.assistanceProjectId(), source).whenComplete((analysis, failure) -> {
+        client.analyze(frame.engineVersion(), frame.filePath, frame.assistanceProjectId(), source).whenComplete((analysis, failure) -> {
             if (display.isDisposed()) return;
             display.asyncExec(() -> {
                 if (!active || frame.isDisposed() || frame.revision != revision) return;
@@ -381,7 +381,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         String preferred = frame.assistanceProjectId();
         int configuration = projectRevision;
         Display display = app.getDisplay();
-        client.assist(path, frame.sourceText(), kind, offset, preferred, dirtyBuffers(frame)).whenComplete((result, failure) -> {
+        client.assist(frame.engineVersion(), path, frame.sourceText(), kind, offset, preferred, dirtyBuffers(frame)).whenComplete((result, failure) -> {
             if (display.isDisposed()) return;
             display.asyncExec(() -> {
                 if (!active || frame.isDisposed() || frame.revision != revision || configuration != projectRevision
@@ -560,6 +560,29 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
 
     public ElogEditorFrame createNew() {
         return createFrame(null, ElogFile.empty());
+    }
+
+    /** Whether the subapp is running; other subapps (TinyMCE code blocks) ask before using the language client. */
+    public boolean isServiceActive() { return active; }
+
+    /** Analysis of a text that is no document here, by {@code version} ("" for the service's default, or latest). */
+    public java.util.concurrent.CompletableFuture<Analysis> analyzeText(String version, String text) {
+        return client.analyze(version, null, "", text);
+    }
+
+    /**
+     * Open {@code text} in a tab that saves through {@code writeBack} instead of a file, as TinyMCE
+     * does for an Elog code block; assistance uses {@code engineVersion}. Save as writes a file and
+     * unlinks the tab.
+     */
+    public ElogEditorFrame openLinked(String title, String text, String engineVersion, Consumer<String> writeBack) {
+        ElogEditorFrame frame = new ElogEditorFrame(this, null, ElogFile.empty());
+        frame.link(title, engineVersion, text, writeBack);
+        frame.createContent();
+        app.route(frame, frame.getDefaultPanel());
+        app.showAndActivateFrame(frame);
+        frame.focusEditor();
+        return frame;
     }
 
     private ElogEditorFrame createFrame(Path path, ElogFile.Contents contents) {

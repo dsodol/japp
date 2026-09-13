@@ -55,6 +55,8 @@ function getSourceWithCaret() {
             parent.normalize();
         }
         ed.selection.moveToBookmark(bm);
+        // Removing the marker and normalize() merged text nodes: rebuild the Elog ranges once more.
+        elogRebuildRanges(ed);
     } finally {
         ed.setDirty(wasDirty);
         savingInProgress = false;
@@ -116,6 +118,9 @@ function getContentShielded(editor) {
             } catch (e) {}
         }
     }
+    // The shield's nodeValue rewrites collapse every live Range inside the
+    // rewritten nodes (DOM "replace data"), which empties the Elog highlights.
+    elogRebuildRanges(editor);
     return restoreCodeBlockSpacesInHtml(html);
 }
 
@@ -639,6 +644,224 @@ function replaceWord(editor, word, replacement) {
 }
 
 // =========================================================================
+// Elog code blocks: div.code-block[data-lang="elog"]
+// =========================================================================
+// Java (TinyMceEditorFrame) asks ElogEditor's language client for the spans of
+// each Elog block's text and answers through elogBlockAnalyzed(); the spans are
+// painted with the CSS Custom Highlight API, so the DOM and the saved file stay
+// as they are. "Edit in ElogEditor" posts a block's text to Java, which opens it
+// in an ElogEditor tab; that tab's Save comes back through elogSetBlockText().
+// Blocks are addressed by their index among the Elog blocks; a write-back also
+// checks the text the tab was opened with, so a block moved or edited meanwhile
+// is found again or refused rather than overwritten blindly.
+
+var elogBlockTexts = [];    // text sent for analysis per Elog block index
+var elogBlockSeqs = [];     // sequence number of the last request per block index
+var elogBlockSpans = [];    // per block index: [[start, end, ink], ...] of the last answer, for rebuilding ranges
+var elogBlockRanges = [];   // per block index: { ink: [Range, ...] } built from the spans
+var elogAnalyzeTimer = null;
+var elogAnalyzeSeq = 0;
+var ELOG_INKS = ['keyword', 'predicate', 'comment', 'string', 'number', 'operator', 'bracket', 'error'];
+
+function elogBlocks(editor) {
+    var doc = editor.getDoc();
+    return doc ? Array.prototype.slice.call(doc.querySelectorAll('div.code-block[data-lang="elog"]')) : [];
+}
+
+// The block's text as ElogEditor sees it (one line per <p>, LF, nbsp as space)
+// with its text nodes and their start offsets, for mapping spans back to ranges.
+// Mirrors countCodeBlockLines: block children and non-bogus <br> are the line breaks.
+function elogBlockText(block) {
+    var text = '';
+    var nodes = [];
+    var prevType = null;
+    function walk(node) {
+        if (node.nodeType === 3) {
+            nodes.push({ node: node, start: text.length });
+            text += node.nodeValue.replace(/ /g, ' ');
+            return;
+        }
+        if (node.nodeType !== 1 || isBogusAll(node)) return;
+        if (node.nodeName === 'BR') {
+            if (node.getAttribute('data-mce-bogus') === null) text += '\n';
+            return;
+        }
+        for (var c = node.firstChild; c; c = c.nextSibling) walk(c);
+    }
+    for (var c = block.firstChild; c; c = c.nextSibling) {
+        if (isBogusAll(c)) continue;
+        if (c.nodeType === 3 && isFormattingWhitespace(c)) continue;
+        var isBlk = c.nodeType === 1 && isLineBlock(c);
+        if (prevType !== null && (isBlk || prevType === 'block')) text += '\n';
+        walk(c);
+        prevType = isBlk ? 'block' : 'inline';
+    }
+    return { text: text, nodes: nodes };
+}
+
+// Text node and offset for a text offset; a span end prefers the node ending there.
+function elogPosition(info, offset, end) {
+    var i, n, len;
+    for (i = info.nodes.length - 1; i >= 0; i--) {
+        n = info.nodes[i];
+        len = n.node.nodeValue.length;
+        if (end ? (n.start < offset && offset <= n.start + len) : (n.start <= offset && offset < n.start + len)) {
+            return { node: n.node, offset: offset - n.start };
+        }
+    }
+    for (i = 0; i < info.nodes.length; i++) {
+        n = info.nodes[i];
+        if (n.start <= offset && offset <= n.start + n.node.nodeValue.length) return { node: n.node, offset: offset - n.start };
+    }
+    return null;
+}
+
+function elogScheduleAnalysis(editor) {
+    if (elogAnalyzeTimer) clearTimeout(elogAnalyzeTimer);
+    elogAnalyzeTimer = setTimeout(function () {
+        elogAnalyzeTimer = null;
+        elogRequestAnalysis(editor);
+    }, 400);
+}
+
+// Ask Java for every Elog block whose text changed since its last request.
+function elogRequestAnalysis(editor) {
+    var blocks = elogBlocks(editor);
+    elogBlockTexts.length = blocks.length;
+    elogBlockSeqs.length = blocks.length;
+    elogBlockSpans.length = blocks.length;
+    elogBlockRanges.length = blocks.length;
+    for (var i = 0; i < blocks.length; i++) {
+        var text = elogBlockText(blocks[i]).text;
+        if (elogBlockTexts[i] === text) continue;
+        elogBlockTexts[i] = text;
+        elogBlockSeqs[i] = ++elogAnalyzeSeq;
+        postToJava('elogAnalyze', { index: i, seq: elogBlockSeqs[i], text: text });
+    }
+    elogPaintHighlights(editor);
+}
+
+// Java's answer: spans [[start, end, ink], ...] for the request seq of block index.
+function elogBlockAnalyzed(index, seq, spans) {
+    var editor = tinymce.activeEditor;
+    if (!editor || elogBlockSeqs[index] !== seq) return;
+    var block = elogBlocks(editor)[index];
+    if (!block) return;
+    var info = elogBlockText(block);
+    if (info.text !== elogBlockTexts[index]) return;  // typed since; a new request follows
+    elogBlockSpans[index] = spans;
+    elogBlockRanges[index] = elogRangesFor(editor, info, spans);
+    elogPaintHighlights(editor);
+}
+
+function elogRangesFor(editor, info, spans) {
+    var doc = editor.getDoc();
+    var ranges = {};
+    for (var i = 0; i < spans.length; i++) {
+        var from = elogPosition(info, spans[i][0], false);
+        var to = elogPosition(info, spans[i][1], true);
+        if (!from || !to) continue;
+        var range = doc.createRange();
+        try {
+            range.setStart(from.node, from.offset);
+            range.setEnd(to.node, to.offset);
+        } catch (e) {
+            continue;
+        }
+        (ranges[spans[i][2]] = ranges[spans[i][2]] || []).push(range);
+    }
+    return ranges;
+}
+
+// Rebuild every block's ranges from its last spans, for DOM rewrites that keep
+// the text but invalidate live ranges (the whitespace shield on save and on the
+// source view). A block whose text changed is left to the next analysis.
+function elogRebuildRanges(editor) {
+    var blocks = elogBlocks(editor);
+    for (var i = 0; i < blocks.length; i++) {
+        if (!elogBlockSpans[i]) continue;
+        var info = elogBlockText(blocks[i]);
+        if (info.text !== elogBlockTexts[i]) continue;
+        elogBlockRanges[i] = elogRangesFor(editor, info, elogBlockSpans[i]);
+    }
+    elogPaintHighlights(editor);
+}
+
+// One Highlight per ink over the ranges of every block; styled by ::highlight() in editor.html.
+function elogPaintHighlights(editor) {
+    var win = editor.getWin();
+    if (!win || !win.CSS || !win.CSS.highlights || typeof win.Highlight !== 'function') return;
+    for (var k = 0; k < ELOG_INKS.length; k++) {
+        var highlight = new win.Highlight();
+        var count = 0;
+        for (var b = 0; b < elogBlockRanges.length; b++) {
+            var list = elogBlockRanges[b] && elogBlockRanges[b][ELOG_INKS[k]];
+            if (!list) continue;
+            for (var r = 0; r < list.length; r++) {
+                highlight.add(list[r]);
+                count++;
+            }
+        }
+        if (count) win.CSS.highlights.set('elog-' + ELOG_INKS[k], highlight);
+        else win.CSS.highlights.delete('elog-' + ELOG_INKS[k]);
+    }
+}
+
+function elogMarkBlockAtCaret(editor, on) {
+    var block = editor.dom.getParent(editor.selection.getNode(), 'div.code-block');
+    if (!block) return;
+    editor.undoManager.transact(function () {
+        editor.dom.setAttrib(block, 'data-lang', on ? 'elog' : null);
+    });
+    editor.setDirty(true);
+    elogBlockTexts = [];
+    elogBlockSpans = [];
+    elogBlockRanges = [];
+    elogScheduleAnalysis(editor);
+}
+
+function elogEditBlockAtCaret(editor) {
+    var block = editor.dom.getParent(editor.selection.getNode(), 'div.code-block');
+    var index = elogBlocks(editor).indexOf(block);
+    if (index < 0) return;
+    postToJava('elogEdit', { index: index, text: elogBlockText(block).text });
+}
+
+// Save from the linked ElogEditor tab. The block is the one at index when it
+// still holds the text the tab was opened with, else the first block holding
+// that text; false when none does. One <p> per line, an empty line as TinyMCE
+// writes it itself; one undo level.
+function elogSetBlockText(index, original, text) {
+    var editor = tinymce.activeEditor;
+    if (!editor) return false;
+    var blocks = elogBlocks(editor);
+    var block = blocks[index];
+    if (!block || elogBlockText(block).text !== original) {
+        block = null;
+        for (var i = 0; i < blocks.length; i++) {
+            if (elogBlockText(blocks[i]).text === original) { block = blocks[i]; break; }
+        }
+    }
+    if (!block) return false;
+    var lines = text.replace(/\r\n?/g, '\n').split('\n');
+    var html = '';
+    for (var l = 0; l < lines.length; l++) {
+        html += lines[l] === '' ? '<p><br data-mce-bogus="1"></p>' : '<p>' + editor.dom.encode(lines[l]) + '</p>';
+    }
+    editor.undoManager.transact(function () {
+        editor.dom.setHTML(block, html);
+    });
+    editor.setDirty(true);
+    editor.nodeChanged();
+    elogBlockTexts = [];
+    elogBlockSpans = [];
+    elogBlockRanges = [];
+    paintCodeBlockGutters(editor);
+    elogScheduleAnalysis(editor);
+    return true;
+}
+
+// =========================================================================
 // JS -> Java event posting
 // =========================================================================
 
@@ -687,6 +910,40 @@ function setupEditorBridge(editor) {
     });
     editor.ui.registry.addContextMenu('synctoc', {
         update: function () { return 'synctoc'; }
+    });
+
+    // Context menu on a code block: mark it as Elog code, or open an Elog block
+    // in ElogEditor / unmark it. Section order: editor.html contextmenu.
+    editor.ui.registry.addMenuItem('elogedit', {
+        text: 'Edit in ElogEditor',
+        icon: 'sourcecode',
+        onAction: function () { elogEditBlockAtCaret(editor); }
+    });
+    editor.ui.registry.addMenuItem('elogmark', {
+        text: 'Mark as Elog code',
+        onAction: function () { elogMarkBlockAtCaret(editor, true); }
+    });
+    editor.ui.registry.addMenuItem('elogunmark', {
+        text: 'Unmark Elog code',
+        onAction: function () { elogMarkBlockAtCaret(editor, false); }
+    });
+    editor.ui.registry.addContextMenu('elog', {
+        update: function (element) {
+            var block = editor.dom.getParent(element, 'div.code-block');
+            if (!block) return '';
+            return block.getAttribute('data-lang') === 'elog' ? 'elogedit elogunmark' : 'elogmark';
+        }
+    });
+
+    // Elog colouring follows the content; replaced DOM (load, undo, redo) drops
+    // the cached texts so every block is analyzed again and dead ranges go away.
+    editor.on('SetContent Undo Redo', function () {
+        elogBlockTexts = [];
+        elogBlockSpans = [];
+        elogBlockRanges = [];
+    });
+    editor.on('input SetContent change Undo Redo', function () {
+        elogScheduleAnalysis(editor);
     });
 
     // Attempted edit in readonly mode -> brief hint near the caret. TinyMCE 8
@@ -805,6 +1062,7 @@ function setupEditorBridge(editor) {
     editor.on('init', function () {
         postToJava('ready');
         paintCodeBlockGutters(editor);
+        elogScheduleAnalysis(editor);
         // Async layout shifts (e.g. images above a code block finishing to
         // load) move blocks without firing any editor event; body height
         // changes with them, so a ResizeObserver keeps the overlays aligned.
