@@ -122,6 +122,28 @@ public class DSPanel extends CTabFolder {
         return item;
     }
 
+    /**
+     * CTabFolder.setSelection fires no SWT.Selection when called from code, so the
+     * selection listener never sees route(), activate() or pinned-frame restore.
+     * Frame states would stay stale until a focus Activate happened to correct them.
+     * setSelection(CTabItem) and the internal notify variant both land here.
+     */
+    @Override
+    public void setSelection(int index) {
+        super.setSelection(index);
+
+        // Staging has no selection and its frames are always STAGING.
+        if (dsLayout == null) {
+            return;
+        }
+
+        updateActiveFrame();
+        // The previously selected frame may not be the active frame, so re-check all of them.
+        for (ContentFrame frame : getFrames()) {
+            frame.doUpdateFrameState();
+        }
+    }
+
     protected void updateActiveFrame() {
         if (getSelection() != null) {
             if (getSelection().getControl() instanceof ContentFrame contentFrame) {

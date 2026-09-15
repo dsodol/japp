@@ -644,6 +644,12 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
             postStatus(parsed);
 
         } catch (Exception e) {
+            // stopAutoRefresh interrupted a poll mid-command (Warp restores the flag).
+            // Not a failure: the frame just went hidden, so don't log an error or blank the view.
+            if (Thread.currentThread().isInterrupted()) {
+                log.debug("git status interrupted for {}", repo);
+                return;
+            }
             log.error("git status failed for {}", repo, e);
             postError(e.getMessage());
         }

@@ -78,9 +78,11 @@ public abstract class DSLayout extends DS_SashForm implements DS_SingleRowCfg {
 
     private void onDeactivate(Event event) {
         log.trace("FCSS");
+        // Capture before clearing isActive: getActiveFrame() returns null once inactive,
+        // and the frame losing focus must still be told to leave ACTIVE_FOCUS.
+        ContentFrame frame = getActiveFrame();
         this.isActive = false;
 
-        ContentFrame frame = getActiveFrame();
         if (frame != null) {
             frame.doUpdateFrameState();
         }
