@@ -245,6 +245,22 @@ public final class ElogWebClient {
                 node.path("millis").asLong(), List.copyOf(findings));
     }
 
+    /** The service state that changes a document's meaning, excluding routine index progress. */
+    public record AnalysisContext(long processId, String defaultEngine, String latestEngine, List<Project> projects) {}
+
+    public static AnalysisContext analysisContext(JsonNode status) {
+        List<Project> projects = new ArrayList<>();
+        for (JsonNode node : status.path("projects")) {
+            List<Path> roots = new ArrayList<>();
+            for (JsonNode root : node.path("roots")) roots.add(Path.of(root.asText()));
+            String library = node.path("effectiveSyslib").asText("");
+            projects.add(new Project(node.path("id").asText(), node.path("name").asText(), roots,
+                    library.isEmpty() ? null : Path.of(library), node.path("engine").asText()));
+        }
+        return new AnalysisContext(status.path("pid").asLong(), status.path("defaultEngine").asText(""),
+                status.path("latestEngine").asText(""), List.copyOf(projects));
+    }
+
     /** Registered engine versions from a status response, default first. */
     public static List<EngineInfo> engines(JsonNode status) {
         List<EngineInfo> result = new ArrayList<>();

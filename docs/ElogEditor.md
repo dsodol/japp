@@ -4,7 +4,7 @@ ElogEditor is the japp subapp for editing `.elog` documents. Its sources are `sr
 
 ## Language service
 
-Options → ElogEditor → **ElogIdeWeb server URL** names the service (default `http://127.0.0.1:9610`). The subapp polls `/api/status` every two seconds: reachability, the engines with their grammar state and revisions, and the projects with their index status. When an engine replaced its grammar, every open document is re-analyzed. While the service is unreachable, editing, saving and find keep working, colours stay as they were, and the status line and the projects frame say so; the next poll reconnects.
+Options → ElogEditor → **ElogIdeWeb server URL** names the service (default `http://127.0.0.1:9610`). The subapp polls `/api/status` every two seconds: reachability, the engines with their grammar state and revisions, and the projects with their index status. When an engine replaces its grammar, the service restarts or reconnects, or the service reports a changed project engine, source directory or effective syslib, open documents are re-analyzed. Project changes take effect after the service has read the saved registration. Routine index progress does not trigger repeated analysis. Replies started under a previous context or superseded by a newer analysis request are discarded. While the service is unreachable, editing, saving and find keep working, colours stay as they were, and the status line and the projects frame say so; the next poll reconnects.
 
 Each document is sent to `/api/analyze` after the analysis delay (Options → ElogEditor → analysis delay) and coloured from the answer: token spans with an ink name, syntax ranges for Extend selection, matching bracket offsets, and syntax issues. The service chooses the engine through the document's project; a file outside every project is analyzed by the default engine. Inks and the Options colours:
 
@@ -158,7 +158,15 @@ Options → ElogEditor holds the ElogIdeWeb server URL, the projects file, tab w
 
 ## Developer verification
 
-The language side is checked in elog_ide: `ElogIdeWebChecks` exercises every route of the service, and `AstraChecks` the Astra engine's analysis, assistance, checks and runs. This project has no headless ElogEditor check; the frames need SWT and a WebView2. The repository's `CLAUDE.md` requires permission before running tests or applications.
+The language side is checked in elog_ide: `ElogIdeWebChecks` exercises every route of the service, and `AstraChecks` the Astra engine's analysis, assistance, checks and runs. The complete editor requires SWT and WebView2; the isolated check below exercises its project controls and analysis callbacks without creating the browser. The repository's `CLAUDE.md` requires permission before running tests or applications.
+
+The regression check `com.sodol.japp.cli_util_apps.test.ElogEditorRefreshChecks` exercises saved
+project properties, refreshing and closing project frames, service-confirmed engine changes,
+delayed analysis replies and service restarts. It creates an unopened SWT shell, temporary project
+files and a fake analysis service on a free localhost port. It does not launch HR or WebView2.
+Run it through the MCP Ant `run` target in headless_rider, with `mainclass` set to that class.
+It requires the test permission stated in CLAUDE.md and writes a dated report in japp's
+`test_reports/`.
 
 After approval, check collaboration in a separate application instance with temporary files:
 

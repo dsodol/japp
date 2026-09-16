@@ -92,8 +92,8 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     private boolean active;
     private List<Project> projects = List.of();
     private String projectConfigError = "";
-    /** Bumped when the registrations change; assistance started before a change is dropped. */
-    private int projectRevision;
+    /** Bumped when project, grammar or service context changes; earlier replies are discarded. */
+    private int contextRevision;
     /** Keyword shortcuts from ElogShortcuts.txt in the configuration directory, re-read by the poll when the file changes. */
     private Map<String, String> shortcuts = Map.of();
     private long shortcutsStamp = -1;
@@ -184,9 +184,9 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         onAppConfigChanged();
         if (!previousProjects.equals(projectsPath())) {
             loadProjects();
-            projectRevision++;
+            contextRevision++;
             for (ElogEditorFrame frame : editorFrames()) frame.updateStatus();
-            for (ElogProjectFrame frame : projectFrames.values()) frame.projectsChanged();
+            for (ElogProjectFrame frame : List.copyOf(projectFrames.values())) frame.projectsChanged();
             projectsFrame.refresh();
         }
         if (!previousUrl.equals(serverUrl())) {
@@ -285,6 +285,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
 
     private void statusReceived(JsonNode status) {
         boolean wasReachable = serverReachable;
+        boolean contextChanged = !ElogWebClient.analysisContext(serverStatus).equals(ElogWebClient.analysisContext(status));
         serverReachable = true;
         serverError = "";
         serverStatus = status;
@@ -298,11 +299,13 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
             if (index == null || index != engine.indexRevision()) indexChanged = true;
         }
         if (!wasReachable) log.info("ElogIdeWeb reachable at {}: {} engine(s)", serverUrl(), engines.size());
-        if (grammarChanged) {
-            log.debug("ElogIdeWeb grammar revision changed; re-analyzing {} editor(s)", editorFrames().size());
+        if (grammarChanged || contextChanged || !wasReachable) {
+            contextRevision++;
+            log.debug("ElogIdeWeb analysis context changed (grammar={}, projects/service={}, reconnected={}); re-analyzing {} editor(s)",
+                    grammarChanged, contextChanged, !wasReachable, editorFrames().size());
             for (ElogEditorFrame frame : editorFrames()) frame.requestAnalysis();
         }
-        if (grammarChanged || indexChanged || !wasReachable) {
+        if (grammarChanged || contextChanged || indexChanged || !wasReachable) {
             for (ElogEditorFrame frame : editorFrames()) frame.updateStatus();
             projectsFrame.refreshStatus();
         }
@@ -314,6 +317,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         serverReachable = false;
         serverError = message;
         if (!changed) return;
+        contextRevision++;
         log.warn("ElogIdeWeb status failed: {}", message);
         for (ElogEditorFrame frame : editorFrames()) frame.updateStatus();
         projectsFrame.refreshStatus();
@@ -410,11 +414,15 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     void analyze(ElogEditorFrame frame, long revision, String source) {
         if (!active) return;
         Display display = app.getDisplay();
-        client.analyze(frame.engineVersion(), frame.filePath, frame.assistanceProjectId(), source, diagnosticsLevel(),
+        int context = contextRevision;
+        long request = frame.analysisRequest;
+        Path path = frame.filePath;
+        client.analyze(frame.engineVersion(), path, frame.assistanceProjectId(), source, diagnosticsLevel(),
                 dirtyBuffers(frame)).whenComplete((analysis, failure) -> {
             if (display.isDisposed()) return;
             display.asyncExec(() -> {
-                if (!active || frame.isDisposed() || frame.revision != revision) return;
+                if (!active || frame.isDisposed() || frame.revision != revision || frame.analysisRequest != request
+                        || context != contextRevision || !Objects.equals(path, frame.filePath)) return;
                 if (failure != null) {
                     noteFailure(failure);
                     frame.analysisFailed(client.describe(failure));
@@ -434,12 +442,12 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         long revision = frame.revision;
         Path path = frame.filePath;
         String preferred = frame.assistanceProjectId();
-        int configuration = projectRevision;
+        int configuration = contextRevision;
         Display display = app.getDisplay();
         client.assist(frame.engineVersion(), path, frame.sourceText(), kind, offset, preferred, dirtyBuffers(frame)).whenComplete((result, failure) -> {
             if (display.isDisposed()) return;
             display.asyncExec(() -> {
-                if (!active || frame.isDisposed() || frame.revision != revision || configuration != projectRevision
+                if (!active || frame.isDisposed() || frame.revision != revision || configuration != contextRevision
                         || !Objects.equals(path, frame.filePath)) return;
                 if (failure != null) {
                     noteFailure(failure);
@@ -560,12 +568,12 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         if (!projectConfigError.isEmpty()) throw new IOException(projectConfigError);
         ElogProjectRegistry.write(projectsPath(), replacement);
         projects = List.copyOf(replacement);
-        projectRevision++;
-        for (ElogEditorFrame frame : editorFrames()) frame.updateStatus();
-        for (ElogProjectFrame frame : projectFrames.values()) frame.projectsChanged();
-        projectsFrame.refresh();
+        contextRevision++;
         log.info("Elog projects written to {} ({} projects); ElogIdeWeb picks the file up on its next poll",
                 projectsPath(), projects.size());
+        for (ElogEditorFrame frame : editorFrames()) frame.updateStatus();
+        for (ElogProjectFrame frame : List.copyOf(projectFrames.values())) frame.projectsChanged();
+        projectsFrame.refresh();
     }
 
     /** Store {@code project}, replacing the registration with the same id or adding it; false when refused. */
@@ -583,7 +591,8 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
             saveProjects(replacement);
             return true;
         } catch (IOException | RuntimeException ex) {
-            showError("Cannot save Elog project", ex.getMessage());
+            log.error("Cannot apply Elog project properties for {} in {}", project.id(), projectsPath(), ex);
+            showError("Cannot save Elog project", ex.getMessage() == null ? ex.toString() : ex.getMessage());
             projectsFrame.refresh();
             return false;
         }

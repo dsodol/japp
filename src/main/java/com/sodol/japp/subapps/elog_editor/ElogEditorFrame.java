@@ -117,6 +117,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     protected ElogFindBar findBar;
     protected Analysis analysis;
     protected long revision;
+    /** Changes for every analysis request, even when only the project context changes. */
+    long analysisRequest;
 
     private final int untitledNumber = ++untitledCounter;
     private final Runnable analysisTimer = this::submitAnalysis;
@@ -767,6 +769,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         if (projectId == null || projectId.equals(preferredAssistanceProject)) return;
         preferredAssistanceProject = projectId;
         saveDocumentSettings();
+        requestAnalysis();
         updateStatus();
     }
 
@@ -851,6 +854,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
 
     void requestAnalysis() {
         if (isDisposed()) return;
+        analysisRequest++;
         getDisplay().timerExec(-1, analysisTimer);
         getDisplay().timerExec(Math.max(0, getOwnerSubapp().analysisDelayMs), analysisTimer);
     }
