@@ -358,6 +358,17 @@ const greeting = host.greet("World"); // returns "Hello, World!"
 
 ---
 
+### 2026-09-16: Native Script Failure Diagnostics and Callback Lifetime
+
+ExecuteScript, document-created scripts and DevTools calls now record native dispatch/completion
+failures with HRESULT, browser identity and input length. Scripts and returned message contents
+are not logged. An immediate failed HRESULT completes the callback with null instead of leaving
+the caller waiting for a completion that will not arrive.
+
+Native callback holders remain alive with their arena, but release the application consumer when
+completed. The same consumer cannot run twice if a rejected dispatch is followed by a late callback.
+This avoids retaining completed transcript batches for the lifetime of the browser.
+
 ## 4. Known Issues / TODO
 
 - [x] Refactor `WebView2Control` to `DS_WebView2 extends DS_CustomControl` (proper SWT widget) — Done 2026-01-20

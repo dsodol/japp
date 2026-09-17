@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -74,7 +75,35 @@ public class DS_WebView2 extends DS_CustomControl {
     private final List<Runnable> readyCallbacks = new ArrayList<>();
 
     // ========== ExecuteScript Callbacks (prevent GC) ==========
-    private record ScriptResultHolder(Consumer<String> onResult) {}
+    private static final class ScriptResultHolder {
+        private final String operation;
+        private final long webview;
+        private final int inputChars;
+        private final AtomicReference<Consumer<String>> onResult;
+
+        ScriptResultHolder(String operation, long webview, int inputChars, Consumer<String> onResult) {
+            this.operation = operation;
+            this.webview = webview;
+            this.inputChars = inputChars;
+            this.onResult = new AtomicReference<>(onResult);
+        }
+
+        void complete(String phase, int errorCode, MemorySegment resultPtr) {
+            // The native stub lives until disposal; release captured application data immediately.
+            Consumer<String> callback = onResult.getAndSet(null);
+            String result = null;
+            if (errorCode < 0) {
+                log.warn("WebView {} {} failed: hr=0x{}, browser=0x{}, inputChars={}",
+                        operation, phase, Integer.toHexString(errorCode), Long.toHexString(webview), inputChars);
+            } else if (resultPtr.address() == 0) {
+                log.warn("WebView {} {} returned no result: hr=0x{}, browser=0x{}, inputChars={}",
+                        operation, phase, Integer.toHexString(errorCode), Long.toHexString(webview), inputChars);
+            } else {
+                result = fromWideString(resultPtr);
+            }
+            if (callback != null) callback.accept(result);
+        }
+    }
     private final List<ScriptResultHolder> scriptResultHolders = new ArrayList<>();
 
     // ========== WebMessage Listeners ==========
@@ -399,14 +428,15 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment wv = MemorySegment.ofAddress(wvAddr)
                 .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
 
-        MemorySegment handler = createExecuteScriptCompletedHandler(onResult);
+        ScriptResultHolder result = new ScriptResultHolder("ExecuteScript", wvAddr, script.length(), onResult);
+        MemorySegment handler = createExecuteScriptCompletedHandler(result);
 
         MemorySegment vtblPtr = wv.get(ValueLayout.ADDRESS, 0);
         MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
         MemorySegment fn = ICoreWebView2Vtbl.ExecuteScript(vtbl);
 
         int hr = ICoreWebView2Vtbl.ExecuteScript.invoke(fn, wv, toWideString(script), handler);
-        // log.trace("executeScript: hr=0x{}", Integer.toHexString(hr));
+        if (hr < 0) result.complete("dispatch", hr, MemorySegment.NULL);
     }
 
     public void addMessageListener(Consumer<String> listener) {
@@ -478,14 +508,16 @@ public class DS_WebView2 extends DS_CustomControl {
                 .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
 
         // Reuse ExecuteScriptCompletedHandler - same Invoke signature (errorCode, LPCWSTR)
-        MemorySegment handler = createExecuteScriptCompletedHandler(onScriptId);
+        ScriptResultHolder result = new ScriptResultHolder("AddScriptToExecuteOnDocumentCreated",
+                wvAddr, script.length(), onScriptId);
+        MemorySegment handler = createExecuteScriptCompletedHandler(result);
 
         MemorySegment vtblPtr = wv.get(ValueLayout.ADDRESS, 0);
         MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
         MemorySegment fn = ICoreWebView2Vtbl.AddScriptToExecuteOnDocumentCreated(vtbl);
 
         int hr = ICoreWebView2Vtbl.AddScriptToExecuteOnDocumentCreated.invoke(fn, wv, toWideString(script), handler);
-        // log.trace("addScriptToExecuteOnDocumentCreated: hr=0x{}", Integer.toHexString(hr));
+        if (hr < 0) result.complete("dispatch", hr, MemorySegment.NULL);
     }
 
     /**
@@ -509,7 +541,9 @@ public class DS_WebView2 extends DS_CustomControl {
                 .reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
 
         // Reuse ExecuteScriptCompletedHandler - same Invoke signature (HRESULT, LPCWSTR)
-        MemorySegment handler = createDevToolsProtocolMethodCompletedHandler(onResult);
+        ScriptResultHolder result = new ScriptResultHolder("CallDevToolsProtocolMethod",
+                wvAddr, parametersAsJson.length(), onResult);
+        MemorySegment handler = createDevToolsProtocolMethodCompletedHandler(result);
 
         MemorySegment vtblPtr = wv.get(ValueLayout.ADDRESS, 0);
         MemorySegment vtbl = vtblPtr.reinterpret(ICoreWebView2Vtbl.layout().byteSize());
@@ -517,7 +551,7 @@ public class DS_WebView2 extends DS_CustomControl {
 
         int hr = ICoreWebView2Vtbl.CallDevToolsProtocolMethod.invoke(fn, wv,
                 toWideString(methodName), toWideString(parametersAsJson), handler);
-        // log.trace("callDevToolsProtocolMethod: hr=0x{}", Integer.toHexString(hr));
+        if (hr < 0) result.complete("dispatch", hr, MemorySegment.NULL);
     }
 
     /**
@@ -1007,28 +1041,28 @@ public class DS_WebView2 extends DS_CustomControl {
         return ctrlHandlerInstance;
     }
 
-    private MemorySegment createExecuteScriptCompletedHandler(Consumer<String> onResult) {
+    private MemorySegment createExecuteScriptCompletedHandler(ScriptResultHolder result) {
         MemorySegment vtbl = arena.allocate(ICoreWebView2ExecuteScriptCompletedHandlerVtbl.layout());
 
         ICoreWebView2ExecuteScriptCompletedHandlerVtbl.QueryInterface(vtbl, createQueryInterfaceStub());
         AtomicInteger refCount = new AtomicInteger(1);
         ICoreWebView2ExecuteScriptCompletedHandlerVtbl.AddRef(vtbl, createAddRefStub(refCount));
         ICoreWebView2ExecuteScriptCompletedHandlerVtbl.Release(vtbl, createReleaseStub(refCount));
-        ICoreWebView2ExecuteScriptCompletedHandlerVtbl.Invoke(vtbl, createScriptInvokeStub(onResult));
+        ICoreWebView2ExecuteScriptCompletedHandlerVtbl.Invoke(vtbl, createScriptInvokeStub(result));
 
         MemorySegment instance = arena.allocate(ICoreWebView2ExecuteScriptCompletedHandler.layout());
         instance.set(ValueLayout.ADDRESS, 0, vtbl);
         return instance;
     }
 
-    private MemorySegment createDevToolsProtocolMethodCompletedHandler(Consumer<String> onResult) {
+    private MemorySegment createDevToolsProtocolMethodCompletedHandler(ScriptResultHolder result) {
         MemorySegment vtbl = arena.allocate(ICoreWebView2CallDevToolsProtocolMethodCompletedHandlerVtbl.layout());
 
         ICoreWebView2CallDevToolsProtocolMethodCompletedHandlerVtbl.QueryInterface(vtbl, createQueryInterfaceStub());
         AtomicInteger refCount = new AtomicInteger(1);
         ICoreWebView2CallDevToolsProtocolMethodCompletedHandlerVtbl.AddRef(vtbl, createAddRefStub(refCount));
         ICoreWebView2CallDevToolsProtocolMethodCompletedHandlerVtbl.Release(vtbl, createReleaseStub(refCount));
-        ICoreWebView2CallDevToolsProtocolMethodCompletedHandlerVtbl.Invoke(vtbl, createDevToolsInvokeStub(onResult));
+        ICoreWebView2CallDevToolsProtocolMethodCompletedHandlerVtbl.Invoke(vtbl, createDevToolsInvokeStub(result));
 
         MemorySegment instance = arena.allocate(ICoreWebView2CallDevToolsProtocolMethodCompletedHandler.layout());
         instance.set(ValueLayout.ADDRESS, 0, vtbl);
@@ -1157,9 +1191,8 @@ public class DS_WebView2 extends DS_CustomControl {
         return 0;
     }
 
-    private MemorySegment createScriptInvokeStub(Consumer<String> onResult) {
+    private MemorySegment createScriptInvokeStub(ScriptResultHolder holder) {
         try {
-            ScriptResultHolder holder = new ScriptResultHolder(onResult);
             scriptResultHolders.add(holder);
 
             MethodHandle mh = MethodHandles.lookup()
@@ -1179,23 +1212,15 @@ public class DS_WebView2 extends DS_CustomControl {
     @SuppressWarnings("unused")
     private static int scriptInvoke(ScriptResultHolder holder, MemorySegment self, int errorCode, MemorySegment resultPtr) {
         try {
-            String result = null;
-            if (errorCode == 0 && resultPtr.address() != 0) {
-                result = fromWideString(resultPtr);
-            }
-            // log.info("scriptInvoke: errorCode=0x{}, result={}", Integer.toHexString(errorCode), result);
-            if (holder.onResult() != null) {
-                holder.onResult().accept(result);
-            }
+            holder.complete("completion", errorCode, resultPtr);
         } catch (Throwable t) {
             log.error("scriptInvoke: EXCEPTION", t);
         }
         return 0;
     }
 
-    private MemorySegment createDevToolsInvokeStub(Consumer<String> onResult) {
+    private MemorySegment createDevToolsInvokeStub(ScriptResultHolder holder) {
         try {
-            ScriptResultHolder holder = new ScriptResultHolder(onResult);
             scriptResultHolders.add(holder);
 
             MethodHandle mh = MethodHandles.lookup()
@@ -1215,14 +1240,7 @@ public class DS_WebView2 extends DS_CustomControl {
     @SuppressWarnings("unused")
     private static int devToolsInvoke(ScriptResultHolder holder, MemorySegment self, int errorCode, MemorySegment resultPtr) {
         try {
-            String result = null;
-            if (errorCode == 0 && resultPtr.address() != 0) {
-                result = fromWideString(resultPtr);
-            }
-            // log.info("devToolsInvoke: errorCode=0x{}, result={}", Integer.toHexString(errorCode), result);
-            if (holder.onResult() != null) {
-                holder.onResult().accept(result);
-            }
+            holder.complete("completion", errorCode, resultPtr);
         } catch (Throwable t) {
             log.error("devToolsInvoke: EXCEPTION", t);
         }
