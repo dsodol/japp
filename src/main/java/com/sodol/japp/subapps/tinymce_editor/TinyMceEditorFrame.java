@@ -23,6 +23,7 @@ import org.eclipse.swt.layout.RowLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Display;
+import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.FileDialog;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.MessageBox;
@@ -786,7 +787,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         editorFindBar.setLayoutData(gd);
         editorFindBar.setVisible(false);
 
-        GridLayout layout = new GridLayout(10, false);
+        GridLayout layout = new GridLayout(11, false);
         layout.marginWidth = 8;
         layout.marginHeight = 4;
         editorFindBar.setLayout(layout);
@@ -826,6 +827,11 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
 
         editorFindStatus = new Label(editorFindBar, SWT.NONE);
         editorFindStatus.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+
+        Button closeBtn = new Button(editorFindBar, SWT.PUSH);
+        closeBtn.setText("Close");
+        closeBtn.setToolTipText("Close Find/Replace and clear search highlights");
+        closeBtn.addListener(SWT.Selection, this::onEditorFindClose);
 
         editorFindText.addListener(SWT.KeyDown, e -> {
             if (e.keyCode == SWT.ESC) {
@@ -872,6 +878,10 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
             editorFindText.setFocus();
             editorFindText.selectAll();
         }));
+    }
+
+    private void onEditorFindClose(Event event) {
+        hideEditorFindBar();
     }
 
     private void hideEditorFindBar() {
