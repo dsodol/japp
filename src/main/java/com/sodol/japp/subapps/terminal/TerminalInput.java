@@ -127,7 +127,25 @@ public final class TerminalInput {
         if (baseChar >= 'A' && baseChar <= 'Z') return baseChar - 'A' + 0x41;
         if (baseChar >= '0' && baseChar <= '9') return baseChar;  // 0x30-0x39
         if (baseChar == ' ') return 0x20;
-        return baseChar > 0 ? Character.toUpperCase(baseChar) : 0;
+        // Punctuation lives in the VK_OEM_* range (US layout). Its ASCII code is NOT its VK:
+        // '.' 0x2E is VK_DELETE, '\'' 0x27 is VK_RIGHT, ',' 0x2C is VK_SNAPSHOT, '-' 0x2D is
+        // VK_INSERT — sent as those, the key navigates/deletes instead of typing.
+        switch (baseChar) {
+            case ';':  return 0xBA;  // VK_OEM_1
+            case '=':  return 0xBB;  // VK_OEM_PLUS
+            case ',':  return 0xBC;  // VK_OEM_COMMA
+            case '-':  return 0xBD;  // VK_OEM_MINUS
+            case '.':  return 0xBE;  // VK_OEM_PERIOD
+            case '/':  return 0xBF;  // VK_OEM_2
+            case '`':  return 0xC0;  // VK_OEM_3
+            case '[':  return 0xDB;  // VK_OEM_4
+            case '\\': return 0xDC;  // VK_OEM_5
+            case ']':  return 0xDD;  // VK_OEM_6
+            case '\'': return 0xDE;  // VK_OEM_7
+        }
+        // Unknown key: Vk=0 + the Unicode char is taken as plain character input, so it can
+        // never turn into an unrelated navigation key.
+        return 0;
     }
 
     /** Modifier parameter for CSI sequences: 1 + (shift?1) + (alt?2) + (ctrl?4). */

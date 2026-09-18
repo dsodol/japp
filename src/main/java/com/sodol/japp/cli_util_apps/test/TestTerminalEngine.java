@@ -346,6 +346,14 @@ public class TestTerminalEngine {
                 TerminalInput.encode(null, 'a', 'a', false, false, false, wb)));
         check("win32: Ctrl+Enter -> ESC[13;0;0;1;8;1_", (esc + "[13;0;0;1;8;1_").equals(
                 TerminalInput.encode(ENTER, (char) 0, 0, true, false, false, wb)));
+        // Punctuation must use VK_OEM_* — its ASCII code is another key's VK ('.' = VK_DELETE,
+        // '\'' = VK_RIGHT, ',' = VK_SNAPSHOT), which made these keys untypeable.
+        check("win32: '.' -> ESC[190;0;46;1;0;1_", (esc + "[190;0;46;1;0;1_").equals(
+                TerminalInput.encode(null, '.', '.', false, false, false, wb)));
+        check("win32: ',' -> ESC[188;0;44;1;0;1_", (esc + "[188;0;44;1;0;1_").equals(
+                TerminalInput.encode(null, ',', ',', false, false, false, wb)));
+        check("win32: Shift+' (\") -> ESC[222;0;34;1;16;1_", (esc + "[222;0;34;1;16;1_").equals(
+                TerminalInput.encode(null, '"', '\'', false, true, false, wb)));
     }
 
     /**
