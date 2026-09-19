@@ -16,6 +16,7 @@ var elogSpanMarks = [];       // active token marks
 var elogFindingMarks = [];    // active diagnostics marks (unknown keywords, unresolved names), wavy underlines with the message as title
 var elogBracketMarks = [];    // active bracket outline marks
 var elogHighlightedLine = -1; // 0-based guided-reading row, -1 when none
+var elogDebugLine = -1;       // 0-based row of the debugger's current rule, -1 when none; independent of the guided-reading row
 var elogSelectionHistory = [];
 var elogExtendedSelection = null;
 var elogReadOnly = false;
@@ -310,6 +311,22 @@ function elogClearHighlight() {
     if (elogHighlightedLine < 0) return;
     if (elogHighlightedLine < cm.lineCount()) cm.removeLineClass(elogHighlightedLine, 'wrap', 'elog-mcp-row');
     elogHighlightedLine = -1;
+}
+
+/** The debugger's row: the rule of the current step. {row: null} clears it. Always scrolled into view. */
+function elogDebugRow(request) {
+    if (elogDebugLine >= 0 && elogDebugLine < cm.lineCount()) cm.removeLineClass(elogDebugLine, 'wrap', 'elog-debug-row');
+    elogDebugLine = -1;
+    if (request.row === null || request.row === undefined) return;
+    var line = request.row - 1;
+    if (line < 0 || line >= cm.lineCount()) return;
+    elogDebugLine = line;
+    cm.addLineClass(line, 'wrap', 'elog-debug-row');
+    var info = cm.getScrollInfo();
+    var y = cm.heightAtLine(line, 'local');
+    if (y < info.top || y + cm.defaultTextHeight() > info.top + info.clientHeight) {
+        cm.scrollTo(null, cm.heightAtLine(Math.max(0, line - 3), 'local'));
+    }
 }
 
 // =========================================================================

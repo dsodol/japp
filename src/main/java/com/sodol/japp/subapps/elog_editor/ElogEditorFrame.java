@@ -163,6 +163,15 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     private ToolbarButton undoButton;
     private ToolbarButton redoButton;
     private Button mcpModeButton;
+    /** Run and debug section of the toolbar; the commands are carried out by the subapp's debug frame. */
+    private ToolbarButton debugStepButton;
+    private ToolbarButton debugMineButton;
+    private ToolbarButton debugUntilButton;
+    private ToolbarButton debugEndButton;
+    private ToolbarButton debugPauseButton;
+    private ToolbarButton debugStopButton;
+    /** 1-based row of the rule of the debugger's current step, -1 when none; kept apart from the guided-reading row. */
+    private int debugRow = -1;
     private Combo sessionCombo;
     private List<McpSessionProvider.Session> sessions = List.of();
     private int highlightedLine = -1;
@@ -463,6 +472,17 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         mcpModeButton.setText("MCP mode");
         mcpModeButton.addListener(SWT.Selection, this::mcpModeChanged);
         mcpModeButton.addListener(SWT.FocusIn, this::focusChanged);
+        SectionedBar3.ToolbarSection debug = toolbar.addRightSection();
+        debug.addButton("Run", "Run the reasoning over this document as typed; the report opens in Elog run and debug", () -> getOwnerSubapp().runDocument(this));
+        debug.addButton("Debug", "Debug this document as typed: the run takes one step at a time and waits between them", () -> getOwnerSubapp().debugDocument(this));
+        debugStepButton = debug.addButton("Step", "The next step of the debugged run", () -> getOwnerSubapp().debugAction("step"));
+        debugMineButton = debug.addButton("Step to mine", "Run to the next step that touches the program itself, not the syslib", () -> getOwnerSubapp().debugAction("mine"));
+        debugUntilButton = debug.addButton("Until...", "Run until the rule at the caret's line acts (confirm or change it in Elog run and debug)",
+                () -> getOwnerSubapp().debugUntilRule(this, caretLine + 1));
+        debugEndButton = debug.addButton("To end", "Run to the end", () -> getOwnerSubapp().debugAction("end"));
+        debugPauseButton = debug.addButton("Pause", "Pause a running command after its current slice", () -> getOwnerSubapp().debugAction("pause"));
+        debugStopButton = debug.addButton("Stop", "End the debugged run", () -> getOwnerSubapp().debugAction("stop"));
+        getOwnerSubapp().applyDebugState(this);
         // All sections exist now, so the fixed-column GridLayout can give way to the wrapping one.
         toolbar.enableWrapping();
         toolbar.requestLayout();
@@ -621,6 +641,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
             pendingSelectionEnd = -1;
         }
         if (sourceVisible) refreshSource();
+        // A step's rule marked while the page was still loading is shown now.
+        if (debugRow > 0) script("elogDebugRow({row: " + debugRow + "})");
         updateToolbar();
         // No typing debounce on the initial load: an analysis finished while the page was still
         // loading is pushed as-is (the text cannot have changed yet), otherwise one starts right away.
@@ -1070,6 +1092,29 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         if (highlightedLine < 0) return;
         highlightedLine = -1;
         script("elogHighlightRow({row: null})");
+    }
+
+    /** The rule of the debugger's current step: its row is marked and scrolled into view. */
+    void markDebugRow(int row) {
+        debugRow = row;
+        script("elogDebugRow({row: " + row + "})");
+    }
+
+    void clearDebugRow() {
+        if (debugRow < 0) return;
+        debugRow = -1;
+        script("elogDebugRow({row: null})");
+    }
+
+    /** The debug frame's state: the step commands work on a live run, Pause on a running one, Stop on any. */
+    void updateDebugButtons(boolean live, boolean busy, boolean session) {
+        if (debugStepButton == null || debugStepButton.isDisposed()) return;
+        debugStepButton.setEnabled(live && !busy);
+        debugMineButton.setEnabled(live && !busy);
+        debugUntilButton.setEnabled(live && !busy);
+        debugEndButton.setEnabled(live && !busy);
+        debugPauseButton.setEnabled(session && busy);
+        debugStopButton.setEnabled(session);
     }
 
     ElogEditorSubapp.HighlightResult highlightRow(String sessionId, Integer row, boolean reveal) throws IOException {

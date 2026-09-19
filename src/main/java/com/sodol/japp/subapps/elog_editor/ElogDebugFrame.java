@@ -1,0 +1,705 @@
+package com.sodol.japp.subapps.elog_editor;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.sodol.japp.core.PanelName;
+import com.sodol.japp.core.SectionedBar3;
+import com.sodol.japp.core.SingletonFrame;
+import com.sodol.japp.ui.ToolbarButton;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.SashForm;
+import org.eclipse.swt.custom.StyledText;
+import org.eclipse.swt.graphics.Color;
+import org.eclipse.swt.graphics.Font;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.layout.RowData;
+import org.eclipse.swt.widgets.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.invoke.MethodHandles;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.List;
+
+/**
+ * Run output and debugger for the Elog engines that reason step by step (elog_ide docs/plato_debugger_plan.md).
+ * The run itself lives in ElogIdeWeb and waits there between commands; this frame sends the commands and shows what
+ * comes back: the step the run stopped at (the rule, the values of its names, the facts it read, what it changed),
+ * the steps before it, and the whole current state (every fact with the step and rule that stated it, grouped by
+ * value on request, every relation record, the to-do list, the answers). There are no breakpoints: a command says
+ * how far to go. A long command runs in slices; Pause gives it up where it stands.
+ */
+public final class ElogDebugFrame extends SingletonFrame {
+    private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+    private static final int PAGE = 1000;
+    private static final int HISTORY = 300;
+    private static final int SLICE_MS = 300;
+
+    private SectionedBar3 toolbar;
+    private Label statusLabel;
+    private ToolbarButton stepButton;
+    private ToolbarButton mineButton;
+    private ToolbarButton endButton;
+    private ToolbarButton pauseButton;
+    private ToolbarButton restartButton;
+    private ToolbarButton stopButton;
+    private ToolbarButton untilButton;
+    private Combo untilKind;
+    private Text untilText;
+    private Combo literalOrder;
+    private Button followRule;
+    private SashForm sash;
+    private StyledText stepText;
+    private TabFolder tabs;
+    private TabItem stepsTab;
+    private TabItem stateTab;
+    private TabItem runTab;
+    private Table stepsTable;
+    private Tree factsTree;
+    private Table recordsTable;
+    private org.eclipse.swt.widgets.List todoList;
+    private Table answersTable;
+    private StyledText runText;
+    private Text filterText;
+    private Button mineOnly;
+    private Button changedOnly;
+    private Button groupByValue;
+    private Label pageLabel;
+    private int offset;
+    private Font monoFont;
+    private Color changedColor;
+    private Color mineColor;
+
+    // ---- the debugged run ----
+    private String session;
+    private Path documentPath;
+    private String projectId = "";
+    private String documentTitle = "";
+    private String status = "";
+    /** A command is in flight. */
+    private boolean busy;
+    /** The request in flight asks for the full views; a slice of a long command asks for the counts only. */
+    private boolean requestFull;
+    private boolean pauseRequested;
+    private JsonNode last;
+    private final List<JsonNode> history = new ArrayList<>();
+    /** The number of the step last shown with its rule in the editor. */
+    private int shownStep = -1;
+
+    public ElogDebugFrame(ElogEditorSubapp owner) {
+        super(owner);
+        createContent();
+    }
+
+    @Override
+    public ElogEditorSubapp getOwnerSubapp() { return (ElogEditorSubapp) super.getOwnerSubapp(); }
+
+    @Override
+    public String getTitle() { return "Elog run and debug"; }
+
+    @Override
+    public PanelName getDefaultPanel() { return PanelName.BOTTOM; }
+
+    @Override
+    public void createContent() {
+        ElogEditorSubapp owner = getOwnerSubapp();
+        GridLayout layout = new GridLayout(1, false);
+        layout.marginWidth = 0;
+        layout.marginHeight = 0;
+        layout.verticalSpacing = 0;
+        setLayout(layout);
+
+        toolbar = new SectionedBar3(this, getApp().getAppFontDataCfg().toFontData());
+        toolbar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+        SectionedBar3.ToolbarSection commands = toolbar.getSectionLeft();
+        stepButton = commands.addButton("Step", "Take the next step", this::step);
+        mineButton = commands.addButton("Step to mine", "Run to the next step that touches the program itself, not the syslib", this::stepToMine);
+        endButton = commands.addButton("To end", "Run to the end; Pause gives it up where it stands", this::toEnd);
+        pauseButton = commands.addButton("Pause", "Pause a running command after its current slice", this::pause);
+        restartButton = commands.addButton("Restart", "Debug the same document again from the start", this::restart);
+        stopButton = commands.addButton("Stop", "End the debugged run", this::stop);
+        SectionedBar3.ToolbarSection until = toolbar.getSectionCenter();
+        untilKind = new Combo(until.getComposite(), SWT.DROP_DOWN | SWT.READ_ONLY);
+        untilKind.setItems("relation", "value", "rule", "steps");
+        untilKind.select(0);
+        untilKind.setToolTipText("relation: a fact of it is stated (Next); value: a fact about it (x); rule: the rule at file:line acts; steps: this many steps");
+        untilText = new Text(until.getComposite(), SWT.BORDER | SWT.SINGLE);
+        untilText.setLayoutData(new RowData(180, SWT.DEFAULT));
+        untilText.setMessage("Next  /  x  /  integer.elog:25  /  100");
+        untilText.addListener(SWT.DefaultSelection, e -> runUntil());
+        untilButton = until.addButton("Run until", "Run until the step named on the left", this::runUntil);
+        SectionedBar3.ToolbarSection settings = toolbar.getSectionRight();
+        settings.addLabel("literal-order");
+        literalOrder = new Combo(settings.getComposite(), SWT.DROP_DOWN | SWT.READ_ONLY);
+        literalOrder.setItems("none", "sequential");
+        literalOrder.select("sequential".equals(owner.debugLiteralOrder()) ? 1 : 0);
+        literalOrder.setToolTipText("Run setting of the Plato engine: whether a list literal also states the succession of its positions");
+        literalOrder.addListener(SWT.Selection, e -> owner.setDebugLiteralOrder(literalOrder.getText()));
+        followRule = new Button(settings.getComposite(), SWT.CHECK);
+        followRule.setText("Show the rule in the editor");
+        followRule.setSelection(owner.debugFollowRule());
+        followRule.addListener(SWT.Selection, e -> owner.setDebugFollowRule(followRule.getSelection()));
+        toolbar.enableWrapping();
+        toolbar.requestLayout();
+
+        statusLabel = new Label(this, SWT.NONE);
+        GridData statusData = new GridData(SWT.FILL, SWT.CENTER, true, false);
+        statusData.horizontalIndent = 4;
+        statusLabel.setLayoutData(statusData);
+        statusLabel.setText("No debugged run: open a program and press Debug on the editor's toolbar.");
+
+        monoFont = new Font(getDisplay(), owner.editorFont.toFontData());
+        changedColor = new Color(getDisplay(), 255, 244, 190);
+        mineColor = new Color(getDisplay(), 0, 60, 150);
+        addListener(SWT.Dispose, e -> {
+            monoFont.dispose();
+            changedColor.dispose();
+            mineColor.dispose();
+        });
+
+        sash = new SashForm(this, SWT.HORIZONTAL);
+        sash.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        stepText = new StyledText(sash, SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER);
+        stepText.setFont(monoFont);
+        stepText.setMargins(6, 4, 6, 4);
+        tabs = new TabFolder(sash, SWT.TOP);
+        createStepsTab();
+        createStateTab();
+        createTodoTab();
+        createAnswersTab();
+        createRunTab();
+        sash.setWeights(owner.debugSashWeights());
+        stepText.addListener(SWT.Resize, e -> getDisplay().asyncExec(this::saveSash));
+        updateButtons();
+    }
+
+    private void createStepsTab() {
+        stepsTab = new TabItem(tabs, SWT.NONE);
+        stepsTab.setText("Steps");
+        stepsTable = new Table(tabs, SWT.SINGLE | SWT.FULL_SELECTION | SWT.V_SCROLL | SWT.H_SCROLL);
+        stepsTable.setHeaderVisible(true);
+        stepsTable.setLinesVisible(true);
+        column(stepsTable, "#", 60);
+        column(stepsTable, "kind", 80);
+        column(stepsTable, "rule", 260);
+        column(stepsTable, "what it changed", 700);
+        stepsTable.addListener(SWT.Selection, e -> {
+            int index = stepsTable.getSelectionIndex();
+            if (index >= 0 && index < history.size()) showStep(history.get(index), true);
+        });
+        stepsTab.setControl(stepsTable);
+    }
+
+    private void createStateTab() {
+        stateTab = new TabItem(tabs, SWT.NONE);
+        stateTab.setText("State");
+        Composite pane = new Composite(tabs, SWT.NONE);
+        GridLayout layout = new GridLayout(1, false);
+        layout.marginWidth = 0;
+        layout.marginHeight = 0;
+        pane.setLayout(layout);
+
+        Composite filters = new Composite(pane, SWT.NONE);
+        filters.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+        filters.setLayout(new GridLayout(8, false));
+        new Label(filters, SWT.NONE).setText("Filter");
+        filterText = new Text(filters, SWT.BORDER | SWT.SINGLE | SWT.SEARCH);
+        filterText.setLayoutData(new GridData(220, SWT.DEFAULT));
+        filterText.setMessage("text in the fact, Enter to apply");
+        filterText.addListener(SWT.DefaultSelection, e -> { offset = 0; refreshState(); });
+        mineOnly = check(filters, "Program only", "Only facts and records about the program's own values", () -> { offset = 0; refreshState(); });
+        changedOnly = check(filters, "Changed by the last step", "Only what the last step changed", () -> { offset = 0; refreshState(); });
+        groupByValue = check(filters, "Group by value", "The facts under each value they are about", () -> {
+            getOwnerSubapp().setDebugGroupByValue(groupByValue.getSelection());
+            if (last != null) fillFacts(last);
+        });
+        groupByValue.setSelection(getOwnerSubapp().debugGroupByValue());
+        Button previous = new Button(filters, SWT.PUSH);
+        previous.setText("◀");
+        previous.setToolTipText("Previous " + PAGE);
+        previous.addListener(SWT.Selection, e -> { if (offset > 0) { offset = Math.max(0, offset - PAGE); refreshState(); } });
+        Button next = new Button(filters, SWT.PUSH);
+        next.setText("▶");
+        next.setToolTipText("Next " + PAGE);
+        next.addListener(SWT.Selection, e -> {
+            int total = last == null ? 0 : Math.max(last.path("factTotal").asInt(), last.path("recordTotal").asInt());
+            if (offset + PAGE < total) { offset += PAGE; refreshState(); }
+        });
+        pageLabel = new Label(filters, SWT.NONE);
+        pageLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+
+        SashForm split = new SashForm(pane, SWT.VERTICAL);
+        split.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        factsTree = new Tree(split, SWT.SINGLE | SWT.FULL_SELECTION | SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER);
+        factsTree.setHeaderVisible(true);
+        factsTree.setLinesVisible(true);
+        treeColumn(factsTree, "fact", 460);
+        treeColumn(factsTree, "is", 60);
+        treeColumn(factsTree, "step", 60);
+        treeColumn(factsTree, "stated by", 420);
+        recordsTable = new Table(split, SWT.SINGLE | SWT.FULL_SELECTION | SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER);
+        recordsTable.setHeaderVisible(true);
+        recordsTable.setLinesVisible(true);
+        column(recordsTable, "relation record", 460);
+        column(recordsTable, "holds", 60);
+        column(recordsTable, "result", 320);
+        column(recordsTable, "step", 60);
+        split.setWeights(65, 35);
+        stateTab.setControl(pane);
+    }
+
+    private void createTodoTab() {
+        TabItem todoTab = new TabItem(tabs, SWT.NONE);
+        todoTab.setText("To do");
+        todoList = new org.eclipse.swt.widgets.List(tabs, SWT.SINGLE | SWT.V_SCROLL | SWT.H_SCROLL);
+        todoList.setFont(monoFont);
+        todoTab.setControl(todoList);
+    }
+
+    private void createAnswersTab() {
+        TabItem answersTab = new TabItem(tabs, SWT.NONE);
+        answersTab.setText("Answers");
+        answersTable = new Table(tabs, SWT.SINGLE | SWT.FULL_SELECTION | SWT.V_SCROLL | SWT.H_SCROLL);
+        answersTable.setHeaderVisible(true);
+        answersTable.setLinesVisible(true);
+        column(answersTable, "query", 360);
+        column(answersTable, "answer", 400);
+        answersTab.setControl(answersTable);
+    }
+
+    private void createRunTab() {
+        runTab = new TabItem(tabs, SWT.NONE);
+        runTab.setText("Run");
+        runText = new StyledText(tabs, SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL);
+        runText.setFont(monoFont);
+        runText.setMargins(6, 4, 6, 4);
+        runTab.setControl(runText);
+    }
+
+    private static void column(Table table, String text, int width) {
+        TableColumn column = new TableColumn(table, SWT.LEFT);
+        column.setText(text);
+        column.setWidth(width);
+    }
+
+    private static void treeColumn(Tree tree, String text, int width) {
+        TreeColumn column = new TreeColumn(tree, SWT.LEFT);
+        column.setText(text);
+        column.setWidth(width);
+    }
+
+    private static Button check(Composite parent, String text, String tooltip, Runnable action) {
+        Button button = new Button(parent, SWT.CHECK);
+        button.setText(text);
+        button.setToolTipText(tooltip);
+        button.addListener(SWT.Selection, e -> action.run());
+        return button;
+    }
+
+    private void saveSash() {
+        if (isDisposed() || sash.isDisposed() || applying) return;
+        getOwnerSubapp().setDebugSashWeights(sash.getWeights());
+    }
+
+    private boolean applying;
+
+    /** The saved settings, once the subapp has loaded them (the frame is built before that). */
+    void applySettings() {
+        ElogEditorSubapp owner = getOwnerSubapp();
+        applying = true;
+        try {
+            literalOrder.select("sequential".equals(owner.debugLiteralOrder()) ? 1 : 0);
+            followRule.setSelection(owner.debugFollowRule());
+            groupByValue.setSelection(owner.debugGroupByValue());
+            sash.setWeights(owner.debugSashWeights());
+        } finally {
+            applying = false;
+        }
+    }
+
+    // =========================================================================
+    // Commands
+    // =========================================================================
+
+    /** The run settings chosen here, for Run and Debug. The default of every setting is left out, so other engines accept the run. */
+    Map<String, String> runSettings() {
+        Map<String, String> settings = new LinkedHashMap<>();
+        if (literalOrder != null && !literalOrder.isDisposed() && literalOrder.getText().equals("sequential")) settings.put("literal-order", "sequential");
+        return settings;
+    }
+
+    void step() { command("step", Map.of()); }
+
+    void stepToMine() { command("mine", Map.of()); }
+
+    void toEnd() { command("end", Map.of()); }
+
+    void runUntil() {
+        String value = untilText.getText().strip();
+        if (value.isEmpty()) {
+            setStatus("Run until: name a relation, a value, a rule as file:line, or a number of steps.");
+            untilText.setFocus();
+            return;
+        }
+        command("until", Map.of(untilKind.getText(), value));
+    }
+
+    /** From an editor's toolbar: "Run until" prepared with the rule at the editor's caret line, for the reader to confirm. */
+    void prepareUntil(String kind, String value) {
+        int index = Arrays.asList(untilKind.getItems()).indexOf(kind);
+        if (index >= 0) untilKind.select(index);
+        untilText.setText(value);
+        untilText.setFocus();
+        untilText.selectAll();
+    }
+
+    void pause() {
+        if (busy) {
+            pauseRequested = true;
+            setStatus("Pausing after the current slice…");
+        }
+    }
+
+    void stop() {
+        if (session == null) return;
+        String target = session;
+        // From here on the answers of commands still in flight belong to no session and are ignored.
+        session = null;
+        busy = false;
+        pauseRequested = false;
+        getOwnerSubapp().debugCommand(target, "stop", Map.of(), report -> { }, error -> { });
+        getOwnerSubapp().clearDebugRows();
+        setStatus(documentTitle + ": stopped");
+        updateButtons();
+    }
+
+    void restart() {
+        if (documentPath == null) return;
+        getOwnerSubapp().restartDebug(documentPath, projectId);
+    }
+
+    private void command(String command, Map<String, String> extra) {
+        if (session == null) {
+            setStatus("No debugged run: open a program and press Debug on the editor's toolbar.");
+            return;
+        }
+        if (busy) return;
+        pauseRequested = false;
+        Map<String, String> args = viewArgs(true);
+        args.putAll(extra);
+        send(command, args, true);
+    }
+
+    private void refreshState() {
+        if (session == null || busy) return;
+        send("state", viewArgs(true), true);
+    }
+
+    private Map<String, String> viewArgs(boolean full) {
+        Map<String, String> args = new LinkedHashMap<>();
+        args.put("millis", String.valueOf(SLICE_MS));
+        if (full) {
+            String filter = filterText.getText().strip();
+            if (!filter.isEmpty()) args.put("filter", filter);
+            if (mineOnly.getSelection()) args.put("mine", "true");
+            if (changedOnly.getSelection()) args.put("changed", "true");
+            args.put("offset", String.valueOf(offset));
+            args.put("limit", String.valueOf(PAGE));
+            args.put("history", String.valueOf(HISTORY));
+        } else {
+            args.put("limit", "0");
+            args.put("history", "1");
+        }
+        return args;
+    }
+
+    private void send(String command, Map<String, String> args, boolean full) {
+        busy = !command.equals("stop");
+        requestFull = full;
+        updateButtons();
+        String target = session;
+        getOwnerSubapp().debugCommand(target, command, args, report -> received(target, report), error -> failed(target, error));
+    }
+
+    private void received(String target, JsonNode report) {
+        if (isDisposed() || !Objects.equals(target, session)) return;
+        String reported = report.path("status").asText();
+        showCounts(report);
+        if (reported.equals("running")) {
+            if (pauseRequested) {
+                pauseRequested = false;
+                send("pause", viewArgs(true), true);
+            } else {
+                send("continue", viewArgs(false), false);
+            }
+            return;
+        }
+        if (!requestFull) {
+            // The long command ended in a slice that carried the counts only: ask for the views once.
+            send("state", viewArgs(true), true);
+            return;
+        }
+        busy = false;
+        render(report);
+    }
+
+    private void failed(String target, String error) {
+        if (isDisposed() || !Objects.equals(target, session)) return;
+        busy = false;
+        pauseRequested = false;
+        if (error.contains("No such debug session")) session = null;
+        setStatus(error);
+        updateButtons();
+    }
+
+    // =========================================================================
+    // Starting, run reports
+    // =========================================================================
+
+    /** Debug was pressed on an editor: the previous run is given up; the new one starts in the service. */
+    void debugStarting(Path path, String project, String title) {
+        documentPath = path;
+        projectId = project == null ? "" : project;
+        documentTitle = title;
+        session = null;
+        last = null;
+        history.clear();
+        offset = 0;
+        shownStep = -1;
+        busy = true;
+        status = "";
+        stepText.setText("");
+        getOwnerSubapp().clearDebugRows();
+        setStatus("Starting the debugged run of " + title + " (the syslib is loaded first)…");
+        updateButtons();
+    }
+
+    /** The answer to a debug start: the session exists, nothing is evaluated yet. */
+    void showDebugReport(JsonNode report) {
+        if (isDisposed()) return;
+        session = report.path("session").asText(null);
+        busy = false;
+        render(report);
+        tabs.setSelection(stepsTab);
+        if (session != null) send("state", viewArgs(true), true);
+    }
+
+    void runStarted(String title) {
+        runText.setText("Running " + title + "…\n");
+        tabs.setSelection(runTab);
+    }
+
+    void showRunReport(JsonNode report) {
+        if (isDisposed()) return;
+        StringBuilder text = new StringBuilder();
+        text.append("VERDICT ").append(report.path("verdict").asText()).append("   (").append(report.path("engine").asText()).append(", ")
+                .append(report.path("millis").asLong()).append(" ms, ").append(report.path("facts").asInt()).append(" facts)\n\n");
+        for (JsonNode answer : report.path("answers")) {
+            text.append("?").append(answer.path("query").asText()).append("  =>  ").append(answer.path("answer").asText()).append('\n');
+        }
+        text.append('\n');
+        for (JsonNode note : report.path("notes")) text.append("NOTE ").append(note.asText()).append('\n');
+        for (JsonNode line : report.path("induced")) text.append(line.asText()).append('\n');
+        text.append('\n');
+        for (JsonNode line : report.path("log")) text.append(line.asText()).append('\n');
+        runText.setText(text.toString());
+        tabs.setSelection(runTab);
+    }
+
+    void showError(String error) {
+        if (isDisposed()) return;
+        busy = false;
+        setStatus(error);
+        runText.setText(error);
+        updateButtons();
+    }
+
+    // =========================================================================
+    // The views
+    // =========================================================================
+
+    private void setStatus(String text) {
+        statusLabel.setText(text);
+        statusLabel.setToolTipText(text);
+        statusLabel.requestLayout();
+    }
+
+    private void showCounts(JsonNode report) {
+        status = report.path("status").asText();
+        String message = report.path("message").asText();
+        setStatus(documentTitle + ": " + status + (message.isEmpty() ? "" : " — " + message) + "   ·   step " + report.path("steps").asInt()
+                + "   ·   " + report.path("facts").asInt() + " facts   ·   " + report.path("records").asInt() + " records   ·   "
+                + report.path("values").asInt() + " values   ·   " + report.path("todo").asInt() + " to do   ·   pass " + report.path("rounds").asInt());
+    }
+
+    private void render(JsonNode report) {
+        last = report;
+        showCounts(report);
+        JsonNode current = report.path("current");
+        if (current.isMissingNode() || current.isNull()) {
+            stepText.setText("No step yet: the renderings come first, then the program and the syslib.");
+        } else {
+            // The editor follows the rule only when the run has moved: refreshing the views (a filter) leaves the focus alone.
+            int number = current.path("number").asInt();
+            showStep(current, number != shownStep);
+            shownStep = number;
+        }
+
+        history.clear();
+        stepsTable.setRedraw(false);
+        stepsTable.removeAll();
+        for (JsonNode step : report.path("history")) {
+            history.add(step);
+            TableItem item = new TableItem(stepsTable, SWT.NONE);
+            List<String> changes = new ArrayList<>();
+            for (JsonNode change : step.path("changes")) changes.add(change.asText());
+            item.setText(new String[]{step.path("number").asText(), step.path("kind").asText(), step.path("rule").asText(), String.join(";  ", changes)});
+            if (step.path("mine").asBoolean()) item.setForeground(mineColor);
+        }
+        if (stepsTable.getItemCount() > 0) {
+            stepsTable.setSelection(stepsTable.getItemCount() - 1);
+            stepsTable.showSelection();
+        }
+        stepsTable.setRedraw(true);
+
+        fillFacts(report);
+        recordsTable.setRedraw(false);
+        recordsTable.removeAll();
+        for (JsonNode record : report.path("recordList")) {
+            TableItem item = new TableItem(recordsTable, SWT.NONE);
+            item.setText(new String[]{record.path("text").asText(), record.path("holds").asText(), record.path("result").asText(),
+                    record.path("step").asText()});
+            mark(item, record);
+        }
+        recordsTable.setRedraw(true);
+        int facts = report.path("factTotal").asInt();
+        int records = report.path("recordTotal").asInt();
+        int shownFacts = report.path("factList").size();
+        pageLabel.setText(facts == 0 && records == 0 ? "nothing matches"
+                : "facts " + (shownFacts == 0 ? 0 : offset + 1) + "–" + (offset + shownFacts) + " of " + facts + ",   records "
+                        + (report.path("recordList").size() == 0 ? 0 : offset + 1) + "–" + (offset + report.path("recordList").size()) + " of " + records);
+        pageLabel.requestLayout();
+
+        todoList.setRedraw(false);
+        todoList.removeAll();
+        for (JsonNode item : report.path("todoList")) todoList.add(item.asText());
+        if (report.path("todo").asInt() > todoList.getItemCount()) {
+            todoList.add("… " + (report.path("todo").asInt() - todoList.getItemCount()) + " more");
+        }
+        todoList.setRedraw(true);
+
+        answersTable.setRedraw(false);
+        answersTable.removeAll();
+        for (JsonNode answer : report.path("answers")) {
+            TableItem item = new TableItem(answersTable, SWT.NONE);
+            item.setText(new String[]{"?" + answer.path("query").asText(), answer.path("answer").asText()});
+        }
+        for (JsonNode contradiction : report.path("contradictions")) {
+            TableItem item = new TableItem(answersTable, SWT.NONE);
+            item.setText(new String[]{"CONTRADICTION", contradiction.asText()});
+            item.setForeground(getDisplay().getSystemColor(SWT.COLOR_DARK_RED));
+        }
+        answersTable.setRedraw(true);
+        updateButtons();
+    }
+
+    private void fillFacts(JsonNode report) {
+        factsTree.setRedraw(false);
+        factsTree.removeAll();
+        if (groupByValue.getSelection()) {
+            Map<String, List<JsonNode>> byValue = new TreeMap<>();
+            Set<String> mineValues = new HashSet<>();
+            for (JsonNode fact : report.path("factList")) {
+                for (JsonNode value : fact.path("about")) {
+                    byValue.computeIfAbsent(value.asText(), key -> new ArrayList<>()).add(fact);
+                    if (fact.path("mine").asBoolean()) mineValues.add(value.asText());
+                }
+            }
+            List<String> order = new ArrayList<>(byValue.keySet());
+            order.sort(Comparator.comparing((String value) -> !mineValues.contains(value)).thenComparing(Comparator.naturalOrder()));
+            for (String value : order) {
+                List<JsonNode> facts = byValue.get(value);
+                TreeItem group = new TreeItem(factsTree, SWT.NONE);
+                group.setText(new String[]{value + "   (" + facts.size() + ")", "", "", ""});
+                if (mineValues.contains(value)) group.setForeground(mineColor);
+                boolean changed = false;
+                for (JsonNode fact : facts) {
+                    factItem(new TreeItem(group, SWT.NONE), fact);
+                    changed |= fact.path("changed").asBoolean();
+                }
+                if (changed) {
+                    group.setBackground(changedColor);
+                    group.setExpanded(true);
+                }
+            }
+        } else {
+            for (JsonNode fact : report.path("factList")) factItem(new TreeItem(factsTree, SWT.NONE), fact);
+        }
+        factsTree.setRedraw(true);
+    }
+
+    private void factItem(TreeItem item, JsonNode fact) {
+        item.setText(new String[]{fact.path("text").asText(), fact.path("truth").asText(), fact.path("step").asText(), fact.path("rule").asText()});
+        if (fact.path("changed").asBoolean()) item.setBackground(changedColor);
+        if (fact.path("mine").asBoolean()) item.setForeground(mineColor);
+    }
+
+    private void mark(TableItem item, JsonNode node) {
+        if (node.path("changed").asBoolean()) item.setBackground(changedColor);
+        if (node.path("mine").asBoolean()) item.setForeground(mineColor);
+    }
+
+    /** One step in the pane on the left; with {@code follow}, its rule's row is shown in the editor. */
+    private void showStep(JsonNode step, boolean follow) {
+        StringBuilder text = new StringBuilder();
+        text.append("Step ").append(step.path("number").asInt()).append("   ").append(step.path("kind").asText()).append("   ")
+                .append(step.path("rule").asText()).append('\n');
+        text.append(step.path("text").asText()).append("\n\n");
+        if (step.path("names").size() > 0) {
+            text.append("Names\n");
+            for (JsonNode binding : step.path("names")) {
+                text.append("   ").append(binding.path("name").asText()).append(" = ").append(binding.path("value").asText()).append('\n');
+            }
+            text.append('\n');
+        }
+        if (step.path("reads").size() > 0) {
+            text.append("It read\n");
+            for (JsonNode fact : step.path("reads")) {
+                text.append("   ").append(fact.path("text").asText()).append(" is ").append(fact.path("truth").asText())
+                        .append("      (step ").append(fact.path("step").asInt()).append(", ").append(fact.path("rule").asText()).append(")\n");
+            }
+            text.append('\n');
+        }
+        text.append("It changed\n");
+        for (JsonNode change : step.path("changes")) text.append("   ").append(change.asText()).append('\n');
+        stepText.setText(text.toString());
+        String file = step.path("file").asText("");
+        int line = step.path("line").asInt(0);
+        if (follow && followRule.getSelection() && !file.isEmpty() && line > 0) {
+            try {
+                getOwnerSubapp().showRuleRow(Path.of(file), line, projectId);
+            } catch (RuntimeException ex) {
+                log.warn("Cannot show the rule row {}:{}: {}", file, line, ex.toString());
+            }
+        }
+    }
+
+    void applyStateTo(ElogEditorFrame editor) {
+        boolean live = session != null && !status.equals("finished") && !status.equals("stopped");
+        editor.updateDebugButtons(live, busy, session != null);
+    }
+
+    private void updateButtons() {
+        if (stepButton == null || stepButton.isDisposed()) return;
+        boolean live = session != null && !status.equals("finished") && !status.equals("stopped");
+        stepButton.setEnabled(live && !busy);
+        mineButton.setEnabled(live && !busy);
+        endButton.setEnabled(live && !busy);
+        untilButton.setEnabled(live && !busy);
+        pauseButton.setEnabled(session != null && busy);
+        stopButton.setEnabled(session != null);
+        restartButton.setEnabled(documentPath != null && !busy);
+        getOwnerSubapp().debugStateChanged(live, busy, session != null);
+    }
+}

@@ -79,6 +79,14 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     @DS_ORM @DS_No_UI_Gen protected String projectsTreeExpanded = "";
     /** Live diagnostics painted while typing, chosen in the editor's context menu: off, keywords, or names (keywords and names). */
     @DS_ORM @DS_No_UI_Gen protected String liveDiagnostics = "names";
+    /** Run and debug frame: the Plato engine's literal-order setting (none, sequential). */
+    @DS_ORM @DS_No_UI_Gen protected String debugLiteralOrder = "none";
+    /** Run and debug frame: each step's rule is shown in the editor. */
+    @DS_ORM @DS_No_UI_Gen protected boolean debugFollowRule = true;
+    /** Run and debug frame: the facts are grouped under the values they are about. */
+    @DS_ORM @DS_No_UI_Gen protected boolean debugGroupByValue;
+    /** Run and debug frame: the weights of the step pane and the tabs, "40,60". */
+    @DS_ORM @DS_No_UI_Gen protected String debugSash = "40,60";
 
     private final ElogWebClient client = new ElogWebClient(this::serverUrl);
     private final Map<Path, ElogEditorFrame> openFiles = new LinkedHashMap<>();
@@ -88,6 +96,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     private final BiPredicate<Path, Integer> fileOpenHandler = this::openFromBrowser;
     private final Runnable pollTimer = this::poll;
     private final ElogProjectsFrame projectsFrame;
+    private final ElogDebugFrame debugFrame;
     private ToolbarButton toolbarButton;
     private boolean active;
     private List<Project> projects = List.of();
@@ -111,6 +120,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         super(app);
         editorFont.fromFontData(app.getDefaultMonospacedFontDataCfg().toFontData());
         projectsFrame = new ElogProjectsFrame(this);  // singleton, hidden in staging until shown
+        debugFrame = new ElogDebugFrame(this);        // singleton: the run output and the debugger
     }
 
     @Override
@@ -124,6 +134,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
             log.info("Editor resource directory setting moved to {}", editorResourceDirectory);
         }
         projectsFrame.setExpandedKeys(projectsTreeExpanded);
+        debugFrame.applySettings();
         loadShortcuts();
         loadProjects();
         active = true;
@@ -131,6 +142,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         Menu newMenu = app.getMenu().getNewMenu();
         addMenuItem(newMenu, "ElogEditor document", this::createNew);
         addMenuItem(newMenu, "Elog projects", this::showProjects);
+        addMenuItem(newMenu, "Elog run and debug", this::showDebugger);
         addMenuItem(app.getMenu().getFileMenu(), "Open in ElogEditor...", this::openDialog);
         addMenuItem(app.getMenu().getFileMenu(), "Reindex Elog projects", this::reindexProjects);
         addMenuItem(app.getMenu().getFileMenu(), "Reload Elog grammar", this::reloadGrammar);
@@ -504,6 +516,161 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         });
     }
 
+    // =========================================================================
+    // Run and debug (elog_ide docs/plato_debugger_plan.md)
+    // =========================================================================
+
+    /** Run the document's reasoning as typed; the report is shown in the debug frame. */
+    void runDocument(ElogEditorFrame frame) {
+        if (!active) return;
+        app.showAndActivateFrame(debugFrame);
+        if (frame.filePath == null) {
+            debugFrame.showError("Save the document first; ElogIdeWeb runs documents by path.");
+            return;
+        }
+        debugFrame.runStarted(frame.getTitle());
+        deliverJson(client.run(frame.filePath, frame.sourceText(), frame.assistanceProjectId(), dirtyBuffers(frame), debugFrame.runSettings()),
+                debugFrame::showRunReport, debugFrame::showError, "Run");
+    }
+
+    /** Start a debugged run of the document as typed; the debug frame takes it from there. */
+    void debugDocument(ElogEditorFrame frame) {
+        if (!active) return;
+        app.showAndActivateFrame(debugFrame);
+        if (frame.filePath == null) {
+            debugFrame.showError("Save the document first; ElogIdeWeb debugs documents by path.");
+            return;
+        }
+        debugFrame.debugStarting(frame.filePath, frame.assistanceProjectId(), frame.getTitle());
+        deliverJson(client.debugStart(frame.filePath, frame.sourceText(), frame.assistanceProjectId(), dirtyBuffers(frame), debugFrame.runSettings()),
+                debugFrame::showDebugReport, debugFrame::showError, "Debug");
+    }
+
+    /** One command to the debugged run; the report or the error arrives on the SWT thread. */
+    void debugCommand(String session, String command, Map<String, String> args, Consumer<JsonNode> onReport, Consumer<String> onError) {
+        if (!active) return;
+        deliverJson(client.debug(session, command, args), onReport, onError, "Debug");
+    }
+
+    /** Open the file of a step's rule and mark its row, so the reader sees the rule that acted; the mark leaves every other editor. */
+    void showRuleRow(Path file, int line, String projectId) {
+        if (file == null || line < 1) return;
+        ElogEditorFrame target = openFile(file, projectId);
+        for (ElogEditorFrame editor : editorFrames()) if (editor != target) editor.clearDebugRow();
+        if (target != null) target.markDebugRow(line);
+    }
+
+    void clearDebugRows() {
+        for (ElogEditorFrame editor : editorFrames()) editor.clearDebugRow();
+    }
+
+    void showDebugger() {
+        app.showAndActivateFrame(debugFrame);
+    }
+
+    /** Restart from the debug frame: the document is opened (or found open) and debugged again as it is typed now. */
+    void restartDebug(Path path, String projectId) {
+        ElogEditorFrame frame = openFile(path, projectId);
+        if (frame != null) debugDocument(frame);
+    }
+
+    /** A debugger command from an editor's toolbar, carried out by the debug frame, which is shown when it was hidden. */
+    void debugAction(String action) {
+        if (!active) return;
+        if (debugFrame.getFrameState() == FrameState.STAGING) app.showAndActivateFrame(debugFrame);
+        switch (action) {
+            case "step" -> debugFrame.step();
+            case "mine" -> debugFrame.stepToMine();
+            case "end" -> debugFrame.toEnd();
+            case "pause" -> debugFrame.pause();
+            case "stop" -> debugFrame.stop();
+            default -> log.warn("Unknown debug action {}", action);
+        }
+    }
+
+    /** "Run until" from an editor: the debug frame is shown with the rule at the editor's caret line filled in, to confirm with Enter. */
+    void debugUntilRule(ElogEditorFrame frame, int line) {
+        if (!active) return;
+        app.showAndActivateFrame(debugFrame);
+        String file = frame.filePath == null ? "" : frame.filePath.getFileName().toString();
+        debugFrame.prepareUntil("rule", file + ":" + line);
+    }
+
+    /** The debug frame reports its state; every editor's run and debug buttons follow it. */
+    void debugStateChanged(boolean live, boolean busy, boolean session) {
+        for (ElogEditorFrame editor : editorFrames()) editor.updateDebugButtons(live, busy, session);
+    }
+
+    /** A new editor's run and debug buttons start from the debug frame's present state. */
+    void applyDebugState(ElogEditorFrame editor) {
+        if (debugFrame == null) editor.updateDebugButtons(false, false, false);
+        else debugFrame.applyStateTo(editor);
+    }
+
+    // ---- the debug frame's saved settings ----
+
+    String debugLiteralOrder() { return debugLiteralOrder == null ? "none" : debugLiteralOrder; }
+
+    // The setters save only once the settings are loaded: the debug frame is built, and may report a resize, before initSubapp.
+
+    void setDebugLiteralOrder(String value) {
+        if (!active || value.equals(debugLiteralOrder)) return;
+        debugLiteralOrder = value;
+        saveCfg(settingsPath());
+    }
+
+    boolean debugFollowRule() { return debugFollowRule; }
+
+    void setDebugFollowRule(boolean value) {
+        if (!active || value == debugFollowRule) return;
+        debugFollowRule = value;
+        saveCfg(settingsPath());
+    }
+
+    boolean debugGroupByValue() { return debugGroupByValue; }
+
+    void setDebugGroupByValue(boolean value) {
+        if (!active || value == debugGroupByValue) return;
+        debugGroupByValue = value;
+        saveCfg(settingsPath());
+    }
+
+    int[] debugSashWeights() {
+        try {
+            String[] parts = (debugSash == null ? "" : debugSash).split(",");
+            int left = Integer.parseInt(parts[0].strip());
+            int right = Integer.parseInt(parts[1].strip());
+            if (left > 0 && right > 0) return new int[]{left, right};
+        } catch (RuntimeException ignored) {
+            // an unreadable setting falls back to the default
+        }
+        return new int[]{40, 60};
+    }
+
+    void setDebugSashWeights(int[] weights) {
+        if (!active || weights.length != 2 || weights[0] <= 0 || weights[1] <= 0) return;
+        String value = weights[0] + "," + weights[1];
+        if (value.equals(debugSash)) return;
+        debugSash = value;
+        saveCfg(settingsPath());
+    }
+
+    private void deliverJson(java.util.concurrent.CompletableFuture<JsonNode> call, Consumer<JsonNode> onReport, Consumer<String> onError, String what) {
+        Display display = app.getDisplay();
+        call.whenComplete((report, failure) -> {
+            if (display.isDisposed()) return;
+            display.asyncExec(() -> {
+                if (!active) return;
+                if (failure != null) {
+                    noteFailure(failure);
+                    onError.accept(what + " failed: " + client.describe(failure));
+                } else {
+                    onReport.accept(report);
+                }
+            });
+        });
+    }
+
     /** Ask the service to re-read every project file. */
     void reindexProjects() {
         if (!active) return;
@@ -809,6 +976,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     @Override
     public ContentFrame getOrCreateFrame(String className, ObjectNode suffix) {
         if (className.equals(ElogProjectsFrame.class.getName())) return super.getOrCreateFrame(className, suffix);
+        if (className.equals(ElogDebugFrame.class.getName())) return super.getOrCreateFrame(className, suffix);
         if (className.equals(ElogProjectFrame.class.getName())) {
             String id = suffix == null ? "" : suffix.path("projectId").asText("");
             for (Project project : projects) {
@@ -894,6 +1062,8 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
 
     @Override
     public void stopSubapp() {
+        // A debugged run left in the service would wait there for a command that never comes.
+        if (!debugFrame.isDisposed()) debugFrame.stop();
         active = false;
         app.getDisplay().timerExec(-1, pollTimer);
         app.getdefaultSubapp().getFileBrowserFrame().removeFileOpenHandler(fileOpenHandler);

@@ -129,6 +129,38 @@ public final class ElogWebClient {
         return post(route, body).thenApply(ElogWebClient::parseReport);
     }
 
+    /** Run the reasoning of the document's engine over it as typed. The answer is the service's run report; a run may take minutes. */
+    public CompletableFuture<JsonNode> run(Path path, String text, String projectId, Map<Path, String> buffers, Map<String, String> settings) {
+        return postLong("/api/run", sourceBody(path, text, projectId, buffers, settings));
+    }
+
+    /** Start a debugged run (elog_ide docs/plato_debugger_plan.md). Nothing is evaluated yet; the answer names the session. */
+    public CompletableFuture<JsonNode> debugStart(Path path, String text, String projectId, Map<Path, String> buffers,
+                                                  Map<String, String> settings) {
+        return postLong("/api/debug/start", sourceBody(path, text, projectId, buffers, settings));
+    }
+
+    /** One command to a debugged run: step, mine, until, continue, end, state, stop. It runs for a time slice and answers. */
+    public CompletableFuture<JsonNode> debug(String session, String command, Map<String, String> args) {
+        ObjectNode body = JSON.createObjectNode();
+        body.put("session", session);
+        body.put("command", command);
+        ObjectNode values = body.putObject("args");
+        for (Map.Entry<String, String> entry : args.entrySet()) values.put(entry.getKey(), entry.getValue());
+        return postLong("/api/debug", body);
+    }
+
+    private static ObjectNode sourceBody(Path path, String text, String projectId, Map<Path, String> buffers, Map<String, String> settings) {
+        ObjectNode body = JSON.createObjectNode();
+        body.put("path", path.toString());
+        body.put("text", text);
+        if (!projectId.isEmpty()) body.put("project", projectId);
+        putBuffers(body, buffers);
+        ObjectNode values = body.putObject("settings");
+        for (Map.Entry<String, String> entry : settings.entrySet()) values.put(entry.getKey(), entry.getValue());
+        return body;
+    }
+
     public CompletableFuture<JsonNode> reindex() {
         return post("/api/reindex", JSON.createObjectNode());
     }
@@ -154,6 +186,14 @@ public final class ElogWebClient {
 
     private CompletableFuture<JsonNode> post(String route, ObjectNode body) {
         HttpRequest request = HttpRequest.newBuilder(URI.create(url() + route)).timeout(TIMEOUT)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8)).build();
+        return send(request, route);
+    }
+
+    /** For the routes that reason (run, debug): the syslib alone takes seconds to load, a whole run can take minutes. */
+    private CompletableFuture<JsonNode> postLong(String route, ObjectNode body) {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url() + route)).timeout(Duration.ofMinutes(30))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8)).build();
         return send(request, route);

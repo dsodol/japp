@@ -25,7 +25,7 @@ File → **Reload Elog grammar** asks the service to re-read every engine's gram
 
 Enable `elog_editor.ElogEditorSubapp` in Options → Subapps of a japp application built with these sources (HeadlessRider, Codex UI). Use File → New → ElogEditor document, the **EL** toolbar button, or File → Open in ElogEditor. Double-clicking an `.elog` file in the file browser opens it in ElogEditor while the subapp is enabled. An already-open file activates its existing tab.
 
-Each document has a `SectionedBar3` toolbar, matching the other japp editor frames: Projects, Source, Save, Save as, Reload, Refresh Source, Undo, Redo, Find, Replace, Check, Syntax, the collaboration session chooser and the MCP mode checkbox. Save, Reload, Undo, and Redo availability follows the document state. The toolbar uses the application's font setting; document text and line numbers use ElogEditor's editor font.
+Each document has a `SectionedBar3` toolbar, matching the other japp editor frames: Projects, Source, Save, Save as, Reload, Refresh Source, Undo, Redo, Find, Replace, the run and debug section (Run, Debug, Step, Step to mine, Until..., To end, Pause, Stop; see Run and debug), Check, Syntax, the collaboration session chooser and the MCP mode checkbox. Save, Reload, Undo, and Redo availability follows the document state. The toolbar uses the application's font setting; document text and line numbers use ElogEditor's editor font.
 
 The editor is CodeMirror in a WebView2, with the bridge scripts of `data/elog_editor` (see Files and settings). It provides a light theme, line numbers, syntax colours, bracket matching and completion, syntax details, literal find/replace, undo/redo, and line editing commands. Pinned saved documents restore their file, caret position, and scroll position through japp's frame persistence. Unsaved buffer contents are not persisted across a restart; closing a dirty document, exiting, or disabling the subapp prompts to save, discard, or cancel.
 
@@ -70,6 +70,51 @@ The service indexes projects in the background, including closed files. Open tab
 - These commands are also available in the context menu. MCP mode allows information and navigation; completion insertion remains disabled.
 
 Assistance is source-level: it does not execute Elog or perform the complete Omega inference. What the engine resolves is described in elog_ide's documentation (`docs/ElogIdeWeb.md`, `docs/astra_2026_09_13.md`).
+
+## Run and debug
+
+The editor toolbar's **run and debug** section runs the document's reasoning in ElogIdeWeb, as typed, saved or not
+(the document must have a path; the other open buffers are sent along, as for Check). The results appear in the
+**Elog run and debug** frame, a singleton in the bottom panel, also under File → New → Elog run and debug and the
+tab bar's Show Hidden menu. Debugging is available for engines that reason step by step; at present only
+`omega_v2_2026_09_18_plato` (elog_ide `docs/plato_debugger_plan.md`, `docs/omega_v2_2026_09_18_plato.md`). Another
+engine answers that it has no debugger, which the frame shows.
+
+- **Run** runs the reasoning to the end and shows the report in the frame's **Run** tab: verdict, answers, notes,
+  renderings and the log with its derivations. A run can take minutes; the service does nothing else meanwhile.
+- **Debug** starts a debugged run of the document. The service loads the syslib and states the renderings; nothing
+  else is evaluated yet. The run waits between commands and has no time limit. It stops by itself on a
+  contradiction. Debug again, or **Restart** in the frame, starts over with the document as it is typed now.
+- **Step** takes the next step: one rule instance that changes the state (a rule fires, a rule acts backwards, a
+  record comes into being and its body is stated, a rendering, a sentence of the program).
+- **Step to mine** runs to the next step that touches the program itself, not only the syslib: loading the syslib
+  alone makes well over a thousand steps before the program does anything.
+- **Until...** runs until a named step. From the editor it shows the frame with `rule <file>:<caret line>` filled
+  in; Enter confirms. In the frame, the field on the toolbar names a relation (a fact of it is stated: `Next`), a
+  value (a fact about it: `x`), a rule (`integer.elog:25`, the line where the rule starts) or a number of steps.
+- **To end** runs to the end. **Pause** gives a running command up after its current slice (a long command runs in
+  slices of 300 ms, so ElogIdeWeb stays responsive). **Stop** ends the debugged run.
+
+There are no breakpoints: a command says how far to go.
+
+The frame shows, on the left, the step the run stopped at: its rule and text, the values of its names, the facts it
+read (each with the step that stated it) and what it changed. With **Show the rule in the editor** on (the
+default), the rule's file is opened (the syslib file too) and its row is marked in pale green, apart from the
+guided-reading row. On the right:
+
+- **Steps**: the last 300 steps with what each changed; selecting one shows it on the left and marks its rule.
+- **State**: every fact with its value, the step and the rule that stated it, and below every relation record with
+  whether it holds and its result. **Filter** keeps the facts containing the text (Enter applies it); **Program
+  only** keeps what is about the program's own values; **Changed by the last step** keeps what the last step
+  changed; **Group by value** puts each fact under the values it is about. What the last step changed has a yellow
+  background, what is about the program's values blue text. The views show 1000 rows at a time; ◀ and ▶ page.
+- **To do**: what the run will do next, in order.
+- **Answers**: the answers to the document's queries as they stand, and the contradictions.
+- **Run**: the report of the last Run.
+
+The toolbar's **literal-order** is a run setting of the Plato engine (whether a list literal also states the
+succession of its positions); it applies to Run and Debug. The setting, Show the rule in the editor, Group by value
+and the split between the panes are saved with the editor settings.
 
 ## TinyMCE code blocks
 
