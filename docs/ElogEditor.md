@@ -25,7 +25,7 @@ File → **Reload Elog grammar** asks the service to re-read every engine's gram
 
 Enable `elog_editor.ElogEditorSubapp` in Options → Subapps of a japp application built with these sources (HeadlessRider, Codex UI). Use File → New → ElogEditor document, the **EL** toolbar button, or File → Open in ElogEditor. Double-clicking an `.elog` file in the file browser opens it in ElogEditor while the subapp is enabled. An already-open file activates its existing tab.
 
-Each document has a `SectionedBar3` toolbar, matching the other japp editor frames: Projects, Source, Save, Save as, Reload, Refresh Source, Undo, Redo, Find, Replace, the run and debug section (Run, Debug, Step, Step to mine, Until..., To end, Pause, Stop; see Run and debug), Check, Syntax, the collaboration session chooser and the MCP mode checkbox. Save, Reload, Undo, and Redo availability follows the document state. The toolbar uses the application's font setting; document text and line numbers use ElogEditor's editor font.
+Each document has a `SectionedBar3` toolbar, matching the other japp editor frames: Projects, Source, Save, Save as, Reload, Refresh Source, Undo, Redo, Find, Replace, the run and debug section (the scope combobox, Run, Debug, Step, Step to mine, Until..., To end, Pause, Stop; see Run and debug), Check, Syntax, the collaboration session chooser and the MCP mode checkbox. Save, Reload, Undo, and Redo availability follows the document state. The toolbar uses the application's font setting; document text and line numbers use ElogEditor's editor font.
 
 The editor is CodeMirror in a WebView2, with the bridge scripts of `data/elog_editor` (see Files and settings). It provides a light theme, line numbers, syntax colours, bracket matching and completion, syntax details, literal find/replace, undo/redo, and line editing commands. Pinned saved documents restore their file, caret position, and scroll position through japp's frame persistence. Unsaved buffer contents are not persisted across a restart; closing a dirty document, exiting, or disabling the subapp prompts to save, discard, or cancel.
 
@@ -80,9 +80,18 @@ tab bar's Show Hidden menu. Debugging is available for engines that reason step 
 `omega_v2_2026_09_18_plato` (elog_ide `docs/plato_debugger_plan.md`, `docs/omega_v2_2026_09_18_plato.md`). Another
 engine answers that it has no debugger, which the frame shows.
 
-- **Run** runs the reasoning to the end and shows the report in the frame's **Run** tab: verdict, answers, notes,
-  the rendered files and the log with its derivations. A run can take minutes; the service does nothing else
-  meanwhile.
+- The **scope** combobox before Run says what Run and Debug load with the document: **This file + syslib** (the
+  default; run setting `scope=file`) or **Whole project** (every file of the document's project and the syslib, the
+  engine's default; nothing is sent). Only the document's questions are answered either way, but with Whole project
+  every file of the project must parse. The choice is one editor setting: every editor shows it, and it is saved with
+  the editor settings. `scope` is a setting of the Plato engine; the older engines refuse `scope=file`, so run them
+  with Whole project.
+- **Run** runs the reasoning to the end and shows the report in the frame's **Run** tab: a heading with the file, its
+  project and the scope, then verdict, answers, notes, the rendered files and the log with its derivations. The Plato
+  engine's log starts with a RUN section: the program, the engine, the scope, the project and its source directories,
+  the syslib, every loaded source (program, project or syslib) and the settings in force; syntax errors are listed
+  there with their file's role, and when they are only in other project files the log says that This file + syslib
+  runs without them. A run can take minutes; the service does nothing else meanwhile.
 - **Debug** starts a debugged run of the document. The Plato engine first writes the code the run executes (its
   higher-order run renders the syslib and the program into first-order files, shown in the **Rendered** tab);
   nothing is evaluated yet. The run waits between commands and has no time limit. It stops by itself on a
@@ -125,8 +134,8 @@ guided-reading row; each rendered rule carries a comment with its source line. O
   Selecting a file shows it on the right; Enter or a double click opens an `.elog` file in an editor.
 - **Run**: the report of the last Run.
 
-Questions as needs, Show the rule in the editor, Group by value and the split between the panes are saved with the
-editor settings.
+The run scope, Questions as needs, Show the rule in the editor, Group by value and the split between the panes are
+saved with the editor settings.
 
 ## TinyMCE code blocks
 

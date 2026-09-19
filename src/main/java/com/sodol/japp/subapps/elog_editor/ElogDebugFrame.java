@@ -398,11 +398,14 @@ public final class ElogDebugFrame extends SingletonFrame {
     // =========================================================================
 
     /**
-     * The run settings chosen here, for Run and Debug: questions=need when "Questions as needs" is checked (an
-     * extension of the Plato engine). A setting with its default is left out, so other engines accept the run.
+     * The run settings for Run and Debug: scope=file when the editors' scope is "this file" (the Plato engine loads the
+     * syslib and the document, not the rest of the project); questions=need when "Questions as needs" is checked here
+     * (an extension of the Plato engine). A setting with the engine's default is left out, so other engines accept the
+     * run with the scope "whole project".
      */
     Map<String, String> runSettings() {
         Map<String, String> settings = new LinkedHashMap<>();
+        if (getOwnerSubapp().runScope().equals("file")) settings.put("scope", "file");
         if (questionsAsNeeds != null && !questionsAsNeeds.isDisposed() && questionsAsNeeds.getSelection()) settings.put("questions", "need");
         return settings;
     }
@@ -536,7 +539,8 @@ public final class ElogDebugFrame extends SingletonFrame {
     // =========================================================================
 
     /** Debug was pressed on an editor: the previous run is given up; the new one starts in the service. */
-    void debugStarting(Path path, String project, String title) {
+    void debugStarting(Path path, String project, String title, String projectName, String scope) {
+        runHeading = "Debug of " + path + "   ·   project: " + (projectName.isEmpty() ? "none" : projectName) + "   ·   scope: " + scope;
         documentPath = path;
         projectId = project == null ? "" : project;
         documentTitle = title;
@@ -553,7 +557,7 @@ public final class ElogDebugFrame extends SingletonFrame {
         renderedText.setText("");
         needsText.setText("");
         getOwnerSubapp().clearDebugRows();
-        setStatus("Starting the debugged run of " + title + " (the syslib is loaded first)…");
+        setStatus("Starting the debugged run of " + title + ", scope: " + scope + " (the syslib is loaded first)…");
         updateButtons();
     }
 
@@ -567,14 +571,19 @@ public final class ElogDebugFrame extends SingletonFrame {
         if (session != null) send("state", viewArgs(true), true);
     }
 
-    void runStarted(String title) {
-        runText.setText("Running " + title + "…\n");
+    /** What the Run tab's report is about: the file, its project and the scope; the first line of the tab. */
+    private String runHeading = "";
+
+    void runStarted(Path path, String projectName, String scope) {
+        runHeading = "Run of " + path + "   ·   project: " + (projectName.isEmpty() ? "none" : projectName) + "   ·   scope: " + scope;
+        runText.setText(runHeading + "\nRunning…\n");
         tabs.setSelection(runTab);
     }
 
     void showRunReport(JsonNode report) {
         if (isDisposed()) return;
         StringBuilder text = new StringBuilder();
+        if (!runHeading.isEmpty()) text.append(runHeading).append("\n\n");
         text.append("VERDICT ").append(report.path("verdict").asText()).append("   (").append(report.path("engine").asText()).append(", ")
                 .append(report.path("millis").asLong()).append(" ms, ").append(report.path("facts").asInt()).append(" facts)\n\n");
         for (JsonNode answer : report.path("answers")) {
@@ -592,8 +601,8 @@ public final class ElogDebugFrame extends SingletonFrame {
     void showError(String error) {
         if (isDisposed()) return;
         busy = false;
-        setStatus(error);
-        runText.setText(error);
+        setStatus(error.lines().findFirst().orElse(error));
+        runText.setText(runHeading.isEmpty() ? error : runHeading + "\n\n" + error);
         updateButtons();
     }
 

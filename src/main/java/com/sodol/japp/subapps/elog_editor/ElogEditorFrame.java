@@ -173,6 +173,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     /** 1-based row of the rule of the debugger's current step, -1 when none; kept apart from the guided-reading row. */
     private int debugRow = -1;
     private Combo sessionCombo;
+    /** Run and Debug: this file with the syslib, or the whole project; one choice for every editor. */
+    private Combo runScopeCombo;
     private List<McpSessionProvider.Session> sessions = List.of();
     private int highlightedLine = -1;
     private Path protectedPath;
@@ -473,6 +475,13 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         mcpModeButton.addListener(SWT.Selection, this::mcpModeChanged);
         mcpModeButton.addListener(SWT.FocusIn, this::focusChanged);
         SectionedBar3.ToolbarSection debug = toolbar.addRightSection();
+        runScopeCombo = new Combo(debug.getComposite(), SWT.DROP_DOWN | SWT.READ_ONLY);
+        runScopeCombo.setItems("This file + syslib", "Whole project");
+        runScopeCombo.setToolTipText("What Run and Debug load with this document: this file and the syslib, or every file of its project "
+                + "and the syslib (only this file's questions are answered either way)");
+        showRunScope(getOwnerSubapp().runScope());
+        runScopeCombo.addListener(SWT.Selection, e -> getOwnerSubapp().setRunScope(runScopeCombo.getSelectionIndex() == 1 ? "project" : "file"));
+        runScopeCombo.addListener(SWT.FocusIn, this::focusChanged);
         debug.addButton("Run", "Run the reasoning over this document as typed; the report opens in Elog run and debug", () -> getOwnerSubapp().runDocument(this));
         debug.addButton("Debug", "Debug this document as typed: the run takes one step at a time and waits between them", () -> getOwnerSubapp().debugDocument(this));
         debugStepButton = debug.addButton("Step", "The next step of the debugged run", () -> getOwnerSubapp().debugAction("step"));
@@ -1104,6 +1113,12 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         if (debugRow < 0) return;
         debugRow = -1;
         script("elogDebugRow({row: null})");
+    }
+
+    /** The scope chosen on any editor's toolbar, shown on this one: file or project. */
+    void showRunScope(String scope) {
+        if (runScopeCombo == null || runScopeCombo.isDisposed()) return;
+        runScopeCombo.select(scope.equals("project") ? 1 : 0);
     }
 
     /** The debug frame's state: the step commands work on a live run, Pause on a running one, Stop on any. */

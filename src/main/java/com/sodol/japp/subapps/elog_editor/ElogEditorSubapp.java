@@ -83,6 +83,8 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     @DS_ORM @DS_No_UI_Gen protected boolean debugFollowRule = true;
     /** Run and debug frame: the Plato engine's extension, the questions as imperative needs (run setting questions=need). */
     @DS_ORM @DS_No_UI_Gen protected boolean debugNeeds;
+    /** Run and Debug: what is loaded with the document, chosen on the editors' toolbars: file (the syslib and the document) or project. */
+    @DS_ORM @DS_No_UI_Gen protected String runScope = "file";
     /** Run and debug frame: the facts are grouped under the values they are about. */
     @DS_ORM @DS_No_UI_Gen protected boolean debugGroupByValue;
     /** Run and debug frame: the weights of the step pane and the tabs, "40,60". */
@@ -528,7 +530,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
             debugFrame.showError("Save the document first; ElogIdeWeb runs documents by path.");
             return;
         }
-        debugFrame.runStarted(frame.getTitle());
+        debugFrame.runStarted(frame.filePath, projectName(frame.assistanceProjectId()), runScopeText());
         deliverJson(client.run(frame.filePath, frame.sourceText(), frame.assistanceProjectId(), dirtyBuffers(frame), debugFrame.runSettings()),
                 debugFrame::showRunReport, debugFrame::showError, "Run");
     }
@@ -541,9 +543,16 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
             debugFrame.showError("Save the document first; ElogIdeWeb debugs documents by path.");
             return;
         }
-        debugFrame.debugStarting(frame.filePath, frame.assistanceProjectId(), frame.getTitle());
+        debugFrame.debugStarting(frame.filePath, frame.assistanceProjectId(), frame.getTitle(), projectName(frame.assistanceProjectId()), runScopeText());
         deliverJson(client.debugStart(frame.filePath, frame.sourceText(), frame.assistanceProjectId(), dirtyBuffers(frame), debugFrame.runSettings()),
                 debugFrame::showDebugReport, debugFrame::showError, "Debug");
+    }
+
+    /** The name of a registered project, for a report's heading; empty when the id names none. */
+    private String projectName(String projectId) {
+        if (projectId == null || projectId.isEmpty()) return "";
+        for (Project project : projects) if (project.id().equals(projectId)) return project.name();
+        return "";
     }
 
     /** One command to the debugged run; the report or the error arrives on the SWT thread. */
@@ -625,6 +634,22 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         if (!active || value == debugNeeds) return;
         debugNeeds = value;
         saveCfg(settingsPath());
+    }
+
+    /** The run setting scope sent with Run and Debug: file (the document with the syslib) or project (every file of its project too). */
+    String runScope() { return "project".equals(runScope) ? "project" : "file"; }
+
+    /** Chosen on one editor's toolbar: saved, and every other editor's choice follows. */
+    void setRunScope(String value) {
+        if (!active || value.equals(runScope())) return;
+        runScope = value;
+        saveCfg(settingsPath());
+        for (ElogEditorFrame editor : editorFrames()) editor.showRunScope(runScope());
+    }
+
+    /** How the scope reads in a status or a report header. */
+    String runScopeText() {
+        return runScope().equals("project") ? "whole project" : "this file + syslib";
     }
 
     boolean debugGroupByValue() { return debugGroupByValue; }
