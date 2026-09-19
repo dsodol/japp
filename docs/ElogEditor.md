@@ -109,6 +109,9 @@ engine answers that it has no debugger, which the frame shows.
 
 There are no breakpoints: a command says how far to go.
 
+The frame's tabs are a CTabFolder with japp's `DSCTabFolderRenderer` and the toolbar font, like the application's
+panels and the project frame; the toolbar, its controls and the tabs follow Options → application font.
+
 The frame shows, on the left, the step the run stopped at: its rule and text, the values of its names, the facts it
 read (each with the step that stated it) and what it changed. A rule is cited by its source place and its place in
 the rendered code: `ordered.elog:17 (rendered ordered.elog:16)`. With **Show the rule in the editor** on (the
@@ -130,7 +133,7 @@ guided-reading row; each rendered rule carries a comment with its source line. O
   it created, the guards nothing decides, the needs it raised (indented) and its outcome; the answers carry the
   outcome too (`undetermined [need: choice not decided]`). The check applies to Run and Debug; another engine refuses
   the setting.
-- **Rendered**: the files of the code the run executes (elog_ide `data_runtime/plato_rendered/...`), README first:
+- **Rendered**: filled by Debug and by Run: the files of the code the run executes (elog_ide `data_runtime/plato_rendered/...`), README first:
   what was rendered from where, the decisions taken, and everything left out because its meaning is written nowhere.
   Selecting a file shows it on the right; Enter or a double click opens an `.elog` file in an editor.
 - **Run**: the report of the last Run.

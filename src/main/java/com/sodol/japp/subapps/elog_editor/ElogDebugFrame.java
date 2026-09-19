@@ -6,6 +6,9 @@ import com.sodol.japp.core.SectionedBar3;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.ui.ToolbarButton;
 import org.eclipse.swt.SWT;
+import com.sodol.japp.core.DSCTabFolderRenderer;
+import org.eclipse.swt.custom.CTabFolder;
+import org.eclipse.swt.custom.CTabItem;
 import org.eclipse.swt.custom.SashForm;
 import org.eclipse.swt.custom.StyledText;
 import org.eclipse.swt.graphics.Color;
@@ -51,10 +54,10 @@ public final class ElogDebugFrame extends SingletonFrame {
     private Button questionsAsNeeds;
     private SashForm sash;
     private StyledText stepText;
-    private TabFolder tabs;
-    private TabItem stepsTab;
-    private TabItem stateTab;
-    private TabItem runTab;
+    private CTabFolder tabs;
+    private CTabItem stepsTab;
+    private CTabItem stateTab;
+    private CTabItem runTab;
     private Table stepsTable;
     private Tree factsTree;
     private Table recordsTable;
@@ -168,7 +171,9 @@ public final class ElogDebugFrame extends SingletonFrame {
         stepText = new StyledText(sash, SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER);
         stepText.setFont(monoFont);
         stepText.setMargins(6, 4, 6, 4);
-        tabs = new TabFolder(sash, SWT.TOP);
+        // Same construction as the japp panels and ElogProjectFrame: default square CTabFolder look, the japp renderer, the toolbar font.
+        tabs = new CTabFolder(sash, SWT.NONE);
+        tabs.setRenderer(new DSCTabFolderRenderer(tabs));
         createStepsTab();
         createStateTab();
         createTodoTab();
@@ -176,13 +181,31 @@ public final class ElogDebugFrame extends SingletonFrame {
         createNeedsTab();
         createRenderedTab();
         createRunTab();
+        applyBarFont();
+        tabs.setSelection(stepsTab);
         sash.setWeights(owner.debugSashWeights());
         stepText.addListener(SWT.Resize, e -> getDisplay().asyncExec(this::saveSash));
         updateButtons();
     }
 
+    /** The application font changed: the toolbar, the controls on it and the tabs follow it, as in the other Elog frames. */
+    @Override
+    public void onAppConfigChanged() {
+        if (toolbar == null || toolbar.isDisposed()) return;
+        toolbar.updateFont(getApp().getAppFontDataCfg().toFontData());
+        applyBarFont();
+        layout(true, true);
+    }
+
+    private void applyBarFont() {
+        for (Control control : new Control[]{untilKind, untilText, questionsAsNeeds, followRule}) {
+            if (control != null && !control.isDisposed()) control.setFont(toolbar.getBarFont());
+        }
+        tabs.setFont(toolbar.getBarFont());
+    }
+
     private void createStepsTab() {
-        stepsTab = new TabItem(tabs, SWT.NONE);
+        stepsTab = new CTabItem(tabs, SWT.NONE);
         stepsTab.setText("Steps");
         stepsTable = new Table(tabs, SWT.SINGLE | SWT.FULL_SELECTION | SWT.V_SCROLL | SWT.H_SCROLL);
         stepsTable.setHeaderVisible(true);
@@ -199,7 +222,7 @@ public final class ElogDebugFrame extends SingletonFrame {
     }
 
     private void createStateTab() {
-        stateTab = new TabItem(tabs, SWT.NONE);
+        stateTab = new CTabItem(tabs, SWT.NONE);
         stateTab.setText("State");
         Composite pane = new Composite(tabs, SWT.NONE);
         GridLayout layout = new GridLayout(1, false);
@@ -257,7 +280,7 @@ public final class ElogDebugFrame extends SingletonFrame {
     }
 
     private void createTodoTab() {
-        TabItem todoTab = new TabItem(tabs, SWT.NONE);
+        CTabItem todoTab = new CTabItem(tabs, SWT.NONE);
         todoTab.setText("To do");
         todoList = new org.eclipse.swt.widgets.List(tabs, SWT.SINGLE | SWT.V_SCROLL | SWT.H_SCROLL);
         todoList.setFont(monoFont);
@@ -265,7 +288,7 @@ public final class ElogDebugFrame extends SingletonFrame {
     }
 
     private void createAnswersTab() {
-        TabItem answersTab = new TabItem(tabs, SWT.NONE);
+        CTabItem answersTab = new CTabItem(tabs, SWT.NONE);
         answersTab.setText("Answers");
         answersTable = new Table(tabs, SWT.SINGLE | SWT.FULL_SELECTION | SWT.V_SCROLL | SWT.H_SCROLL);
         answersTable.setHeaderVisible(true);
@@ -277,7 +300,7 @@ public final class ElogDebugFrame extends SingletonFrame {
 
     /** The stack of needs and prerequisites, when the run treats its questions as needs (the Plato engine's extension). */
     private void createNeedsTab() {
-        TabItem needsTab = new TabItem(tabs, SWT.NONE);
+        CTabItem needsTab = new CTabItem(tabs, SWT.NONE);
         needsTab.setText("Needs");
         needsText = new StyledText(tabs, SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL);
         needsText.setFont(monoFont);
@@ -298,7 +321,7 @@ public final class ElogDebugFrame extends SingletonFrame {
      * left, the selected one on the right; Enter or a double click opens an .elog file in an editor.
      */
     private void createRenderedTab() {
-        TabItem renderedTab = new TabItem(tabs, SWT.NONE);
+        CTabItem renderedTab = new CTabItem(tabs, SWT.NONE);
         renderedTab.setText("Rendered");
         SashForm split = new SashForm(tabs, SWT.HORIZONTAL);
         renderedList = new org.eclipse.swt.widgets.List(split, SWT.SINGLE | SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER);
@@ -319,6 +342,27 @@ public final class ElogDebugFrame extends SingletonFrame {
     private void fillRendered(JsonNode report) {
         List<String> files = new ArrayList<>();
         for (JsonNode file : report.path("rendered")) files.add(file.asText());
+        fillRenderedFiles(files);
+    }
+
+    /**
+     * After a Run: the files the report names as rendered ("rendered C:\...\x.elog" in its induced lines), with the
+     * README.md of their directory first, as a debugged run lists them.
+     */
+    private void fillRenderedFromRun(JsonNode report) {
+        List<String> files = new ArrayList<>();
+        for (JsonNode line : report.path("induced")) {
+            String text = line.asText();
+            if (text.startsWith("rendered ")) files.add(text.substring("rendered ".length()).strip());
+        }
+        if (!files.isEmpty()) {
+            Path readme = Path.of(files.getFirst()).resolveSibling("README.md");
+            if (java.nio.file.Files.isRegularFile(readme)) files.addFirst(readme.toString());
+        }
+        fillRenderedFiles(files);
+    }
+
+    private void fillRenderedFiles(List<String> files) {
         if (files.equals(renderedFiles)) return;
         renderedFiles.clear();
         renderedFiles.addAll(files);
@@ -344,7 +388,7 @@ public final class ElogDebugFrame extends SingletonFrame {
     }
 
     private void createRunTab() {
-        runTab = new TabItem(tabs, SWT.NONE);
+        runTab = new CTabItem(tabs, SWT.NONE);
         runTab.setText("Run");
         runText = new StyledText(tabs, SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL);
         runText.setFont(monoFont);
@@ -600,6 +644,7 @@ public final class ElogDebugFrame extends SingletonFrame {
         text.append('\n');
         for (JsonNode line : report.path("log")) text.append(line.asText()).append('\n');
         runText.setText(text.toString());
+        fillRenderedFromRun(report);
         tabs.setSelection(runTab);
     }
 
