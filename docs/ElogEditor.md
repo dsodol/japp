@@ -81,26 +81,30 @@ tab bar's Show Hidden menu. Debugging is available for engines that reason step 
 engine answers that it has no debugger, which the frame shows.
 
 - **Run** runs the reasoning to the end and shows the report in the frame's **Run** tab: verdict, answers, notes,
-  renderings and the log with its derivations. A run can take minutes; the service does nothing else meanwhile.
-- **Debug** starts a debugged run of the document. The service loads the syslib and states the renderings; nothing
-  else is evaluated yet. The run waits between commands and has no time limit. It stops by itself on a
+  the rendered files and the log with its derivations. A run can take minutes; the service does nothing else
+  meanwhile.
+- **Debug** starts a debugged run of the document. The Plato engine first writes the code the run executes (its
+  higher-order run renders the syslib and the program into first-order files, shown in the **Rendered** tab);
+  nothing is evaluated yet. The run waits between commands and has no time limit. It stops by itself on a
   contradiction. Debug again, or **Restart** in the frame, starts over with the document as it is typed now.
 - **Step** takes the next step: one rule instance that changes the state (a rule fires, a rule acts backwards, a
-  record comes into being and its body is stated, a rendering, a sentence of the program).
-- **Step to mine** runs to the next step that touches the program itself, not only the syslib: loading the syslib
-  alone makes well over a thousand steps before the program does anything.
+  record comes into being and its body is stated, a sentence is stated).
+- **Step to mine** runs to the next step that touches the program itself, not only the syslib (the syslib's own
+  sentences and the rules they trigger come first).
 - **Until...** runs until a named step. From the editor it shows the frame with `rule <file>:<caret line>` filled
   in; Enter confirms. In the frame, the field on the toolbar names a relation (a fact of it is stated: `Next`), a
-  value (a fact about it: `x`), a rule (`integer.elog:25`, the line where the rule starts) or a number of steps.
+  value (a fact about it: `x`), a rule (`integer.elog:25`, the line where the rule starts, in the syslib file or in
+  the rendered one) or a number of steps.
 - **To end** runs to the end. **Pause** gives a running command up after its current slice (a long command runs in
   slices of 300 ms, so ElogIdeWeb stays responsive). **Stop** ends the debugged run.
 
 There are no breakpoints: a command says how far to go.
 
 The frame shows, on the left, the step the run stopped at: its rule and text, the values of its names, the facts it
-read (each with the step that stated it) and what it changed. With **Show the rule in the editor** on (the
-default), the rule's file is opened (the syslib file too) and its row is marked in pale green, apart from the
-guided-reading row. On the right:
+read (each with the step that stated it) and what it changed. A rule is cited by its source place and its place in
+the rendered code: `ordered.elog:17 (rendered ordered.elog:16)`. With **Show the rule in the editor** on (the
+default), the rendered file the step executed is opened and the rule's row is marked in pale green, apart from the
+guided-reading row; each rendered rule carries a comment with its source line. On the right:
 
 - **Steps**: the last 300 steps with what each changed; selecting one shows it on the left and marks its rule.
 - **State**: every fact with its value, the step and the rule that stated it, and below every relation record with
@@ -110,11 +114,12 @@ guided-reading row. On the right:
   background, what is about the program's values blue text. The views show 1000 rows at a time; ◀ and ▶ page.
 - **To do**: what the run will do next, in order.
 - **Answers**: the answers to the document's queries as they stand, and the contradictions.
+- **Rendered**: the files of the code the run executes (elog_ide `data_runtime/plato_rendered/...`), README first:
+  what was rendered from where, the decisions taken, and everything left out because its meaning is written nowhere.
+  Selecting a file shows it on the right; Enter or a double click opens an `.elog` file in an editor.
 - **Run**: the report of the last Run.
 
-The toolbar's **literal-order** is a run setting of the Plato engine (whether a list literal also states the
-succession of its positions); it applies to Run and Debug. The setting, Show the rule in the editor, Group by value
-and the split between the panes are saved with the editor settings.
+Show the rule in the editor, Group by value and the split between the panes are saved with the editor settings.
 
 ## TinyMCE code blocks
 

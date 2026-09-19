@@ -79,8 +79,6 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     @DS_ORM @DS_No_UI_Gen protected String projectsTreeExpanded = "";
     /** Live diagnostics painted while typing, chosen in the editor's context menu: off, keywords, or names (keywords and names). */
     @DS_ORM @DS_No_UI_Gen protected String liveDiagnostics = "names";
-    /** Run and debug frame: the Plato engine's literal-order setting (none, sequential). */
-    @DS_ORM @DS_No_UI_Gen protected String debugLiteralOrder = "none";
     /** Run and debug frame: each step's rule is shown in the editor. */
     @DS_ORM @DS_No_UI_Gen protected boolean debugFollowRule = true;
     /** Run and debug frame: the facts are grouped under the values they are about. */
@@ -609,15 +607,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
 
     // ---- the debug frame's saved settings ----
 
-    String debugLiteralOrder() { return debugLiteralOrder == null ? "none" : debugLiteralOrder; }
-
     // The setters save only once the settings are loaded: the debug frame is built, and may report a resize, before initSubapp.
-
-    void setDebugLiteralOrder(String value) {
-        if (!active || value.equals(debugLiteralOrder)) return;
-        debugLiteralOrder = value;
-        saveCfg(settingsPath());
-    }
 
     boolean debugFollowRule() { return debugFollowRule; }
 

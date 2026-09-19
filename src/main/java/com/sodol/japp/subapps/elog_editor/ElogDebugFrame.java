@@ -47,7 +47,6 @@ public final class ElogDebugFrame extends SingletonFrame {
     private ToolbarButton untilButton;
     private Combo untilKind;
     private Text untilText;
-    private Combo literalOrder;
     private Button followRule;
     private SashForm sash;
     private StyledText stepText;
@@ -60,6 +59,10 @@ public final class ElogDebugFrame extends SingletonFrame {
     private Table recordsTable;
     private org.eclipse.swt.widgets.List todoList;
     private Table answersTable;
+    private org.eclipse.swt.widgets.List renderedList;
+    private StyledText renderedText;
+    /** The files of the code the run executes, as the engine wrote them (README first); empty for an engine that writes none. */
+    private final List<String> renderedFiles = new ArrayList<>();
     private StyledText runText;
     private Text filterText;
     private Button mineOnly;
@@ -130,12 +133,6 @@ public final class ElogDebugFrame extends SingletonFrame {
         untilText.addListener(SWT.DefaultSelection, e -> runUntil());
         untilButton = until.addButton("Run until", "Run until the step named on the left", this::runUntil);
         SectionedBar3.ToolbarSection settings = toolbar.getSectionRight();
-        settings.addLabel("literal-order");
-        literalOrder = new Combo(settings.getComposite(), SWT.DROP_DOWN | SWT.READ_ONLY);
-        literalOrder.setItems("none", "sequential");
-        literalOrder.select("sequential".equals(owner.debugLiteralOrder()) ? 1 : 0);
-        literalOrder.setToolTipText("Run setting of the Plato engine: whether a list literal also states the succession of its positions");
-        literalOrder.addListener(SWT.Selection, e -> owner.setDebugLiteralOrder(literalOrder.getText()));
         followRule = new Button(settings.getComposite(), SWT.CHECK);
         followRule.setText("Show the rule in the editor");
         followRule.setSelection(owner.debugFollowRule());
@@ -168,6 +165,7 @@ public final class ElogDebugFrame extends SingletonFrame {
         createStateTab();
         createTodoTab();
         createAnswersTab();
+        createRenderedTab();
         createRunTab();
         sash.setWeights(owner.debugSashWeights());
         stepText.addListener(SWT.Resize, e -> getDisplay().asyncExec(this::saveSash));
@@ -268,6 +266,56 @@ public final class ElogDebugFrame extends SingletonFrame {
         answersTab.setControl(answersTable);
     }
 
+    /**
+     * The code the run executes, when the engine writes it (the Plato engine's higher-order run): the files on the
+     * left, the selected one on the right; Enter or a double click opens an .elog file in an editor.
+     */
+    private void createRenderedTab() {
+        TabItem renderedTab = new TabItem(tabs, SWT.NONE);
+        renderedTab.setText("Rendered");
+        SashForm split = new SashForm(tabs, SWT.HORIZONTAL);
+        renderedList = new org.eclipse.swt.widgets.List(split, SWT.SINGLE | SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER);
+        renderedList.setToolTipText("The files the run executes, as the higher-order run wrote them; Enter or double click opens an .elog file");
+        renderedText = new StyledText(split, SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER);
+        renderedText.setFont(monoFont);
+        renderedText.setMargins(6, 4, 6, 4);
+        split.setWeights(22, 78);
+        renderedList.addListener(SWT.Selection, e -> showRendered());
+        renderedList.addListener(SWT.DefaultSelection, e -> {
+            int index = renderedList.getSelectionIndex();
+            if (index < 0 || !renderedFiles.get(index).endsWith(".elog")) return;
+            getOwnerSubapp().showRuleRow(Path.of(renderedFiles.get(index)), 1, projectId);
+        });
+        renderedTab.setControl(split);
+    }
+
+    private void fillRendered(JsonNode report) {
+        List<String> files = new ArrayList<>();
+        for (JsonNode file : report.path("rendered")) files.add(file.asText());
+        if (files.equals(renderedFiles)) return;
+        renderedFiles.clear();
+        renderedFiles.addAll(files);
+        renderedList.removeAll();
+        for (String file : files) renderedList.add(Path.of(file).getFileName().toString());
+        renderedText.setText(files.isEmpty() ? "" : "The code the run executes is in " + Path.of(files.getFirst()).getParent()
+                + ".\nSelect a file to read it here; Enter or a double click opens an .elog file in an editor.");
+        if (!files.isEmpty()) {
+            renderedList.setSelection(0);
+            showRendered();
+        }
+    }
+
+    private void showRendered() {
+        int index = renderedList.getSelectionIndex();
+        if (index < 0) return;
+        Path file = Path.of(renderedFiles.get(index));
+        try {
+            renderedText.setText(java.nio.file.Files.readString(file));
+        } catch (java.io.IOException | RuntimeException ex) {
+            renderedText.setText("Cannot read " + file + ": " + ex.getMessage());
+        }
+    }
+
     private void createRunTab() {
         runTab = new TabItem(tabs, SWT.NONE);
         runTab.setText("Run");
@@ -309,7 +357,6 @@ public final class ElogDebugFrame extends SingletonFrame {
         ElogEditorSubapp owner = getOwnerSubapp();
         applying = true;
         try {
-            literalOrder.select("sequential".equals(owner.debugLiteralOrder()) ? 1 : 0);
             followRule.setSelection(owner.debugFollowRule());
             groupByValue.setSelection(owner.debugGroupByValue());
             sash.setWeights(owner.debugSashWeights());
@@ -322,11 +369,12 @@ public final class ElogDebugFrame extends SingletonFrame {
     // Commands
     // =========================================================================
 
-    /** The run settings chosen here, for Run and Debug. The default of every setting is left out, so other engines accept the run. */
+    /**
+     * The run settings chosen here, for Run and Debug: none at present (the Plato engine takes max-rounds and
+     * max-seconds, whose defaults serve). A setting with its default is left out, so other engines accept the run.
+     */
     Map<String, String> runSettings() {
-        Map<String, String> settings = new LinkedHashMap<>();
-        if (literalOrder != null && !literalOrder.isDisposed() && literalOrder.getText().equals("sequential")) settings.put("literal-order", "sequential");
-        return settings;
+        return new LinkedHashMap<>();
     }
 
     void step() { command("step", Map.of()); }
@@ -470,6 +518,9 @@ public final class ElogDebugFrame extends SingletonFrame {
         busy = true;
         status = "";
         stepText.setText("");
+        renderedFiles.clear();
+        renderedList.removeAll();
+        renderedText.setText("");
         getOwnerSubapp().clearDebugRows();
         setStatus("Starting the debugged run of " + title + " (the syslib is loaded first)…");
         updateButtons();
@@ -537,8 +588,11 @@ public final class ElogDebugFrame extends SingletonFrame {
         last = report;
         showCounts(report);
         JsonNode current = report.path("current");
+        fillRendered(report);
         if (current.isMissingNode() || current.isNull()) {
-            stepText.setText("No step yet: the renderings come first, then the program and the syslib.");
+            stepText.setText(renderedFiles.isEmpty() ? "No step yet."
+                    : "No step yet. The higher-order run has written the code this run executes (the Rendered tab);\n"
+                    + "every step is a sentence or rule of those files.");
         } else {
             // The editor follows the rule only when the run has moved: refreshing the views (a filter) leaves the focus alone.
             int number = current.path("number").asInt();
