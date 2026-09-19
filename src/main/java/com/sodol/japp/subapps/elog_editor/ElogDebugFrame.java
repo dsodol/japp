@@ -48,6 +48,7 @@ public final class ElogDebugFrame extends SingletonFrame {
     private Combo untilKind;
     private Text untilText;
     private Button followRule;
+    private Button questionsAsNeeds;
     private SashForm sash;
     private StyledText stepText;
     private TabFolder tabs;
@@ -61,6 +62,7 @@ public final class ElogDebugFrame extends SingletonFrame {
     private Table answersTable;
     private org.eclipse.swt.widgets.List renderedList;
     private StyledText renderedText;
+    private StyledText needsText;
     /** The files of the code the run executes, as the engine wrote them (README first); empty for an engine that writes none. */
     private final List<String> renderedFiles = new ArrayList<>();
     private StyledText runText;
@@ -133,6 +135,12 @@ public final class ElogDebugFrame extends SingletonFrame {
         untilText.addListener(SWT.DefaultSelection, e -> runUntil());
         untilButton = until.addButton("Run until", "Run until the step named on the left", this::runUntil);
         SectionedBar3.ToolbarSection settings = toolbar.getSectionRight();
+        questionsAsNeeds = new Button(settings.getComposite(), SWT.CHECK);
+        questionsAsNeeds.setText("Questions as needs (extension)");
+        questionsAsNeeds.setToolTipText("An extension on top of the Plato engine (run setting questions=need): the argument of each question is an "
+                + "imperative need, which creates the records its result depends on and states nothing. Applies to Run and Debug.");
+        questionsAsNeeds.setSelection(owner.debugNeeds());
+        questionsAsNeeds.addListener(SWT.Selection, e -> owner.setDebugNeeds(questionsAsNeeds.getSelection()));
         followRule = new Button(settings.getComposite(), SWT.CHECK);
         followRule.setText("Show the rule in the editor");
         followRule.setSelection(owner.debugFollowRule());
@@ -165,6 +173,7 @@ public final class ElogDebugFrame extends SingletonFrame {
         createStateTab();
         createTodoTab();
         createAnswersTab();
+        createNeedsTab();
         createRenderedTab();
         createRunTab();
         sash.setWeights(owner.debugSashWeights());
@@ -266,6 +275,24 @@ public final class ElogDebugFrame extends SingletonFrame {
         answersTab.setControl(answersTable);
     }
 
+    /** The stack of needs and prerequisites, when the run treats its questions as needs (the Plato engine's extension). */
+    private void createNeedsTab() {
+        TabItem needsTab = new TabItem(tabs, SWT.NONE);
+        needsTab.setText("Needs");
+        needsText = new StyledText(tabs, SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL);
+        needsText.setFont(monoFont);
+        needsText.setMargins(6, 4, 6, 4);
+        needsText.setText("Questions are not taken as needs. Check \"Questions as needs (extension)\" and debug again.");
+        needsTab.setControl(needsText);
+    }
+
+    private void fillNeeds(JsonNode report) {
+        StringBuilder text = new StringBuilder();
+        for (JsonNode line : report.path("needs")) text.append(line.asText()).append('\n');
+        String shown = text.isEmpty() ? "Questions are not taken as needs. Check \"Questions as needs (extension)\" and debug again." : text.toString();
+        if (!shown.equals(needsText.getText())) needsText.setText(shown);
+    }
+
     /**
      * The code the run executes, when the engine writes it (the Plato engine's higher-order run): the files on the
      * left, the selected one on the right; Enter or a double click opens an .elog file in an editor.
@@ -357,6 +384,7 @@ public final class ElogDebugFrame extends SingletonFrame {
         ElogEditorSubapp owner = getOwnerSubapp();
         applying = true;
         try {
+            questionsAsNeeds.setSelection(owner.debugNeeds());
             followRule.setSelection(owner.debugFollowRule());
             groupByValue.setSelection(owner.debugGroupByValue());
             sash.setWeights(owner.debugSashWeights());
@@ -370,11 +398,13 @@ public final class ElogDebugFrame extends SingletonFrame {
     // =========================================================================
 
     /**
-     * The run settings chosen here, for Run and Debug: none at present (the Plato engine takes max-rounds and
-     * max-seconds, whose defaults serve). A setting with its default is left out, so other engines accept the run.
+     * The run settings chosen here, for Run and Debug: questions=need when "Questions as needs" is checked (an
+     * extension of the Plato engine). A setting with its default is left out, so other engines accept the run.
      */
     Map<String, String> runSettings() {
-        return new LinkedHashMap<>();
+        Map<String, String> settings = new LinkedHashMap<>();
+        if (questionsAsNeeds != null && !questionsAsNeeds.isDisposed() && questionsAsNeeds.getSelection()) settings.put("questions", "need");
+        return settings;
     }
 
     void step() { command("step", Map.of()); }
@@ -521,6 +551,7 @@ public final class ElogDebugFrame extends SingletonFrame {
         renderedFiles.clear();
         renderedList.removeAll();
         renderedText.setText("");
+        needsText.setText("");
         getOwnerSubapp().clearDebugRows();
         setStatus("Starting the debugged run of " + title + " (the syslib is loaded first)…");
         updateButtons();
@@ -589,6 +620,7 @@ public final class ElogDebugFrame extends SingletonFrame {
         showCounts(report);
         JsonNode current = report.path("current");
         fillRendered(report);
+        fillNeeds(report);
         if (current.isMissingNode() || current.isNull()) {
             stepText.setText(renderedFiles.isEmpty() ? "No step yet."
                     : "No step yet. The higher-order run has written the code this run executes (the Rendered tab);\n"

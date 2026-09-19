@@ -81,6 +81,8 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     @DS_ORM @DS_No_UI_Gen protected String liveDiagnostics = "names";
     /** Run and debug frame: each step's rule is shown in the editor. */
     @DS_ORM @DS_No_UI_Gen protected boolean debugFollowRule = true;
+    /** Run and debug frame: the Plato engine's extension, the questions as imperative needs (run setting questions=need). */
+    @DS_ORM @DS_No_UI_Gen protected boolean debugNeeds;
     /** Run and debug frame: the facts are grouped under the values they are about. */
     @DS_ORM @DS_No_UI_Gen protected boolean debugGroupByValue;
     /** Run and debug frame: the weights of the step pane and the tabs, "40,60". */
@@ -614,6 +616,14 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     void setDebugFollowRule(boolean value) {
         if (!active || value == debugFollowRule) return;
         debugFollowRule = value;
+        saveCfg(settingsPath());
+    }
+
+    boolean debugNeeds() { return debugNeeds; }
+
+    void setDebugNeeds(boolean value) {
+        if (!active || value == debugNeeds) return;
+        debugNeeds = value;
         saveCfg(settingsPath());
     }
 

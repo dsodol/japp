@@ -114,12 +114,19 @@ guided-reading row; each rendered rule carries a comment with its source line. O
   background, what is about the program's values blue text. The views show 1000 rows at a time; ◀ and ▶ page.
 - **To do**: what the run will do next, in order.
 - **Answers**: the answers to the document's queries as they stand, and the contradictions.
+- **Needs**: with **Questions as needs (extension)** checked on the toolbar, the stack of needs: an extension on top
+  of the Plato engine (run setting `questions=need`, elog_ide `docs/omega_v2_2026_09_18_plato.md` "Extension: needs")
+  in which the argument of each question is an imperative need. Each need is shown with its prerequisites, the record
+  it created, the guards nothing decides, the needs it raised (indented) and its outcome; the answers carry the
+  outcome too (`undetermined [need: choice not decided]`). The check applies to Run and Debug; another engine refuses
+  the setting.
 - **Rendered**: the files of the code the run executes (elog_ide `data_runtime/plato_rendered/...`), README first:
   what was rendered from where, the decisions taken, and everything left out because its meaning is written nowhere.
   Selecting a file shows it on the right; Enter or a double click opens an `.elog` file in an editor.
 - **Run**: the report of the last Run.
 
-Show the rule in the editor, Group by value and the split between the panes are saved with the editor settings.
+Questions as needs, Show the rule in the editor, Group by value and the split between the panes are saved with the
+editor settings.
 
 ## TinyMCE code blocks
 
