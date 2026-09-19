@@ -25,7 +25,7 @@ File → **Reload Elog grammar** asks the service to re-read every engine's gram
 
 Enable `elog_editor.ElogEditorSubapp` in Options → Subapps of a japp application built with these sources (HeadlessRider, Codex UI). Use File → New → ElogEditor document, the **EL** toolbar button, or File → Open in ElogEditor. Double-clicking an `.elog` file in the file browser opens it in ElogEditor while the subapp is enabled. An already-open file activates its existing tab.
 
-Each document has a `SectionedBar3` toolbar, matching the other japp editor frames: Projects, Source, Save, Save as, Reload, Refresh Source, Undo, Redo, Find, Replace, the run and debug section (the scope combobox, Run, Debug, Step, Step to mine, Until..., To end, Pause, Stop; see Run and debug), Check, Syntax, the collaboration session chooser and the MCP mode checkbox. Save, Reload, Undo, and Redo availability follows the document state. The toolbar uses the application's font setting; document text and line numbers use ElogEditor's editor font.
+Each document has a `SectionedBar3` toolbar, matching the other japp editor frames: Projects, Source, Save, Save as, Reload, Refresh Source, Undo, Redo, Find, Replace, the run and debug section (the scope combobox, Questions as needs, Run, Debug, Step, Step to mine, Until..., To end, Pause, Stop; see Run and debug), Check, Syntax, the collaboration session chooser and the MCP mode checkbox. Save, Reload, Undo, and Redo availability follows the document state. The toolbar uses the application's font setting; document text and line numbers use ElogEditor's editor font.
 
 The editor is CodeMirror in a WebView2, with the bridge scripts of `data/elog_editor` (see Files and settings). It provides a light theme, line numbers, syntax colours, bracket matching and completion, syntax details, literal find/replace, undo/redo, and line editing commands. Pinned saved documents restore their file, caret position, and scroll position through japp's frame persistence. Unsaved buffer contents are not persisted across a restart; closing a dirty document, exiting, or disabling the subapp prompts to save, discard, or cancel.
 
@@ -123,7 +123,8 @@ guided-reading row; each rendered rule carries a comment with its source line. O
   background, what is about the program's values blue text. The views show 1000 rows at a time; ◀ and ▶ page.
 - **To do**: what the run will do next, in order.
 - **Answers**: the answers to the document's queries as they stand, and the contradictions.
-- **Needs**: with **Questions as needs (extension)** checked on the toolbar, the stack of needs: an extension on top
+- **Needs**: with **Questions as needs (extension)** checked on the toolbar (the frame's, or **Questions as needs**
+  on an editor's toolbar: one setting, shown in both places), the stack of needs: an extension on top
   of the Plato engine (run setting `questions=need`, elog_ide `docs/omega_v2_2026_09_18_plato.md` "Extension: needs")
   in which the argument of each question is an imperative need. Each need is shown with its prerequisites, the record
   it created, the guards nothing decides, the needs it raised (indented) and its outcome; the answers carry the

@@ -175,6 +175,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     private Combo sessionCombo;
     /** Run and Debug: this file with the syslib, or the whole project; one choice for every editor. */
     private Combo runScopeCombo;
+    /** Run and Debug: the Plato engine's extension, questions as needs; the same setting as the debug frame's checkbox. */
+    private Button questionsAsNeedsButton;
     private List<McpSessionProvider.Session> sessions = List.of();
     private int highlightedLine = -1;
     private Path protectedPath;
@@ -482,6 +484,14 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         showRunScope(getOwnerSubapp().runScope());
         runScopeCombo.addListener(SWT.Selection, e -> getOwnerSubapp().setRunScope(runScopeCombo.getSelectionIndex() == 1 ? "project" : "file"));
         runScopeCombo.addListener(SWT.FocusIn, this::focusChanged);
+        questionsAsNeedsButton = new Button(debug.getComposite(), SWT.CHECK);
+        questionsAsNeedsButton.setText("Questions as needs");
+        questionsAsNeedsButton.setToolTipText("An extension on top of the Plato engine (run setting questions=need): the argument of each question "
+                + "is an imperative need, which creates the records its result depends on and states nothing. Applies to Run and Debug; "
+                + "the same choice as in Elog run and debug.");
+        questionsAsNeedsButton.setSelection(getOwnerSubapp().debugNeeds());
+        questionsAsNeedsButton.addListener(SWT.Selection, e -> getOwnerSubapp().setDebugNeeds(questionsAsNeedsButton.getSelection()));
+        questionsAsNeedsButton.addListener(SWT.FocusIn, this::focusChanged);
         debug.addButton("Run", "Run the reasoning over this document as typed; the report opens in Elog run and debug", () -> getOwnerSubapp().runDocument(this));
         debug.addButton("Debug", "Debug this document as typed: the run takes one step at a time and waits between them", () -> getOwnerSubapp().debugDocument(this));
         debugStepButton = debug.addButton("Step", "The next step of the debugged run", () -> getOwnerSubapp().debugAction("step"));
@@ -1119,6 +1129,12 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     void showRunScope(String scope) {
         if (runScopeCombo == null || runScopeCombo.isDisposed()) return;
         runScopeCombo.select(scope.equals("project") ? 1 : 0);
+    }
+
+    /** "Questions as needs" chosen here, on another editor or in the debug frame, shown on this one. */
+    void showQuestionsAsNeeds(boolean value) {
+        if (questionsAsNeedsButton == null || questionsAsNeedsButton.isDisposed()) return;
+        questionsAsNeedsButton.setSelection(value);
     }
 
     /** The debug frame's state: the step commands work on a live run, Pause on a running one, Stop on any. */

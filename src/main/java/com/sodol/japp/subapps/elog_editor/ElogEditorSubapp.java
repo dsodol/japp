@@ -634,6 +634,9 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         if (!active || value == debugNeeds) return;
         debugNeeds = value;
         saveCfg(settingsPath());
+        // The checkbox is on every editor's toolbar and on the debug frame's: all of them show the choice.
+        for (ElogEditorFrame editor : editorFrames()) editor.showQuestionsAsNeeds(value);
+        debugFrame.showQuestionsAsNeeds(value);
     }
 
     /** The run setting scope sent with Run and Debug: file (the document with the syslib) or project (every file of its project too). */

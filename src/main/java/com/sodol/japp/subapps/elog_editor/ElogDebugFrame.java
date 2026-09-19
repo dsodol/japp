@@ -379,6 +379,11 @@ public final class ElogDebugFrame extends SingletonFrame {
 
     private boolean applying;
 
+    /** "Questions as needs" chosen on an editor's toolbar. */
+    void showQuestionsAsNeeds(boolean value) {
+        if (questionsAsNeeds != null && !questionsAsNeeds.isDisposed()) questionsAsNeeds.setSelection(value);
+    }
+
     /** The saved settings, once the subapp has loaded them (the frame is built before that). */
     void applySettings() {
         ElogEditorSubapp owner = getOwnerSubapp();
