@@ -57,6 +57,11 @@ public final class ElogProjectsFrame extends SingletonFrame {
     private Label statusLine;
     private List<Project> shownProjects = List.of();
     private final Set<String> expandedKeys = new HashSet<>();
+    /**
+     * Set while refresh() rebuilds the tree. Tree.removeAll() disposes the items before deleting the
+     * native rows; the scrollbar going away then sends WM_SIZE, and fitLabels() would walk disposed items.
+     */
+    private boolean rebuilding;
 
     public ElogProjectsFrame(ElogEditorSubapp owner) {
         super(owner);
@@ -123,6 +128,7 @@ public final class ElogProjectsFrame extends SingletonFrame {
         Object selected = tree.getSelectionCount() == 0 ? null : tree.getSelection()[0].getData();
         String selectedKey = tree.getSelectionCount() == 0 ? null : key(tree.getSelection()[0]);
         tree.setRedraw(false);
+        rebuilding = true;
         try {
             tree.removeAll();
             shownProjects = List.copyOf(getOwnerSubapp().projects());
@@ -140,6 +146,7 @@ public final class ElogProjectsFrame extends SingletonFrame {
             }
             if (selectedKey != null) selectByKey(tree.getItems(), selectedKey);
         } finally {
+            rebuilding = false;
             tree.setRedraw(true);
         }
         fitLabels();
@@ -216,7 +223,7 @@ public final class ElogProjectsFrame extends SingletonFrame {
      * are fitted when it expands.
      */
     private void fitLabels() {
-        if (tree == null || tree.isDisposed()) return;
+        if (rebuilding || tree == null || tree.isDisposed()) return;
         int width = tree.getClientArea().width;
         if (width <= 0) return;
         GC gc = new GC(tree);
