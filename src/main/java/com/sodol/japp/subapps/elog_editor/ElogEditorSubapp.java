@@ -92,8 +92,8 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
 
     private final ElogWebClient client = new ElogWebClient(this::serverUrl);
     private final Map<Path, ElogEditorFrame> openFiles = new LinkedHashMap<>();
-    /** Project frames by project id. */
-    private final Map<String, ElogProjectFrame> projectFrames = new LinkedHashMap<>();
+    /** Check frames by project id. */
+    private final Map<String, ElogCheckFrame> checkFrames = new LinkedHashMap<>();
     private final List<MenuItem> menuItems = new ArrayList<>();
     private final BiPredicate<Path, Integer> fileOpenHandler = this::openFromBrowser;
     private final Runnable pollTimer = this::poll;
@@ -200,7 +200,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
             loadProjects();
             contextRevision++;
             for (ElogEditorFrame frame : editorFrames()) frame.updateStatus();
-            for (ElogProjectFrame frame : List.copyOf(projectFrames.values())) frame.projectsChanged();
+            for (ElogCheckFrame frame : List.copyOf(checkFrames.values())) frame.projectsChanged();
             projectsFrame.refresh();
         }
         if (!previousUrl.equals(serverUrl())) {
@@ -767,7 +767,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         log.info("Elog projects written to {} ({} projects); ElogIdeWeb picks the file up on its next poll",
                 projectsPath(), projects.size());
         for (ElogEditorFrame frame : editorFrames()) frame.updateStatus();
-        for (ElogProjectFrame frame : List.copyOf(projectFrames.values())) frame.projectsChanged();
+        for (ElogCheckFrame frame : List.copyOf(checkFrames.values())) frame.projectsChanged();
         projectsFrame.refresh();
     }
 
@@ -799,16 +799,15 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         return projectsFrame;
     }
 
-    /** Show the project's frame, creating it on first use, on the given tab (0 properties, 1 check). */
-    ElogProjectFrame openProject(Project project, int tab) {
-        ElogProjectFrame frame = projectFrames.get(project.id());
+    /** Show the project's check frame, creating it on first use. */
+    ElogCheckFrame openCheck(Project project) {
+        ElogCheckFrame frame = checkFrames.get(project.id());
         if (frame == null || frame.isDisposed()) {
-            frame = new ElogProjectFrame(this, project.id());
+            frame = new ElogCheckFrame(this, project.id());
             frame.createContent();
-            projectFrames.put(project.id(), frame);
+            checkFrames.put(project.id(), frame);
             app.route(frame, frame.getDefaultPanel());
         }
-        frame.selectTab(tab);
         app.showAndActivateFrame(frame);
         return frame;
     }
@@ -1005,10 +1004,10 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     public ContentFrame getOrCreateFrame(String className, ObjectNode suffix) {
         if (className.equals(ElogProjectsFrame.class.getName())) return super.getOrCreateFrame(className, suffix);
         if (className.equals(ElogDebugFrame.class.getName())) return super.getOrCreateFrame(className, suffix);
-        if (className.equals(ElogProjectFrame.class.getName())) {
+        if (className.equals(ElogCheckFrame.class.getName())) {
             String id = suffix == null ? "" : suffix.path("projectId").asText("");
             for (Project project : projects) {
-                if (project.id().equals(id)) return openProject(project, suffix.path("selectedTab").asInt(0));
+                if (project.id().equals(id)) return openCheck(project);
             }
             return null;
         }
@@ -1024,7 +1023,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     public void onFrameClosed(ContentFrame frame) {
         frames.remove(frame);
         openFiles.values().remove(frame);
-        projectFrames.values().remove(frame);
+        checkFrames.values().remove(frame);
     }
 
     // =========================================================================

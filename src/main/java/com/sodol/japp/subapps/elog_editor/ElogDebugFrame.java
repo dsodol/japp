@@ -171,7 +171,7 @@ public final class ElogDebugFrame extends SingletonFrame {
         stepText = new StyledText(sash, SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER);
         stepText.setFont(monoFont);
         stepText.setMargins(6, 4, 6, 4);
-        // Same construction as the japp panels and ElogProjectFrame: default square CTabFolder look, the japp renderer, the toolbar font.
+        // Same construction as the japp panels: default square CTabFolder look, the japp renderer, the toolbar font.
         tabs = new CTabFolder(sash, SWT.NONE);
         tabs.setRenderer(new DSCTabFolderRenderer(tabs));
         createStepsTab();

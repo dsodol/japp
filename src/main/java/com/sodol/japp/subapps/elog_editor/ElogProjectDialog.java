@@ -12,7 +12,7 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
 
-/** Modal dialog around {@link ElogProjectForm}, used to register a new project. */
+/** Modal dialog around {@link ElogProjectForm}: registers a new project, or edits one's properties. */
 final class ElogProjectDialog {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
@@ -23,21 +23,29 @@ final class ElogProjectDialog {
 
     /** Show the dialog and block until it closes. Returns the new project, or null when cancelled. */
     static Project open(Shell parent, ElogEditorSubapp subapp) {
-        ElogProjectDialog instance = new ElogProjectDialog(parent, subapp);
+        return open(parent, subapp, null);
+    }
+
+    /**
+     * Show the dialog and block until it closes. {@code original} null registers a new project, otherwise
+     * its properties are edited. Returns the project as accepted, or null when cancelled.
+     */
+    static Project open(Shell parent, ElogEditorSubapp subapp, Project original) {
+        ElogProjectDialog instance = new ElogProjectDialog(parent, subapp, original);
         instance.run();
         return instance.result;
     }
 
-    private ElogProjectDialog(Shell parent, ElogEditorSubapp subapp) {
+    private ElogProjectDialog(Shell parent, ElogEditorSubapp subapp, Project original) {
         dialog = new Shell(parent, SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL | SWT.RESIZE);
-        dialog.setText("New Elog project");
+        dialog.setText(original == null ? "New Elog project" : "Elog project properties");
         GridLayout layout = new GridLayout(1, false);
         layout.marginWidth = 10;
         layout.marginHeight = 10;
         layout.verticalSpacing = 8;
         dialog.setLayout(layout);
 
-        form = new ElogProjectForm(dialog, subapp, null);
+        form = new ElogProjectForm(dialog, subapp, original);
         form.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
         Composite row = new Composite(dialog, SWT.NONE);
@@ -73,7 +81,7 @@ final class ElogProjectDialog {
     private void accept() {
         if (!form.isValid()) return;
         result = form.build();
-        log.debug("New Elog project accepted: {} ({} sources, syslib {})",
+        log.debug("Elog project accepted: {} ({} sources, syslib {})",
                 result.name(), result.roots().size(), result.syslib());
         dialog.close();
     }

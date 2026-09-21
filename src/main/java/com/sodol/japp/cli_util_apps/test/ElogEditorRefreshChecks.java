@@ -8,11 +8,9 @@ import com.sodol.japp.core.*;
 import com.sodol.japp.elog.*;
 import com.sodol.japp.subapps.elog_editor.ElogEditorFrame;
 import com.sodol.japp.subapps.elog_editor.ElogEditorSubapp;
-import com.sodol.japp.subapps.elog_editor.ElogProjectFrame;
+import com.sodol.japp.subapps.elog_editor.ElogCheckFrame;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import org.eclipse.swt.SWT;
-import org.eclipse.swt.custom.CTabFolder;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Shell;
@@ -86,7 +84,7 @@ public final class ElogEditorRefreshChecks implements InvocationHandler {
         set(subapp, "projects", List.of(first, second));
         ObjectNode old = status(List.of(first, second), 10);
         set(subapp, "engines", ElogWebClient.engines(old));
-        properties(first, second);
+        registrations(first, second);
         contexts(first, second);
         replies(first.withEngine("new"), second);
         check(!shell.isVisible(), "all SWT checks ran with the test shell hidden");
@@ -115,32 +113,30 @@ public final class ElogEditorRefreshChecks implements InvocationHandler {
         return status;
     }
 
-    private ElogProjectFrame propertiesFrame(Project project) throws Exception {
-        ElogProjectFrame frame = new ElogProjectFrame(subapp, project.id());
-        set(frame, "tabs", new CTabFolder(frame, SWT.NONE));
-        call(frame, "createPropertiesTab", new Class<?>[0]);
-        SectionedBar3 bar = (SectionedBar3) get(frame, "propertiesBar");
-        fonts.add(bar.getBarFont());
+    /**
+     * A check frame registered with the subapp but left without content: its report view is WebView2,
+     * and these checks only exercise how the frames react to the registrations changing.
+     */
+    private ElogCheckFrame checkFrame(Project project) throws Exception {
+        ElogCheckFrame frame = new ElogCheckFrame(subapp, project.id());
         @SuppressWarnings("unchecked")
-        Map<String, ElogProjectFrame> frames = (Map<String, ElogProjectFrame>) get(subapp, "projectFrames");
+        Map<String, ElogCheckFrame> frames = (Map<String, ElogCheckFrame>) get(subapp, "checkFrames");
         frames.put(project.id(), frame);
         return frame;
     }
 
-    private void properties(Project first, Project second) throws Exception {
-        ElogProjectFrame firstFrame = propertiesFrame(first);
-        ElogProjectFrame secondFrame = propertiesFrame(second);
+    private void registrations(Project first, Project second) throws Exception {
+        ElogCheckFrame firstFrame = checkFrame(first);
+        ElogCheckFrame secondFrame = checkFrame(second);
         Project edited = first.withEngine("new");
         call(subapp, "saveProjects", new Class<?>[]{List.class}, List.of(edited, second));
         Path file = temporary.resolve("ElogProjects.json");
         log.trace("Reading saved fixture {}", file);
         check(ElogProjectRegistry.read(file).equals(List.of(edited, second)), "properties persist the selected engine");
-        Object form = get(firstFrame, "form");
-        check(call(form, "build", new Class<?>[0]).equals(edited), "the properties form refreshes to the saved registration");
-        check(!(Boolean) call(form, "isModified", new Class<?>[0]), "Apply clears the form's modified state");
+        check(!firstFrame.isDisposed() && !secondFrame.isDisposed(), "editing a registration leaves its check frame open");
+        check(call(firstFrame, "project", new Class<?>[0]).equals(edited), "the check frame follows the saved registration");
         call(subapp, "saveProjects", new Class<?>[]{List.class}, List.of(second));
-        check(firstFrame.isDisposed() && !secondFrame.isDisposed(), "removing a project closes its frame while other project frames refresh");
-        check(call(get(secondFrame, "form"), "build", new Class<?>[0]).equals(second), "the remaining properties form stays valid");
+        check(firstFrame.isDisposed() && !secondFrame.isDisposed(), "removing a project closes its check frame while the others stay");
     }
 
     private void contexts(Project first, Project second) {

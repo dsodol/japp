@@ -7,6 +7,9 @@ import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.elog.ElogFile;
 import com.sodol.japp.elog.Project;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.dnd.Clipboard;
+import org.eclipse.swt.dnd.TextTransfer;
+import org.eclipse.swt.dnd.Transfer;
 import org.eclipse.swt.graphics.GC;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.layout.GridData;
@@ -32,9 +35,9 @@ import java.util.TreeSet;
 
 /**
  * Project explorer: one tree, projects at the top level, below each its source directories and
- * syslib, expanding lazily down to .elog files. Projects are edited in ElogProjectDialog; the
- * context menu offers it plus quick actions. Singleton, created with the subapp so it is listed
- * in "Show Hidden".
+ * syslib, expanding lazily down to .elog files. Projects are edited in ElogProjectDialog, both when
+ * registering a new one and from the context menu's Properties; the menu offers quick actions beside
+ * it. Singleton, created with the subapp so it is listed in "Show Hidden".
  */
 public final class ElogProjectsFrame extends SingletonFrame {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -381,13 +384,14 @@ public final class ElogProjectsFrame extends SingletonFrame {
     // Interaction
     // =========================================================================
 
-    /** Enter or double-click: files open in the editor, projects open their frame; folders are left to the tree. */
+    /**
+     * Enter or double-click: files open in the editor. Projects and folders are left to the tree, which
+     * toggles them itself on a double-click; an explicit setExpanded() here would undo that toggle.
+     */
     private void activate(TreeItem item) {
         if (item == null) return;
         if (item.getData() instanceof FileNode node) {
             getOwnerSubapp().openFile(node.file(), node.project().id());
-        } else if (item.getData() instanceof ProjectNode node) {
-            getOwnerSubapp().openProject(node.project(), 0);
         }
     }
 
@@ -400,9 +404,8 @@ public final class ElogProjectsFrame extends SingletonFrame {
 
         if (data instanceof ProjectNode node) {
             Project project = node.project();
-            menuItem(menu, "Open", () -> getOwnerSubapp().openProject(project, 0));
-            menuItem(menu, "Properties", () -> getOwnerSubapp().openProject(project, 0));
-            menuItem(menu, "Check", () -> getOwnerSubapp().openProject(project, 1));
+            menuItem(menu, "Properties...", () -> editProperties(project));
+            menuItem(menu, "Check", () -> getOwnerSubapp().openCheck(project));
             new MenuItem(menu, SWT.SEPARATOR);
             menuItem(menu, "New file...", () -> newFile(project, project.roots().get(0), item));
             menuItem(menu, "Add source directory...", () -> addDirectory(project, Kind.SOURCE));
@@ -416,7 +419,7 @@ public final class ElogProjectsFrame extends SingletonFrame {
             switch (node.kind()) {
                 case SOURCE -> menuItem(menu, "Remove source directory", () -> removeSource(project, node.directory()))
                         .setEnabled(project.roots().size() > 1);
-                case SYSLIB -> menuItem(menu, "Properties", () -> getOwnerSubapp().openProject(project, 0));
+                case SYSLIB -> menuItem(menu, "Properties...", () -> editProperties(project));
             }
             if (node.directory() != null) menuItem(menu, "Refresh", () -> reload(item));
         } else if (data instanceof DirNode node) {
@@ -424,6 +427,7 @@ public final class ElogProjectsFrame extends SingletonFrame {
             menuItem(menu, "Refresh", () -> reload(item));
         } else if (data instanceof FileNode node) {
             menuItem(menu, "Open", () -> getOwnerSubapp().openFile(node.file(), node.project().id()));
+            menuItem(menu, "Copy Path", () -> copyPath(node.file()));
         }
         if (menu.getItemCount() > 0) new MenuItem(menu, SWT.SEPARATOR);
         menuItem(menu, "New project...", this::newProject);
@@ -438,6 +442,18 @@ public final class ElogProjectsFrame extends SingletonFrame {
         item.setText(label);
         item.addListener(SWT.Selection, e -> action.run());
         return item;
+    }
+
+    /** The absolute path as text, like the file browser's Copy Path. */
+    private void copyPath(Path path) {
+        Clipboard clipboard = new Clipboard(getDisplay());
+        try {
+            clipboard.setContents(new Object[]{path.toAbsolutePath().toString()},
+                    new Transfer[]{TextTransfer.getInstance()});
+        } finally {
+            clipboard.dispose();
+        }
+        log.debug("Copied path: {}", path);
     }
 
     private void reload(TreeItem item) {
@@ -500,6 +516,13 @@ public final class ElogProjectsFrame extends SingletonFrame {
         expandedKeys.add(key);
         if (!save(project)) expandedKeys.remove(key);
         expansionChanged();
+    }
+
+    /** Edit an existing registration in the modal dialog; saving reindexes and rebuilds this tree. */
+    private void editProperties(Project project) {
+        Project edited = ElogProjectDialog.open(getShell(), getOwnerSubapp(), project);
+        if (edited == null || edited.equals(project)) return;
+        save(edited);
     }
 
     /** Quick single-directory addition from the context menu; the full form is in the project frame. */
