@@ -384,15 +384,33 @@ public final class ElogProjectsFrame extends SingletonFrame {
     // Interaction
     // =========================================================================
 
-    /**
-     * Enter or double-click: files open in the editor. Projects and folders are left to the tree, which
-     * toggles them itself on a double-click; an explicit setExpanded() here would undo that toggle.
-     */
+    /** Enter or double-click: files open in the editor, projects and directories open and close their node. */
     private void activate(TreeItem item) {
         if (item == null) return;
         if (item.getData() instanceof FileNode node) {
             getOwnerSubapp().openFile(node.file(), node.project().id());
+        } else {
+            toggle(item);
         }
+    }
+
+    /**
+     * Open or close a project or directory row. The tree itself does nothing on a double-click here, so
+     * the toggle cannot fight a native one; setExpanded() sends no SWT.Expand either, so the children are
+     * populated and the row recorded here, as reload() does.
+     */
+    private void toggle(TreeItem item) {
+        Object data = item.getData();
+        if (!(data instanceof ProjectNode) && !(data instanceof DirNode)) return;
+        if (item.getExpanded()) {
+            item.setExpanded(false);
+            collapsed(item);
+            return;
+        }
+        expanded(item);  // populates and records the row
+        if (item.getItemCount() == 0) return;
+        item.setExpanded(true);
+        getDisplay().asyncExec(this::fitLabels);  // the rows have bounds only once they are visible
     }
 
     private void showMenu(Event event) {
