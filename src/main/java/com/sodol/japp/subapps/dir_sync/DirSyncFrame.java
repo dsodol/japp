@@ -20,6 +20,7 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Path;
+import java.util.Objects;
 
 /**
  * Control panel for the sync jobs: pick a source and a destination, add a job, start and stop.
@@ -50,6 +51,12 @@ public class DirSyncFrame extends SingletonFrame {
     private Text excludesText;
     private Button applyButton;
 
+    private Text logText;
+    private Button clearLogButton;
+    /** The job whose log is on screen, and how far into it the view has got. */
+    private String loggedJobName;
+    private long loggedSeq;
+
     /** Coalesces the bursts of progress callbacks a running scan produces. */
     private volatile boolean refreshScheduled = false;
 
@@ -77,6 +84,7 @@ public class DirSyncFrame extends SingletonFrame {
         createJobsTable();
         createJobButtons();
         createDetailsGroup();
+        createLogGroup();
 
         refreshTable();
     }
@@ -179,6 +187,24 @@ public class DirSyncFrame extends SingletonFrame {
         applyButton.addListener(SWT.Selection, e -> applyDetails());
 
         setDetailsEnabled(false);
+    }
+
+    /** The selected job's own log. Read-only; the job is the only writer. */
+    private void createLogGroup() {
+        Group group = new Group(this, SWT.NONE);
+        group.setText("Sync log");
+        group.setLayout(new GridLayout(1, false));
+        group.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+
+        logText = new Text(group, SWT.MULTI | SWT.READ_ONLY | SWT.BORDER | SWT.V_SCROLL | SWT.H_SCROLL);
+        GridData logData = new GridData(SWT.FILL, SWT.FILL, true, true);
+        logData.heightHint = 150;
+        logText.setLayoutData(logData);
+
+        clearLogButton = new Button(group, SWT.PUSH);
+        clearLogButton.setText("Clear");
+        clearLogButton.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
+        clearLogButton.addListener(SWT.Selection, e -> clearLog());
     }
 
     private Button button(Composite parent, String text, org.eclipse.swt.widgets.Listener listener) {
@@ -334,6 +360,53 @@ public class DirSyncFrame extends SingletonFrame {
         if (selected != null) {
             selectJob(selected);
         }
+        refreshLog();
+    }
+
+    /**
+     * Bring the log view up to date. Only lines the view has not seen are appended, so a job copying
+     * thousands of files does not rewrite the whole widget on every refresh.
+     */
+    private void refreshLog() {
+        if (logText == null || logText.isDisposed()) {
+            return;
+        }
+        DirSyncJob job = selectedJob();
+        String name = job == null ? null : job.getCfg().getName();
+        if (!Objects.equals(name, loggedJobName)) {
+            loggedJobName = name;
+            loggedSeq = 0;
+            logText.setText("");
+        }
+        clearLogButton.setEnabled(job != null);
+        if (job == null) {
+            return;
+        }
+
+        DirSyncJob.LogSlice slice = job.logSince(loggedSeq);
+        loggedSeq = slice.seq();
+        if (slice.reset()) {
+            logText.setText("");
+        }
+        if (slice.lines().isEmpty()) {
+            return;
+        }
+        StringBuilder appended = new StringBuilder();
+        for (String line : slice.lines()) {
+            appended.append(line).append(System.lineSeparator());
+        }
+        logText.append(appended.toString());
+        logText.setTopIndex(logText.getLineCount() - 1);
+    }
+
+    private void clearLog() {
+        DirSyncJob job = selectedJob();
+        if (job == null) {
+            return;
+        }
+        job.clearLog();
+        logText.setText("");
+        loggedSeq = 0;
     }
 
     private void selectJob(String name) {
@@ -360,6 +433,7 @@ public class DirSyncFrame extends SingletonFrame {
         DirSyncJob job = selectedJob();
         if (job == null) {
             setDetailsEnabled(false);
+            refreshLog();
             return;
         }
         DirSyncJobCfg cfg = job.getCfg();
@@ -367,6 +441,7 @@ public class DirSyncFrame extends SingletonFrame {
         deleteExtraneousCheck.setSelection(cfg.isDeleteExtraneous());
         excludesText.setText(cfg.getExcludes());
         setDetailsEnabled(true);
+        refreshLog();
     }
 
     private void setDetailsEnabled(boolean enabled) {

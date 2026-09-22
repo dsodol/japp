@@ -20,6 +20,9 @@ import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -45,6 +48,10 @@ import java.util.concurrent.TimeUnit;
  * <p><b>When deletions happen.</b> Only if the job is configured for them, and never during the
  * first scan after a start. That first scan cannot tell a file deleted from the source apart from
  * a file that only ever existed in the destination, so it declines to guess.
+ *
+ * <p><b>The log.</b> Each job keeps its own bounded log of what it did, which the frame shows for
+ * the selected job. It lives here and not on the frame for the same reason the jobs live on the
+ * subapp: closing the tab must not throw away the record of a sync that ran while it was shut.
  */
 public class DirSyncJob {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -63,6 +70,11 @@ public class DirSyncJob {
      * granularity, and a one-second difference across a copy is not evidence of an edit.
      */
     private static final long TIMESTAMP_TOLERANCE_MS = 2000;
+
+    /** Lines kept in this job's log. A large initial scan is allowed to push the older ones out. */
+    private static final int LOG_CAPACITY = 2000;
+
+    private static final DateTimeFormatter LOG_TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     public enum State { STOPPED, RUNNING, FAILED }
 
@@ -84,6 +96,15 @@ public class DirSyncJob {
 
     private final Map<WatchKey, Path> watchedDirs = new HashMap<>();
     private final Map<Path, Long> pending = new HashMap<>();
+
+    /**
+     * This job's own log, written by the watching thread and read by the frame. Its own lock, not the
+     * job's monitor, so a burst of copies never waits on start() or stop().
+     */
+    private final Object logLock = new Object();
+    private final ArrayDeque<String> logLines = new ArrayDeque<>();
+    /** Lines ever appended. The lines still held are the last {@link #LOG_CAPACITY} of them. */
+    private long logSeq;
 
     private Path fromRoot;
     private Path toRoot;
@@ -111,7 +132,7 @@ public class DirSyncJob {
             state = State.FAILED;
             status = problem;
             log.warn("DirSync job '{}' cannot start: {}", cfg.getName(), problem);
-            notifyChanged();
+            logLine("cannot start: " + problem);
             return;
         }
 
@@ -127,7 +148,7 @@ public class DirSyncJob {
         thread = new DSThread(owner, this::run, "DirSync " + cfg.getName());
         thread.start();
         log.info("DirSync job '{}' started: {} -> {}", cfg.getName(), cfg.getFrom(), cfg.getTo());
-        notifyChanged();
+        logLine("started: " + cfg.getFrom() + " -> " + cfg.getTo());
     }
 
     /**
@@ -144,7 +165,8 @@ public class DirSyncJob {
         status = "stopped";
         log.info("DirSync job '{}' stopped after {} copies, {} deletions, {} errors",
                 cfg.getName(), copiedCount, deletedCount, errorCount);
-        notifyChanged();
+        logLine("stopped after " + copiedCount + " copies, " + deletedCount + " deletions, "
+                + errorCount + " errors");
     }
 
     /** Force a full comparison of the two trees on the next loop pass. */
@@ -182,6 +204,81 @@ public class DirSyncJob {
 
     public long getErrorCount() {
         return errorCount;
+    }
+
+    // =========================================================================
+    // The job's log
+    // =========================================================================
+
+    /**
+     * Log lines the reader has not seen, and the sequence to ask for next time.
+     *
+     * @param reset the reader's position is no longer in the buffer, so it should replace what it
+     *              shows with these lines rather than append them
+     */
+    public record LogSlice(List<String> lines, long seq, boolean reset) {}
+
+    /** Lines appended after {@code seq}. Pass 0 the first time, then the sequence of the previous slice. */
+    public LogSlice logSince(long seq) {
+        synchronized (logLock) {
+            long dropped = logSeq - logLines.size();  // the last sequence no longer held
+            if (seq == logSeq) {
+                return new LogSlice(List.of(), logSeq, false);
+            }
+            // Behind the buffer, or ahead of it because the log was cleared: hand over everything held.
+            boolean reset = seq < dropped || seq > logSeq;
+            long from = reset ? dropped : seq;
+            List<String> lines = new ArrayList<>();
+            long index = dropped;
+            for (String line : logLines) {
+                index++;
+                if (index > from) {
+                    lines.add(line);
+                }
+            }
+            return new LogSlice(lines, logSeq, reset);
+        }
+    }
+
+    /** Throw the log away. The frame clears its view to match. */
+    public void clearLog() {
+        synchronized (logLock) {
+            logLines.clear();
+            logSeq = 0;
+        }
+        notifyChanged();
+    }
+
+    /** Add one stamped line and wake the frame. Called from the watching thread. */
+    private void logLine(String text) {
+        String line = LocalTime.now().format(LOG_TIME) + "  " + text;
+        synchronized (logLock) {
+            logLines.addLast(line);
+            logSeq++;
+            while (logLines.size() > LOG_CAPACITY) {
+                logLines.removeFirst();
+            }
+        }
+        notifyChanged();
+    }
+
+    /**
+     * A path as the log shows it: relative to the source or destination root when it is under one,
+     * because the roots are already named in the table.
+     */
+    private String show(Path path) {
+        try {
+            Path absolute = path.toAbsolutePath().normalize();
+            if (fromRoot != null && absolute.startsWith(fromRoot)) {
+                return fromRoot.relativize(absolute).toString();
+            }
+            if (toRoot != null && absolute.startsWith(toRoot)) {
+                return toRoot.relativize(absolute).toString();
+            }
+            return absolute.toString();
+        } catch (Exception e) {
+            return String.valueOf(path);
+        }
     }
 
     /**
@@ -346,6 +443,7 @@ public class DirSyncJob {
             public FileVisitResult visitFileFailed(Path file, IOException e) {
                 log.warn("DirSync job '{}' cannot read {}: {}", cfg.getName(), file, e.getMessage());
                 errorCount++;
+                logLine("cannot read " + show(file) + ": " + e.getMessage());
                 return FileVisitResult.CONTINUE;
             }
         });
@@ -369,11 +467,11 @@ public class DirSyncJob {
             copyWithRetry(src, dest);
             copiedCount++;
             log.trace("DirSync '{}' copied {} to {}", cfg.getName(), src, dest);
-            notifyChanged();
+            logLine("copied " + show(src));
         } catch (Exception e) {
             errorCount++;
             log.warn("DirSync '{}' failed to copy {}: {}", cfg.getName(), src, e.getMessage());
-            notifyChanged();
+            logLine("copy failed " + show(src) + ": " + e.getMessage());
         }
     }
 
@@ -423,11 +521,12 @@ public class DirSyncJob {
                 Files.delete(dest);
                 deletedCount++;
                 log.trace("DirSync '{}' deleted {}", cfg.getName(), dest);
+                logLine("deleted " + show(dest));
             }
-            notifyChanged();
         } catch (IOException e) {
             errorCount++;
             log.warn("DirSync '{}' failed to delete {}: {}", cfg.getName(), dest, e.getMessage());
+            logLine("delete failed " + show(dest) + ": " + e.getMessage());
         }
     }
 
@@ -454,9 +553,11 @@ public class DirSyncJob {
                 Files.delete(file);
                 deletedCount++;
                 log.trace("DirSync '{}' pruned {}", cfg.getName(), file);
+                logLine("pruned " + show(file));
             } catch (IOException e) {
                 errorCount++;
                 log.warn("DirSync '{}' failed to prune {}: {}", cfg.getName(), file, e.getMessage());
+                logLine("prune failed " + show(file) + ": " + e.getMessage());
             }
         }
     }
@@ -471,6 +572,7 @@ public class DirSyncJob {
             deletedCount++;
         }
         log.debug("DirSync '{}' deleted directory {}", cfg.getName(), root);
+        logLine("deleted directory " + show(root));
     }
 
     // =========================================================================
@@ -512,6 +614,7 @@ public class DirSyncJob {
         } catch (IOException e) {
             log.warn("DirSync '{}' could not watch {}: {}", cfg.getName(), root, e.getMessage());
             errorCount++;
+            logLine("cannot watch " + show(root) + ": " + e.getMessage());
         }
     }
 
@@ -578,9 +681,10 @@ public class DirSyncJob {
         }
     }
 
+    /** Every status the job passes through is worth a log line: the scans are what the log is about. */
     private void setStatus(String status) {
         this.status = status;
-        notifyChanged();
+        logLine(status);
     }
 
     /** Tell whoever is watching. The frame is responsible for getting onto the UI thread. */
