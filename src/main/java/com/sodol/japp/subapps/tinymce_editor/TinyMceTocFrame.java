@@ -14,7 +14,9 @@ import org.eclipse.swt.widgets.TreeItem;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class TinyMceTocFrame extends SingletonFrame {
 
@@ -31,6 +33,13 @@ public class TinyMceTocFrame extends SingletonFrame {
     private List<TocEntry> lastEntries = List.of();
     private String lastSourceTitle = "";
     private String filterText = "";
+
+    /**
+     * Nodes the user folded, by {@link #itemKey}. Collapsed nodes are tracked rather than
+     * expanded ones so a heading seen for the first time defaults to expanded, which is how the
+     * tree has always arrived.
+     */
+    private final Set<String> collapsedKeys = new HashSet<>();
 
     public TinyMceTocFrame(TinyMceEditorSubapp subapp) {
         super(subapp);
@@ -95,6 +104,14 @@ public class TinyMceTocFrame extends SingletonFrame {
         tree = new Tree(this, SWT.SINGLE | SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER);
         tree.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
         tree.addListener(SWT.Selection, e -> onTreeSelect());
+        // Remember what the user folds. The tree is rebuilt whenever the editor pushes new
+        // entries (saving the document does that), and the folds have to survive it.
+        tree.addListener(SWT.Expand, e -> {
+            if (e.item instanceof TreeItem item) collapsedKeys.remove(itemKey(item));
+        });
+        tree.addListener(SWT.Collapse, e -> {
+            if (e.item instanceof TreeItem item) collapsedKeys.add(itemKey(item));
+        });
     }
 
     public void register(TinyMceEditorFrame editor) {
@@ -141,10 +158,12 @@ public class TinyMceTocFrame extends SingletonFrame {
 
         List<TocEntry> visible = visibleEntries();
 
+        // A filter reveals every match; unfiltered, folded nodes stay folded.
+        boolean filtering = !filterText.trim().isEmpty();
         tree.setRedraw(false);
         tree.removeAll();
         buildItems(visible);
-        for (TreeItem top : tree.getItems()) setExpanded(top, true);
+        for (TreeItem top : tree.getItems()) restoreExpansion(top, filtering);
         tree.setRedraw(true);
 
         if (!lastEntries.isEmpty()) {
@@ -223,9 +242,42 @@ public class TinyMceTocFrame extends SingletonFrame {
         tree.setRedraw(true);
     }
 
+    /**
+     * Expand or fold a whole subtree and record it. SWT does not raise Expand/Collapse for a
+     * programmatic {@code setExpanded}, so the buttons have to keep {@link #collapsedKeys} in
+     * step themselves.
+     */
     private void setExpanded(TreeItem item, boolean expanded) {
+        if (item.getItemCount() == 0) return;  // leaf: nothing to fold or remember
         item.setExpanded(expanded);
+        if (expanded) {
+            collapsedKeys.remove(itemKey(item));
+        } else {
+            collapsedKeys.add(itemKey(item));
+        }
         for (TreeItem child : item.getItems()) setExpanded(child, expanded);
+    }
+
+    /** Apply remembered folds to a freshly built subtree, without recording anything. */
+    private void restoreExpansion(TreeItem item, boolean expandEverything) {
+        if (item.getItemCount() == 0) return;
+        item.setExpanded(expandEverything || !collapsedKeys.contains(itemKey(item)));
+        for (TreeItem child : item.getItems()) restoreExpansion(child, expandEverything);
+    }
+
+    /**
+     * Identity of a node across rebuilds: its heading text preceded by those of its ancestors.
+     * TocEntry.index cannot serve, because editing the document shifts the indexes of every
+     * later heading and the folds would land on the wrong nodes. A heading holds no newline,
+     * so it separates the parts.
+     */
+    private String itemKey(TreeItem item) {
+        StringBuilder key = new StringBuilder();
+        for (TreeItem step = item; step != null; step = step.getParentItem()) {
+            if (key.length() > 0) key.insert(0, '\n');
+            key.insert(0, step.getText());
+        }
+        return key.toString();
     }
 
     private int clampLevel(int level) {
