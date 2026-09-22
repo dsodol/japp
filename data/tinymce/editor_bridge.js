@@ -1008,9 +1008,21 @@ function setupEditorBridge(editor) {
         postToJava('save');
     });
 
-    // Tab: insert 4 spaces in normal text and code blocks.
-    // Keep TinyMCE defaults inside lists (indent) and tables (cell navigation).
-    // Shift+Tab outside lists/tables removes up to 4 spaces before the cursor.
+    // Tab / Shift+Tab. Indentation is always 4 spaces; no tab character is
+    // ever inserted. Lists (indent) and tables (cell navigation) keep the
+    // TinyMCE defaults and are handled before anything here.
+    //
+    // Inside a single code block the unit is the LINE, as in a code editor:
+    //   - a selection shifts every line it touches, in both directions;
+    //   - Shift+Tab with a plain caret outdents that caret's line from its
+    //     start, wherever on the line the caret happens to sit;
+    //   - Tab with a plain caret still inserts at the caret, so spaces can be
+    //     placed mid-line for alignment.
+    // Outside a code block Tab inserts 4 spaces at a caret and Shift+Tab
+    // removes up to 4 spaces before it; there are no lines to shift there.
+    //
+    // A selection that is not confined to one code block is left untouched in
+    // both directions. Replacing it with 4 spaces silently destroyed content.
     editor.on('keydown', function (e) {
         if (e.keyCode !== 9) return;          // 9 = Tab
         if (isInListOrTable(editor)) return;  // let default handle it
@@ -1018,17 +1030,20 @@ function setupEditorBridge(editor) {
 
         e.preventDefault();
 
-        // Multi-line selection inside one code block: shift the selected
-        // lines right/left instead of replacing the selection with spaces.
         var rng = editor.selection.getRng();
-        if (!rng.collapsed) {
-            var startBlock = editor.dom.getParent(rng.startContainer, 'div.code-block');
-            var endBlock = editor.dom.getParent(rng.endContainer, 'div.code-block');
-            if (startBlock && startBlock === endBlock) {
-                shiftCodeBlockLines(editor, startBlock, !e.shiftKey);
-                return;
-            }
+        var startBlock = editor.dom.getParent(rng.startContainer, 'div.code-block');
+        var endBlock = editor.dom.getParent(rng.endContainer, 'div.code-block');
+        var oneBlock = !!startBlock && startBlock === endBlock;
+
+        // Whole-line shift. A collapsed caret qualifies for outdent only:
+        // Tab keeps inserting at the caret (see above).
+        if (oneBlock && (!rng.collapsed || e.shiftKey)) {
+            shiftCodeBlockLines(editor, startBlock, !e.shiftKey);
+            return;
         }
+
+        // Selection outside a code block, or spanning a block boundary.
+        if (!rng.collapsed) return;
 
         if (e.shiftKey) {
             outdentSpaces(editor);
@@ -1038,9 +1053,9 @@ function setupEditorBridge(editor) {
     });
 
     // Backspace/Delete in a code block that holds only whitespace/nbsp:
-    // remove the whole <pre> element. TinyMCE treats such a pre as non-empty
-    // (the nbsp is significant inside a whitespace-preserve element), so its
-    // own delete logic never removes the block. Remove it directly.
+    // remove the whole div.code-block. TinyMCE treats such a block as
+    // non-empty (the nbsp is significant under white-space: pre), so its own
+    // delete logic never removes it. Remove it directly.
     editor.on('keydown', function (e) {
         if (e.keyCode !== 8 && e.keyCode !== 46) return;  // 8 Backspace, 46 Delete
         var block = getEmptyCodeBlockAtCaret(editor);
@@ -1198,11 +1213,17 @@ function collapsedRangeAt(doc, node, offset) {
 // Indent (4 spaces) or outdent (up to 4 leading spaces) every line the
 // selection touches, then reselect those lines whole. A selection ending at
 // column 0 leaves that last line untouched (code-editor convention); indent
-// skips empty lines so they don't gain trailing whitespace.
+// skips blank lines so they don't gain trailing whitespace.
+//
+// A collapsed caret counts as touching its own line, which is how Shift+Tab
+// outdents from the line start with no selection. The caret is then restored,
+// shifted by whatever was inserted or removed ahead of it, rather than the
+// line being selected behind the user's back.
 function shiftCodeBlockLines(editor, block, indent) {
     var INDENT = '    ';
     var doc = block.ownerDocument;
     var sel = editor.selection.getRng();
+    var collapsed = sel.collapsed;
     var starts = collectLineStarts(block);
     if (starts.length === 0) return;
 
@@ -1211,14 +1232,18 @@ function shiftCodeBlockLines(editor, block, indent) {
 
     // A line spans [its start, next line's start); it is affected when that
     // span overlaps the selection. All comparison ranges are collapsed, so
-    // START_TO_START is an unambiguous point ordering.
+    // START_TO_START is an unambiguous point ordering. A collapsed caret sits
+    // ON a point rather than spanning one, so its own line only qualifies
+    // under the inclusive comparison (a caret at column 0 otherwise matched
+    // no line at all).
     var firstIdx = -1, lastIdx = -1;
     for (var i = 0; i < starts.length; i++) {
         var ls = collapsedRangeAt(doc, starts[i].node, starts[i].offset);
         var le = (i + 1 < starts.length)
                 ? collapsedRangeAt(doc, starts[i + 1].node, starts[i + 1].offset)
                 : collapsedRangeAt(doc, block, block.childNodes.length);
-        var beforeSelEnd = ls.compareBoundaryPoints(Range.START_TO_START, selEnd) < 0;
+        var cmpEnd = ls.compareBoundaryPoints(Range.START_TO_START, selEnd);
+        var beforeSelEnd = collapsed ? cmpEnd <= 0 : cmpEnd < 0;
         var afterSelStart = le.compareBoundaryPoints(Range.START_TO_START, selStart) > 0;
         if (beforeSelEnd && afterSelStart) {
             if (firstIdx < 0) firstIdx = i;
@@ -1227,20 +1252,49 @@ function shiftCodeBlockLines(editor, block, indent) {
     }
     if (firstIdx < 0) return;
 
+    // Carried through the edits so a caret can be put back where it belongs.
+    var caretNode = sel.startContainer;
+    var caretOffset = sel.startOffset;
+    var changed = false;
+
     editor.undoManager.transact(function () {
         // Reverse order: an edit at a line start shifts the offsets of any
         // later line start living in the same text node.
         for (var i = lastIdx; i >= firstIdx; i--) {
             var s = starts[i];
             if (indent) {
-                if (s.node.nodeValue.charAt(s.offset) === '\n') continue; // empty line
+                if (isBlankLineAt(s)) continue;
                 s.node.insertData(s.offset, INDENT);
+                changed = true;
+                if (caretNode === s.node && caretOffset >= s.offset) {
+                    caretOffset += INDENT.length;
+                }
             } else {
                 var run = 0;
                 while (run < INDENT.length && s.node.nodeValue.charAt(s.offset + run) === ' ') run++;
-                if (run > 0) s.node.deleteData(s.offset, run);
+                if (run === 0) continue;
+                s.node.deleteData(s.offset, run);
+                changed = true;
+                if (caretNode === s.node && caretOffset > s.offset) {
+                    caretOffset = Math.max(s.offset, caretOffset - run);
+                }
             }
         }
+        // Nothing moved (e.g. Shift+Tab on a line with no leading spaces):
+        // leave the selection and the dirty flag alone.
+        if (!changed) return;
+
+        if (collapsed) {
+            var limit = caretNode.nodeType === 3
+                    ? caretNode.nodeValue.length
+                    : caretNode.childNodes.length;
+            var caretRng = doc.createRange();
+            caretRng.setStart(caretNode, Math.min(caretOffset, limit));
+            caretRng.collapse(true);
+            editor.selection.setRng(caretRng);
+            return;
+        }
+
         // Reselect the affected lines whole. Recompute starts: the edits
         // changed offsets. Outdent can drop a whitespace-only line from the
         // list entirely, hence the clamps.
@@ -1257,7 +1311,24 @@ function shiftCodeBlockLines(editor, block, indent) {
         }
         editor.selection.setRng(rng);
     });
-    editor.setDirty(true);
+    if (changed) editor.setDirty(true);
+}
+
+// Whether a recorded line start begins a line with no non-whitespace
+// character. The previous test read one character (charAt(offset) === '\n'),
+// which only recognised a blank line represented as two consecutive newlines
+// in one text node; a blank line ending at the end of its text node fell
+// through and gained 4 spaces of trailing whitespace on indent.
+//
+// Reads the first text node of the line only, which is what collectLineStarts
+// records. Code blocks hold plain text (Elog colouring is painted with the CSS
+// Custom Highlight API and adds no elements), so a line split across several
+// text nodes does not arise in practice.
+function isBlankLineAt(start) {
+    var rest = start.node.nodeValue.substring(start.offset);
+    var nl = rest.indexOf('\n');
+    var line = nl < 0 ? rest : rest.substring(0, nl);
+    return line.trim() === '';
 }
 
 // =========================================================================
@@ -1372,12 +1443,14 @@ function paintCodeBlockGutters(editor) {
 // execCommand('mceInsertContent') which, on an empty line, reparses the
 // block and collapses it. If the caret is in a text node, insert into it;
 // otherwise insert a fresh text node at the range and place the caret after.
+//
+// Caret only. This used to deleteContents() first, so Tab with anything
+// selected replaced the selection with 4 spaces. The caller now keeps
+// selections away from here; the guard stops that returning by another route.
 function indentSpaces(editor) {
     var INDENT = '    ';
     var rng = editor.selection.getRng();
-    if (!rng.collapsed) {
-        rng.deleteContents();
-    }
+    if (!rng.collapsed) return;
     var node = rng.startContainer;
     var offset = rng.startOffset;
     var newRng = editor.dom.createRng();
@@ -1394,6 +1467,11 @@ function indentSpaces(editor) {
     editor.setDirty(true);
 }
 
+// Remove up to 4 spaces immediately before the caret. This is the path
+// outside code blocks, where there is no line structure to outdent from, so
+// it is deliberately caret-relative and does nothing unless the caret sits
+// directly after spaces. Inside a code block Shift+Tab goes through
+// shiftCodeBlockLines instead, which works from the line start.
 function outdentSpaces(editor) {
     var rng = editor.selection.getRng();
     if (!rng.collapsed) return;
