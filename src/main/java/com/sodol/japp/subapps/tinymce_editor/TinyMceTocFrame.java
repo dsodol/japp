@@ -8,17 +8,29 @@ import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.Text;
 import org.eclipse.swt.widgets.Tree;
 import org.eclipse.swt.widgets.TreeItem;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 public class TinyMceTocFrame extends SingletonFrame {
 
+    private static final int MIN_LEVEL = 2;
+    private static final int MAX_LEVEL = 6;
+
     private final TinyMceEditorSubapp subapp;
     private Label statusLabel;
+    private Text searchText;
     private Tree tree;
     private TinyMceEditorFrame registered;
+
+    /** Model retained so the tree can be rebuilt for filtering without re-querying the editor. */
+    private List<TocEntry> lastEntries = List.of();
+    private String lastSourceTitle = "";
+    private String filterText = "";
 
     public TinyMceTocFrame(TinyMceEditorSubapp subapp) {
         super(subapp);
@@ -28,7 +40,7 @@ public class TinyMceTocFrame extends SingletonFrame {
 
     @Override
     public String getTitle() {
-        return "TOC";
+        return "TMC TOC";
     }
 
     @Override
@@ -45,12 +57,20 @@ public class TinyMceTocFrame extends SingletonFrame {
         setLayout(layout);
 
         Composite header = new Composite(this, SWT.NONE);
-        header.setLayout(new GridLayout(2, false));
+        header.setLayout(new GridLayout(4, false));
         header.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
 
         statusLabel = new Label(header, SWT.NONE);
         statusLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
         statusLabel.setText("No active TMC document.");
+
+        Button collapseBtn = new Button(header, SWT.PUSH);
+        collapseBtn.setText("Collapse All");
+        collapseBtn.addListener(SWT.Selection, e -> setAllExpanded(false));
+
+        Button expandBtn = new Button(header, SWT.PUSH);
+        expandBtn.setText("Expand All");
+        expandBtn.addListener(SWT.Selection, e -> setAllExpanded(true));
 
         Button refreshBtn = new Button(header, SWT.PUSH);
         refreshBtn.setText("Refresh");
@@ -60,6 +80,16 @@ public class TinyMceTocFrame extends SingletonFrame {
             } else {
                 showEmpty("No active TMC document.");
             }
+        });
+
+        searchText = new Text(header, SWT.SEARCH | SWT.ICON_CANCEL | SWT.BORDER);
+        searchText.setMessage("Quick search");
+        GridData searchData = new GridData(SWT.FILL, SWT.CENTER, true, false);
+        searchData.horizontalSpan = 4;
+        searchText.setLayoutData(searchData);
+        searchText.addListener(SWT.Modify, e -> {
+            filterText = searchText.getText();
+            rebuildTree();
         });
 
         tree = new Tree(this, SWT.SINGLE | SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER);
@@ -92,15 +122,77 @@ public class TinyMceTocFrame extends SingletonFrame {
     }
 
     public void setEntries(String sourceTitle, List<TocEntry> entries) {
+        lastEntries = entries == null ? List.of() : List.copyOf(entries);
+        lastSourceTitle = sourceTitle == null ? "" : sourceTitle;
+        rebuildTree();
+    }
+
+    public void showEmpty(String reason) {
+        lastEntries = List.of();
+        lastSourceTitle = reason;
         if (tree == null || tree.isDisposed()) return;
         tree.removeAll();
-        statusLabel.setText(sourceTitle == null ? "" : sourceTitle);
+        statusLabel.setText(reason);
+    }
 
-        TreeItem[] stack = new TreeItem[7];
+    /** Rebuilds the tree from the retained model, applying the current quick-search filter. */
+    private void rebuildTree() {
+        if (tree == null || tree.isDisposed()) return;
+
+        List<TocEntry> visible = visibleEntries();
+
+        tree.setRedraw(false);
+        tree.removeAll();
+        buildItems(visible);
+        for (TreeItem top : tree.getItems()) setExpanded(top, true);
+        tree.setRedraw(true);
+
+        if (!lastEntries.isEmpty()) {
+            updateStatus(visible.size());
+        }
+    }
+
+    /**
+     * Entries matching the filter, plus the ancestors of each match so the hierarchy stays
+     * readable. An empty filter passes everything through.
+     */
+    private List<TocEntry> visibleEntries() {
+        String needle = filterText.trim().toLowerCase();
+        if (needle.isEmpty()) return lastEntries;
+
+        boolean[] keep = new boolean[lastEntries.size()];
+        int[] ancestorAt = new int[MAX_LEVEL + 1];
+        Arrays.fill(ancestorAt, -1);
+
+        for (int i = 0; i < lastEntries.size(); i++) {
+            TocEntry e = lastEntries.get(i);
+            int level = clampLevel(e.level());
+
+            ancestorAt[level] = i;
+            for (int j = level + 1; j < ancestorAt.length; j++) ancestorAt[j] = -1;
+
+            String text = e.text() == null ? "" : e.text();
+            if (text.toLowerCase().contains(needle)) {
+                keep[i] = true;
+                for (int j = MIN_LEVEL; j < level; j++) {
+                    if (ancestorAt[j] >= 0) keep[ancestorAt[j]] = true;
+                }
+            }
+        }
+
+        List<TocEntry> out = new ArrayList<>();
+        for (int i = 0; i < keep.length; i++) {
+            if (keep[i]) out.add(lastEntries.get(i));
+        }
+        return out;
+    }
+
+    private void buildItems(List<TocEntry> entries) {
+        TreeItem[] stack = new TreeItem[MAX_LEVEL + 1];
         for (TocEntry e : entries) {
-            int level = Math.max(2, Math.min(6, e.level()));
+            int level = clampLevel(e.level());
             TreeItem parent = null;
-            for (int i = level - 1; i >= 2; i--) {
+            for (int i = level - 1; i >= MIN_LEVEL; i--) {
                 if (stack[i] != null) {
                     parent = stack[i];
                     break;
@@ -114,18 +206,30 @@ public class TinyMceTocFrame extends SingletonFrame {
             stack[level] = item;
             for (int i = level + 1; i < stack.length; i++) stack[i] = null;
         }
-        for (TreeItem top : tree.getItems()) expandAll(top);
     }
 
-    public void showEmpty(String reason) {
+    private void updateStatus(int visibleCount) {
+        String status = lastSourceTitle;
+        if (!filterText.trim().isEmpty()) {
+            status = status + "  [" + visibleCount + " of " + lastEntries.size() + "]";
+        }
+        statusLabel.setText(status);
+    }
+
+    private void setAllExpanded(boolean expanded) {
         if (tree == null || tree.isDisposed()) return;
-        tree.removeAll();
-        statusLabel.setText(reason);
+        tree.setRedraw(false);
+        for (TreeItem top : tree.getItems()) setExpanded(top, expanded);
+        tree.setRedraw(true);
     }
 
-    private void expandAll(TreeItem item) {
-        item.setExpanded(true);
-        for (TreeItem child : item.getItems()) expandAll(child);
+    private void setExpanded(TreeItem item, boolean expanded) {
+        item.setExpanded(expanded);
+        for (TreeItem child : item.getItems()) setExpanded(child, expanded);
+    }
+
+    private int clampLevel(int level) {
+        return Math.max(MIN_LEVEL, Math.min(MAX_LEVEL, level));
     }
 
     private void onTreeSelect() {
