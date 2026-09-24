@@ -186,6 +186,10 @@ public class ProjectBuilder {
             ProcessResult compileResult = runProcess(javacArgs.toArray(new String[0]));
             output.append(compileResult.output());
 
+            if (compileResult.timedOut()) {
+                log.error("javac timed out");
+                return ToolResult.error("TIMEOUT: " + timedOutMessage("javac", JAVAC_TIMEOUT_MILLIS) + "\n" + output);
+            }
             if (compileResult.exitCode() != 0) {
                 log.error("Compilation failed with exit code {}", compileResult.exitCode());
                 return ToolResult.error("Compilation failed:\n" + output);
@@ -287,30 +291,70 @@ public class ProjectBuilder {
         return null;
     }
 
-    private record ProcessResult(int exitCode, String output) {}
+    /** How long a build may run before it is killed: javac alone, and ant or gradle with whatever they fork. */
+    static final long JAVAC_TIMEOUT_MILLIS = 5 * 60 * 1000L;
+    static final long BUILD_TIMEOUT_MILLIS = 10 * 60 * 1000L;
+
+    /** {@code timedOut} is true when the process was killed at the limit; {@code output} is then what it wrote so far. */
+    private record ProcessResult(int exitCode, String output, boolean timedOut) {}
 
     private ProcessResult runProcess(String... command) throws Exception {
-        log.trace("runProcess: command={}", String.join(" ", command));
+        return runProcess(List.of(command), null, JAVAC_TIMEOUT_MILLIS);
+    }
+
+    /**
+     * Run a command and wait for it, but not forever: past {@code timeoutMillis} the process and everything it forked
+     * (cmd, ant, the java it started) are killed and the result says so. Without this a build or a check that hangs
+     * hangs the tool call, and the session waiting on it, with no way out. The output is read on its own thread so
+     * that a process which stops writing but does not exit is still caught by the wait.
+     */
+    private ProcessResult runProcess(List<String> command, Path directory, long timeoutMillis) throws Exception {
+        log.trace("runProcess: command={} in {} (limit {} ms)", String.join(" ", command), directory, timeoutMillis);
 
         ProcessBuilder pb = new ProcessBuilder(command);
+        if (directory != null) pb.directory(directory.toFile());
         pb.redirectErrorStream(true);
 
         Process process = pb.start();
 
         StringBuilder output = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                output.append(line).append("\n");
+        Thread reader = new Thread(() -> {
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = in.readLine()) != null) {
+                    synchronized (output) {
+                        output.append(line).append("\n");
+                    }
+                }
+            } catch (IOException ex) {
+                log.debug("runProcess: output ended: {}", ex.getMessage());
             }
+        }, "process-output");
+        reader.setDaemon(true);
+        reader.start();
+
+        boolean finished = process.waitFor(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS);
+        if (!finished) {
+            log.error("runProcess: no exit within {} ms; killing {} and its descendants", timeoutMillis, String.join(" ", command));
+            process.descendants().forEach(ProcessHandle::destroyForcibly);
+            process.destroyForcibly();
+            process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS);
         }
+        reader.join(5000);
 
-        int exitCode = process.waitFor();
+        String text;
+        synchronized (output) {
+            text = output.toString();
+        }
+        int exitCode = finished ? process.exitValue() : -1;
+        log.trace("runProcess: exitCode={} timedOut={}", exitCode, !finished);
+        log.trace("runProcess: output={}", text);
 
-        log.trace("runProcess: exitCode={}", exitCode);
-        log.trace("runProcess: output={}", output);
+        return new ProcessResult(exitCode, text, !finished);
+    }
 
-        return new ProcessResult(exitCode, output.toString());
+    private static String timedOutMessage(String what, long timeoutMillis) {
+        return what + " did not finish within " + (timeoutMillis / 1000) + " s and was killed, with everything it had started";
     }
 
     // ── ant mode ────────────────────────────────────────────────────
@@ -344,26 +388,18 @@ public class ProjectBuilder {
                 }
             }
 
-            ProcessBuilder pb = new ProcessBuilder(command);
-            pb.directory(workingDir.toFile());
-            pb.redirectErrorStream(true);
+            ProcessResult result = runProcess(command, workingDir, BUILD_TIMEOUT_MILLIS);
+            output.append(result.output());
 
-            Process process = pb.start();
+            if (Files.exists(logFile)) output.append(Files.readString(logFile));
 
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    output.append(line).append("\n");
-                }
+            if (result.timedOut()) {
+                log.error("Ant build timed out");
+                return ToolResult.error("TIMEOUT: " + timedOutMessage("the ant build", BUILD_TIMEOUT_MILLIS)
+                        + " (log: " + logFile + "):\n" + output);
             }
-
-            int exitCode = process.waitFor();
-
-            String logContent = Files.readString(logFile);
-            output.append(logContent);
-
-            if (exitCode != 0) {
-                log.error("Ant build failed with exit code {}", exitCode);
+            if (result.exitCode() != 0) {
+                log.error("Ant build failed with exit code {}", result.exitCode());
                 return ToolResult.error("Ant build failed (log: " + logFile + "):\n" + output);
             }
 
@@ -410,27 +446,18 @@ public class ProjectBuilder {
             command.add(gradleCmd);
             command.add(effectiveTask);
 
-            ProcessBuilder pb = new ProcessBuilder(command);
-            pb.directory(workingDir.toFile());
-            pb.redirectErrorStream(true);
+            ProcessResult result = runProcess(command, workingDir, BUILD_TIMEOUT_MILLIS);
 
-            Process process = pb.start();
+            Files.writeString(logFile, result.output());
+            output.append(result.output());
 
-            StringBuilder processOutput = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    processOutput.append(line).append("\n");
-                }
+            if (result.timedOut()) {
+                log.error("Gradle build timed out");
+                return ToolResult.error("TIMEOUT: " + timedOutMessage("the gradle build", BUILD_TIMEOUT_MILLIS)
+                        + " (log: " + logFile + "):\n" + output);
             }
-
-            int exitCode = process.waitFor();
-
-            Files.writeString(logFile, processOutput.toString());
-            output.append(processOutput);
-
-            if (exitCode != 0) {
-                log.error("Gradle build failed with exit code {}", exitCode);
+            if (result.exitCode() != 0) {
+                log.error("Gradle build failed with exit code {}", result.exitCode());
                 return ToolResult.error("Gradle build failed (log: " + logFile + "):\n" + output);
             }
 
