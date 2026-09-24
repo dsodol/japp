@@ -980,6 +980,78 @@ function setupEditorBridge(editor) {
         } catch (err) {}
     });
 
+    // Paste into a code block: the clipboard's plain text, verbatim. This
+    // listener runs before TinyMCE's own paste handler (core registers it at
+    // PreInit, after setup, precisely so a listener here can preventDefault
+    // and take the event over). Left to core, a paste into div.code-block
+    // loses its indentation three ways: a text/html clipboard goes through
+    // the DomParser, which collapses every run of spaces/tabs because the div
+    // is not in its whitespace-preserving element set; a text/plain clipboard
+    // has its tabs and spaces rewritten to alternating space/nbsp, which
+    // shiftCodeBlockLines does not recognise as indentation until the next
+    // save turns them back into spaces; and a fragment holding several
+    // paragraphs makes insertHtmlAtCaret re-parse the whole enclosing block,
+    // wiping the indentation of every line that was already in it. See
+    // pasteTextIntoCodeBlock for what happens instead.
+    editor.on('paste', function (e) {
+        if (editor.mode.isReadOnly()) return;   // core's path shows the read-only hint
+        var cd = e.clipboardData;
+        if (!cd) return;
+        var rng = editor.selection.getRng();
+        var startBlock = editor.dom.getParent(rng.startContainer, 'div.code-block');
+        var endBlock = editor.dom.getParent(rng.endContainer, 'div.code-block');
+        if (!startBlock || startBlock !== endBlock) return;  // not confined to one block: default
+        var text = '';
+        try { text = cd.getData('text/plain'); } catch (err) {}
+        if (!text) return;                       // images, files: let core handle them
+        e.preventDefault();
+        pasteTextIntoCodeBlock(editor, startBlock, text);
+    });
+
+    // Copy / Cut inside a code block: text/plain with the block's real
+    // whitespace, so what leaves a code block can come back into one intact.
+    // Core's copy (tinymce.js getData) builds its text through
+    // selection.getContent({format: 'text'}), which clones the selection into
+    // a bin under the body, outside the block's white-space: pre, and reads
+    // innerText there: runs of spaces collapse and leading indentation is
+    // dropped. Its text/html flavour goes through the serializer's parser
+    // with the same result, so nothing on the clipboard kept the indentation.
+    // Same pre-emption as the paste listener: core registers at PreInit and
+    // skips a default-prevented event. Only text/plain is written; every
+    // consumer, this editor included, then takes the plain-text route.
+    function copyCodeBlockSelection(e, isCut) {
+        if (!e.clipboardData) return;
+        var rng = editor.selection.getRng();
+        if (rng.collapsed) return;
+        var startBlock = editor.dom.getParent(rng.startContainer, 'div.code-block');
+        var endBlock = editor.dom.getParent(rng.endContainer, 'div.code-block');
+        if (!startBlock || startBlock !== endBlock) return;
+        if (isCut && editor.mode.isReadOnly()) return;
+        // elogBlockText walks childNodes with the block's line model (line
+        // blocks and non-filler <br> are the breaks, text verbatim, nbsp as
+        // space); a cloned range is a fragment with the same shape.
+        var text = elogBlockText(rng.cloneContents()).text;
+        e.preventDefault();
+        e.clipboardData.setData('text/plain', text);
+        if (isCut) {
+            // Deferred like core's own cut: a cut started from the Edit menu
+            // runs inside document.execCommand('cut'), and Chromium refuses a
+            // nested execCommand.
+            setTimeout(function () {
+                editor.selection.setRng(rng);
+                editor.undoManager.transact(function () {
+                    editor.execCommand('Delete');
+                });
+                editor.setDirty(true);
+                editor.nodeChanged();
+                paintCodeBlockGutters(editor);
+                elogScheduleAnalysis(editor);
+            }, 0);
+        }
+    }
+    editor.on('copy', function (e) { copyCodeBlockSelection(e, false); });
+    editor.on('cut', function (e) { copyCodeBlockSelection(e, true); });
+
     editor.on('dirty', function () {
         if (savingInProgress) return;
         postToJava('dirty', true);
@@ -1151,6 +1223,210 @@ function isInListOrTable(editor) {
         }
     }
     return false;
+}
+
+// =========================================================================
+// Code block: paste
+// =========================================================================
+
+// Expand tabs to 4-column tab stops: a tab at column c becomes 4 - c % 4
+// spaces, so leading indentation and mid-line alignment both come out as the
+// source editor showed them. Same policy as the Tab key handler: no tab
+// character is ever inserted into a code block.
+function expandTabs(line) {
+    if (line.indexOf('\t') < 0) return line;
+    var out = '';
+    for (var i = 0; i < line.length; i++) {
+        var ch = line.charAt(i);
+        if (ch === '\t') {
+            var n = 4 - (out.length % 4);
+            while (n-- > 0) out += ' ';
+        } else {
+            out += ch;
+        }
+    }
+    return out;
+}
+
+// TinyMCE's filler for an empty block, as elogSetBlockText writes it.
+function createFillerBr(doc) {
+    var br = doc.createElement('br');
+    br.setAttribute('data-mce-bogus', '1');
+    return br;
+}
+
+// Insert plain text at the selection inside a code block. Direct DOM edits
+// only: nothing here goes through the TinyMCE parser, so spaces survive
+// exactly as pasted and the block's other lines are never touched.
+//
+// Two shapes, following the block's own:
+//   - caret inside a line block (<p> per line, the shape typed with Enter and
+//     written by elogSetBlockText): the first line joins the caret's line, the
+//     following ones become new <p>s after it, and whatever stood after the
+//     caret moves to the end of the last pasted line;
+//   - caret directly in the block, or a single line: inline text at the
+//     caret, lines separated by <br> (the shape of a block holding bare text).
+// A selection is removed first by TinyMCE's Delete command, which merges
+// partially selected lines the way Backspace would, at DOM level.
+// One undo level; the caret ends after the pasted text.
+function pasteTextIntoCodeBlock(editor, block, text) {
+    var lines = text.replace(/\r\n?/g, '\n').split('\n');
+    for (var i = 0; i < lines.length; i++) lines[i] = expandTabs(lines[i]);
+    var doc = block.ownerDocument;
+
+    editor.undoManager.transact(function () {
+        if (!editor.selection.isCollapsed()) {
+            editor.execCommand('Delete');
+        }
+        var rng = editor.selection.getRng();
+        var node = rng.startContainer;
+        var offset = rng.startOffset;
+        // Delete may have re-homed the caret; the block is wherever it is now.
+        var cur = editor.dom.getParent(node, 'div.code-block');
+        if (cur) block = cur;
+
+        // Nearest line block above the caret, stopping at the code block.
+        var lineBlock = null;
+        for (var n = node; n && n !== block; n = n.parentNode) {
+            if (n.nodeType === 1 && isLineBlock(n)) { lineBlock = n; break; }
+        }
+
+        // TinyMCE's filler <br> in an empty line would ride along as a real
+        // line break once the line holds text: drop it. The caret position
+        // is re-clamped in case it pointed past the removed node.
+        if (lineBlock) {
+            var fillers = lineBlock.querySelectorAll('br[data-mce-bogus]');
+            for (var f = 0; f < fillers.length; f++) {
+                fillers[f].parentNode.removeChild(fillers[f]);
+            }
+            if (!block.contains(node)) {
+                node = lineBlock;
+                offset = lineBlock.childNodes.length;
+            } else if (node.nodeType === 1) {
+                offset = Math.min(offset, node.childNodes.length);
+            }
+        }
+
+        var caretNode, caretOffset;
+
+        if (lineBlock && lines.length > 1) {
+            // First line joins the caret's line, at the caret.
+            var splitNode, splitOffset;
+            if (node.nodeType === 3) {
+                node.insertData(offset, lines[0]);
+                splitNode = node;
+                splitOffset = offset + lines[0].length;
+            } else {
+                var at = doc.createRange();
+                at.setStart(node, offset);
+                at.collapse(true);
+                if (lines[0]) {
+                    var t0 = doc.createTextNode(lines[0]);
+                    at.insertNode(t0);
+                    splitNode = t0;
+                    splitOffset = t0.length;
+                } else {
+                    splitNode = node;
+                    splitOffset = offset;
+                }
+            }
+            // The rest of the caret's line moves to the end of the last
+            // pasted line.
+            var tailRng = doc.createRange();
+            tailRng.setStart(splitNode, splitOffset);
+            tailRng.setEnd(lineBlock, lineBlock.childNodes.length);
+            var tail = tailRng.extractContents();
+
+            var prev = lineBlock;
+            var last = null;
+            var lastText = null;
+            for (var l = 1; l < lines.length; l++) {
+                var p = doc.createElement(lineBlock.nodeName);
+                lastText = null;
+                if (lines[l]) {
+                    lastText = doc.createTextNode(lines[l]);
+                    p.appendChild(lastText);
+                }
+                prev.parentNode.insertBefore(p, prev.nextSibling);
+                prev = p;
+                last = p;
+            }
+            var caretChars = lastText ? lastText.length : 0;
+            last.appendChild(tail);
+
+            // Merge the text nodes each edit left side by side (the line-start
+            // and blank-line code read one text node per line), then pad the
+            // lines that ended up empty. The caret is the pasted character
+            // count into the last line's first text node, which normalize()
+            // keeps as the merged node.
+            lineBlock.normalize();
+            if (!lineBlock.firstChild) lineBlock.appendChild(createFillerBr(doc));
+            for (var q = lineBlock.nextSibling; q; q = q.nextSibling) {
+                q.normalize();
+                if (!q.firstChild) q.appendChild(createFillerBr(doc));
+                if (q === last) break;
+            }
+            if (last.firstChild && last.firstChild.nodeType === 3) {
+                caretNode = last.firstChild;
+                caretOffset = Math.min(caretChars, caretNode.length);
+            } else {
+                caretNode = last;
+                caretOffset = 0;
+            }
+        } else {
+            // Inline: text at the caret, <br> between lines.
+            if (lines.length === 1 && node.nodeType === 3) {
+                node.insertData(offset, lines[0]);
+                caretNode = node;
+                caretOffset = offset + lines[0].length;
+            } else {
+                var frag = doc.createDocumentFragment();
+                var lastNode = null;
+                for (var k = 0; k < lines.length; k++) {
+                    if (k > 0) {
+                        lastNode = doc.createElement('br');
+                        frag.appendChild(lastNode);
+                    }
+                    if (lines[k]) {
+                        lastNode = doc.createTextNode(lines[k]);
+                        frag.appendChild(lastNode);
+                    }
+                }
+                var ins = doc.createRange();
+                ins.setStart(node, offset);
+                ins.collapse(true);
+                ins.insertNode(frag);
+                // Multi-line only: every pasted text node after the first
+                // follows a <br>, so it is the first of its run and
+                // normalize() merges following text into it and keeps the
+                // node; the caret offset inside it stays valid. A single
+                // text node has no such anchor and is left unmerged, as
+                // indentSpaces leaves its own.
+                var host = lineBlock || block;
+                if (lines.length > 1) host.normalize();
+                if (lastNode.nodeType === 3 && lastNode.parentNode) {
+                    caretNode = lastNode;
+                    caretOffset = lines[lines.length - 1].length;
+                } else if (lastNode.parentNode) {
+                    caretNode = lastNode.parentNode;
+                    caretOffset = Array.prototype.indexOf.call(caretNode.childNodes, lastNode) + 1;
+                } else {
+                    caretNode = host;
+                    caretOffset = host.childNodes.length;
+                }
+            }
+        }
+
+        var caretRng = doc.createRange();
+        caretRng.setStart(caretNode, caretOffset);
+        caretRng.collapse(true);
+        editor.selection.setRng(caretRng);
+    });
+    editor.setDirty(true);
+    editor.nodeChanged();
+    paintCodeBlockGutters(editor);
+    elogScheduleAnalysis(editor);
+    try { editor.selection.scrollIntoView(); } catch (e) {}
 }
 
 // =========================================================================
