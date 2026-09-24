@@ -80,12 +80,13 @@ tab bar's Show Hidden menu. Debugging is available for engines that reason step 
 `omega_v2_2026_09_18_plato` (elog_ide `docs/plato_debugger_plan.md`, `docs/omega_v2_2026_09_18_plato.md`). Another
 engine answers that it has no debugger, which the frame shows.
 
-- The **scope** combobox before Run says what Run and Debug load with the document: **This file + syslib** (the
-  default; run setting `scope=file`) or **Whole project** (every file of the document's project and the syslib, the
-  engine's default; nothing is sent). Only the document's questions are answered either way, but with Whole project
-  every file of the project must parse. The choice is one editor setting: every editor shows it, and it is saved with
-  the editor settings. `scope` is a setting of the Plato engine; the older engines refuse `scope=file`, so run them
-  with Whole project.
+- The **scope** combobox before Run says what Run and Debug load with the document: **This file only** (run setting
+  `scope=alone`; since 2026-09-24), **This file + syslib** (the default; `scope=file`) or **Whole project** (every file
+  of the document's project and the syslib, the engines' default; nothing is sent). Only the document's questions
+  and needs are acted upon either way, but every loaded file must parse. The choice is one editor setting: every
+  editor shows it, and it is saved with the editor settings. `scope` is a setting of the Plato engine
+  (`omega_v2_2026_09_24_plato` in elog_ide, which reads the three values); the PATP engine accepts any setting and
+  ignores it.
 - **Run** runs the reasoning to the end and shows the report in the frame's **Run** tab: a heading with the file, its
   project and the scope, then verdict, answers, notes, the rendered files and the log with its derivations. The Plato
   engine's log starts with a RUN section: the program, the engine, the scope, the project and its source directories,

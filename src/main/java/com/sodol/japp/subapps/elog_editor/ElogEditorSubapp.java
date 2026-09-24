@@ -639,8 +639,15 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         debugFrame.showQuestionsAsNeeds(value);
     }
 
-    /** The run setting scope sent with Run and Debug: file (the document with the syslib) or project (every file of its project too). */
-    String runScope() { return "project".equals(runScope) ? "project" : "file"; }
+    /**
+     * The run scopes, in the order the editors' combobox lists them: alone (this file only), file (this file and the
+     * syslib) and project (every file of its project and the syslib). The values are the run setting {@code scope};
+     * project is the engines' default and is sent as no setting.
+     */
+    static final java.util.List<String> SCOPES = java.util.List.of("alone", "file", "project");
+
+    /** The run setting scope sent with Run and Debug: alone, file or project; an unknown saved value is file. */
+    String runScope() { return SCOPES.contains(runScope) ? runScope : "file"; }
 
     /** Chosen on one editor's toolbar: saved, and every other editor's choice follows. */
     void setRunScope(String value) {
@@ -652,7 +659,11 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
 
     /** How the scope reads in a status or a report header. */
     String runScopeText() {
-        return runScope().equals("project") ? "whole project" : "this file + syslib";
+        switch (runScope()) {
+            case "alone": return "this file only";
+            case "project": return "whole project";
+            default: return "this file + syslib";
+        }
     }
 
     boolean debugGroupByValue() { return debugGroupByValue; }

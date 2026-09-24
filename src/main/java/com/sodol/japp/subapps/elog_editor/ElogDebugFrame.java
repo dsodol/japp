@@ -447,14 +447,14 @@ public final class ElogDebugFrame extends SingletonFrame {
     // =========================================================================
 
     /**
-     * The run settings for Run and Debug: scope=file when the editors' scope is "this file" (the Plato engine loads the
-     * syslib and the document, not the rest of the project); questions=need when "Questions as needs" is checked here
-     * (an extension of the Plato engine). A setting with the engine's default is left out, so other engines accept the
-     * run with the scope "whole project".
+     * The run settings for Run and Debug: scope=alone for "this file only", scope=file for "this file + syslib", and
+     * nothing for "whole project", the engines' default, so an engine without the setting accepts that run;
+     * questions=need when "Questions as needs" is checked here (an extension of the archived Plato engine).
      */
     Map<String, String> runSettings() {
         Map<String, String> settings = new LinkedHashMap<>();
-        if (getOwnerSubapp().runScope().equals("file")) settings.put("scope", "file");
+        String scope = getOwnerSubapp().runScope();
+        if (!scope.equals("project")) settings.put("scope", scope);
         if (questionsAsNeeds != null && !questionsAsNeeds.isDisposed() && questionsAsNeeds.getSelection()) settings.put("questions", "need");
         return settings;
     }

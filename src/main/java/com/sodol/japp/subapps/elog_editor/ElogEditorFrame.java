@@ -478,11 +478,11 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         mcpModeButton.addListener(SWT.FocusIn, this::focusChanged);
         SectionedBar3.ToolbarSection debug = toolbar.addRightSection();
         runScopeCombo = new Combo(debug.getComposite(), SWT.DROP_DOWN | SWT.READ_ONLY);
-        runScopeCombo.setItems("This file + syslib", "Whole project");
-        runScopeCombo.setToolTipText("What Run and Debug load with this document: this file and the syslib, or every file of its project "
-                + "and the syslib (only this file's questions are answered either way)");
+        runScopeCombo.setItems("This file only", "This file + syslib", "Whole project");
+        runScopeCombo.setToolTipText("What Run and Debug load with this document: nothing, this file and the syslib, or every file of its "
+                + "project and the syslib (only this file's questions and needs are acted upon either way)");
         showRunScope(getOwnerSubapp().runScope());
-        runScopeCombo.addListener(SWT.Selection, e -> getOwnerSubapp().setRunScope(runScopeCombo.getSelectionIndex() == 1 ? "project" : "file"));
+        runScopeCombo.addListener(SWT.Selection, e -> getOwnerSubapp().setRunScope(ElogEditorSubapp.SCOPES.get(runScopeCombo.getSelectionIndex())));
         runScopeCombo.addListener(SWT.FocusIn, this::focusChanged);
         questionsAsNeedsButton = new Button(debug.getComposite(), SWT.CHECK);
         questionsAsNeedsButton.setText("Questions as needs");
@@ -1125,10 +1125,10 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         script("elogDebugRow({row: null})");
     }
 
-    /** The scope chosen on any editor's toolbar, shown on this one: file or project. */
+    /** The scope chosen on any editor's toolbar, shown on this one: alone, file or project. */
     void showRunScope(String scope) {
         if (runScopeCombo == null || runScopeCombo.isDisposed()) return;
-        runScopeCombo.select(scope.equals("project") ? 1 : 0);
+        runScopeCombo.select(Math.max(0, ElogEditorSubapp.SCOPES.indexOf(scope)));
     }
 
     /** "Questions as needs" chosen here, on another editor or in the debug frame, shown on this one. */
