@@ -19,8 +19,11 @@ import com.sodol.japp.core.cfg.DS_No_UI_Gen;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.ui.ToolbarButton;
+import com.sodol.japp.ui.options.CfgEditUtils;
 import com.sodol.japp.ui.options.CfgUI;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,11 +56,17 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
 
     /** ElogIdeWeb, the language service: grammar, index, assistance and check live there. */
     @DS_ORM @DS_Label("ElogIdeWeb server URL") protected String serverUrl = DEFAULT_SERVER_URL;
+    /** Where ElogProjects.json lives: the application's cloud storage directory, or a file chosen in Options. */
+    public enum ProjectsFileLocation { CLOUD_STORAGE, CUSTOM }
+
     /**
      * Project registrations, written here and read by ElogIdeWeb (point its Options -> Projects file
-     * at it). Empty means ElogProjects.json in this application's configuration directory.
+     * at it). Both location fields are hidden from the generated form and drawn as a radio choice in
+     * createOptionsDlgCfgUI.
      */
-    @DS_ORM protected Path projectsFile;
+    @DS_ORM @DS_No_UI_Gen protected ProjectsFileLocation projectsFileLocation = ProjectsFileLocation.CLOUD_STORAGE;
+    /** The custom location, used only when the location is CUSTOM; a relative path is resolved against the working directory. */
+    @DS_ORM @DS_No_UI_Gen protected Path projectsFile;
     @DS_ORM protected int tabWidth = 4;
     /** Extra space between lines as a percentage of the font's line height. */
     @DS_ORM protected int lineSpacingPercent = 25;
@@ -187,6 +196,68 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
 
     @Override
     public boolean canCreateNew() { return true; }
+
+    /**
+     * Options tab: the projects file location as a radio choice above the generated form. The two
+     * location fields are hidden from the generator and written by this UI's apply(); the generated
+     * form applies the rest.
+     */
+    @Override
+    public CfgUI createOptionsDlgCfgUI(Composite parent) {
+        Group group = new Group(parent, SWT.SHADOW_ETCHED_IN);
+        group.setText("Projects file  (ElogProjects.json, shared with ElogIdeWeb)");
+        GridLayout layout = new GridLayout(3, false);
+        layout.marginWidth = 10;
+        layout.marginHeight = 10;
+        group.setLayout(layout);
+        group.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false, 2, 1));
+
+        Button cloud = new Button(group, SWT.RADIO);
+        cloud.setText("Cloud storage dir (default)   " + cloudProjectsPath());
+        cloud.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 3, 1));
+        Button custom = new Button(group, SWT.RADIO);
+        custom.setText("Custom location");
+        Text customField = new Text(group, SWT.BORDER);
+        GridData fieldData = new GridData(SWT.FILL, SWT.CENTER, true, false);
+        fieldData.minimumWidth = 250;
+        customField.setLayoutData(fieldData);
+        customField.setText(projectsFile == null ? "" : projectsFile.toString());
+        Button browse = ElogProjectForm.button(group, "Browse...", () -> {
+            FileDialog dialog = new FileDialog(parent.getShell(), SWT.SAVE);
+            dialog.setText("Elog projects file");
+            dialog.setFilterExtensions(new String[]{"*.json"});
+            dialog.setFilterNames(new String[]{"JSON files (*.json)"});
+            dialog.setOverwrite(false);
+            String typed = customField.getText().strip();
+            Path current = typed.isEmpty() ? cloudProjectsPath() : app.getWorkingDirectory().resolve(typed).normalize();
+            if (current.getParent() != null) dialog.setFilterPath(current.getParent().toString());
+            dialog.setFileName(current.getFileName().toString());
+            String selected = dialog.open();
+            if (selected != null) customField.setText(selected);
+        });
+
+        boolean isCustom = projectsFileLocation == ProjectsFileLocation.CUSTOM;
+        cloud.setSelection(!isCustom);
+        custom.setSelection(isCustom);
+        Listener modeChanged = e -> {
+            customField.setEnabled(custom.getSelection());
+            browse.setEnabled(custom.getSelection());
+        };
+        cloud.addListener(SWT.Selection, modeChanged);
+        custom.addListener(SWT.Selection, modeChanged);
+        modeChanged.handleEvent(null);
+
+        CfgUI generated = CfgEditUtils.generateUIFromCfg(parent, getOptionsDlgTabName(), this);
+        return new CfgUI(group) {
+            @Override
+            public void apply() {
+                generated.apply();
+                projectsFileLocation = custom.getSelection() ? ProjectsFileLocation.CUSTOM : ProjectsFileLocation.CLOUD_STORAGE;
+                String text = customField.getText().strip();
+                projectsFile = text.isEmpty() ? null : Path.of(text);
+            }
+        };
+    }
 
     @Override
     public void onOptionsDlgApply(CfgUI cfgUI) {
@@ -753,10 +824,15 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     // =========================================================================
 
     private Path projectsPath() {
-        if (projectsFile != null && !projectsFile.toString().isBlank()) {
+        if (projectsFileLocation == ProjectsFileLocation.CUSTOM && projectsFile != null && !projectsFile.toString().isBlank()) {
             return app.getWorkingDirectory().resolve(projectsFile).normalize();
         }
-        return app.getConfigDirectory().resolve("ElogProjects.json");
+        return cloudProjectsPath();
+    }
+
+    /** ElogProjects.json in the application's cloud storage directory, the default location. */
+    private Path cloudProjectsPath() {
+        return Path.of(app.getCloudStoragePath()).resolve("ElogProjects.json");
     }
 
     private void loadProjects() {
