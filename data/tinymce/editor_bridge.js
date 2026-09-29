@@ -1173,6 +1173,101 @@ function setupEditorBridge(editor) {
                 postToJava('scroll', win.scrollY);
             }, 200);
         });
+        setupHorizontalCaretKeeping(editor, win);
+    });
+}
+
+// =========================================================================
+// Keyboard navigation: keep the caret horizontally in view
+// =========================================================================
+
+// Only matters when the document is wider than the viewport: code blocks are
+// white-space: pre, so one long line makes the whole document scrollable
+// sideways. Two browser-side defects then show up on keyboard navigation:
+//
+// 1. PageUp/PageDown. Chromium moves the caret a page and reveals it with an
+//    "always align" policy applied to BOTH axes: the caret lands at the top
+//    edge (intended) AND at the left edge, i.e. scrollX becomes the caret's
+//    document x (measured: native scrollX 0 -> 185.6, caret viewport x
+//    186 -> 1, no JS scroll call involved). The view jumps right and the
+//    caret is clipped at viewport x=0.
+// 2. Home/End (and the other caret keys). Once the view is scrolled right,
+//    moving the caret to a column that is off-screen is not revealed at all:
+//    the caret leaves the viewport and the view stays where it is.
+//
+// (1) is corrected inside the content window's scroll event, which the
+// browser dispatches in the rendering steps BEFORE the frame is painted, so
+// the jump is undone without ever becoming visible (undoing it at keyup was
+// a frame or two later and flickered). The undo only runs while a page key
+// is in flight and only when the caret still lies inside the previous
+// horizontal window; otherwise the caret is revealed with a margin. (2) is
+// handled at keyup of the caret keys by revealing the caret horizontally if
+// it is outside the viewport, i.e. the "if needed" reveal the browser skips.
+function setupHorizontalCaretKeeping(editor, win) {
+    var MARGIN = 24;          // px kept between caret and viewport edge on reveal
+    var ARM_MS = 150;         // how long a page key counts as in flight
+
+    // Viewport rect of the caret, or null when there is no geometry (the
+    // range then sits at an element position, e.g. an empty paragraph; the
+    // selection node's rect is used as the line's rect in that case).
+    function caretRect() {
+        try {
+            var rng = editor.selection.getRng();
+            var rects = rng.getClientRects();
+            if (rects.length > 0) return rects[0];
+            var r = rng.getBoundingClientRect();
+            if (r && (r.width > 0 || r.height > 0)) return r;
+            var node = editor.selection.getNode();
+            if (node && node.getBoundingClientRect) {
+                var nr = node.getBoundingClientRect();
+                if (nr.width > 0 || nr.height > 0) return nr;
+            }
+        } catch (e) {}
+        return null;
+    }
+
+    // Scroll horizontally, the minimal amount, when the caret is outside the
+    // viewport. Vertical position is left alone.
+    function revealCaretX() {
+        var r = caretRect();
+        if (!r) return;
+        var width = win.innerWidth;
+        if (r.left < MARGIN) {
+            win.scrollTo(Math.max(0, win.scrollX + r.left - MARGIN), win.scrollY);
+        } else if (r.left > width - MARGIN) {
+            win.scrollTo(win.scrollX + r.left - width + MARGIN, win.scrollY);
+        }
+    }
+
+    // --- (1) PageUp/PageDown: undo the horizontal half of the reveal -------
+    var preX = 0;
+    var armedUntil = 0;
+    function isPageKey(e) { return e.keyCode === 33 || e.keyCode === 34; }
+    editor.on('keydown', function (e) {
+        if (!isPageKey(e)) return;
+        preX = win.scrollX;
+        armedUntil = Date.now() + ARM_MS;
+    });
+    win.addEventListener('scroll', function () {
+        if (Date.now() > armedUntil) return;
+        var x = win.scrollX;
+        if (x === preX) return;
+        armedUntil = 0;
+        var r = caretRect();
+        var caretDocX = r ? r.left + x : preX + MARGIN;
+        if (caretDocX >= preX + MARGIN && caretDocX <= preX + win.innerWidth - MARGIN) {
+            win.scrollTo(preX, win.scrollY);      // caret fits in the old window: keep it
+        } else {
+            revealCaretX();                       // it does not: show it with a margin
+        }
+    });
+
+    // --- (2) Home/End/arrows/page keys: reveal if the caret left the view --
+    editor.on('keyup', function (e) {
+        var k = e.keyCode;
+        if (k === 33 || k === 34 || k === 35 || k === 36 || (k >= 37 && k <= 40)) {
+            revealCaretX();
+        }
     });
 }
 
