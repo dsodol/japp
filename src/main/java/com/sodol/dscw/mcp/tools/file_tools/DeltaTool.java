@@ -26,10 +26,10 @@ import java.util.function.Consumer;
  * Incremental diff against the last version the assistant saw.
  *
  * First call on a path returns the whole file (like read_file) and establishes a
- * baseline in the shared FileSnapshotStore. Later calls return a unified diff of
- * on-disk changes since the previous call, then advance the baseline. The assistant's
- * own write_file/edit calls (and complete read_file calls) refresh the baseline of
- * tracked files, so delta only ever reports external changes.
+ * baseline in the FileSnapshotStore. Later calls return a unified diff of
+ * on-disk changes since the previous call, then advance the baseline. Only delta
+ * moves the baseline: changes made through write_file/edit are reported like any
+ * other, and read_file does not consume a pending delta.
  *
  * Called without a path, sweeps all tracked files and lists which changed on disk.
  */
@@ -70,10 +70,11 @@ public class DeltaTool extends McpTool implements FileReadTool {
             "Incremental diff against the last version you saw. FIRST call on a path "
                 + "returns the WHOLE file and starts tracking - use it instead of "
                 + "read_file for files you will revisit. LATER calls return a unified "
-                + "diff of external changes since the previous call, then advance the "
-                + "baseline (NOT idempotent: each call consumes the pending delta; pass "
-                + "keep_baseline=true to peek). Your own write_file/edit calls advance "
-                + "the baseline automatically and are never reported back. Call WITHOUT "
+                + "diff of every on-disk change since the previous call, your own "
+                + "write_file/edit changes included, then advance the baseline (NOT "
+                + "idempotent: each call consumes the pending delta; pass "
+                + "keep_baseline=true to peek). Only delta moves the baseline; "
+                + "read_file, write_file and edit do not. Call WITHOUT "
                 + "a path to sweep all tracked files and list which changed.",
             inputSchema, 500_000, new ToolSchema.Hints(true, false, false, false));
     }

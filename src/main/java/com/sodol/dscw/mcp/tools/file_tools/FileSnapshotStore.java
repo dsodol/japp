@@ -10,11 +10,10 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Baseline ledger for the delta tool: resolved real path -> file content as the
- * assistant last saw it. Only DeltaTool starts tracking a file; once tracked, every
- * channel where the assistant sees or determines content (complete read_file,
- * write_file, edit) refreshes the baseline so delta never reports the assistant's
- * own actions as external changes.
+ * Baseline ledger for the delta tool: resolved real path -> file content as of the
+ * last delta call on that path. Used by DeltaTool alone; no other tool reads or
+ * writes it, so delta reports every on-disk change since its previous call,
+ * whoever made it.
  *
  * In-memory, session-lifetime; lost on server restart by design (a restart also
  * invalidates the conversation's claim to have "seen" anything).
@@ -46,23 +45,6 @@ public class FileSnapshotStore {
 
     public boolean isTracked(String realPath) {
         return baselines.containsKey(realPath);
-    }
-
-    /**
-     * Advance the baseline of an already-tracked file; no-op for untracked paths.
-     * Content grown past the cap drops tracking rather than keeping a stale baseline.
-     */
-    public void refreshIfTracked(String realPath, byte[] bytes) {
-        if (!baselines.containsKey(realPath)) {
-            return;
-        }
-        if (bytes.length > MAX_TRACKED_FILE_BYTES) {
-            baselines.remove(realPath);
-            log.debug("baseline dropped, content grew past cap: {}", realPath);
-            return;
-        }
-        baselines.put(realPath, bytes);
-        log.debug("baseline refreshed ({} bytes): {}", bytes.length, realPath);
     }
 
     public void drop(String realPath) {
