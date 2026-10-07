@@ -124,6 +124,20 @@ function getContentShielded(editor) {
     return restoreCodeBlockSpacesInHtml(html);
 }
 
+// Code blocks hold code, not prose: Chromium's spellchecker would squiggle every
+// identifier in them, which looks exactly like the Elog error underline. They are
+// exempted in the live DOM (spellcheck is inherited, so the body's setting stops
+// at the block); the attribute is stripped from the saved HTML by
+// restoreCodeBlockSpacesInHtml, so the file stays as it was.
+function exemptCodeBlocksFromSpellcheck(editor) {
+    var doc = editor.getDoc();
+    if (!doc) return;
+    var blocks = doc.querySelectorAll('div.code-block');
+    for (var i = 0; i < blocks.length; i++) {
+        if (blocks[i].getAttribute('spellcheck') !== 'false') blocks[i].setAttribute('spellcheck', 'false');
+    }
+}
+
 function shieldCodeBlockSpaces(editor) {
     var doc = editor.getDoc();
     if (!doc) return;
@@ -154,6 +168,7 @@ function restoreCodeBlockSpacesInHtml(html) {
         if (blocks.length === 0) return html;
         for (var i = 0; i < blocks.length; i++) {
             restoreSpacesIn(blocks[i]);
+            blocks[i].removeAttribute('spellcheck');  // the live-DOM exemption, not part of the document
         }
         return doc.body.innerHTML;
     } catch (e) {
@@ -389,6 +404,7 @@ function setSpellcheck(on) {
     if (!body) return;
     body.spellcheck = !!on;
     body.setAttribute('spellcheck', on ? 'true' : 'false');
+    exemptCodeBlocksFromSpellcheck(ed);
     // Nudge Chromium to re-evaluate squiggles on existing content, but only
     // re-focus if the editor already had focus (don't steal focus).
     try {
@@ -1143,12 +1159,14 @@ function setupEditorBridge(editor) {
     // ResizeEditor/ResizeWindow keep the overlay positions in sync.
     editor.on('input SetContent change Undo Redo ResizeEditor ResizeWindow', function () {
         paintCodeBlockGutters(editor);
+        exemptCodeBlocksFromSpellcheck(editor);
     });
 
     // Post ready AFTER editor is fully initialized (not during setup)
     editor.on('init', function () {
         postToJava('ready');
         paintCodeBlockGutters(editor);
+        exemptCodeBlocksFromSpellcheck(editor);
         elogScheduleAnalysis(editor);
         // Async layout shifts (e.g. images above a code block finishing to
         // load) move blocks without firing any editor event; body height
