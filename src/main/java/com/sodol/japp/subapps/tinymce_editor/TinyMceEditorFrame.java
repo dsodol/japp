@@ -274,9 +274,12 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         // Auto-reload the document when it changes on disk (e.g. MCP edits it) — gated to
         // MCP/read-only modes so user edits are never clobbered. Mirrors FileViewerFrame.
         fileWatcher = new FileChangeWatcher(getDisplay(), this::onFileChangedExternally);
+        ElogEditorSubapp elogAtBuild = getApp().getSubapp(ElogEditorSubapp.class);
+        if (elogAtBuild != null) elogAtBuild.addContextListener(elogContextListener);
         addDisposeListener(e -> {
             if (fileWatcher != null) fileWatcher.dispose();
             if (winSpell != null) winSpell.dispose();
+            if (elogAtBuild != null) elogAtBuild.removeContextListener(elogContextListener);
             releaseProtection();
         });
 
@@ -1229,10 +1232,21 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         return elog != null && elog.isServiceActive() ? elog : null;
     }
 
+    /** The last analysis failure logged, so a service that is down costs one line and not one per block. */
+    private String elogAnalysisError = "";
+
+    /** ElogEditor's service became reachable or changed its grammar or projects: every block is coloured anew. */
+    private final Runnable elogContextListener = () -> {
+        if (isDisposed() || !editorReady) return;
+        elogAnalysisError = "";
+        webView.executeScript("elogReanalyzeAll()", null);
+    };
+
     /** The page asks for the spans of one Elog block's text; the answer carries the request's sequence number back. */
     private void onElogAnalyze(JsonNode value) {
         ElogEditorSubapp elog = elogEditor();
         if (elog == null) return;
+        if (!elog.isServerReachable()) return;  // no call while the service is down; the context listener asks again when it is up
         int index = value.path("index").asInt(-1);
         int seq = value.path("seq").asInt(-1);
         String text = value.path("text").asText("");
@@ -1242,7 +1256,9 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
             display.asyncExec(() -> {
                 if (isDisposed() || !editorReady) return;
                 if (failure != null) {
-                    log.debug("Elog code block analysis failed: {}", failure.getMessage());
+                    String message = String.valueOf(failure.getMessage());
+                    if (!message.equals(elogAnalysisError)) log.debug("Elog code block analysis failed: {}", message);
+                    elogAnalysisError = message;
                     return;
                 }
                 ArrayNode spans = mapper.createArrayNode();

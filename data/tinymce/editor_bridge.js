@@ -757,6 +757,14 @@ function elogRequestAnalysis(editor) {
     elogPaintHighlights(editor);
 }
 
+// Java: the language service came up or changed its grammar; every block is sent again.
+function elogReanalyzeAll() {
+    var editor = tinymce.activeEditor;
+    if (!editor) return;
+    elogBlockTexts = [];
+    elogRequestAnalysis(editor);
+}
+
 // Java's answer: spans [[start, end, ink], ...] for the request seq of block index.
 function elogBlockAnalyzed(index, seq, spans) {
     var editor = tinymce.activeEditor;

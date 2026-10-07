@@ -128,6 +128,8 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     private final Map<String, Long> grammarRevisions = new HashMap<>();
     private final Map<String, Long> indexRevisions = new HashMap<>();
     private boolean statusPending;
+    /** Other subapps' frames that colour Elog text (TinyMCE code blocks), told when the analysis context changes. */
+    private final List<Runnable> contextListeners = new ArrayList<>();
 
     public ElogEditorSubapp(App app) {
         super(app);
@@ -391,6 +393,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
             log.debug("ElogIdeWeb analysis context changed (grammar={}, projects/service={}, reconnected={}); re-analyzing {} editor(s)",
                     grammarChanged, contextChanged, !wasReachable, editorFrames().size());
             for (ElogEditorFrame frame : editorFrames()) frame.requestAnalysis();
+            for (Runnable listener : List.copyOf(contextListeners)) listener.run();
         }
         if (grammarChanged || contextChanged || indexChanged || !wasReachable) {
             for (ElogEditorFrame frame : editorFrames()) frame.updateStatus();
@@ -931,6 +934,14 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     public java.util.concurrent.CompletableFuture<Analysis> analyzeText(String version, String text) {
         return client.analyze(version, null, "", text, diagnosticsLevel(), Map.of());
     }
+
+    /** Whether the last poll reached ElogIdeWeb; while it did not, a caller should not send requests but wait for {@link #addContextListener}. */
+    public boolean isServerReachable() { return serverReachable; }
+
+    /** Run on the SWT thread whenever the service becomes reachable or its grammar or projects change: re-request every analysis then. */
+    public void addContextListener(Runnable listener) { contextListeners.add(listener); }
+
+    public void removeContextListener(Runnable listener) { contextListeners.remove(listener); }
 
     /** The analyze request's diagnostics level for the current setting: off asks for syntax only. */
     private String diagnosticsLevel() {
