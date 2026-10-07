@@ -101,6 +101,8 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
 
     private final ElogWebClient client = new ElogWebClient(this::serverUrl);
     private final Map<Path, ElogEditorFrame> openFiles = new LinkedHashMap<>();
+    /** Where the caret has been, across files: Back and Forward on every editor's toolbar. */
+    private final ElogNavigationHistory navigation = new ElogNavigationHistory();
     /** Check frames by project id. */
     private final Map<String, ElogCheckFrame> checkFrames = new LinkedHashMap<>();
     private final List<MenuItem> menuItems = new ArrayList<>();
@@ -1085,6 +1087,36 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
             if (frame instanceof ElogEditorFrame editor && !editor.isDisposed()) editors.add(editor);
         }
         return editors;
+    }
+
+    // =========================================================================
+    // Back and Forward
+    // =========================================================================
+
+    /** An editor reports its caret (on every move and when it gains focus); untitled documents have no place. */
+    void noteCaret(ElogEditorFrame frame) {
+        if (frame.filePath == null) return;
+        if (navigation.note(frame.filePath, frame.caretOffset, frame.caretLine)) refreshNavigation();
+    }
+
+    boolean canNavigateBack() { return navigation.canBack(); }
+
+    boolean canNavigateForward() { return navigation.canForward(); }
+
+    void navigateBack() { navigateTo(navigation.back()); }
+
+    void navigateForward() { navigateTo(navigation.forward()); }
+
+    /** Open the place's file when it was closed, put the caret there, and let every editor's buttons follow. */
+    private void navigateTo(ElogNavigationHistory.Place place) {
+        if (place == null) return;
+        ElogEditorFrame frame = openFile(place.file());
+        if (frame != null) frame.revealOffset(place.offset());
+        refreshNavigation();
+    }
+
+    private void refreshNavigation() {
+        for (ElogEditorFrame editor : editorFrames()) editor.refreshNavigationButtons();
     }
 
     @Override

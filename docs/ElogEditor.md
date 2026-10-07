@@ -209,6 +209,7 @@ Commands follow the default IntelliJ IDEA Windows keymap for the supported editi
 | Ctrl+Q | Quick information |
 | Alt+F7 | Find usages |
 | Ctrl+Shift+M | Go to matching bracket |
+| Ctrl+Alt+Left / Right | Back / Forward through the places the caret has been, across files (also the toolbar's first two buttons) |
 | Alt+Left / Right | Previous / next Elog editor tab in the same panel |
 | Ctrl+F4 | Close the document |
 | Escape in the find bar | Close the find bar |
@@ -218,6 +219,10 @@ Search is literal and offers Match case, Replace, and Replace all. This version 
 Brackets complete as in IntelliJ IDEA. Typing `(`, `[`, `{`, `⟪` or `«` inserts the pair with the caret inside when the next character is a line end, whitespace, a closing bracket, `;` or `,`; with a selection it wraps the selection. Typing a closing bracket, or `;`, that is already ahead of the caret steps over it. Backspace between an empty pair removes both. Nothing is paired inside a comment or a string literal. When nothing follows on the line and the caret is not inside call arguments, `;` is appended after the closing bracket of `[`, `{`, `⟪` and `«`, because an Elog sentence ends with `;` at top level and inside every bracket group: `ch, Character(ch) -> {` becomes `{};` and Enter inside gives the block ending in `};`. `(` gets no `;`, since a call usually continues the sentence. The call test is the Astra parser's: an opener directly after a name, number, string, `◆` or closing bracket is a call, and `{` and `«` are never calls. The same script serves ElogIdeWeb's page.
 
 Bracket matching is IDEA's too (2026-10-07). The bracket the caret touches (after it first, else before) and its match get a filled background; a bracket token without a match gets the unmatched background; brackets inside strings and comments are not brackets. When the caret is at a closing bracket whose opening line is scrolled above the viewport, that line is shown, with its syntax colours and its line number, in a strip over the top edge of the editor; clicking the strip scrolls to the line. The matches are the service's `pairs`, so the strip and the marks hide after an edit until the next analysis.
+
+Back and Forward are IDEA's (2026-10-07): the subapp keeps the places the caret has been, across files, up to a hundred. A caret move within ten lines in the same file moves the current place; a farther move, another file, go to definition, a check link, go to line or a tab switch adds one and drops any forward tail. Back into a closed file reopens it. The buttons are first on every editor's toolbar and in the context menu's Selection and navigation submenu.
+
+**Comment closing bracket** (context menu, Lines and comments): with the caret at a closing bracket, inserts a line comment after it — after the `;` when one follows the bracket directly — holding the text before the opening bracket on its line, or the nearest non-blank line above when there is none: `x, Human(x) -> {` … `};` becomes `}; // x, Human(x) ->`. Away from a closing bracket nothing happens.
 
 Keyword shortcuts expand on Tab: `$P` Tab gives `$Predicate ;` with the caret before the `;`. The table is `ElogShortcuts.txt` in the application's configuration directory, created with defaults (`P`, `F`, `M`, `E`, `OE`, `DP`, `ex`, `sel`, `def`) and opened by File → **Edit Elog keyword shortcuts**; one shortcut per line, abbreviation then expansion, `|` marking the caret, `#` for comments, abbreviations case-sensitive. A change is picked up within two seconds. A shortcut wins over an open completion list, and Tab keeps its indent meaning everywhere else. ElogIdeWeb reads the same file from its own configuration directory when its page loads.
 

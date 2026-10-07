@@ -73,6 +73,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         LINE_COMMENT("Toggle line comment\tCtrl+/", "lineComment", true),
         BLOCK_COMMENT("Toggle block comment\tCtrl+Shift+/", "blockComment", true),
         JOIN_LINES("Join lines\tCtrl+Shift+J", "joinLines", true),
+        BRACKET_COMMENT("Comment closing bracket", "bracketComment", true),
         NEW_LINE("New line below\tShift+Enter", "newLine", true),
         NEW_LINE_BEFORE("New line above\tCtrl+Alt+Enter", "newLineBefore", true),
         EXTEND("Extend selection\tCtrl+W", "extend", false),
@@ -85,6 +86,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         PROJECTS("Elog projects", null, false),
         GO_LINE("Go to line\tCtrl+G", null, false),
         MATCH_BRACKET("Matching bracket\tCtrl+Shift+M", "matchBracket", false),
+        BACK("Back\tCtrl+Alt+Left", null, false),
+        FORWARD("Forward\tCtrl+Alt+Right", null, false),
         PREVIOUS_TAB("Previous editor tab\tAlt+Left", null, false),
         NEXT_TAB("Next editor tab\tAlt+Right", null, false),
         SAVE("Save all Elog documents\tCtrl+S", null, false),
@@ -148,7 +151,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     private boolean canRedo;
     private int selectionStart;
     private int selectionEnd;
-    private int caretLine;
+    /** 0-based caret line, read by the subapp's navigation history. */
+    int caretLine;
     private int caretColumn;
     private SectionedBar3 statusBar;
     private Label positionLabel;
@@ -156,6 +160,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     private Label syntaxLabel;
     private String syntaxStatus = "";
     private SectionedBar3 toolbar;
+    private ToolbarButton backButton;
+    private ToolbarButton forwardButton;
     private ToolbarButton saveButton;
     private ToolbarButton reloadButton;
     private ToolbarButton saveAsButton;
@@ -452,6 +458,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     private void createToolbar() {
         toolbar = new SectionedBar3(this, getApp().getAppFontDataCfg().toFontData());
         SectionedBar3.ToolbarSection files = toolbar.getSectionLeft();
+        backButton = files.addButton("Back", "Back to the previous place the caret was, across files (Ctrl+Alt+Left)", getOwnerSubapp()::navigateBack);
+        forwardButton = files.addButton("Forward", "Forward again (Ctrl+Alt+Right)", getOwnerSubapp()::navigateForward);
         files.addButton("Projects", "Configure Elog projects", getOwnerSubapp()::showProjects);
         files.addButton("Source", "Toggle source view", this::toggleSourceView);
         saveButton = files.addButton("Save", "Save this document", this::saveDocument);
@@ -530,6 +538,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
     }
 
     private void updateToolbar() {
+        refreshNavigationButtons();
         refreshSourceButton.setEnabled(editorReady && sourceVisible);
         saveButton.setEnabled(isUserEditable() && (dirty || filePath == null));
         saveAsButton.setEnabled(isUserEditable());
@@ -541,6 +550,13 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         reloadButton.setEnabled(filePath != null);
         undoButton.setEnabled(isUserEditable() && canUndo);
         redoButton.setEnabled(isUserEditable() && canRedo);
+    }
+
+    /** Back and Forward follow the subapp's history, which every editor shares. */
+    void refreshNavigationButtons() {
+        if (backButton == null || backButton.isDisposed() || isDisposed()) return;
+        backButton.setEnabled(getOwnerSubapp().canNavigateBack());
+        forwardButton.setEnabled(getOwnerSubapp().canNavigateForward());
     }
 
     // =========================================================================
@@ -689,6 +705,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         selectionStart = node.path("from").asInt();
         selectionEnd = node.path("to").asInt();
         updateStatus();
+        getOwnerSubapp().noteCaret(this);
     }
 
     private void onFocusMessage(boolean focused) {
@@ -711,6 +728,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
             case "findNext" -> findBar.find(false);
             case "findPrevious" -> findBar.find(true);
             case "goLine" -> perform(Action.GO_LINE);
+            case "back" -> perform(Action.BACK);
+            case "forward" -> perform(Action.FORWARD);
             case "previousTab" -> perform(Action.PREVIOUS_TAB);
             case "nextTab" -> perform(Action.NEXT_TAB);
             case "close" -> perform(Action.CLOSE);
@@ -1420,6 +1439,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
             SnippetsFrame.registerSnippetTarget(this);
             updateMenus();
             checkExternalChange();
+            getOwnerSubapp().noteCaret(this);  // a tab switch is a place to come back to
         } else if (transition.lostFocus()) {
             releaseMenus();
         }
@@ -1473,6 +1493,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
             case INFORMATION -> quickInformation();
             case USAGES -> findUsages();
             case PROJECTS -> getOwnerSubapp().showProjects();
+            case BACK -> getOwnerSubapp().navigateBack();
+            case FORWARD -> getOwnerSubapp().navigateForward();
             case PREVIOUS_TAB -> switchTab(-1);
             case NEXT_TAB -> switchTab(1);
             case SAVE -> getOwnerSubapp().saveAll();
@@ -1661,6 +1683,13 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         target.focusEditor();
     }
 
+    /** Put the caret at an offset of this document and show it, for Back and Forward. */
+    void revealOffset(int offset) {
+        selectSourceRange(offset, offset);
+        updateStatus();
+        focusEditor();
+    }
+
     private void selectSourceRange(int start, int end) {
         caretOffset = Math.max(0, Math.min(start, content.length()));
         int selectionTo = Math.max(caretOffset, Math.min(end, content.length()));
@@ -1683,11 +1712,11 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         new MenuItem(contextMenu, SWT.SEPARATOR);
         Menu lines = contextSubmenu("Lines and comments");
         addContextActions(lines, Action.DUPLICATE, Action.DELETE_LINE, Action.MOVE_UP, Action.MOVE_DOWN,
-                Action.INDENT, Action.UNINDENT, Action.LINE_COMMENT, Action.BLOCK_COMMENT,
+                Action.INDENT, Action.UNINDENT, Action.LINE_COMMENT, Action.BLOCK_COMMENT, Action.BRACKET_COMMENT,
                 Action.JOIN_LINES, Action.NEW_LINE, Action.NEW_LINE_BEFORE);
         Menu selection = contextSubmenu("Selection and navigation");
         addContextActions(selection, Action.EXTEND, Action.SHRINK, Action.MATCH_BRACKET, Action.GO_LINE,
-                Action.PREVIOUS_TAB, Action.NEXT_TAB);
+                Action.BACK, Action.FORWARD, Action.PREVIOUS_TAB, Action.NEXT_TAB);
         addContextActions(contextMenu, Action.FIND, Action.REPLACE);
         new MenuItem(contextMenu, SWT.SEPARATOR);
         addContextActions(contextMenu, Action.COMPLETE, Action.DEFINITION, Action.INFORMATION, Action.USAGES, Action.PROJECTS);
@@ -1760,6 +1789,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
             if (action == Action.UNDO) item.setEnabled(isUserEditable() && canUndo);
             else if (action == Action.REDO) item.setEnabled(isUserEditable() && canRedo);
             else if (action == Action.RELOAD) item.setEnabled(filePath != null);
+            else if (action == Action.BACK) item.setEnabled(getOwnerSubapp().canNavigateBack());
+            else if (action == Action.FORWARD) item.setEnabled(getOwnerSubapp().canNavigateForward());
         }
     }
 

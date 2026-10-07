@@ -65,6 +65,8 @@ function setupElogEditor() {
             'Ctrl-Z': function () { elogAction('undo'); },
             'Shift-Ctrl-Z': function () { elogAction('redo'); },
             'Ctrl-G': function () { post({ type: 'key', name: 'goLine' }); },
+            'Ctrl-Alt-Left': function () { post({ type: 'key', name: 'back' }); },
+            'Ctrl-Alt-Right': function () { post({ type: 'key', name: 'forward' }); },
             'Ctrl-F4': function () { post({ type: 'key', name: 'close' }); },
             'Ctrl-S': function () { post({ type: 'key', name: 'save' }); },
             'Ctrl-F': function () { post({ type: 'key', name: 'find' }); },
@@ -632,7 +634,7 @@ function lineBreakFrom(text, index) {
 
 function elogAction(name) {
     var editing = ['duplicate', 'deleteLine', 'moveUp', 'moveDown', 'indent', 'unindent', 'lineComment',
-        'blockComment', 'joinLines', 'enter', 'newLine', 'newLineBefore', 'undo', 'redo', 'cut', 'paste'];
+        'blockComment', 'bracketComment', 'joinLines', 'enter', 'newLine', 'newLineBefore', 'undo', 'redo', 'cut', 'paste'];
     if (elogReadOnly && editing.indexOf(name) >= 0) return;
     switch (name) {
         case 'undo': cm.undo(); break;
@@ -646,6 +648,7 @@ function elogAction(name) {
         case 'unindent': cm.operation(function () { indent(true); }); break;
         case 'lineComment': cm.operation(lineComment); break;
         case 'blockComment': cm.operation(blockComment); break;
+        case 'bracketComment': cm.operation(bracketComment); break;
         case 'joinLines': cm.operation(joinLines); break;
         case 'enter': cm.operation(function () { newLine(false, false); }); break;
         case 'newLine': cm.operation(function () { newLine(false, true); }); break;
@@ -783,6 +786,29 @@ function lineComment() {
     }
     if (!hadSelection) cm.setCursor({ line: cursor.line, ch: Math.max(0, cursor.ch + caretShift) });
     else cm.setSelection({ line: lines.first, ch: 0 }, afterLine(lines.last));
+}
+
+/**
+ * At a closing bracket: a line comment after it (after the ';' that follows it directly, when one does) holding
+ * the text before the opening bracket on its line, or the nearest non-blank line above when there is none, so
+ * that `x, Human(x) -> {` ... `};` ends in `}; // x, Human(x) ->`. Nothing happens away from a closing bracket.
+ */
+function bracketComment() {
+    var position = elogBracketAt(cm.indexFromPos(cm.getCursor()));
+    if (position < 0) return;
+    var text = cm.getValue();
+    if (CLOSING.indexOf(text.charAt(position)) < 0) return;
+    var opening = elogPairs[position];
+    if (opening === undefined) return;
+    var openPos = cm.posFromIndex(opening);
+    var label = cm.getLine(openPos.line).substring(0, openPos.ch).trim();
+    for (var line = openPos.line - 1; label === '' && line >= 0; line--) label = cm.getLine(line).trim();
+    if (label === '') return;
+    var end = position + 1;
+    if (text.charAt(end) === ';') end++;
+    var inserted = ' // ' + label;
+    cm.replaceRange(inserted, cm.posFromIndex(end), cm.posFromIndex(end));
+    cm.setCursor(cm.posFromIndex(end + inserted.length));
 }
 
 function blockComment() {
