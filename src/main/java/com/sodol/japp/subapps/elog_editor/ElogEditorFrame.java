@@ -90,7 +90,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         FORWARD("Forward\tCtrl+Alt+Right", null, false),
         PREVIOUS_TAB("Previous editor tab\tAlt+Left", null, false),
         NEXT_TAB("Next editor tab\tAlt+Right", null, false),
-        SAVE("Save all Elog documents\tCtrl+S", null, false),
+        SAVE("Save\tCtrl+S", null, false),
+        SAVE_ALL("Save all Elog documents", null, false),
         RELOAD("Reload file", null, false), CLOSE("Close tab\tCtrl+F4", null, false);
 
         final String label;
@@ -1009,6 +1010,9 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
 
     boolean isUserEditable() { return !mcpMode; }
 
+    /** Whether Save would do something: an editable document that is dirty or has no file yet. */
+    boolean needsSave() { return isUserEditable() && (dirty || filePath == null); }
+
     boolean isMcpMode() { return mcpMode; }
 
     boolean allowsGuidedReading(String sessionId) {
@@ -1452,7 +1456,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
         updateToolbar();
         if (getFrameState() != FrameState.ACTIVE_FOCUS) return;
         BaseAppMenu menu = getApp().getMenu();
-        getApp().setSaveHandler(getOwnerSubapp()::saveAll);
+        // The application's Save (toolbar, File menu, Ctrl+S) is this document's, enabled only while it has something to save.
+        getApp().setSaveHandler(needsSave() ? () -> saveDocument() : null);
         menu.setSaveAsHandler(isUserEditable() ? this::saveAs : null);
         boolean rawSourceFocus = sourcePane.isTextFocused();
         boolean searchFocus = getDisplay().getFocusControl() instanceof Text;
@@ -1497,7 +1502,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
             case FORWARD -> getOwnerSubapp().navigateForward();
             case PREVIOUS_TAB -> switchTab(-1);
             case NEXT_TAB -> switchTab(1);
-            case SAVE -> getOwnerSubapp().saveAll();
+            case SAVE -> saveDocument();
+            case SAVE_ALL -> getOwnerSubapp().saveAll();
             case RELOAD -> reloadFromDisk();
             case CLOSE -> { if (canClose()) handleCloseRequest(); }
             default -> {
@@ -1733,7 +1739,7 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
                 diagnosticsItem(diagnostics, "Unknown keywords and unresolved names", "names")
         };
         new MenuItem(contextMenu, SWT.SEPARATOR);
-        addContextActions(contextMenu, Action.SAVE, Action.RELOAD, Action.CLOSE);
+        addContextActions(contextMenu, Action.SAVE, Action.SAVE_ALL, Action.RELOAD, Action.CLOSE);
         contextMenu.addListener(SWT.Show, event -> updateContextMenu(contextMenu));
     }
 
@@ -1791,6 +1797,8 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
             if (action == Action.UNDO) item.setEnabled(isUserEditable() && canUndo);
             else if (action == Action.REDO) item.setEnabled(isUserEditable() && canRedo);
             else if (action == Action.RELOAD) item.setEnabled(filePath != null);
+            else if (action == Action.SAVE) item.setEnabled(needsSave());
+            else if (action == Action.SAVE_ALL) item.setEnabled(getOwnerSubapp().anyNeedsSave());
             else if (action == Action.BACK) item.setEnabled(getOwnerSubapp().canNavigateBack());
             else if (action == Action.FORWARD) item.setEnabled(getOwnerSubapp().canNavigateForward());
         }

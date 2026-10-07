@@ -187,7 +187,7 @@ Commands follow the default IntelliJ IDEA Windows keymap for the supported editi
 
 | Shortcut | Action |
 | --- | --- |
-| Ctrl+S | Save all open Elog documents |
+| Ctrl+S | Save this document (the application's Save button and File → Save do the same; they are enabled only while the document is dirty or untitled). Save all Elog documents is in the context menu |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
 | Ctrl+X / Ctrl+C / Ctrl+V | Cut / copy / paste; cut and copy use the current line when nothing is selected |
 | Ctrl+A | Select all |

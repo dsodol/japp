@@ -1075,10 +1075,16 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         rememberDirectory(newPath.getParent());
     }
 
+    /** Save every document that has something to save; one that fails or is cancelled does not stop the others. */
     public void saveAll() {
         for (ElogEditorFrame frame : editorFrames()) {
-            if ((frame.isDirty() || frame.filePath == null) && !frame.saveDocument()) return;
+            if (frame.needsSave()) frame.saveDocument();
         }
+    }
+
+    boolean anyNeedsSave() {
+        for (ElogEditorFrame frame : editorFrames()) if (frame.needsSave()) return true;
+        return false;
     }
 
     List<ElogEditorFrame> editorFrames() {
