@@ -17,6 +17,8 @@
             --elog-number: #1750A5;
             --elog-operator: #505050;
             --elog-bracket: #324664;
+            --elog-bracket-match: #B4D5FE;
+            --elog-bracket-unmatched: #FFB8B8;
             --elog-error: #BE1E1E;
             --elog-mcp: #FFF4C2;
         }
@@ -75,10 +77,34 @@
             text-decoration: underline wavy #C89B00;
             text-decoration-skip-ink: none;
         }
-        .cm-elog-bracket-match {
-            outline: 1px solid var(--elog-bracket);
-            outline-offset: -1px;
+        /* Bracket matching as in IntelliJ IDEA: a filled background on the pair, another on an unmatched bracket. */
+        .cm-elog-bracket-match { background: var(--elog-bracket-match); }
+        .cm-elog-bracket-unmatched { background: var(--elog-bracket-unmatched); }
+        /* The line of the opening bracket, shown over the editor's top edge while it is scrolled out of view. */
+        .elog-bracket-context {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 7;
+            background: #fafafa;
+            border-bottom: 1px solid #d8d8d8;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+            white-space: pre;
+            cursor: pointer;
+            line-height: var(--elog-line-height);
         }
+        .elog-bracket-context-number {
+            flex: none;
+            box-sizing: border-box;
+            text-align: right;
+            color: #707070;
+            background: #f0f0f0;
+            border-right: 1px solid #d8d8d8;
+            padding: 0 6px 0 8px;
+        }
+        .elog-bracket-context-text { padding-left: 4px; }
         .elog-mcp-row {
             background: var(--elog-mcp);
         }

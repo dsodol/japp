@@ -14,7 +14,9 @@ var elogRanges = [];          // syntax ranges [start, end] from the Java analys
 var elogPairs = {};           // bracket offset -> matching bracket offset
 var elogSpanMarks = [];       // active token marks
 var elogFindingMarks = [];    // active diagnostics marks (unknown keywords, unresolved names), wavy underlines with the message as title
-var elogBracketMarks = [];    // active bracket outline marks
+var elogBracketMarks = [];    // active bracket match marks: the caret's bracket and its match, or the caret's bracket unmatched
+var elogBracketContext = null; // the strip over the editor's top edge showing the opening bracket's line while it is scrolled out of view
+var elogBracketOpening = null; // offset of the opening bracket matched to the caret's closing one, null when none; what the strip shows
 var elogHighlightedLine = -1; // 0-based guided-reading row, -1 when none
 var elogDebugLine = -1;       // 0-based row of the debugger's current rule, -1 when none; independent of the guided-reading row
 var elogSelectionHistory = [];
@@ -80,6 +82,8 @@ function setupElogEditor() {
         elogClearHighlight();
         elogSelectionHistory = [];
         elogExtendedSelection = null;
+        elogBracketOpening = null;  // the pairs are stale until the next analysis, which matches again
+        elogHideBracketContext();
         postChange();
     });
     cm.on('cursorActivity', function () {
@@ -87,6 +91,7 @@ function setupElogEditor() {
         elogOutlineBrackets();
     });
     cm.on('scroll', function () {
+        elogShowBracketContext(elogBracketOpening);  // the opening bracket's line may have scrolled in or out of view
         if (elogScrollTimer) clearTimeout(elogScrollTimer);
         elogScrollTimer = setTimeout(postScroll, 150);
     });
@@ -265,26 +270,112 @@ function elogApplyAnalysis(analysis) {
     elogOutlineBrackets();
 }
 
+/**
+ * Bracket matching as in IntelliJ IDEA: the bracket the caret touches and its match get the matched background,
+ * a bracket without a match the unmatched one, and when the opening bracket's line is scrolled above the
+ * viewport that line is shown in a strip at the top. Only bracket tokens count (not a bracket in a string or a
+ * comment), which the span marks tell.
+ */
 function elogOutlineBrackets() {
     for (var i = 0; i < elogBracketMarks.length; i++) elogBracketMarks[i].clear();
     elogBracketMarks = [];
+    var opening = null;
     if (!cm.somethingSelected()) {
-        var caret = cm.indexFromPos(cm.getCursor());
-        var position = caret;
-        var other = elogPairs[caret];
-        if (other === undefined && caret > 0) {
-            position = caret - 1;
-            other = elogPairs[position];
+        var position = elogBracketAt(cm.indexFromPos(cm.getCursor()));
+        if (position >= 0) {
+            var other = elogPairs[position];
+            if (other === undefined) {
+                elogBracketMarks.push(markOffset(position, 'cm-elog-bracket-unmatched'));
+            } else {
+                elogBracketMarks.push(markOffset(position, 'cm-elog-bracket-match'));
+                elogBracketMarks.push(markOffset(other, 'cm-elog-bracket-match'));
+                if (other < position) opening = other;
+            }
         }
-        if (other !== undefined) {
-            elogBracketMarks.push(markOffset(position));
-            elogBracketMarks.push(markOffset(other));
+    }
+    elogBracketOpening = opening;
+    elogShowBracketContext(opening);
+}
+
+/** The offset of the bracket token the caret touches, the one after the caret first, else the one before; -1 when neither. */
+function elogBracketAt(caret) {
+    if (elogIsBracketToken(caret)) return caret;
+    if (caret > 0 && elogIsBracketToken(caret - 1)) return caret - 1;
+    return -1;
+}
+
+function elogIsBracketToken(offset) {
+    var pos = cm.posFromIndex(offset);
+    var marks = cm.findMarksAt(pos);
+    for (var i = 0; i < marks.length; i++) {
+        if (marks[i].className === 'cm-elog-bracket') {
+            var range = marks[i].find();
+            if (range && cm.indexFromPos(range.from) === offset) return true;
         }
+    }
+    return false;
+}
+
+function markOffset(offset, className) {
+    return cm.markText(cm.posFromIndex(offset), cm.posFromIndex(offset + 1), { className: className });
+}
+
+/** Show the line of the opening bracket at {@code opening} over the editor's top edge when it is scrolled out of view; hide otherwise. */
+function elogShowBracketContext(opening) {
+    if (opening === null) { elogHideBracketContext(); return; }
+    var line = cm.posFromIndex(opening).line;
+    if (cm.heightAtLine(line, 'local') >= cm.getScrollInfo().top) { elogHideBracketContext(); return; }
+    if (!elogBracketContext) {
+        elogBracketContext = document.createElement('div');
+        elogBracketContext.className = 'elog-bracket-context';
+        elogBracketContext.title = 'The line of the opening bracket; click to scroll to it';
+        elogBracketContext.addEventListener('mousedown', function (event) {
+            event.preventDefault();
+            cm.scrollTo(null, cm.heightAtLine(Number(elogBracketContext.dataset.line), 'local'));
+        });
+        cm.getWrapperElement().appendChild(elogBracketContext);
+    }
+    if (elogBracketContext.dataset.line !== String(line) || elogBracketContext.style.display !== 'flex') {
+        elogBracketContext.dataset.line = String(line);
+        elogBracketContext.textContent = '';
+        var number = document.createElement('span');
+        number.className = 'elog-bracket-context-number';
+        number.style.width = cm.getGutterElement().offsetWidth + 'px';
+        number.textContent = String(line + 1);
+        elogBracketContext.appendChild(number);
+        var text = document.createElement('span');
+        text.className = 'elog-bracket-context-text';
+        elogRenderLine(line, text);
+        elogBracketContext.appendChild(text);
+        elogBracketContext.style.display = 'flex';
     }
 }
 
-function markOffset(offset) {
-    return cm.markText(cm.posFromIndex(offset), cm.posFromIndex(offset + 1), { className: 'cm-elog-bracket-match' });
+function elogHideBracketContext() {
+    if (elogBracketContext) elogBracketContext.style.display = 'none';
+}
+
+/** The text of a line with the span marks it carries, as the editor shows it, appended to {@code container}. */
+function elogRenderLine(line, container) {
+    var text = cm.getLine(line);
+    var spans = [];
+    for (var i = 0; i < elogSpanMarks.length; i++) {
+        var range = elogSpanMarks[i].find();
+        if (!range || range.from.line !== line) continue;
+        spans.push({ from: range.from.ch, to: range.to.line === line ? range.to.ch : text.length, className: elogSpanMarks[i].className });
+    }
+    spans.sort(function (a, b) { return a.from - b.from; });
+    var at = 0;
+    for (var s = 0; s < spans.length; s++) {
+        if (spans[s].from < at) continue;
+        if (spans[s].from > at) container.appendChild(document.createTextNode(text.substring(at, spans[s].from)));
+        var span = document.createElement('span');
+        span.className = spans[s].className;
+        span.textContent = text.substring(spans[s].from, spans[s].to);
+        container.appendChild(span);
+        at = spans[s].to;
+    }
+    if (at < text.length) container.appendChild(document.createTextNode(text.substring(at)));
 }
 
 // =========================================================================
