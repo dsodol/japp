@@ -1706,13 +1706,15 @@ public class ElogEditorFrame extends ContentFrame implements DS_SingleRowCfg, Ed
 
     private void createContextMenu() {
         contextMenu = new Menu(getShell(), SWT.POP_UP);
+        addContextActions(contextMenu, Action.BRACKET_COMMENT);
+        new MenuItem(contextMenu, SWT.SEPARATOR);
         addContextActions(contextMenu, Action.UNDO, Action.REDO);
         new MenuItem(contextMenu, SWT.SEPARATOR);
         addContextActions(contextMenu, Action.CUT, Action.COPY, Action.PASTE, Action.SELECT_ALL);
         new MenuItem(contextMenu, SWT.SEPARATOR);
         Menu lines = contextSubmenu("Lines and comments");
         addContextActions(lines, Action.DUPLICATE, Action.DELETE_LINE, Action.MOVE_UP, Action.MOVE_DOWN,
-                Action.INDENT, Action.UNINDENT, Action.LINE_COMMENT, Action.BLOCK_COMMENT, Action.BRACKET_COMMENT,
+                Action.INDENT, Action.UNINDENT, Action.LINE_COMMENT, Action.BLOCK_COMMENT,
                 Action.JOIN_LINES, Action.NEW_LINE, Action.NEW_LINE_BEFORE);
         Menu selection = contextSubmenu("Selection and navigation");
         addContextActions(selection, Action.EXTEND, Action.SHRINK, Action.MATCH_BRACKET, Action.GO_LINE,
