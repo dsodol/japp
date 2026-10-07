@@ -423,8 +423,11 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     String grammarStatus() {
         if (!serverReachable) return serverError;
         ElogWebClient.EngineInfo engine = defaultEngine();
-        return engine == null ? "No engine registered in ElogIdeWeb" : engine.grammarStatus();
+        return engine == null ? NO_ENGINE : engine.grammarStatus();
     }
+
+    /** What the status bar and the assistance say while the service runs without an engine. */
+    static final String NO_ENGINE = "No engine registered in ElogIdeWeb";
 
     /** Engine versions the service offers, default first; empty while unreachable. */
     List<ElogWebClient.EngineInfo> engines() { return engines; }
@@ -524,6 +527,11 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         if (!active) return;
         if (!serverReachable) {
             frame.receiveAssistance(requestId, version, AssistResult.empty(kind, offset, serverError));
+            return;
+        }
+        if (engines.isEmpty()) {
+            // The host answers 503 to every assist while no engine is registered: answer here, without a call or a log line.
+            frame.receiveAssistance(requestId, version, AssistResult.empty(kind, offset, NO_ENGINE));
             return;
         }
         long revision = frame.revision;
