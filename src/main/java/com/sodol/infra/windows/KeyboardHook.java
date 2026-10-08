@@ -31,14 +31,33 @@ import java.util.function.IntConsumer;
  * <p>The hook intercepts VK_CAPITAL (Caps Lock) and swallows it, preventing
  * Windows from toggling the Caps Lock state. The provided callbacks are
  * invoked via Display.asyncExec() to ensure SWT thread safety.
+ *
+ * <p>Alternatively, constructed with a {@link KeyListener}, the hook passes every key
+ * event to the listener, which decides whether to swallow it.
  */
 public class KeyboardHook {
 
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
+    /**
+     * Receives every key event while the hook is installed. Runs inside the hook on the
+     * thread that installed it: keep it fast and defer real work with asyncExec.
+     */
+    @FunctionalInterface
+    public interface KeyListener {
+        /**
+         * @param vkCode    virtual key code (modifiers are sided: VK_LMENU, VK_RCONTROL, ...)
+         * @param down      true for WM_KEYDOWN/WM_SYSKEYDOWN, false for key-up
+         * @param extraInfo dwExtraInfo of the event (tag of injected input, usually 0)
+         * @return true to swallow the event
+         */
+        boolean onKey(int vkCode, boolean down, long extraInfo);
+    }
+
     private final Display display;
     private final IntConsumer onCapsLockPressed;
     private final IntConsumer onCapsLockReleased;
+    private final KeyListener keyListener;
 
     private MemorySegment hookHandle = MemorySegment.NULL;
     private MemorySegment upcallStub;
@@ -56,6 +75,20 @@ public class KeyboardHook {
         this.display = display;
         this.onCapsLockPressed = onCapsLockPressed;
         this.onCapsLockReleased = onCapsLockReleased;
+        this.keyListener = null;
+    }
+
+    /**
+     * Create a keyboard hook that passes every key event to a listener.
+     *
+     * @param display     SWT Display
+     * @param keyListener Called for each key event inside the hook; returns true to swallow it
+     */
+    public KeyboardHook(Display display, KeyListener keyListener) {
+        this.display = display;
+        this.onCapsLockPressed = null;
+        this.onCapsLockReleased = null;
+        this.keyListener = keyListener;
     }
 
     /**
@@ -149,7 +182,19 @@ public class KeyboardHook {
      */
     @SuppressWarnings("unused")  // Called via upcall from native code
     private long hookProc(int nCode, long wParam, long lParam) {
-        if (nCode >= 0) {
+        if (nCode >= 0 && keyListener != null) {
+            // An exception escaping an upcall terminates the JVM: contain it here
+            try {
+                int vkCode = User32.GetVkCodeFromKBDLLHOOKSTRUCT(lParam);
+                boolean down = wParam == User32.WM_KEYDOWN || wParam == User32.WM_SYSKEYDOWN;
+                long extraInfo = User32.GetExtraInfoFromKBDLLHOOKSTRUCT(lParam);
+                if (keyListener.onKey(vkCode, down, extraInfo)) {
+                    return 1;  // Swallow the key
+                }
+            } catch (Throwable t) {
+                log.error("Key listener failed", t);
+            }
+        } else if (nCode >= 0) {
             int vkCode = User32.GetVkCodeFromKBDLLHOOKSTRUCT(lParam);
 
             if (vkCode == User32.VK_CAPITAL) {

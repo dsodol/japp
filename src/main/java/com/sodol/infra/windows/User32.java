@@ -68,6 +68,14 @@ public final class User32 {
     public static final int VK_SHIFT = 0x10;
     public static final int VK_CONTROL = 0x11;
     public static final int VK_MENU = 0x12;     // Alt
+    public static final int VK_RETURN = 0x0D;
+    // Sided modifiers, as reported by WH_KEYBOARD_LL hooks
+    public static final int VK_LSHIFT = 0xA0;
+    public static final int VK_RSHIFT = 0xA1;
+    public static final int VK_LCONTROL = 0xA2;
+    public static final int VK_RCONTROL = 0xA3;
+    public static final int VK_LMENU = 0xA4;
+    public static final int VK_RMENU = 0xA5;
     public static final int WM_KEYDOWN = 0x0100;
     public static final int WM_KEYUP = 0x0101;
     public static final int WM_SYSKEYDOWN = 0x0104;
@@ -226,7 +234,12 @@ public final class User32 {
     public static final int INPUT_KEYBOARD = 1;
     public static final int KEYEVENTF_UNICODE = 0x0004;
     public static final int KEYEVENTF_KEYUP = 0x0002;
+    public static final int KEYEVENTF_EXTENDEDKEY = 0x0001;
     public static final int INPUT_SIZE = 40;  // sizeof(INPUT) on x64
+
+    // MapVirtualKey map types
+    public static final int MAPVK_VK_TO_VSC = 0;
+    public static final int MAPVK_VK_TO_CHAR = 2;
 
     // MSG struct size on x64: HWND(8) + UINT(4) + pad(4) + WPARAM(8) + LPARAM(8) + DWORD(4) + POINT(8) + pad(4) = 48
     public static final int MSG_SIZE = 48;
@@ -282,6 +295,8 @@ public final class User32 {
     private static final MethodHandle dispatchMessageW;
     private static final MethodHandle postQuitMessage;
     private static final MethodHandle sendInput;
+    private static final MethodHandle mapVirtualKeyW;
+    private static final MethodHandle getWindowThreadProcessId;
 
     // New bindings for Win32 foundation
     private static final MethodHandle sendMessageW;
@@ -687,6 +702,26 @@ public final class User32 {
                 USER32.find("PostQuitMessage").orElseThrow(),
                 FunctionDescriptor.ofVoid(
                         ValueLayout.JAVA_INT    // nExitCode
+                )
+        );
+
+        // UINT MapVirtualKeyW(UINT uCode, UINT uMapType)
+        mapVirtualKeyW = LINKER.downcallHandle(
+                USER32.find("MapVirtualKeyW").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // UINT return
+                        ValueLayout.JAVA_INT,   // uCode
+                        ValueLayout.JAVA_INT    // uMapType
+                )
+        );
+
+        // DWORD GetWindowThreadProcessId(HWND hWnd, LPDWORD lpdwProcessId)
+        getWindowThreadProcessId = LINKER.downcallHandle(
+                USER32.find("GetWindowThreadProcessId").orElseThrow(),
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,   // DWORD thread id return
+                        ValueLayout.JAVA_LONG,  // hWnd
+                        ValueLayout.ADDRESS     // lpdwProcessId
                 )
         );
 
@@ -1529,6 +1564,15 @@ public final class User32 {
     }
 
     /**
+     * Read dwExtraInfo (offset 16) from a KBDLLHOOKSTRUCT pointer.
+     * Lets a hook recognise input its own process injected with a tag.
+     */
+    public static long GetExtraInfoFromKBDLLHOOKSTRUCT(long lParam) {
+        MemorySegment struct = MemorySegment.ofAddress(lParam).reinterpret(24);
+        return struct.get(ValueLayout.JAVA_LONG, 16);
+    }
+
+    /**
      * Get the native linker for creating upcall stubs.
      */
     public static Linker getLinker() {
@@ -1638,6 +1682,76 @@ public final class User32 {
             }
 
             return SendInput(eventCount, inputs);
+        }
+    }
+
+    /**
+     * Send one UTF-16 code unit as a KEYEVENTF_UNICODE key-down + key-up pair in its own
+     * SendInput call. Typing text one call per character avoids the dropped and repeated
+     * characters large batches can cause (PowerToys Keyboard Manager does the same).
+     *
+     * @param extraInfo dwExtraInfo tag, so a low-level hook can recognise the event
+     * @return Number of events successfully inserted
+     */
+    public static int SendUnicodeChar(char ch, long extraInfo) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment inputs = arena.allocate(2L * INPUT_SIZE, 8);
+            for (int i = 0; i < 2; i++) {
+                long offset = (long) i * INPUT_SIZE;
+                inputs.set(ValueLayout.JAVA_INT, offset, INPUT_KEYBOARD);                // type
+                inputs.set(ValueLayout.JAVA_SHORT, offset + 10, (short) ch);             // wScan = char
+                inputs.set(ValueLayout.JAVA_INT, offset + 12,
+                        i == 0 ? KEYEVENTF_UNICODE : KEYEVENTF_UNICODE | KEYEVENTF_KEYUP); // dwFlags
+                inputs.set(ValueLayout.JAVA_LONG, offset + 24, extraInfo);               // dwExtraInfo
+            }
+            return SendInput(2, inputs);
+        }
+    }
+
+    /**
+     * Send one virtual-key event. Right Ctrl and right Alt get KEYEVENTF_EXTENDEDKEY.
+     *
+     * @param extraInfo dwExtraInfo tag, so a low-level hook can recognise the event
+     * @return Number of events successfully inserted
+     */
+    public static int SendKey(int vk, boolean keyUp, long extraInfo) {
+        int flags = keyUp ? KEYEVENTF_KEYUP : 0;
+        if (vk == VK_RCONTROL || vk == VK_RMENU) {
+            flags |= KEYEVENTF_EXTENDEDKEY;
+        }
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment input = arena.allocate(INPUT_SIZE, 8);
+            input.set(ValueLayout.JAVA_INT, 0, INPUT_KEYBOARD);                                   // type
+            input.set(ValueLayout.JAVA_SHORT, 8, (short) vk);                                     // wVk
+            input.set(ValueLayout.JAVA_SHORT, 10, (short) MapVirtualKey(vk, MAPVK_VK_TO_VSC));    // wScan
+            input.set(ValueLayout.JAVA_INT, 12, flags);                                           // dwFlags
+            input.set(ValueLayout.JAVA_LONG, 24, extraInfo);                                      // dwExtraInfo
+            return SendInput(1, input);
+        }
+    }
+
+    /**
+     * Translate a virtual key with the calling thread's keyboard layout.
+     * MAPVK_VK_TO_CHAR gives the unshifted character (letters upper case, dead keys have bit 31 set).
+     */
+    public static int MapVirtualKey(int code, int mapType) {
+        try {
+            return (int) mapVirtualKeyW.invokeExact(code, mapType);
+        } catch (Throwable t) {
+            throw new RuntimeException("MapVirtualKeyW failed", t);
+        }
+    }
+
+    /**
+     * Process id that owns a window, or 0 if the window is invalid.
+     */
+    public static long GetWindowProcessId(long hWnd) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment pid = arena.allocate(ValueLayout.JAVA_INT);
+            int threadId = (int) getWindowThreadProcessId.invokeExact(hWnd, pid);
+            return threadId == 0 ? 0 : Integer.toUnsignedLong(pid.get(ValueLayout.JAVA_INT, 0));
+        } catch (Throwable t) {
+            throw new RuntimeException("GetWindowThreadProcessId failed", t);
         }
     }
 

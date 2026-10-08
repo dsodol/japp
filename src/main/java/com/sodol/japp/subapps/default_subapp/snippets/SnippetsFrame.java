@@ -5,15 +5,13 @@ import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.FrameStateTransition;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.core.PanelName;
+import com.sodol.infra.windows.KeyboardHook;
+import com.sodol.infra.windows.User32;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.custom.StyledText;
-import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
-import org.eclipse.swt.widgets.Control;
-import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.FileDialog;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Listener;
@@ -37,9 +35,12 @@ import java.util.Set;
 /**
  * Snippets content frame with search, CRUD operations, and snippet activation.
  *
- * <p>Snippets with a shortcut are also activated by a Display-wide KeyDown filter:
- * pressing the shortcut anywhere in the app inserts the snippet into the focused
- * editable Text/StyledText.
+ * <p>Snippets with a shortcut are also typed by a low-level keyboard hook (WH_KEYBOARD_LL),
+ * the way PowerToys Keyboard Manager sends "shortcut to text": while this app is in the
+ * foreground, pressing a shortcut swallows the key, sends a dummy key and key-ups for the
+ * held modifiers, then types the snippet with SendInput one character at a time, newlines as
+ * Shift+Enter. This reaches any focused control, SWT or WebView2 alike. The hook is installed
+ * only while the app is active, so other applications' typing never passes through it.
  */
 public class SnippetsFrame extends SingletonFrame {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -82,7 +83,20 @@ public class SnippetsFrame extends SingletonFrame {
     private List<Snippet> filteredSnippets;
     private boolean restoringColumns = false;
     private SnippetsFrameSettings settings;
-    private Listener shortcutFilter;
+
+    // dwExtraInfo tag on the input this frame injects ("SNIP"), so the hook passes it through
+    private static final long INJECTED_TAG = 0x534E4950L;
+    // Unassigned virtual key: breaks a bare Alt press/release so Alt-up doesn't open the menu bar
+    private static final int VK_DUMMY = 0xFF;
+
+    private KeyboardHook shortcutHook;
+    private Listener activationFilter;
+    // Sided modifier keys physically held, tracked from the hook (injected key-ups don't count)
+    private final Set<Integer> modifiersDown = new HashSet<>();
+    // Action key of the shortcut that fired and is still held; its auto-repeat is swallowed
+    private int firedVk;
+    // True while SnippetDialog is open, so its recorder field receives shortcut keys
+    private boolean shortcutsSuspended;
 
     public SnippetsFrame(Subapp owner) {
         super(owner);
@@ -148,10 +162,18 @@ public class SnippetsFrame extends SingletonFrame {
         // Populate table
         refreshTable();
 
-        // Snippet shortcuts work in every shell of the app, whether or not this frame is visible
-        shortcutFilter = this::onShortcutKey;
-        getDisplay().addFilter(SWT.KeyDown, shortcutFilter);
-        addListener(SWT.Dispose, e -> getDisplay().removeFilter(SWT.KeyDown, shortcutFilter));
+        // Snippet shortcuts work in every shell of the app, whether or not this frame is visible.
+        // Activate/Deactivate also fire for focus moves between controls; the check is cheap.
+        shortcutHook = new KeyboardHook(getDisplay(), this::onHookKey);
+        activationFilter = e -> getDisplay().asyncExec(this::updateHookInstalled);
+        getDisplay().addFilter(SWT.Activate, activationFilter);
+        getDisplay().addFilter(SWT.Deactivate, activationFilter);
+        getDisplay().asyncExec(this::updateHookInstalled);
+        addListener(SWT.Dispose, e -> {
+            getDisplay().removeFilter(SWT.Activate, activationFilter);
+            getDisplay().removeFilter(SWT.Deactivate, activationFilter);
+            shortcutHook.uninstall();
+        });
     }
 
     private void createHeader(Composite parent) {
@@ -277,7 +299,13 @@ public class SnippetsFrame extends SingletonFrame {
     private void addSnippet() {
         Shell shell = getShell();
         SnippetDialog dialog = new SnippetDialog(shell, allSnippets);
-        Snippet snippet = dialog.openForAdd();
+        shortcutsSuspended = true;
+        Snippet snippet;
+        try {
+            snippet = dialog.openForAdd();
+        } finally {
+            shortcutsSuspended = false;
+        }
         if (snippet != null) {
             allSnippets.add(snippet);
             store.save(allSnippets);
@@ -295,7 +323,13 @@ public class SnippetsFrame extends SingletonFrame {
         Snippet selected = filteredSnippets.get(index);
         Shell shell = getShell();
         SnippetDialog dialog = new SnippetDialog(shell, allSnippets);
-        Snippet updated = dialog.openForEdit(selected);
+        shortcutsSuspended = true;
+        Snippet updated;
+        try {
+            updated = dialog.openForEdit(selected);
+        } finally {
+            shortcutsSuspended = false;
+        }
         if (updated != null) {
             // Find in allSnippets and update
             for (int i = 0; i < allSnippets.size(); i++) {
@@ -395,28 +429,137 @@ public class SnippetsFrame extends SingletonFrame {
     }
 
     /**
-     * Display KeyDown filter. If the key combination is a snippet shortcut and the focused
-     * control is an editable text, inserts the snippet and consumes the key. Otherwise the
-     * key passes through untouched (this also lets SnippetDialog record shortcuts).
+     * Install the hook while the app is active (one of its shells active, or a window of
+     * this process in the foreground, which covers focus inside a WebView2); remove it otherwise.
      */
-    private void onShortcutKey(Event e) {
-        String pressed = formatShortcut(e.stateMask, e.keyCode);
-        if (pressed == null) {
+    private void updateHookInstalled() {
+        if (isDisposed()) {
             return;
+        }
+        boolean appActive = getDisplay().getActiveShell() != null || isAppForeground();
+        if (appActive) {
+            if (!shortcutHook.isInstalled() && shortcutHook.install()) {
+                log.debug("Snippet shortcut hook installed");
+            }
+        } else if (shortcutHook.isInstalled()) {
+            shortcutHook.uninstall();
+            // Key events are not observed while uninstalled, so the tracked state would go stale
+            modifiersDown.clear();
+            firedVk = 0;
+            log.debug("Snippet shortcut hook uninstalled");
+        }
+    }
+
+    private static boolean isAppForeground() {
+        return User32.GetWindowProcessId(User32.GetForegroundWindow()) == ProcessHandle.current().pid();
+    }
+
+    /**
+     * Hook callback for every key event while installed. Runs inside the hook: decides fast
+     * and defers the typing to asyncExec. Swallows the action key of a matched shortcut.
+     */
+    private boolean onHookKey(int vk, boolean down, long extraInfo) {
+        if (extraInfo == INJECTED_TAG) {
+            return false;  // Our own typing
+        }
+        if (isModifierVk(vk)) {
+            if (down) {
+                modifiersDown.add(vk);
+            } else {
+                modifiersDown.remove(vk);
+            }
+            return false;
+        }
+        if (!down) {
+            if (vk == firedVk) {
+                firedVk = 0;
+            }
+            return false;
+        }
+        if (vk == firedVk) {
+            return true;  // Auto-repeat of a shortcut that already fired
+        }
+        int stateMask = stateMaskOf(modifiersDown);
+        if ((stateMask & (SWT.CTRL | SWT.ALT)) == 0 || shortcutsSuspended) {
+            return false;  // Plain typing: the common case, decided without any lookup
+        }
+        String pressed = formatShortcut(stateMask, swtKeyCode(vk));
+        if (pressed == null) {
+            return false;
         }
         Snippet snippet = findByShortcut(pressed);
-        if (snippet == null) {
-            return;
+        if (snippet == null || !isAppForeground()) {
+            return false;
         }
-        Control focus = e.display.getFocusControl();
-        if (!insertIntoText(focus, snippet.getContent())) {
-            log.debug("Snippet shortcut {} ignored, focus is not an editable text: {}", pressed, focus);
-            return;
+        firedVk = vk;
+        List<Integer> held = new ArrayList<>(modifiersDown);
+        getDisplay().asyncExec(() -> typeSnippet(pressed, snippet, held));
+        return true;
+    }
+
+    /**
+     * Release the held modifiers and type the snippet, the way PowerToys Keyboard Manager
+     * sends text for a shortcut. The dummy key comes first so the Alt key-up that follows
+     * is not a bare Alt press/release, which would activate the menu bar.
+     */
+    private void typeSnippet(String pressed, Snippet snippet, List<Integer> heldModifiers) {
+        User32.SendKey(VK_DUMMY, false, INJECTED_TAG);
+        User32.SendKey(VK_DUMMY, true, INJECTED_TAG);
+        for (int vk : heldModifiers) {
+            User32.SendKey(vk, true, INJECTED_TAG);
         }
-        // doit=false stops native typing and the menu beep; SWT.None stops the widget's own listeners
-        e.doit = false;
-        e.type = SWT.None;
-        log.info("Snippet shortcut {} -> {} ({})", pressed, snippet.getId(), focus.getClass().getSimpleName());
+
+        String text = snippet.getContent();
+        int sent = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch == '\r' || ch == '\n') {
+                if (ch == '\r' && i + 1 < text.length() && text.charAt(i + 1) == '\n') {
+                    i++;  // CRLF is one newline
+                }
+                // Shift+Enter: a line break in chat inputs, where Enter alone would send
+                User32.SendKey(User32.VK_SHIFT, false, INJECTED_TAG);
+                User32.SendKey(User32.VK_RETURN, false, INJECTED_TAG);
+                User32.SendKey(User32.VK_RETURN, true, INJECTED_TAG);
+                User32.SendKey(User32.VK_SHIFT, true, INJECTED_TAG);
+                sent += 4;
+            } else {
+                sent += User32.SendUnicodeChar(ch, INJECTED_TAG);
+            }
+        }
+        log.info("Snippet shortcut {} -> {}: {} chars, {} input events, released {}",
+            pressed, snippet.getId(), text.length(), sent, heldModifiers);
+    }
+
+    private static boolean isModifierVk(int vk) {
+        return (vk >= User32.VK_LSHIFT && vk <= User32.VK_RMENU)
+            || vk == User32.VK_SHIFT || vk == User32.VK_CONTROL || vk == User32.VK_MENU;
+    }
+
+    private static int stateMaskOf(Set<Integer> modifiers) {
+        int mask = 0;
+        for (int vk : modifiers) {
+            switch (vk) {
+                case User32.VK_LSHIFT, User32.VK_RSHIFT, User32.VK_SHIFT -> mask |= SWT.SHIFT;
+                case User32.VK_LCONTROL, User32.VK_RCONTROL, User32.VK_CONTROL -> mask |= SWT.CTRL;
+                case User32.VK_LMENU, User32.VK_RMENU, User32.VK_MENU -> mask |= SWT.ALT;
+                default -> { }
+            }
+        }
+        return mask;
+    }
+
+    /**
+     * Virtual key to the keyCode SWT reports for it (F-keys as SWT.F1.., printable keys as
+     * their unshifted lower-case character), so formatShortcut gives the same text the
+     * dialog recorded through SWT.
+     */
+    private static int swtKeyCode(int vk) {
+        if (vk >= 0x70 && vk <= 0x7B) {  // VK_F1..VK_F12
+            return SWT.F1 + (vk - 0x70);
+        }
+        int ch = User32.MapVirtualKey(vk, User32.MAPVK_VK_TO_CHAR) & 0xFFFF;  // drop dead-key bit
+        return Character.toLowerCase(ch);
     }
 
     private Snippet findByShortcut(String shortcut) {
@@ -426,24 +569,6 @@ public class SnippetsFrame extends SingletonFrame {
             }
         }
         return null;
-    }
-
-    /**
-     * Insert text at the caret of an editable Text or StyledText, replacing the selection.
-     * @return false if the control is not an editable text
-     */
-    private static boolean insertIntoText(Control control, String text) {
-        if (control instanceof Text t && t.getEditable()) {
-            t.insert(text);
-            return true;
-        }
-        if (control instanceof StyledText st && st.getEditable()) {
-            Point sel = st.getSelection();
-            st.replaceTextRange(sel.x, sel.y - sel.x, text);
-            st.setSelection(sel.x + text.length());
-            return true;
-        }
-        return false;
     }
 
     /**
