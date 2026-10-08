@@ -9,20 +9,31 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Dialog;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.Menu;
+import org.eclipse.swt.widgets.MenuItem;
+import org.eclipse.swt.widgets.MessageBox;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.Text;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * Dialog for adding or editing a snippet.
  */
 public class SnippetDialog extends Dialog {
 
+    private final List<Snippet> existing;  // for shortcut conflict check
+    private String editingId;              // id of the snippet being edited, null when adding
     private String title;
     private String content;
+    private String shortcut;
     private boolean confirmed = false;
 
-    public SnippetDialog(Shell parent) {
+    public SnippetDialog(Shell parent, List<Snippet> existing) {
         super(parent, SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL);
+        this.existing = existing;
     }
 
     /**
@@ -30,7 +41,7 @@ public class SnippetDialog extends Dialog {
      * @return Snippet if OK was pressed, null if cancelled
      */
     public Snippet openForAdd() {
-        return open("Add Snippet", "", "");
+        return open("Add Snippet", "", "", "");
     }
 
     /**
@@ -39,9 +50,11 @@ public class SnippetDialog extends Dialog {
      * @return Updated snippet if OK was pressed, null if cancelled
      */
     public Snippet openForEdit(Snippet snippet) {
+        editingId = snippet.getId();
         Snippet result = open("Edit Snippet",
             snippet.getTitle() != null ? snippet.getTitle() : "",
-            snippet.getContent());
+            snippet.getContent(),
+            snippet.getShortcut() != null ? snippet.getShortcut() : "");
         if (result != null) {
             result.setId(snippet.getId());
             result.setOrder(snippet.getOrder());
@@ -49,7 +62,7 @@ public class SnippetDialog extends Dialog {
         return result;
     }
 
-    private Snippet open(String dialogTitle, String initialTitle, String initialContent) {
+    private Snippet open(String dialogTitle, String initialTitle, String initialContent, String initialShortcut) {
         Shell parent = getParent();
         Shell shell = new Shell(parent, SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL | SWT.RESIZE);
         shell.setText(dialogTitle);
@@ -63,6 +76,27 @@ public class SnippetDialog extends Dialog {
         Text titleText = new Text(shell, SWT.BORDER);
         titleText.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
         titleText.setText(initialTitle);
+
+        // Shortcut label and recorder field
+        Label shortcutLabel = new Label(shell, SWT.NONE);
+        shortcutLabel.setText("Shortcut (optional):");
+        shortcutLabel.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
+
+        Text shortcutText = new Text(shell, SWT.BORDER | SWT.READ_ONLY);
+        shortcutText.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        shortcutText.setMessage("Press Ctrl/Alt + key here; Backspace clears");
+        shortcutText.setText(initialShortcut);
+        shortcutText.addListener(SWT.KeyDown, e -> {
+            e.doit = false;
+            if (e.keyCode == SWT.BS || e.keyCode == SWT.DEL) {
+                shortcutText.setText("");
+                return;
+            }
+            String pressed = SnippetsFrame.formatShortcut(e.stateMask, e.keyCode);
+            if (pressed != null) {
+                shortcutText.setText(pressed);
+            }
+        });
 
         // Content label
         Label contentLabel = new Label(shell, SWT.NONE);
@@ -92,8 +126,18 @@ public class SnippetDialog extends Dialog {
         okButton.setLayoutData(okData);
         okButton.setEnabled(!initialContent.isEmpty());
         okButton.addListener(SWT.Selection, e -> {
+            String conflict = findShortcutConflict(shortcutText.getText(), shell.getDisplay());
+            if (conflict != null) {
+                MessageBox box = new MessageBox(shell, SWT.ICON_WARNING | SWT.OK);
+                box.setText("Shortcut In Use");
+                box.setMessage(shortcutText.getText() + " is already used by " + conflict + ".");
+                box.open();
+                shortcutText.setFocus();
+                return;
+            }
             title = titleText.getText().trim();
             content = contentText.getText();
+            shortcut = shortcutText.getText();
             confirmed = true;
             shell.close();
         });
@@ -137,8 +181,79 @@ public class SnippetDialog extends Dialog {
         }
 
         if (confirmed) {
-            return new Snippet(title.isEmpty() ? null : title, content);
+            Snippet snippet = new Snippet(title.isEmpty() ? null : title, content);
+            snippet.setShortcut(shortcut.isEmpty() ? null : shortcut);
+            return snippet;
         }
         return null;
+    }
+
+    /**
+     * @return description of what already uses the shortcut, or null if it is free
+     */
+    private String findShortcutConflict(String candidate, Display display) {
+        if (candidate.isEmpty()) {
+            return null;
+        }
+        for (Snippet other : existing) {
+            if (candidate.equals(other.getShortcut()) && !other.getId().equals(editingId)) {
+                return "snippet \"" + other.getDisplayText() + "\"";
+            }
+        }
+        if (menuShortcuts(display).contains(candidate)) {
+            return "the app menu";
+        }
+        return null;
+    }
+
+    /**
+     * Shortcuts the menus take before any KeyDown reaches the snippet filter:
+     * Alt+mnemonic of top-level menu bar items and all menu item accelerators.
+     */
+    private static Set<String> menuShortcuts(Display display) {
+        Set<String> result = new HashSet<>();
+        for (Shell shell : display.getShells()) {
+            Menu bar = shell.getMenuBar();
+            if (bar == null) {
+                continue;
+            }
+            for (MenuItem item : bar.getItems()) {
+                char m = mnemonic(item.getText());
+                if (m != 0) {
+                    result.add(SnippetsFrame.formatShortcut(SWT.ALT, Character.toLowerCase(m)));
+                }
+                collectAccelerators(item.getMenu(), result);
+            }
+        }
+        return result;
+    }
+
+    private static void collectAccelerators(Menu menu, Set<String> result) {
+        if (menu == null) {
+            return;
+        }
+        for (MenuItem item : menu.getItems()) {
+            int acc = item.getAccelerator();
+            if (acc != 0) {
+                String s = SnippetsFrame.formatShortcut(acc & SWT.MODIFIER_MASK, acc & SWT.KEY_MASK);
+                if (s != null) {
+                    result.add(s);
+                }
+            }
+            collectAccelerators(item.getMenu(), result);
+        }
+    }
+
+    /** Character after a single '&' in menu text ("&&" is a literal ampersand), or 0. */
+    private static char mnemonic(String text) {
+        for (int i = 0; i < text.length() - 1; i++) {
+            if (text.charAt(i) == '&') {
+                if (text.charAt(i + 1) != '&') {
+                    return text.charAt(i + 1);
+                }
+                i++;
+            }
+        }
+        return 0;
     }
 }

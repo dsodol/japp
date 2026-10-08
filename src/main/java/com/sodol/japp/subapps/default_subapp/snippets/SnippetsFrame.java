@@ -6,12 +6,17 @@ import com.sodol.japp.core.FrameStateTransition;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.core.PanelName;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.StyledText;
+import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Control;
+import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.FileDialog;
 import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.Listener;
 import org.eclipse.swt.widgets.MessageBox;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.Table;
@@ -31,6 +36,10 @@ import java.util.Set;
 
 /**
  * Snippets content frame with search, CRUD operations, and snippet activation.
+ *
+ * <p>Snippets with a shortcut are also activated by a Display-wide KeyDown filter:
+ * pressing the shortcut anywhere in the app inserts the snippet into the focused
+ * editable Text/StyledText.
  */
 public class SnippetsFrame extends SingletonFrame {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -63,6 +72,7 @@ public class SnippetsFrame extends SingletonFrame {
     private Text searchText;
     private Table snippetTable;
     private TableColumn contentColumn;
+    private TableColumn shortcutColumn;
     private TableColumn titleColumn;
     private Button editButton;
     private Button deleteButton;
@@ -72,6 +82,7 @@ public class SnippetsFrame extends SingletonFrame {
     private List<Snippet> filteredSnippets;
     private boolean restoringColumns = false;
     private SnippetsFrameSettings settings;
+    private Listener shortcutFilter;
 
     public SnippetsFrame(Subapp owner) {
         super(owner);
@@ -98,6 +109,9 @@ public class SnippetsFrame extends SingletonFrame {
         // Copy column widths to settings before saving
         if (contentColumn != null && !contentColumn.isDisposed()) {
             settings.setContentColumnWidth(contentColumn.getWidth());
+        }
+        if (shortcutColumn != null && !shortcutColumn.isDisposed()) {
+            settings.setShortcutColumnWidth(shortcutColumn.getWidth());
         }
         if (titleColumn != null && !titleColumn.isDisposed()) {
             settings.setTitleColumnWidth(titleColumn.getWidth());
@@ -133,6 +147,11 @@ public class SnippetsFrame extends SingletonFrame {
 
         // Populate table
         refreshTable();
+
+        // Snippet shortcuts work in every shell of the app, whether or not this frame is visible
+        shortcutFilter = this::onShortcutKey;
+        getDisplay().addFilter(SWT.KeyDown, shortcutFilter);
+        addListener(SWT.Dispose, e -> getDisplay().removeFilter(SWT.KeyDown, shortcutFilter));
     }
 
     private void createHeader(Composite parent) {
@@ -192,6 +211,10 @@ public class SnippetsFrame extends SingletonFrame {
         contentColumn = new TableColumn(snippetTable, SWT.NONE);
         contentColumn.setText("Content");
 
+        // Shortcut column
+        shortcutColumn = new TableColumn(snippetTable, SWT.NONE);
+        shortcutColumn.setText("Shortcut");
+
         // Title column
         titleColumn = new TableColumn(snippetTable, SWT.NONE);
         titleColumn.setText("Title");
@@ -219,9 +242,10 @@ public class SnippetsFrame extends SingletonFrame {
         try {
             // Use persisted widths from settings
             contentColumn.setWidth(settings.getContentColumnWidth());
+            shortcutColumn.setWidth(settings.getShortcutColumnWidth());
             titleColumn.setWidth(settings.getTitleColumnWidth());
-            log.trace("Restored column widths: content={}, title={}",
-                settings.getContentColumnWidth(), settings.getTitleColumnWidth());
+            log.trace("Restored column widths: content={}, shortcut={}, title={}",
+                settings.getContentColumnWidth(), settings.getShortcutColumnWidth(), settings.getTitleColumnWidth());
         } finally {
             restoringColumns = false;
         }
@@ -232,7 +256,8 @@ public class SnippetsFrame extends SingletonFrame {
         for (Snippet snippet : filteredSnippets) {
             TableItem item = new TableItem(snippetTable, SWT.NONE);
             item.setText(0, snippet.getPreview());
-            item.setText(1, snippet.getTitle() != null ? snippet.getTitle() : "");
+            item.setText(1, snippet.getShortcut() != null ? snippet.getShortcut() : "");
+            item.setText(2, snippet.getTitle() != null ? snippet.getTitle() : "");
         }
         editButton.setEnabled(false);
         deleteButton.setEnabled(false);
@@ -251,7 +276,7 @@ public class SnippetsFrame extends SingletonFrame {
 
     private void addSnippet() {
         Shell shell = getShell();
-        SnippetDialog dialog = new SnippetDialog(shell);
+        SnippetDialog dialog = new SnippetDialog(shell, allSnippets);
         Snippet snippet = dialog.openForAdd();
         if (snippet != null) {
             allSnippets.add(snippet);
@@ -269,7 +294,7 @@ public class SnippetsFrame extends SingletonFrame {
 
         Snippet selected = filteredSnippets.get(index);
         Shell shell = getShell();
-        SnippetDialog dialog = new SnippetDialog(shell);
+        SnippetDialog dialog = new SnippetDialog(shell, allSnippets);
         Snippet updated = dialog.openForEdit(selected);
         if (updated != null) {
             // Find in allSnippets and update
@@ -367,6 +392,93 @@ public class SnippetsFrame extends SingletonFrame {
         } else {
             log.debug("Snippet activated but no target registered: {}", selected.getId());
         }
+    }
+
+    /**
+     * Display KeyDown filter. If the key combination is a snippet shortcut and the focused
+     * control is an editable text, inserts the snippet and consumes the key. Otherwise the
+     * key passes through untouched (this also lets SnippetDialog record shortcuts).
+     */
+    private void onShortcutKey(Event e) {
+        String pressed = formatShortcut(e.stateMask, e.keyCode);
+        if (pressed == null) {
+            return;
+        }
+        Snippet snippet = findByShortcut(pressed);
+        if (snippet == null) {
+            return;
+        }
+        Control focus = e.display.getFocusControl();
+        if (!insertIntoText(focus, snippet.getContent())) {
+            log.debug("Snippet shortcut {} ignored, focus is not an editable text: {}", pressed, focus);
+            return;
+        }
+        // doit=false stops native typing and the menu beep; SWT.None stops the widget's own listeners
+        e.doit = false;
+        e.type = SWT.None;
+        log.info("Snippet shortcut {} -> {} ({})", pressed, snippet.getId(), focus.getClass().getSimpleName());
+    }
+
+    private Snippet findByShortcut(String shortcut) {
+        for (Snippet snippet : allSnippets) {
+            if (shortcut.equals(snippet.getShortcut())) {
+                return snippet;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Insert text at the caret of an editable Text or StyledText, replacing the selection.
+     * @return false if the control is not an editable text
+     */
+    private static boolean insertIntoText(Control control, String text) {
+        if (control instanceof Text t && t.getEditable()) {
+            t.insert(text);
+            return true;
+        }
+        if (control instanceof StyledText st && st.getEditable()) {
+            Point sel = st.getSelection();
+            st.replaceTextRange(sel.x, sel.y - sel.x, text);
+            st.setSelection(sel.x + text.length());
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Canonical shortcut text such as "Alt+D", "Alt+Shift+'" or "Ctrl+Alt+F5".
+     * Uses the physical key (keyCode), never the typed character, so Shift and keyboard
+     * layout don't change the result. Both the key filter and SnippetDialog use this,
+     * so a stored shortcut matches by plain string equality.
+     * @return null if the key is a bare modifier, unsupported, or has neither Ctrl nor Alt
+     */
+    static String formatShortcut(int stateMask, int keyCode) {
+        if ((stateMask & (SWT.CTRL | SWT.ALT)) == 0) {
+            return null;
+        }
+        String key = keyName(keyCode);
+        if (key == null) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        if ((stateMask & SWT.CTRL) != 0) sb.append("Ctrl+");
+        if ((stateMask & SWT.ALT) != 0) sb.append("Alt+");
+        if ((stateMask & SWT.SHIFT) != 0) sb.append("Shift+");
+        return sb.append(key).toString();
+    }
+
+    private static String keyName(int keyCode) {
+        if (keyCode >= SWT.F1 && keyCode <= SWT.F12) {
+            return "F" + (keyCode - SWT.F1 + 1);
+        }
+        if (keyCode == ' ') {
+            return "Space";
+        }
+        if (keyCode > ' ' && keyCode < 0x7F) {
+            return String.valueOf(Character.toUpperCase((char) keyCode));
+        }
+        return null;
     }
 
     @Override

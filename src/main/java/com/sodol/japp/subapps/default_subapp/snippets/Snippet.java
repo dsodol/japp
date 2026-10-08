@@ -16,6 +16,8 @@ public class Snippet implements DS_Cfg {
     @DS_ORM protected String title;
     @DS_ORM protected String content;
     @DS_ORM protected int order;
+    // Keyboard shortcut as formatted by SnippetsFrame.formatShortcut, e.g. "Alt+D"; null if none
+    @DS_ORM protected String shortcut;
 
     /**
      * Default constructor for ORM.
@@ -63,6 +65,14 @@ public class Snippet implements DS_Cfg {
 
     public void setOrder(int order) {
         this.order = order;
+    }
+
+    public String getShortcut() {
+        return shortcut;
+    }
+
+    public void setShortcut(String shortcut) {
+        this.shortcut = shortcut;
     }
 
     /**
@@ -115,6 +125,9 @@ public class Snippet implements DS_Cfg {
             return true;
         }
         if (content != null && content.toLowerCase().contains(lowerSearch)) {
+            return true;
+        }
+        if (shortcut != null && shortcut.toLowerCase().contains(lowerSearch)) {
             return true;
         }
         return false;
