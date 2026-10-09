@@ -166,6 +166,22 @@ public class FileBrowser2Frame extends SingletonFrame implements DS_SingleRowCfg
     }
 
     /**
+     * Navigate to a directory and select the given file in it (null selects nothing).
+     */
+    public void navigateTo(File directory, File selectFile) {
+        if (filePanel != null) {
+            filePanel.navigateTo(directory, selectFile);
+        }
+    }
+
+    /**
+     * Same modal name prompt as New Folder and Rename. Returns null when cancelled.
+     */
+    public String promptForName(String title, String message, String initial) {
+        return filePanel != null ? filePanel.promptForName(title, message, initial) : null;
+    }
+
+    /**
      * Get the current directory.
      */
     public File getCurrentDirectory() {

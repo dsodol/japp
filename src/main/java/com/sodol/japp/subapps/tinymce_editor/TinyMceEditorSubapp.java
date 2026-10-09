@@ -13,9 +13,11 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.FileDialog;
 import org.eclipse.swt.widgets.MenuItem;
 import org.eclipse.swt.widgets.Menu;
+import org.eclipse.swt.widgets.MessageBox;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.invoke.MethodHandles;
@@ -23,7 +25,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 
 public class TinyMceEditorSubapp extends Subapp implements DS_SingleRowCfg {
@@ -54,6 +58,7 @@ public class TinyMceEditorSubapp extends Subapp implements DS_SingleRowCfg {
     private MenuItem newMenuItem;
     private MenuItem openMenuItem;
     private BiPredicate<Path, Integer> fileOpenHandler;
+    private BiConsumer<Menu, Path> contextMenuExtender;
 
     private final TinyMceTocFrame tocFrame;
 
@@ -91,7 +96,57 @@ public class TinyMceEditorSubapp extends Subapp implements DS_SingleRowCfg {
         fileOpenHandler = this::handleFileOpen;
         FileBrowser2Frame fb = getApp().getdefaultSubapp().getFileBrowserFrame();
         fb.addFileOpenHandler(fileOpenHandler);
-        log.debug("Registered double-click callback with FileBrowser2");
+        contextMenuExtender = this::addNewFileMenuItem;
+        fb.addContextMenuExtender(contextMenuExtender);
+        log.debug("Registered double-click callback and context menu item with FileBrowser2");
+    }
+
+    /** FileBrowser2 context menu: create a new TMC document in the browsed directory and open it. */
+    private void addNewFileMenuItem(Menu menu, Path selectedPath) {
+        MenuItem item = new MenuItem(menu, SWT.PUSH);
+        item.setText("New TMC Editor file...");
+        item.addListener(SWT.Selection, e -> createNewFileInBrowser());
+    }
+
+    private void createNewFileInBrowser() {
+        FileBrowser2Frame fb = getApp().getdefaultSubapp().getFileBrowserFrame();
+        File dir = fb.getCurrentDirectory();
+        if (dir == null) {
+            log.debug("New TMC file: FileBrowser2 has no current directory");
+            return;
+        }
+
+        String name = fb.promptForName("New TMC Editor file", "Enter file name:", "New Document.html");
+        if (name == null || name.trim().isEmpty()) return;
+        name = name.trim();
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (!(lower.endsWith(".html") || lower.endsWith(".htm"))) {
+            name += ".html";
+        }
+
+        Path path = dir.toPath().resolve(name).toAbsolutePath().normalize();
+        if (Files.exists(path)) {
+            MessageBox msg = new MessageBox(getApp().getShell(), SWT.ICON_WARNING | SWT.OK);
+            msg.setText("File Exists");
+            msg.setMessage("A file or folder with that name already exists.");
+            msg.open();
+            return;
+        }
+
+        try {
+            Files.writeString(path, TinyMceEnvelope.wrap(""));
+            log.info("Created TMC document: {}", path);
+        } catch (IOException ex) {
+            log.error("Failed to create TMC document: {}", path, ex);
+            MessageBox msg = new MessageBox(getApp().getShell(), SWT.ICON_ERROR | SWT.OK);
+            msg.setText("Error");
+            msg.setMessage("Failed to create file:\n" + ex.getMessage());
+            msg.open();
+            return;
+        }
+
+        fb.navigateTo(dir, path.toFile());
+        openFile(path);
     }
 
     private boolean handleFileOpen(Path path, Integer line) {
@@ -293,12 +348,18 @@ public class TinyMceEditorSubapp extends Subapp implements DS_SingleRowCfg {
             openMenuItem = null;
         }
 
+        FileBrowser2Frame fb = getApp().getdefaultSubapp().getFileBrowserFrame();
         if (fileOpenHandler != null) {
-            FileBrowser2Frame fb = getApp().getdefaultSubapp().getFileBrowserFrame();
             if (fb != null) {
                 fb.removeFileOpenHandler(fileOpenHandler);
             }
             fileOpenHandler = null;
+        }
+        if (contextMenuExtender != null) {
+            if (fb != null) {
+                fb.removeContextMenuExtender(contextMenuExtender);
+            }
+            contextMenuExtender = null;
         }
 
         log.info("TinyMceEditorSubapp stopped");

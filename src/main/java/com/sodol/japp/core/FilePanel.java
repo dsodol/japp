@@ -772,7 +772,8 @@ public class FilePanel extends Composite {
      * cancelled. (There is no shared input dialog in core/ui to reuse, and core
      * must not depend on a subapp's dialog.)
      */
-    private String promptForName(String title, String message, String initial) {
+    /** Small modal name prompt shared by New Folder, Rename and editors that create files here. Null on cancel. */
+    public String promptForName(String title, String message, String initial) {
         Shell dlg = new Shell(getShell(), SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL);
         dlg.setText(title);
         dlg.setLayout(new GridLayout(1, false));
