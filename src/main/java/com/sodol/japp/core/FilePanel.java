@@ -783,7 +783,10 @@ public class FilePanel extends Composite {
         Text input = new Text(dlg, SWT.BORDER | SWT.SINGLE);
         input.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
         input.setText(initial != null ? initial : "");
-        input.selectAll();
+        // Preselect the stem only, like Explorer: typing replaces the name and keeps the extension.
+        int dot = initial == null ? -1 : initial.lastIndexOf('.');
+        if (dot > 0 && dot < initial.length() - 1) input.setSelection(0, dot);
+        else input.selectAll();
 
         Composite buttonBar = new Composite(dlg, SWT.NONE);
         buttonBar.setLayoutData(new GridData(SWT.RIGHT, SWT.CENTER, false, false));
