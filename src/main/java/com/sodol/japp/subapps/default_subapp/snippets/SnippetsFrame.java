@@ -1,10 +1,13 @@
 package com.sodol.japp.subapps.default_subapp.snippets;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.japp.core.ContentFrame;
 import com.sodol.japp.core.SingletonFrame;
 import com.sodol.japp.core.FrameStateTransition;
 import com.sodol.japp.core.Subapp;
 import com.sodol.japp.core.PanelName;
+import com.sodol.japp.core.cfg.DS_ORM;
+import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.infra.windows.KeyboardHook;
 import com.sodol.infra.windows.User32;
 import org.eclipse.swt.SWT;
@@ -42,7 +45,7 @@ import java.util.Set;
  * Shift+Enter. This reaches any focused control, SWT or WebView2 alike. The hook is installed
  * only while the app is active, so other applications' typing never passes through it.
  */
-public class SnippetsFrame extends SingletonFrame {
+public class SnippetsFrame extends SingletonFrame implements DS_SingleRowCfg {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
     // Static snippet target - the frame that will receive activated snippets
@@ -81,8 +84,11 @@ public class SnippetsFrame extends SingletonFrame {
     private SnippetStore store;
     private List<Snippet> allSnippets;
     private List<Snippet> filteredSnippets;
-    private boolean restoringColumns = false;
-    private SnippetsFrameSettings settings;
+
+    // Persisted via getPersistenceSuffix()
+    @DS_ORM protected int contentColumnWidth = 300;
+    @DS_ORM protected int shortcutColumnWidth = 80;
+    @DS_ORM protected int titleColumnWidth = 100;
 
     // dwExtraInfo tag on the input this frame injects ("SNIP"), so the hook passes it through
     private static final long INJECTED_TAG = 0x534E4950L;
@@ -119,25 +125,33 @@ public class SnippetsFrame extends SingletonFrame {
     }
 
     @Override
-    public void saveInnerUISettings() {
-        // Copy column widths to settings before saving
-        if (contentColumn != null && !contentColumn.isDisposed()) {
-            settings.setContentColumnWidth(contentColumn.getWidth());
-        }
-        if (shortcutColumn != null && !shortcutColumn.isDisposed()) {
-            settings.setShortcutColumnWidth(shortcutColumn.getWidth());
-        }
-        if (titleColumn != null && !titleColumn.isDisposed()) {
-            settings.setTitleColumnWidth(titleColumn.getWidth());
-        }
-        settings.saveCfg();
+    public ObjectNode getPersistenceSuffix() {
+        captureColumnWidths();
+        return super.getPersistenceSuffix();
+    }
+
+    @Override
+    public void loadPersistenceSuffix(ObjectNode suffix) {
+        super.loadPersistenceSuffix(suffix);
+        applyColumnWidths();
+    }
+
+    private void captureColumnWidths() {
+        if (snippetTable == null || snippetTable.isDisposed()) return;
+        contentColumnWidth = contentColumn.getWidth();
+        shortcutColumnWidth = shortcutColumn.getWidth();
+        titleColumnWidth = titleColumn.getWidth();
+    }
+
+    private void applyColumnWidths() {
+        if (snippetTable == null || snippetTable.isDisposed()) return;
+        contentColumn.setWidth(contentColumnWidth);
+        shortcutColumn.setWidth(shortcutColumnWidth);
+        titleColumn.setWidth(titleColumnWidth);
     }
 
     @Override
     public void createContent() {
-        settings = new SnippetsFrameSettings();
-        settings.loadCfg();
-
         log.info("Creating Snippets frame");
 
         store = new SnippetStore(this.getApp());
@@ -232,14 +246,17 @@ public class SnippetsFrame extends SingletonFrame {
         // Content column (preview)
         contentColumn = new TableColumn(snippetTable, SWT.NONE);
         contentColumn.setText("Content");
+        contentColumn.setWidth(contentColumnWidth);
 
         // Shortcut column
         shortcutColumn = new TableColumn(snippetTable, SWT.NONE);
         shortcutColumn.setText("Shortcut");
+        shortcutColumn.setWidth(shortcutColumnWidth);
 
         // Title column
         titleColumn = new TableColumn(snippetTable, SWT.NONE);
         titleColumn.setText("Title");
+        titleColumn.setWidth(titleColumnWidth);
 
         // Selection listener - enable/disable Edit and Delete
         snippetTable.addListener(SWT.Selection, e -> {
@@ -250,27 +267,6 @@ public class SnippetsFrame extends SingletonFrame {
 
         // Double-click activation
         snippetTable.addListener(SWT.MouseDoubleClick, e -> activateSelected());
-
-        // Initial column sizing from settings or defaults
-        snippetTable.getDisplay().asyncExec(this::restoreColumnWidths);
-    }
-
-    private void restoreColumnWidths() {
-        if (snippetTable == null || snippetTable.isDisposed()) {
-            return;
-        }
-
-        restoringColumns = true;
-        try {
-            // Use persisted widths from settings
-            contentColumn.setWidth(settings.getContentColumnWidth());
-            shortcutColumn.setWidth(settings.getShortcutColumnWidth());
-            titleColumn.setWidth(settings.getTitleColumnWidth());
-            log.trace("Restored column widths: content={}, shortcut={}, title={}",
-                settings.getContentColumnWidth(), settings.getShortcutColumnWidth(), settings.getTitleColumnWidth());
-        } finally {
-            restoringColumns = false;
-        }
     }
 
     private void refreshTable() {
