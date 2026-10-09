@@ -18,6 +18,7 @@ import com.sodol.japp.core.cfg.DS_Label;
 import com.sodol.japp.core.cfg.DS_No_UI_Gen;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
+import com.sodol.japp.subapps.default_subapp.FileBrowser2Frame;
 import com.sodol.japp.ui.ToolbarButton;
 import com.sodol.japp.ui.options.CfgEditUtils;
 import com.sodol.japp.ui.options.CfgUI;
@@ -28,12 +29,14 @@ import org.eclipse.swt.widgets.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.File;
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 
@@ -107,6 +110,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
     private final Map<String, ElogCheckFrame> checkFrames = new LinkedHashMap<>();
     private final List<MenuItem> menuItems = new ArrayList<>();
     private final BiPredicate<Path, Integer> fileOpenHandler = this::openFromBrowser;
+    private final BiConsumer<Menu, Path> contextMenuExtender = this::addNewFileMenuItem;
     private final Runnable pollTimer = this::poll;
     private final ElogProjectsFrame projectsFrame;
     private final ElogDebugFrame debugFrame;
@@ -164,6 +168,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         addMenuItem(app.getMenu().getFileMenu(), "Edit Elog keyword shortcuts", this::editShortcuts);
         toolbarButton = app.getToolbar().getSubappsSection().addButton("EL", "ElogEditor: new document", this::createNew);
         app.getdefaultSubapp().getFileBrowserFrame().addFileOpenHandler(fileOpenHandler, ".elog");
+        app.getdefaultSubapp().getFileBrowserFrame().addContextMenuExtender(contextMenuExtender);
         poll();
         log.info("ElogEditor initialized; language service at {}, projects in {}", serverUrl(), projectsPath());
     }
@@ -1064,6 +1069,49 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
                 && path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".elog");
     }
 
+    /** FileBrowser2 context menu: create a new Elog document in the browsed directory and open it. */
+    private void addNewFileMenuItem(Menu menu, Path selectedPath) {
+        MenuItem item = new MenuItem(menu, SWT.PUSH);
+        item.setText("New Elog Editor file...");
+        item.addListener(SWT.Selection, e -> createNewFileInBrowser());
+    }
+
+    private void createNewFileInBrowser() {
+        FileBrowser2Frame fb = app.getdefaultSubapp().getFileBrowserFrame();
+        File dir = fb.getCurrentDirectory();
+        if (dir == null) {
+            log.debug("New Elog file: FileBrowser2 has no current directory");
+            return;
+        }
+
+        String name = fb.promptForName("New Elog Editor file", "Enter file name:", "New Document.elog");
+        if (name == null || name.trim().isEmpty()) return;
+        name = name.trim();
+        if (!name.toLowerCase(Locale.ROOT).endsWith(".elog")) name += ".elog";
+
+        Path path = dir.toPath().resolve(name).toAbsolutePath().normalize();
+        if (Files.exists(path)) {
+            MessageBox msg = new MessageBox(app.getShell(), SWT.ICON_WARNING | SWT.OK);
+            msg.setText("File Exists");
+            msg.setMessage("A file or folder with that name already exists.");
+            msg.open();
+            return;
+        }
+
+        try {
+            // Same bytes the editor writes for an empty buffer: UTF-8, no BOM, nothing else.
+            ElogFile.write(path, "", ElogFile.empty());
+            log.info("Created Elog document: {}", path);
+        } catch (IOException ex) {
+            log.error("Failed to create Elog document: {}", path, ex);
+            showError("Cannot create file", path + "\n\n" + ex.getMessage());
+            return;
+        }
+
+        fb.navigateTo(dir, path.toFile());
+        openFile(path);
+    }
+
     void rememberDirectory(Path directory) {
         lastDirectory = directory.toString();
         saveCfg(settingsPath());
@@ -1238,6 +1286,7 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
         active = false;
         app.getDisplay().timerExec(-1, pollTimer);
         app.getdefaultSubapp().getFileBrowserFrame().removeFileOpenHandler(fileOpenHandler);
+        app.getdefaultSubapp().getFileBrowserFrame().removeContextMenuExtender(contextMenuExtender);
         for (ContentFrame frame : new ArrayList<>(frames)) frame.close();
         openFiles.clear();
         for (MenuItem item : menuItems) item.dispose();
