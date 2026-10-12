@@ -853,7 +853,7 @@ public class DS_WebView2 extends DS_CustomControl {
         sourceChangedToken = arena.allocate(EventRegistrationToken.layout());
         MemorySegment addFn = ICoreWebView2Vtbl.add_SourceChanged(wvVtbl);
         int hr = ICoreWebView2Vtbl.add_SourceChanged.invoke(addFn, wv, sourceChangedHandlerInstance, sourceChangedToken);
-        log.info("registerSourceChangedHandler: hr=0x{}", Integer.toHexString(hr));
+        log.debug("registerSourceChangedHandler: hr=0x{}", Integer.toHexString(hr));
     }
 
     private void registerAcceleratorKeyHandler(MemorySegment ctrl, MemorySegment ctrlVtbl) {
@@ -871,7 +871,7 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment tokenOut = arena.allocate(EventRegistrationToken.layout());
         MemorySegment addFn = ICoreWebView2ControllerVtbl.add_AcceleratorKeyPressed(ctrlVtbl);
         int hr = ICoreWebView2ControllerVtbl.add_AcceleratorKeyPressed.invoke(addFn, ctrl, acceleratorKeyHandlerInstance, tokenOut);
-        log.info("registerAcceleratorKeyHandler: hr=0x{}", Integer.toHexString(hr));
+        log.debug("registerAcceleratorKeyHandler: hr=0x{}", Integer.toHexString(hr));
     }
 
     private void onControllerReady() {

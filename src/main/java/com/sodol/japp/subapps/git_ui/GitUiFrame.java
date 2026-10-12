@@ -175,7 +175,12 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
         // Render whatever repoPath currently holds. For a restored pinned frame,
         // loadPersistenceSuffix runs after createContent and triggers a refresh.
         updateRepoDisplay();
-        refreshStatus();
+        // A frame built hidden - startup parks them in staging - is left to the poll, which runs
+        // status as its first iteration once the frame is shown; running git now is work thrown
+        // away. With no repository there is no git to run and the frame still needs its text.
+        if (repoPath == null || getFrameState().isVisible()) {
+            refreshStatus();
+        }
 
         layout(true);
     }
@@ -222,7 +227,10 @@ public class GitUiFrame extends ContentFrame implements DS_SingleRowCfg {
     private void pollLoop() {
         while (polling && !isDisposed()) {
             Path repo = repoPath;
-            if (repo != null) {
+            // Still visible: restoring the layout hands each tab the foreground for a moment as
+            // the next one is added, and this worker starts inside that moment. Reading the state
+            // here keeps git from being started for a frame that has already gone to the back.
+            if (repo != null && getFrameState().isVisible()) {
                 runStatusOnce(repo, false);  // poll: do not log read-only ops
             }
             try {

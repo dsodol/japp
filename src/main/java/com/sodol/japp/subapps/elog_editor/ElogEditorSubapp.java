@@ -1119,12 +1119,21 @@ public class ElogEditorSubapp extends Subapp implements DS_SingleRowCfg, McpTool
 
     ElogEditorFrame findOpen(Path path) { return openFiles.get(path); }
 
+    /** Where the editor resources were found, kept because every resource request asks for them again. */
+    private Path editorResourcesFound;
+
     /**
      * Editor web resources (editor.html and friends). The configured directory is relative to the
      * working directory; when it holds no editor.html, japp's own copy beside this application's
-     * project is used, so applications in sibling projects need no setting.
+     * project is used, so applications in sibling projects need no setting. The directory is settled
+     * in initSubapp and the files do not move while the application runs, so it is looked up once.
      */
     Path editorResources() {
+        if (editorResourcesFound == null) editorResourcesFound = findEditorResources();
+        return editorResourcesFound;
+    }
+
+    private Path findEditorResources() {
         Path configured = app.getWorkingDirectory().resolve(editorResourceDirectory).normalize();
         if (Files.exists(configured.resolve("editor.html"))) return configured;
         Path fallback = app.getWorkingDirectory().resolve("../japp/data/elog_editor").normalize();
