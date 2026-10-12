@@ -523,7 +523,7 @@ public class SnippetsFrame extends SingletonFrame implements DS_SingleRowCfg {
                 sent += User32.SendUnicodeChar(ch, INJECTED_TAG);
             }
         }
-        log.info("Snippet shortcut {} -> {}: {} chars, {} input events, released {}",
+        log.trace("Snippet shortcut {} -> {}: {} chars, {} input events, released {}",
             pressed, snippet.getId(), text.length(), sent, heldModifiers);
     }
 
