@@ -11,6 +11,7 @@ import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.subapps.default_subapp.snippets.SnippetsFrame;
 import com.sodol.japp.ui.FileChangeWatcher;
 import com.sodol.japp.ui.FileStatusHeader;
+import com.sodol.japp.ui.dialogs.UnsavedChangesDialog;
 import com.sodol.japp.webview2.DS_HostObject;
 import com.sodol.japp.webview2.DS_WebView2;
 import com.sodol.japp.webview2.DS_WinSpellChecker;
@@ -384,6 +385,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         // Only "user" mode is user-editable.
         applyEditorEditable(editMode == EditMode.USER);
         updateWatcher();
+        updateSaveState();  // Save belongs to user mode only
     }
 
     private void applyEditorEditable(boolean editable) {
@@ -1352,6 +1354,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
             applyEditMode();  // WebView is ready now, so apply the editor read-only state too
             applySpellcheck();  // apply persisted spellcheck state now the editor exists
             subapp.getTocFrame().refreshFor(this);
+            updateSaveState();  // the editor can produce content now, so Save As is available
         });
     }
 
@@ -1361,6 +1364,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
                 dirty = newDirty;
                 updateTabText();
                 updateModeRadioEnablement();
+                updateSaveState();
                 if (dirty) {
                     startBackupTimer();
                 } else {
@@ -1449,6 +1453,13 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     @Override
     public void save(Runnable onComplete) {
         log.debug("save() called, filePath={}", filePath);
+        if (!editorReady) {
+            // The content comes from the page; without it a Save As would assign a path and
+            // then write nothing, leaving the frame bound to a file that was never created.
+            log.warn("save() ignored, editor not ready: {}", filePath != null ? filePath : "Untitled-" + untitledNumber);
+            onComplete.run();
+            return;
+        }
         if (filePath == null) {
             Path chosen = promptForSavePath("Untitled-" + untitledNumber + ".html", null);
             if (chosen == null) {
@@ -1490,6 +1501,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
                     dirty = false;
                     updateTabText();
                     updateModeRadioEnablement();
+                    updateSaveState();
                     webView.executeScript("setDirty(false)", null);
                     log.info("Saved file: {}", filePath);
                     if (isNewPath) {
@@ -1521,6 +1533,21 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         dirty = false;
         updateTabText();
         updateModeRadioEnablement();
+        updateSaveState();
+    }
+
+    /**
+     * The application's Save and Save As (toolbar, File menu, Ctrl+S outside the page) are this
+     * document's while it holds focus: Save only while there is something to write and this editor
+     * is the one allowed to write it, Save As as soon as the page can hand over content.
+     * <p>
+     * Called from everything that moves one of those conditions: focus, editor readiness, the dirty
+     * flag, a completed write, a revert, and an edit-mode switch.
+     */
+    private void updateSaveState() {
+        if (isDisposed() || getFrameState() != FrameState.ACTIVE_FOCUS) return;
+        getApp().setSaveHandler(editorReady && dirty && editMode == EditMode.USER ? this::save : null);
+        getApp().getMenu().setSaveAsHandler(editorReady ? this::saveAs : null);
     }
 
     // =========================================================================
@@ -1530,8 +1557,7 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
     @Override
     public void onFrameStateChanged(FrameStateTransition t) {
         if (t.gainedFocus()) {
-            getApp().setSaveHandler(this::save);
-            getApp().getMenu().setSaveAsHandler(this::saveAs);
+            updateSaveState();
             subapp.getTocFrame().register(this);
             SnippetsFrame.registerSnippetTarget(this);
         }
@@ -1549,12 +1575,36 @@ public class TinyMceEditorFrame extends ContentFrame implements DS_SingleRowCfg,
         }
     }
 
+    /**
+     * Unsaved-changes prompt for a closing tab, done here rather than by the framework's
+     * canClose() (ContentFrame.java:196): that one calls save() and asks isDirty() straight
+     * after, which for this editor is still true — the page returns the document
+     * asynchronously — so every "Save" would write the file and then veto its own close.
+     * Instead the close is vetoed now and repeated from the save callback.
+     * <p>
+     * The app-shutdown path goes through prepareForExit() (ContentFrame.java:241), which is
+     * callback-driven and already handles an async save.
+     */
+    @Override
+    public boolean canClose() {
+        if (!isDirty()) return true;
+
+        UnsavedChangesDialog dialog = new UnsavedChangesDialog(getShell(), getTitle().replace("*", ""));
+        switch (dialog.open()) {
+            case DISCARD -> { return true; }
+            case SAVE -> save(() -> {
+                if (isDisposed() || isDirty()) return;  // save failed or was cancelled: the tab stays
+                handleCloseRequest();
+            });
+            case CANCEL -> { }
+        }
+        return false;
+    }
+
     @Override
     public void handleCloseRequest() {
-        // Framework's canClose() (ContentFrame.java:196) handles the unsaved-changes
-        // prompt via UnsavedChangesDialog for EditableFrame implementers.
-        // App-shutdown path goes through prepareForExit() (ContentFrame.java:241).
-        // By the time we get here, the close has already been approved.
+        // By the time we get here, the close has already been approved by canClose() above
+        // or by prepareForExit() (ContentFrame.java:241).
         stopBackupTimer();
         subapp.getTocFrame().deregister(this);
         if (SnippetsFrame.getSnippetTarget() == this) {

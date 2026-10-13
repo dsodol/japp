@@ -15,14 +15,15 @@ import org.eclipse.swt.widgets.Composite;
  * uses {@code DefWindowProc} which does not call {@code SetFocus} on mouse clicks.
  * This avoids the native BUTTON control's hardcoded focus-stealing behavior entirely.
  *
- * <p>Supports icon-only, text-only, or icon+text modes. Renders hover and pressed
- * visual states. Fires a {@link Runnable} handler on click.
+ * <p>Supports icon-only, text-only, or icon+text modes. Renders hover, pressed and
+ * disabled visual states. Fires a {@link Runnable} handler on click.
  */
 public class ToolbarButton extends Canvas {
 
     private static final int PAD_H = 6;
     private static final int PAD_V = 2;
     private static final int ICON_TEXT_GAP = 4;
+    private static final int DISABLED_ALPHA = 90;
 
     private final Image icon;
     private final String text;
@@ -63,26 +64,42 @@ public class ToolbarButton extends Canvas {
         });
     }
 
+    /**
+     * A disabled canvas receives no mouse events, so the click is already inert — only the
+     * look has to follow, and any hover/pressed state from before has to go.
+     */
+    @Override
+    public void setEnabled(boolean enabled) {
+        if (enabled == getEnabled()) return;
+        super.setEnabled(enabled);
+        hovered = false;
+        pressed = false;
+        redraw();
+    }
+
     private void paint(GC gc) {
         Point size = getSize();
+        boolean enabled = isEnabled();
 
         // Background
-        if (pressed && hovered) {
+        if (enabled && pressed && hovered) {
             gc.setBackground(new Color(getDisplay(), 200, 200, 200));
             gc.fillRectangle(0, 0, size.x, size.y);
-        } else if (hovered) {
+        } else if (enabled && hovered) {
             gc.setBackground(new Color(getDisplay(), 220, 220, 220));
             gc.fillRectangle(0, 0, size.x, size.y);
         }
 
-        int contentOffset = (pressed && hovered) ? 1 : 0;
+        int contentOffset = (enabled && pressed && hovered) ? 1 : 0;
         int x = PAD_H + contentOffset;
 
         // Centered vertically
         if (icon != null) {
             int iconH = icon.getBounds().height;
             int iconY = (size.y - iconH) / 2 + contentOffset;
+            if (!enabled) gc.setAlpha(DISABLED_ALPHA);
             gc.drawImage(icon, x, iconY);
+            if (!enabled) gc.setAlpha(255);
             x += icon.getBounds().width;
             if (text != null) {
                 x += ICON_TEXT_GAP;
@@ -91,6 +108,7 @@ public class ToolbarButton extends Canvas {
 
         if (text != null) {
             gc.setFont(getFont());
+            if (!enabled) gc.setForeground(getDisplay().getSystemColor(SWT.COLOR_GRAY));
             int textH = gc.textExtent(text).y;
             int textY = (size.y - textH) / 2 + contentOffset;
             gc.drawText(text, x, textY, SWT.DRAW_TRANSPARENT);
