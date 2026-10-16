@@ -9,6 +9,7 @@ import com.sodol.japp.debug_api.DebugApiServer;
 import com.sodol.japp.debug_api.DebugCursor;
 import com.sodol.japp.debug_api.DebugCursorImage;
 import com.sodol.japp.subapps.default_subapp.DefaultSubapp;
+import com.sodol.japp.ui.options.ModulesTabProducer;
 import com.sodol.japp.ui.options.OptionsDlg;
 import com.sodol.japp.ui.options.SubappsTabProducer;
 import org.eclipse.swt.SWT;
@@ -27,7 +28,6 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.List;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 
 public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, App {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -49,6 +49,8 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     protected Map<String, SubappInfoRowCfg> subappInfo = new LinkedHashMap<>();
 
     protected SubappsTabProducer subappsTabProducer;
+
+    protected ModulesTabProducer modulesTabProducer;
 
     protected DefaultSubapp defaultSubapp;
     protected Map<String, Subapp> subapps = new LinkedHashMap<>();
@@ -106,7 +108,18 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     }
 
     protected void initSubapps() {
-        subappClasses = appClasses.stream().filter(s -> s.startsWith("com.sodol.japp.subapps.") && s.endsWith("Subapp")).collect(Collectors.toUnmodifiableList());
+        // External modules first: their classes join discovery and the per-class logging levels.
+        ModuleRegistry.load();
+        appClasses.addAll(ModuleRegistry.getModuleClasses());
+        appClasses.sort(String::compareTo);
+
+        List<String> found = new ArrayList<>(appClasses.stream()
+                .filter(s -> s.startsWith("com.sodol.japp.subapps.") && s.endsWith("Subapp")).toList());
+        // A module's manifest names its subapps, whatever their package.
+        for (String className : ModuleRegistry.getSubappClasses()) {
+            if (!found.contains(className)) found.add(className);
+        }
+        subappClasses = List.copyOf(found);
 
         // Load directly using row class
         subappInfo = new LinkedHashMap<>();
@@ -118,6 +131,8 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
                 subappInfo.put(className, row);
             }
         }
+
+        pruneUnprovidedSubappRows();
 
         for (SubappInfoRowCfg row : subappInfo.values()) {
             if (row.className.equals(DEFAULT_SUBAPP_CLASS)) {
@@ -150,6 +165,13 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
         subappsItem.setText("&Subapps...");
         subappsItem.addListener(SWT.Selection, e -> openSubappsOptions());
 
+        modulesTabProducer = new ModulesTabProducer(ModuleRegistry.getModules());
+        OptionsDlg.addTabProducer(modulesTabProducer);
+
+        MenuItem modulesItem = new MenuItem(appMenu.getOptionsMenu(), SWT.PUSH);
+        modulesItem.setText("&Modules...");
+        modulesItem.addListener(SWT.Selection, e -> openModulesOptions());
+
         // Initialize DefaultSubapp first (so Log View appears before separator)
         defaultSubapp.initSubapp();
 
@@ -160,7 +182,9 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
             if (entry.getValue() != defaultSubapp) {
                 try {
                     initSubapp(entry.getValue());
-                } catch (Exception e) {
+                } catch (Exception | LinkageError e) {
+                    // LinkageError too: a module built against a different japp fails that way,
+                    // and one bad subapp must not stop the rest of the startup.
                     log.error("Cannot initialize subapp: " + entry.getKey(), e);
                 }
             }
@@ -512,8 +536,14 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
                     Subapp subapp = instantiateSubapp(className);
                     if (subapp != null) {
                         subapps.put(className, subapp);
-                        subapp.initSubapp();
-                        log.info("Enabled subapp: {}", className);
+                        try {
+                            subapp.initSubapp();
+                            log.info("Enabled subapp: {}", className);
+                        } catch (Exception | LinkageError e) {
+                            log.error("Cannot initialize subapp: {}", className, e);
+                            subapps.remove(className);
+                            row.setEnabled(false);
+                        }
                     }
                 }
             }
@@ -527,14 +557,115 @@ public class BaseApp extends BaseApp_GUI_Foundation implements DS_SingleRowCfg, 
     }
 
     /**
+     * Open the Modules Options dialog. Modules are loaded at startup, so edits are saved here and
+     * take effect on the next start: a module's loader cannot be dropped from a running app.
+     */
+    protected void openModulesOptions() {
+        OptionsDlg dialog = new OptionsDlg(shell, modulesTabProducer);
+        if (!dialog.open()) {
+            return;
+        }
+
+        ModuleRegistry.save();
+        log.info("Module options saved: {} entries", ModuleRegistry.getModules().size());
+
+        // Load what was just enabled, without a restart. Its subapps join the Subapps dialog,
+        // where they are started as any other. A module that fails to load is reported there and
+        // changes nothing else.
+        List<String> loaded = new ArrayList<>();
+        List<String> failed = new ArrayList<>();
+        boolean restartNeeded = false;
+
+        for (ModuleRowCfg row : ModuleRegistry.getModules().values()) {
+            if (row.isEnabled() && !ModuleRegistry.isLoaded(row)) {
+                List<String> provided = ModuleRegistry.addModule(row);
+                if (provided.isEmpty()) {
+                    failed.add(row.getId());
+                    continue;
+                }
+                loaded.add(row.getId());
+                registerModuleSubapps(provided);
+            } else if (!row.isEnabled() && ModuleRegistry.isLoaded(row)) {
+                restartNeeded = true;
+            }
+        }
+
+        int rowsBefore = subappInfo.size();
+        pruneUnprovidedSubappRows();
+        if (!loaded.isEmpty() || subappInfo.size() != rowsBefore) {
+            AppCfgJson.save(subappInfo, SubappInfoRowCfg.class);
+        }
+        showModulesResult(loaded, failed, restartNeeded);
+    }
+
+    /**
+     * Drop subapp rows nothing provides any more — what a module removed from the configuration
+     * leaves behind. A module that is merely disabled, or that failed to load, still claims its
+     * subapps, so those rows and their enabled state survive. A row whose subapp is running is
+     * kept too: its classes stay loaded until the next start.
+     */
+    protected void pruneUnprovidedSubappRows() {
+        List<String> claimed = ModuleRegistry.getClaimedSubappClasses();
+        subappInfo.keySet().removeIf(className -> {
+            if (subappClasses.contains(className) || claimed.contains(className)) return false;
+            if (subapps.containsKey(className)) return false;
+            log.info("Dropping subapp row with no provider: {}", className);
+            return true;
+        });
+    }
+
+    /** Make a newly loaded module's subapps known, so they appear in the Subapps dialog. */
+    protected void registerModuleSubapps(List<String> classNames) {
+        appClasses.addAll(ModuleRegistry.getModuleClasses().stream()
+                .filter(s -> !appClasses.contains(s)).toList());
+        appClasses.sort(String::compareTo);
+
+        List<String> known = new ArrayList<>(subappClasses);
+        for (String className : classNames) {
+            if (!known.contains(className)) known.add(className);
+            if (!subappInfo.containsKey(className)) {
+                subappInfo.put(className, new SubappInfoRowCfg(className));
+            }
+        }
+        subappClasses = List.copyOf(known);
+    }
+
+    private void showModulesResult(List<String> loaded, List<String> failed, boolean restartNeeded) {
+        StringBuilder message = new StringBuilder();
+        if (!loaded.isEmpty()) {
+            message.append("Loaded: ").append(String.join(", ", loaded))
+                    .append(".\nStart the subapps it provides in Options > Subapps.\n\n");
+        }
+        if (!failed.isEmpty()) {
+            message.append("Could not be loaded: ").append(String.join(", ", failed))
+                    .append(".\nSee the log for the reason; nothing else was affected.\n\n");
+        }
+        if (restartNeeded) {
+            message.append("A disabled module stays loaded until ").append(getAppName())
+                    .append(" restarts.\n\n");
+        }
+        if (message.isEmpty()) {
+            return;
+        }
+
+        MessageBox box = new MessageBox(shell,
+                (failed.isEmpty() ? SWT.ICON_INFORMATION : SWT.ICON_WARNING) | SWT.OK);
+        box.setText("Modules");
+        box.setMessage(message.toString().trim());
+        box.open();
+    }
+
+    /**
      * Instantiate a subapp by class name via reflection.
      */
     private Subapp instantiateSubapp(String className) {
         try {
-            Class<?> clazz = Class.forName(className);
+            Class<?> clazz = ModuleRegistry.loadClass(className);
             Constructor<?> ctor = clazz.getConstructor(App.class);
             return (Subapp) ctor.newInstance(this);
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
+            // LinkageError too: a module class compiled against a different japp fails on the
+            // missing member rather than throwing, and that must not reach the caller.
             log.error("Failed to instantiate subapp: {}", className, e);
             return null;
         }
