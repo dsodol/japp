@@ -141,6 +141,12 @@ public class ReadFileTool extends McpTool implements FileReadTool {
                 return ToolResult.error("Path is a directory: " + path);
             }
 
+            String binary = binaryDescription(realPath);
+            if (binary != null) {
+                log.trace("read_file: binary file refused: {}", realPath);
+                return ToolResult.error(binary);
+            }
+
             int cap = (max_bytes != null && max_bytes > 0) ? max_bytes : DEFAULT_MAX_BYTES;
             int off = (offset != null && offset > 0) ? offset : 0;
             long lim = max_lines != null ? Math.max(max_lines, 0) : Long.MAX_VALUE;
@@ -181,6 +187,45 @@ public class ReadFileTool extends McpTool implements FileReadTool {
             log.error("read_file error: {}", e.getMessage(), e);
             return ToolResult.error("Read error: " + e.getMessage());
         }
+    }
+
+    /**
+     * A refusal for a file whose first bytes hold a NUL, or null for text. Decoding such a file as
+     * UTF-8 would hand the model garbage, and the NULs break JSON stores downstream. The kind is
+     * read from the magic bytes so an image is named as one; UTF-16 text is refused as well,
+     * since this tool decodes UTF-8 only.
+     */
+    private static String binaryDescription(Path file) throws IOException {
+        byte[] head = new byte[8192];
+        int length;
+        try (InputStream in = Files.newInputStream(file)) {
+            length = in.readNBytes(head, 0, head.length);
+        }
+        boolean nul = false;
+        for (int i = 0; i < length; i++) if (head[i] == 0) { nul = true; break; }
+        if (!nul) return null;
+        String kind = magicKind(head, length);
+        long size = Files.size(file);
+        String shown = size < 1024 ? size + " bytes" : size < 1024 * 1024 ? (size + 512) / 1024 + " KB" : String.format("%.1f MB", size / (1024.0 * 1024));
+        String advice = kind.startsWith("image/")
+            ? "Images are viewed with Claude's native Read tool when the session allows it; read_file returns text only."
+            : "read_file returns UTF-8 text only; this file has no text to read (or is UTF-16, which this tool does not decode).";
+        return "Binary file (" + kind + ", " + shown + "): " + file.getFileName() + ". " + advice;
+    }
+
+    private static String magicKind(byte[] b, int n) {
+        if (n >= 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return "image/png";
+        if (n >= 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) return "image/jpeg";
+        if (n >= 6 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8') return "image/gif";
+        if (n >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') return "image/webp";
+        if (n >= 2 && b[0] == 'B' && b[1] == 'M') return "image/bmp";
+        if (n >= 4 && b[0] == 0 && b[1] == 0 && b[2] == 1 && b[3] == 0) return "image/x-icon";
+        if (n >= 4 && b[0] == '%' && b[1] == 'P' && b[2] == 'D' && b[3] == 'F') return "application/pdf";
+        if (n >= 4 && b[0] == 'P' && b[1] == 'K' && b[2] == 3 && b[3] == 4) return "application/zip";
+        if (n >= 4 && (b[0] & 0xFF) == 0xCA && (b[1] & 0xFF) == 0xFE && (b[2] & 0xFF) == 0xBA && (b[3] & 0xFF) == 0xBE) return "application/java-vm";
+        if (n >= 2 && b[0] == 'M' && b[1] == 'Z') return "application/vnd.microsoft.portable-executable";
+        if (n >= 2 && ((b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xFE || (b[0] & 0xFF) == 0xFE && (b[1] & 0xFF) == 0xFF)) return "text/utf-16";
+        return "application/octet-stream";
     }
 
     /** Collected window bytes plus whether the byte cap cut the window short. */
