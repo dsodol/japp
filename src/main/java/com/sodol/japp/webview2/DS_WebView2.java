@@ -211,6 +211,7 @@ public class DS_WebView2 extends DS_CustomControl {
 
     private final Path userDataPath;
     private final boolean offline;
+    private final boolean browserExtensions;
 
     /**
      * Read by WebView2Loader when the environment is created; the runtime appends the value to the
@@ -250,6 +251,17 @@ public class DS_WebView2 extends DS_CustomControl {
      *                {@link #restrictToVirtualHost}. Use a user data folder dedicated to offline views.
      */
     public DS_WebView2(Composite parent, int style, Runnable onReady, Path userDataPath, boolean offline) {
+        this(parent, style, onReady, userDataPath, offline, false);
+    }
+
+    /**
+     * @param browserExtensions true to create the environment with AreBrowserExtensionsEnabled, so
+     *                          {@link #addBrowserExtension} works. One browser process serves one user
+     *                          data folder and keeps the setting it started with: every DS_WebView2 on
+     *                          the folder must pass the same value, so give extension views their own folder.
+     */
+    public DS_WebView2(Composite parent, int style, Runnable onReady, Path userDataPath, boolean offline,
+                       boolean browserExtensions) {
         super(parent, style);
         if (!userDataPath.isAbsolute()) {
             throw new IllegalArgumentException("userDataPath must be absolute: " + userDataPath);
@@ -257,6 +269,7 @@ public class DS_WebView2 extends DS_CustomControl {
         this.arena = Arena.ofShared();
         this.userDataPath = userDataPath;
         this.offline = offline;
+        this.browserExtensions = browserExtensions;
 
         addListener(SWT.Dispose, e -> releaseComObjects());
         addListener(SWT.Resize, e -> updateWebView2Bounds());
@@ -314,15 +327,19 @@ public class DS_WebView2 extends DS_CustomControl {
         String browserArgs = offline ? OFFLINE_BROWSER_ARGS : ONLINE_BROWSER_ARGS;
         String previousArgs = Kernel32.GetEnvironmentVariable(ADDITIONAL_ARGS_ENV);
         Kernel32.SetEnvironmentVariable(ADDITIONAL_ARGS_ENV, browserArgs);
+        // NULL options means the SDK defaults; extensions need an options object that says so.
+        MemorySegment options = browserExtensions
+                ? new WebView2EnvironmentOptions(arena, browserArgs, true).pointer()
+                : MemorySegment.NULL;
         int hr;
         try {
             hr = WebView2.CreateCoreWebView2EnvironmentWithOptions(
-                    MemorySegment.NULL, userDataPathSeg, MemorySegment.NULL, envHandler);
+                    MemorySegment.NULL, userDataPathSeg, options, envHandler);
         } finally {
             Kernel32.SetEnvironmentVariable(ADDITIONAL_ARGS_ENV, previousArgs);
         }
-        log.debug("startWebView2Init: userDataFolder={}, offline={}, browserArgs={}, hr=0x{}",
-                userDataPath, offline, browserArgs, Integer.toHexString(hr));
+        log.debug("startWebView2Init: userDataFolder={}, offline={}, browserExtensions={}, browserArgs={}, hr=0x{}",
+                userDataPath, offline, browserExtensions, browserArgs, Integer.toHexString(hr));
 
         if (hr != 0) {
             log.error("startWebView2Init: failed with hr=0x{}", Integer.toHexString(hr));
@@ -732,6 +749,296 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment fn = ICoreWebView2Vtbl.AddHostObjectToScript(vtbl);
         int hr = ICoreWebView2Vtbl.AddHostObjectToScript.invoke(fn, wv, toWideString(name), variant);
         // log.info("addHostObjectToScript: hr=0x{}", Integer.toHexString(hr));
+    }
+
+    // ========== Browser Extensions ==========
+    // Need a view created with browserExtensions = true. Call on the UI thread; callbacks run there too.
+    // ICoreWebView2_13, ICoreWebView2Profile7 and the extension interfaces have no generated binding
+    // class: they are called by vtable slot, see ComSupport.
+
+    /** An extension installed in this view's profile. */
+    public record BrowserExtension(String id, String name, boolean enabled) {}
+
+    /** Completion of a browser extension call: HRESULT >= 0 and the value, or the failing HRESULT and null. */
+    @FunctionalInterface
+    public interface BrowserExtensionCallback<T> {
+        void done(int hresult, T value);
+    }
+
+    // Vtable slots, from the <Interface>Vtbl structs of WebView2.h (SDK 1.0.2210.55).
+    private static final int SLOT_WEBVIEW13_GET_PROFILE = 105;
+    private static final int SLOT_PROFILE7_ADD_BROWSER_EXTENSION = 22;
+    private static final int SLOT_PROFILE7_GET_BROWSER_EXTENSIONS = 23;
+    private static final int SLOT_EXTENSION_GET_ID = 3;
+    private static final int SLOT_EXTENSION_GET_NAME = 4;
+    private static final int SLOT_EXTENSION_REMOVE = 5;
+    private static final int SLOT_EXTENSION_GET_IS_ENABLED = 6;
+    private static final int SLOT_EXTENSION_LIST_GET_COUNT = 3;
+    private static final int SLOT_EXTENSION_LIST_GET_VALUE_AT_INDEX = 4;
+
+    /** The WebView2 runtime version, e.g. "130.0.2849.68"; null before the environment exists. */
+    public String getBrowserVersion() {
+        long envAddr = this.environmentAddr;
+        if (envAddr == 0) {
+            return null;
+        }
+        MemorySegment env = MemorySegment.ofAddress(envAddr)
+                .reinterpret(ICoreWebView2Environment.layout().byteSize(), arena, null);
+        MemorySegment vtbl = env.get(ValueLayout.ADDRESS, 0)
+                .reinterpret(ICoreWebView2EnvironmentVtbl.layout().byteSize());
+        MemorySegment out = arena.allocate(ValueLayout.ADDRESS);
+        int hr = ICoreWebView2EnvironmentVtbl.get_BrowserVersionString.invoke(
+                ICoreWebView2EnvironmentVtbl.get_BrowserVersionString(vtbl), env, out);
+        if (hr != 0) {
+            log.warn("getBrowserVersion: hr=0x{}", Integer.toHexString(hr));
+            return null;
+        }
+        return ComSupport.takeCoTaskMemString(out.get(ValueLayout.ADDRESS, 0));
+    }
+
+    /**
+     * Install the unpacked extension in {@code extensionFolder} (the folder holding manifest.json) into
+     * this view's profile. WebView2 does not copy the files: they must stay unchanged, or the profile
+     * drops the extension. Installing the same extension id again replaces the earlier install.
+     */
+    public void addBrowserExtension(Path extensionFolder, BrowserExtensionCallback<BrowserExtension> onDone) {
+        MemorySegment profile = profile7();
+        if (profile.address() == 0) {
+            deliver(onDone, ComSupport.E_NOINTERFACE, null);
+            return;
+        }
+        String folder = extensionFolder.toAbsolutePath().toString();
+        log.info("addBrowserExtension: {}", folder);
+        ExtensionCompletion completion = new ExtensionCompletion("AddBrowserExtension " + folder,
+                (errorCode, extension) -> deliver(onDone, errorCode, errorCode >= 0 ? readExtension(extension) : null));
+        int hr = ComSupport.call(profile, SLOT_PROFILE7_ADD_BROWSER_EXTENSION, toWideString(folder),
+                createCompletedHandler(createExtensionInvokeStub(completion)));
+        ComSupport.release(profile);
+        if (hr < 0) completion.complete(hr, MemorySegment.NULL);
+    }
+
+    /** The extensions installed in this view's profile. */
+    public void listBrowserExtensions(BrowserExtensionCallback<List<BrowserExtension>> onDone) {
+        withExtensionList("GetBrowserExtensions", (errorCode, list) -> {
+            if (errorCode < 0) {
+                deliver(onDone, errorCode, null);
+                return;
+            }
+            List<BrowserExtension> result = new ArrayList<>();
+            forEachExtension(list, extension -> result.add(readExtension(extension)));
+            deliver(onDone, errorCode, result);
+        });
+    }
+
+    /** Uninstall the extension with this id from this view's profile. */
+    public void removeBrowserExtension(String id, BrowserExtensionCallback<Void> onDone) {
+        withExtensionList("GetBrowserExtensions to remove " + id, (errorCode, list) -> {
+            if (errorCode < 0) {
+                deliver(onDone, errorCode, null);
+                return;
+            }
+            boolean[] found = {false};
+            forEachExtension(list, extension -> {
+                if (found[0] || !id.equals(readExtension(extension).id())) return;
+                found[0] = true;
+                ExtensionCompletion removal = new ExtensionCompletion("Remove " + id,
+                        (removeError, unused) -> deliver(onDone, removeError, null));
+                int hr = ComSupport.call(extension, SLOT_EXTENSION_REMOVE,
+                        createCompletedHandler(createRemoveInvokeStub(removal)));
+                if (hr < 0) removal.complete(hr, MemorySegment.NULL);
+            });
+            if (!found[0]) {
+                log.warn("removeBrowserExtension: {} is not installed", id);
+                deliver(onDone, ComSupport.E_NOT_FOUND, null);
+            }
+        });
+    }
+
+    /** This view's profile as ICoreWebView2Profile7, AddRef'd (caller releases); NULL when unavailable. */
+    private MemorySegment profile7() {
+        if (!browserExtensions) {
+            throw new IllegalStateException("This DS_WebView2 was created without browserExtensions");
+        }
+        long wvAddr = this.webviewAddr;
+        if (wvAddr == 0) {
+            log.warn("browser extensions: webview not ready");
+            return MemorySegment.NULL;
+        }
+        MemorySegment webview13 = ComSupport.queryInterface(MemorySegment.ofAddress(wvAddr),
+                ComSupport.IID_ICoreWebView2_13, arena);
+        if (webview13.address() == 0) {
+            log.warn("browser extensions: the WebView2 runtime has no ICoreWebView2_13");
+            return MemorySegment.NULL;
+        }
+        MemorySegment out = arena.allocate(ValueLayout.ADDRESS);
+        int hr = ComSupport.call(webview13, SLOT_WEBVIEW13_GET_PROFILE, out);
+        ComSupport.release(webview13);
+        if (hr < 0) {
+            log.warn("browser extensions: get_Profile hr=0x{}", Integer.toHexString(hr));
+            return MemorySegment.NULL;
+        }
+        MemorySegment profile = out.get(ValueLayout.ADDRESS, 0);
+        MemorySegment profile7 = ComSupport.queryInterface(profile, ComSupport.IID_ICoreWebView2Profile7, arena);
+        ComSupport.release(profile);
+        if (profile7.address() == 0) {
+            log.warn("browser extensions: the WebView2 runtime has no ICoreWebView2Profile7 (older than 120?)");
+        }
+        return profile7;
+    }
+
+    /** GetBrowserExtensions; {@code onList} gets the list pointer, which is valid only during that call. */
+    private void withExtensionList(String operation, ComResultHandler onList) {
+        MemorySegment profile = profile7();
+        if (profile.address() == 0) {
+            onList.invoke(ComSupport.E_NOINTERFACE, MemorySegment.NULL);
+            return;
+        }
+        ExtensionCompletion completion = new ExtensionCompletion(operation, onList);
+        int hr = ComSupport.call(profile, SLOT_PROFILE7_GET_BROWSER_EXTENSIONS,
+                createCompletedHandler(createExtensionInvokeStub(completion)));
+        ComSupport.release(profile);
+        if (hr < 0) completion.complete(hr, MemorySegment.NULL);
+    }
+
+    /** Calls {@code action} with each ICoreWebView2BrowserExtension of the list, releasing each afterwards. */
+    private void forEachExtension(MemorySegment list, Consumer<MemorySegment> action) {
+        MemorySegment count = arena.allocate(ValueLayout.JAVA_INT);
+        int hr = ComSupport.call(list, SLOT_EXTENSION_LIST_GET_COUNT, count);
+        if (hr < 0) {
+            log.warn("browser extensions: get_Count hr=0x{}", Integer.toHexString(hr));
+            return;
+        }
+        int n = count.get(ValueLayout.JAVA_INT, 0);
+        for (int i = 0; i < n; i++) {
+            MemorySegment out = arena.allocate(ValueLayout.ADDRESS);
+            hr = ComSupport.call(list, SLOT_EXTENSION_LIST_GET_VALUE_AT_INDEX, i, out);
+            if (hr < 0) {
+                log.warn("browser extensions: GetValueAtIndex({}) hr=0x{}", i, Integer.toHexString(hr));
+                continue;
+            }
+            MemorySegment extension = out.get(ValueLayout.ADDRESS, 0);
+            try {
+                action.accept(extension);
+            } finally {
+                ComSupport.release(extension);
+            }
+        }
+    }
+
+    /** Reads the extension's properties; the pointer is only valid during the COM call that supplied it. */
+    private BrowserExtension readExtension(MemorySegment extension) {
+        MemorySegment enabled = arena.allocate(ValueLayout.JAVA_INT);
+        int hr = ComSupport.call(extension, SLOT_EXTENSION_GET_IS_ENABLED, enabled);
+        if (hr < 0) log.warn("browser extensions: get_IsEnabled hr=0x{}", Integer.toHexString(hr));
+        return new BrowserExtension(extensionString(extension, SLOT_EXTENSION_GET_ID),
+                extensionString(extension, SLOT_EXTENSION_GET_NAME), enabled.get(ValueLayout.JAVA_INT, 0) != 0);
+    }
+
+    private String extensionString(MemorySegment extension, int slot) {
+        MemorySegment out = arena.allocate(ValueLayout.ADDRESS);
+        int hr = ComSupport.call(extension, slot, out);
+        if (hr < 0) {
+            log.warn("browser extensions: string property in slot {} hr=0x{}", slot, Integer.toHexString(hr));
+            return null;
+        }
+        return ComSupport.takeCoTaskMemString(out.get(ValueLayout.ADDRESS, 0));
+    }
+
+    /** Runs the callback on the UI thread after the COM call has returned, unless the view is gone by then. */
+    private <T> void deliver(BrowserExtensionCallback<T> onDone, int hresult, T value) {
+        if (isDisposed()) return;
+        getDisplay().asyncExec(() -> {
+            if (!isDisposed()) onDone.done(hresult, value);
+        });
+    }
+
+    /** Body of a completion handler's Invoke(errorCode, result); {@code result} is valid only during the call. */
+    @FunctionalInterface
+    private interface ComResultHandler {
+        void invoke(int errorCode, MemorySegment result);
+    }
+
+    /** One pending extension call. The native stub lives until disposal; the handler runs at most once. */
+    private static final class ExtensionCompletion {
+        private final String operation;
+        private final AtomicReference<ComResultHandler> handler;
+
+        ExtensionCompletion(String operation, ComResultHandler handler) {
+            this.operation = operation;
+            this.handler = new AtomicReference<>(handler);
+        }
+
+        void complete(int errorCode, MemorySegment result) {
+            ComResultHandler h = handler.getAndSet(null);
+            if (h == null) return;
+            if (errorCode < 0) {
+                log.warn("{} failed: hr=0x{}", operation, Integer.toHexString(errorCode));
+            } else {
+                log.debug("{} completed", operation);
+            }
+            h.invoke(errorCode, result);
+        }
+    }
+
+    /** A completion handler COM object (QueryInterface, AddRef, Release, Invoke) around {@code invokeStub}. */
+    private MemorySegment createCompletedHandler(MemorySegment invokeStub) {
+        MemorySegment vtbl = arena.allocate(ValueLayout.ADDRESS.byteSize() * 4, ValueLayout.ADDRESS.byteAlignment());
+        AtomicInteger refCount = new AtomicInteger(1);
+        vtbl.setAtIndex(ValueLayout.ADDRESS, 0, createQueryInterfaceStub());
+        vtbl.setAtIndex(ValueLayout.ADDRESS, 1, createAddRefStub(refCount));
+        vtbl.setAtIndex(ValueLayout.ADDRESS, 2, createReleaseStub(refCount));
+        vtbl.setAtIndex(ValueLayout.ADDRESS, 3, invokeStub);
+        MemorySegment instance = arena.allocate(ValueLayout.ADDRESS);
+        instance.set(ValueLayout.ADDRESS, 0, vtbl);
+        return instance;
+    }
+
+    /** Invoke(this, HRESULT errorCode, Interface* result): add and list handlers. */
+    private MemorySegment createExtensionInvokeStub(ExtensionCompletion completion) {
+        try {
+            MethodHandle mh = MethodHandles.lookup()
+                    .findStatic(DS_WebView2.class, "extensionInvoke", MethodType.methodType(int.class,
+                            ExtensionCompletion.class, MemorySegment.class, int.class, MemorySegment.class))
+                    .bindTo(completion);
+            return Linker.nativeLinker().upcallStub(mh, FunctionDescriptor.of(ValueLayout.JAVA_INT,
+                    ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS), arena);
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static int extensionInvoke(ExtensionCompletion completion, MemorySegment self, int errorCode, MemorySegment result) {
+        try {
+            completion.complete(errorCode, result);
+        } catch (Throwable t) {
+            log.error("extensionInvoke: EXCEPTION", t);
+        }
+        return 0;
+    }
+
+    /** Invoke(this, HRESULT errorCode): the remove handler. */
+    private MemorySegment createRemoveInvokeStub(ExtensionCompletion completion) {
+        try {
+            MethodHandle mh = MethodHandles.lookup()
+                    .findStatic(DS_WebView2.class, "removeInvoke", MethodType.methodType(int.class,
+                            ExtensionCompletion.class, MemorySegment.class, int.class))
+                    .bindTo(completion);
+            return Linker.nativeLinker().upcallStub(mh, FunctionDescriptor.of(ValueLayout.JAVA_INT,
+                    ValueLayout.ADDRESS, ValueLayout.JAVA_INT), arena);
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static int removeInvoke(ExtensionCompletion completion, MemorySegment self, int errorCode) {
+        try {
+            completion.complete(errorCode, MemorySegment.NULL);
+        } catch (Throwable t) {
+            log.error("removeInvoke: EXCEPTION", t);
+        }
+        return 0;
     }
 
     // ========== Internal: Initialization Callbacks ==========
