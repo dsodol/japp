@@ -82,10 +82,13 @@ public class DefaultSubapp extends Subapp {
         return browserFavorites;
     }
 
-    /** Persist the favorites and rebuild the favorites bar of every open browser tab. */
+    /**
+     * Persist the favorites and rebuild the favorites bar of every open browser tab, including tabs of
+     * other subapps whose browser frames extend WebBrowserFrame.
+     */
     public void browserFavoritesChanged() {
         browserFavorites.saveCfg();
-        for (ContentFrame frame : frames) {
+        for (ContentFrame frame : app.getAllFrames()) {
             if (frame instanceof WebBrowserFrame browser && !browser.isDisposed()) browser.rebuildFavoritesBar();
         }
     }

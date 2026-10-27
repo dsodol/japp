@@ -10,6 +10,7 @@ import org.eclipse.swt.widgets.DS_CustomControl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.ByteArrayOutputStream;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -149,6 +150,10 @@ public class DS_WebView2 extends DS_CustomControl {
     private final List<PendingDownload> pendingDownloads = new ArrayList<>();
     private volatile Consumer<String> newWindowHandler;
     private boolean newWindowRequestedRegistered;
+
+    // ========== Page events for a browser UI (setPageListener) ==========
+    private volatile PageListener pageListener;
+    private boolean pageEventsRegistered;
 
     /**
      * Filter for accelerator keys. By default, all keys pass through to the browser.
@@ -818,10 +823,10 @@ public class DS_WebView2 extends DS_CustomControl {
         }
         String folder = extensionFolder.toAbsolutePath().toString();
         log.info("addBrowserExtension: {}", folder);
-        ExtensionCompletion completion = new ExtensionCompletion("AddBrowserExtension " + folder,
+        CompletionCall completion = new CompletionCall("AddBrowserExtension " + folder,
                 (errorCode, extension) -> deliver(onDone, errorCode, errorCode >= 0 ? readExtension(extension) : null));
         int hr = ComSupport.call(profile, SLOT_PROFILE7_ADD_BROWSER_EXTENSION, toWideString(folder),
-                createComHandler(createExtensionInvokeStub(completion)));
+                createComHandler(createCompletionInvokeStub(completion)));
         ComSupport.release(profile);
         if (hr < 0) completion.complete(hr, MemorySegment.NULL);
     }
@@ -850,10 +855,10 @@ public class DS_WebView2 extends DS_CustomControl {
             forEachExtension(list, extension -> {
                 if (found[0] || !id.equals(readExtension(extension).id())) return;
                 found[0] = true;
-                ExtensionCompletion removal = new ExtensionCompletion("Remove " + id,
+                CompletionCall removal = new CompletionCall("Remove " + id,
                         (removeError, unused) -> deliver(onDone, removeError, null));
                 int hr = ComSupport.call(extension, SLOT_EXTENSION_REMOVE,
-                        createComHandler(createRemoveInvokeStub(removal)));
+                        createComHandler(createErrorCompletionInvokeStub(removal)));
                 if (hr < 0) removal.complete(hr, MemorySegment.NULL);
             });
             if (!found[0]) {
@@ -902,9 +907,9 @@ public class DS_WebView2 extends DS_CustomControl {
             onList.invoke(ComSupport.E_NOINTERFACE, MemorySegment.NULL);
             return;
         }
-        ExtensionCompletion completion = new ExtensionCompletion(operation, onList);
+        CompletionCall completion = new CompletionCall(operation, onList);
         int hr = ComSupport.call(profile, SLOT_PROFILE7_GET_BROWSER_EXTENSIONS,
-                createComHandler(createExtensionInvokeStub(completion)));
+                createComHandler(createCompletionInvokeStub(completion)));
         ComSupport.release(profile);
         if (hr < 0) completion.complete(hr, MemorySegment.NULL);
     }
@@ -968,12 +973,12 @@ public class DS_WebView2 extends DS_CustomControl {
         void invoke(int errorCode, MemorySegment result);
     }
 
-    /** One pending extension call. The native stub lives until disposal; the handler runs at most once. */
-    private static final class ExtensionCompletion {
+    /** One pending asynchronous COM call. The native stub lives until disposal; the handler runs at most once. */
+    private static final class CompletionCall {
         private final String operation;
         private final AtomicReference<ComResultHandler> handler;
 
-        ExtensionCompletion(String operation, ComResultHandler handler) {
+        CompletionCall(String operation, ComResultHandler handler) {
             this.operation = operation;
             this.handler = new AtomicReference<>(handler);
         }
@@ -1003,12 +1008,12 @@ public class DS_WebView2 extends DS_CustomControl {
         return instance;
     }
 
-    /** Invoke(this, HRESULT errorCode, Interface* result): add and list handlers. */
-    private MemorySegment createExtensionInvokeStub(ExtensionCompletion completion) {
+    /** Invoke(this, HRESULT errorCode, Interface* result): extension add and list, favicon. */
+    private MemorySegment createCompletionInvokeStub(CompletionCall completion) {
         try {
             MethodHandle mh = MethodHandles.lookup()
-                    .findStatic(DS_WebView2.class, "extensionInvoke", MethodType.methodType(int.class,
-                            ExtensionCompletion.class, MemorySegment.class, int.class, MemorySegment.class))
+                    .findStatic(DS_WebView2.class, "completionInvoke", MethodType.methodType(int.class,
+                            CompletionCall.class, MemorySegment.class, int.class, MemorySegment.class))
                     .bindTo(completion);
             return Linker.nativeLinker().upcallStub(mh, FunctionDescriptor.of(ValueLayout.JAVA_INT,
                     ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS), arena);
@@ -1018,21 +1023,21 @@ public class DS_WebView2 extends DS_CustomControl {
     }
 
     @SuppressWarnings("unused")
-    private static int extensionInvoke(ExtensionCompletion completion, MemorySegment self, int errorCode, MemorySegment result) {
+    private static int completionInvoke(CompletionCall completion, MemorySegment self, int errorCode, MemorySegment result) {
         try {
             completion.complete(errorCode, result);
         } catch (Throwable t) {
-            log.error("extensionInvoke: EXCEPTION", t);
+            log.error("completionInvoke: EXCEPTION", t);
         }
         return 0;
     }
 
-    /** Invoke(this, HRESULT errorCode): the remove handler. */
-    private MemorySegment createRemoveInvokeStub(ExtensionCompletion completion) {
+    /** Invoke(this, HRESULT errorCode): extension removal. */
+    private MemorySegment createErrorCompletionInvokeStub(CompletionCall completion) {
         try {
             MethodHandle mh = MethodHandles.lookup()
-                    .findStatic(DS_WebView2.class, "removeInvoke", MethodType.methodType(int.class,
-                            ExtensionCompletion.class, MemorySegment.class, int.class))
+                    .findStatic(DS_WebView2.class, "errorCompletionInvoke", MethodType.methodType(int.class,
+                            CompletionCall.class, MemorySegment.class, int.class))
                     .bindTo(completion);
             return Linker.nativeLinker().upcallStub(mh, FunctionDescriptor.of(ValueLayout.JAVA_INT,
                     ValueLayout.ADDRESS, ValueLayout.JAVA_INT), arena);
@@ -1042,13 +1047,288 @@ public class DS_WebView2 extends DS_CustomControl {
     }
 
     @SuppressWarnings("unused")
-    private static int removeInvoke(ExtensionCompletion completion, MemorySegment self, int errorCode) {
+    private static int errorCompletionInvoke(CompletionCall completion, MemorySegment self, int errorCode) {
         try {
             completion.complete(errorCode, MemorySegment.NULL);
         } catch (Throwable t) {
-            log.error("removeInvoke: EXCEPTION", t);
+            log.error("errorCompletionInvoke: EXCEPTION", t);
         }
         return 0;
+    }
+
+    // ========== Navigation and Page Events ==========
+    // For browser UIs. The base ICoreWebView2 calls use the generated binding; the status bar text
+    // (ICoreWebView2_12) and favicon (ICoreWebView2_15) calls go by vtable slot.
+
+    /** Page events for a browser UI; every method has a no-op default. All run on the UI thread. */
+    public interface PageListener {
+        /** A main-document navigation began (not a same-document history change). */
+        default void navigationStarting(String uri) {}
+
+        /** @param webErrorStatus a COREWEBVIEW2_WEB_ERROR_STATUS; meaningful when {@code success} is false */
+        default void navigationCompleted(boolean success, int webErrorStatus) {}
+
+        /** Back/forward availability may have changed. */
+        default void historyChanged() {}
+
+        default void documentTitleChanged(String title) {}
+
+        /** The text a browser shows at the bottom while the mouse is over a link; empty when none. */
+        default void statusBarTextChanged(String text) {}
+
+        /** @param png the page's favicon as PNG bytes, or null when the page has none */
+        default void faviconChanged(byte[] png) {}
+    }
+
+    // Vtable slots, from the <Interface>Vtbl structs of WebView2.h (SDK 1.0.2210.55).
+    private static final int SLOT_WEBVIEW12_ADD_STATUS_BAR_TEXT_CHANGED = 102;
+    private static final int SLOT_WEBVIEW12_GET_STATUS_BAR_TEXT = 104;
+    private static final int SLOT_WEBVIEW15_ADD_FAVICON_CHANGED = 109;
+    private static final int SLOT_WEBVIEW15_GET_FAVICON_URI = 111;
+    private static final int SLOT_WEBVIEW15_GET_FAVICON = 112;
+    private static final int SLOT_NAVIGATION_STARTING_ARGS_GET_URI = 3;
+    private static final int SLOT_NAVIGATION_COMPLETED_ARGS_GET_IS_SUCCESS = 3;
+    private static final int SLOT_NAVIGATION_COMPLETED_ARGS_GET_WEB_ERROR_STATUS = 4;
+    /** COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG. */
+    private static final int FAVICON_FORMAT_PNG = 0;
+
+    /**
+     * Receive this view's page events; null stops them. Call once the view is ready. Events of the
+     * newer interfaces (status bar text, favicon) are skipped, with a log line, on runtimes without them.
+     */
+    public void setPageListener(PageListener listener) {
+        this.pageListener = listener;
+        if (listener == null || pageEventsRegistered) return;
+        requireWebView("setPageListener");
+        MemorySegment wv = coreWebView();
+        MemorySegment vtbl = vtblOf(wv);
+        MemorySegment token = arena.allocate(EventRegistrationToken.layout());
+        checkHr("add_NavigationStarting", ICoreWebView2Vtbl.add_NavigationStarting.invoke(
+                ICoreWebView2Vtbl.add_NavigationStarting(vtbl), wv,
+                createComHandler(createEventInvokeStub("pageNavigationStartingInvoke")), token));
+        checkHr("add_NavigationCompleted", ICoreWebView2Vtbl.add_NavigationCompleted.invoke(
+                ICoreWebView2Vtbl.add_NavigationCompleted(vtbl), wv,
+                createComHandler(createEventInvokeStub("pageNavigationCompletedInvoke")), token));
+        checkHr("add_HistoryChanged", ICoreWebView2Vtbl.add_HistoryChanged.invoke(
+                ICoreWebView2Vtbl.add_HistoryChanged(vtbl), wv,
+                createComHandler(createEventInvokeStub("historyChangedInvoke")), token));
+        checkHr("add_DocumentTitleChanged", ICoreWebView2Vtbl.add_DocumentTitleChanged.invoke(
+                ICoreWebView2Vtbl.add_DocumentTitleChanged(vtbl), wv,
+                createComHandler(createEventInvokeStub("documentTitleChangedInvoke")), token));
+        subscribeNewerEvent(ComSupport.IID_ICoreWebView2_12, SLOT_WEBVIEW12_ADD_STATUS_BAR_TEXT_CHANGED,
+                "statusBarTextChangedInvoke", "StatusBarTextChanged", token);
+        subscribeNewerEvent(ComSupport.IID_ICoreWebView2_15, SLOT_WEBVIEW15_ADD_FAVICON_CHANGED,
+                "faviconChangedInvoke", "FaviconChanged", token);
+        pageEventsRegistered = true;
+        log.debug("setPageListener: page events subscribed");
+    }
+
+    public boolean canGoBack() {
+        MemorySegment wv = coreWebView();
+        if (wv == null) return false;
+        MemorySegment out = arena.allocate(ValueLayout.JAVA_INT);
+        ICoreWebView2Vtbl.get_CanGoBack.invoke(ICoreWebView2Vtbl.get_CanGoBack(vtblOf(wv)), wv, out);
+        return out.get(ValueLayout.JAVA_INT, 0) != 0;
+    }
+
+    public boolean canGoForward() {
+        MemorySegment wv = coreWebView();
+        if (wv == null) return false;
+        MemorySegment out = arena.allocate(ValueLayout.JAVA_INT);
+        ICoreWebView2Vtbl.get_CanGoForward.invoke(ICoreWebView2Vtbl.get_CanGoForward(vtblOf(wv)), wv, out);
+        return out.get(ValueLayout.JAVA_INT, 0) != 0;
+    }
+
+    public void goBack() {
+        MemorySegment wv = coreWebView();
+        if (wv != null) ICoreWebView2Vtbl.GoBack.invoke(ICoreWebView2Vtbl.GoBack(vtblOf(wv)), wv);
+    }
+
+    public void goForward() {
+        MemorySegment wv = coreWebView();
+        if (wv != null) ICoreWebView2Vtbl.GoForward.invoke(ICoreWebView2Vtbl.GoForward(vtblOf(wv)), wv);
+    }
+
+    public void reload() {
+        MemorySegment wv = coreWebView();
+        if (wv != null) ICoreWebView2Vtbl.Reload.invoke(ICoreWebView2Vtbl.Reload(vtblOf(wv)), wv);
+    }
+
+    public void stop() {
+        MemorySegment wv = coreWebView();
+        if (wv != null) ICoreWebView2Vtbl.Stop.invoke(ICoreWebView2Vtbl.Stop(vtblOf(wv)), wv);
+    }
+
+    public void openDevTools() {
+        MemorySegment wv = coreWebView();
+        if (wv != null) ICoreWebView2Vtbl.OpenDevToolsWindow.invoke(ICoreWebView2Vtbl.OpenDevToolsWindow(vtblOf(wv)), wv);
+    }
+
+    /** The current document's title; null before the view is ready. */
+    public String getDocumentTitle() {
+        MemorySegment wv = coreWebView();
+        if (wv == null) return null;
+        MemorySegment out = arena.allocate(ValueLayout.ADDRESS);
+        int hr = ICoreWebView2Vtbl.get_DocumentTitle.invoke(ICoreWebView2Vtbl.get_DocumentTitle(vtblOf(wv)), wv, out);
+        if (hr != 0) {
+            log.warn("getDocumentTitle: hr=0x{}", Integer.toHexString(hr));
+            return null;
+        }
+        return ComSupport.takeCoTaskMemString(out.get(ValueLayout.ADDRESS, 0));
+    }
+
+    /** This view's ICoreWebView2 sized to its layout; null before the controller exists. */
+    private MemorySegment coreWebView() {
+        long wvAddr = this.webviewAddr;
+        if (wvAddr == 0) return null;
+        return MemorySegment.ofAddress(wvAddr).reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
+    }
+
+    private static MemorySegment vtblOf(MemorySegment coreWebView) {
+        return coreWebView.get(ValueLayout.ADDRESS, 0).reinterpret(ICoreWebView2Vtbl.layout().byteSize());
+    }
+
+    private static void checkHr(String operation, int hr) {
+        if (hr < 0) throw new IllegalStateException(operation + " failed: hr=0x" + Integer.toHexString(hr));
+    }
+
+    /** add_X(handler, token) on a newer ICoreWebView2_N; logs and skips when the runtime does not have it. */
+    private void subscribeNewerEvent(MemorySegment iid, int addSlot, String invokeMethod, String event, MemorySegment token) {
+        MemorySegment newer = ComSupport.queryInterface(MemorySegment.ofAddress(webviewAddr), iid, arena);
+        if (newer.address() == 0) {
+            log.info("{} not available in this WebView2 runtime ({})", event, ComSupport.guidString(iid));
+            return;
+        }
+        int hr = ComSupport.call(newer, addSlot, createComHandler(createEventInvokeStub(invokeMethod)), token);
+        ComSupport.release(newer);
+        if (hr < 0) log.warn("add_{} failed: hr=0x{}", event, Integer.toHexString(hr));
+    }
+
+    /** Hands a page event to the listener later on the UI thread, if there is one and the view still exists. */
+    private void notifyPage(Consumer<PageListener> event) {
+        PageListener listener = this.pageListener;
+        if (listener == null || isDisposed()) return;
+        getDisplay().asyncExec(() -> {
+            if (!isDisposed()) event.accept(listener);
+        });
+    }
+
+    @SuppressWarnings("unused")
+    private int pageNavigationStartingInvoke(MemorySegment self, MemorySegment sender, MemorySegment args) {
+        try {
+            if (pageListener == null) return 0;
+            String uri = comString(args, SLOT_NAVIGATION_STARTING_ARGS_GET_URI);
+            log.debug("Navigation starting: {}", uri);
+            notifyPage(l -> l.navigationStarting(uri));
+        } catch (Throwable t) {
+            log.error("pageNavigationStartingInvoke: EXCEPTION", t);
+        }
+        return 0;
+    }
+
+    @SuppressWarnings("unused")
+    private int pageNavigationCompletedInvoke(MemorySegment self, MemorySegment sender, MemorySegment args) {
+        try {
+            if (pageListener == null) return 0;
+            MemorySegment value = arena.allocate(ValueLayout.JAVA_INT);
+            ComSupport.call(args, SLOT_NAVIGATION_COMPLETED_ARGS_GET_IS_SUCCESS, value);
+            boolean success = value.get(ValueLayout.JAVA_INT, 0) != 0;
+            ComSupport.call(args, SLOT_NAVIGATION_COMPLETED_ARGS_GET_WEB_ERROR_STATUS, value);
+            int webErrorStatus = value.get(ValueLayout.JAVA_INT, 0);
+            log.debug("Navigation completed: success={}, webErrorStatus={}", success, webErrorStatus);
+            notifyPage(l -> l.navigationCompleted(success, webErrorStatus));
+        } catch (Throwable t) {
+            log.error("pageNavigationCompletedInvoke: EXCEPTION", t);
+        }
+        return 0;
+    }
+
+    @SuppressWarnings("unused")
+    private int historyChangedInvoke(MemorySegment self, MemorySegment sender, MemorySegment args) {
+        try {
+            notifyPage(PageListener::historyChanged);
+        } catch (Throwable t) {
+            log.error("historyChangedInvoke: EXCEPTION", t);
+        }
+        return 0;
+    }
+
+    @SuppressWarnings("unused")
+    private int documentTitleChangedInvoke(MemorySegment self, MemorySegment sender, MemorySegment args) {
+        try {
+            if (pageListener == null) return 0;
+            String title = getDocumentTitle();
+            notifyPage(l -> l.documentTitleChanged(title == null ? "" : title));
+        } catch (Throwable t) {
+            log.error("documentTitleChangedInvoke: EXCEPTION", t);
+        }
+        return 0;
+    }
+
+    /** StatusBarTextChanged(sender = the ICoreWebView2, args = NULL). */
+    @SuppressWarnings("unused")
+    private int statusBarTextChangedInvoke(MemorySegment self, MemorySegment sender, MemorySegment args) {
+        try {
+            if (pageListener == null) return 0;
+            MemorySegment webview12 = ComSupport.queryInterface(sender, ComSupport.IID_ICoreWebView2_12, arena);
+            if (webview12.address() == 0) return 0;
+            String text = comString(webview12, SLOT_WEBVIEW12_GET_STATUS_BAR_TEXT);
+            ComSupport.release(webview12);
+            notifyPage(l -> l.statusBarTextChanged(text == null ? "" : text));
+        } catch (Throwable t) {
+            log.error("statusBarTextChangedInvoke: EXCEPTION", t);
+        }
+        return 0;
+    }
+
+    /** FaviconChanged: an empty favicon URI means none; otherwise GetFavicon as PNG and read its IStream. */
+    @SuppressWarnings("unused")
+    private int faviconChangedInvoke(MemorySegment self, MemorySegment sender, MemorySegment args) {
+        try {
+            if (pageListener == null) return 0;
+            MemorySegment webview15 = ComSupport.queryInterface(sender, ComSupport.IID_ICoreWebView2_15, arena);
+            if (webview15.address() == 0) return 0;
+            String uri = comString(webview15, SLOT_WEBVIEW15_GET_FAVICON_URI);
+            if (uri == null || uri.isEmpty()) {
+                ComSupport.release(webview15);
+                notifyPage(l -> l.faviconChanged(null));
+                return 0;
+            }
+            CompletionCall call = new CompletionCall("GetFavicon " + uri, (errorCode, stream) -> {
+                byte[] png = errorCode >= 0 && stream.address() != 0 ? readStream(stream) : null;
+                log.trace("Favicon {}: {} bytes", uri, png == null ? 0 : png.length);
+                notifyPage(l -> l.faviconChanged(png == null || png.length == 0 ? null : png));
+            });
+            int hr = ComSupport.call(webview15, SLOT_WEBVIEW15_GET_FAVICON, FAVICON_FORMAT_PNG,
+                    createComHandler(createCompletionInvokeStub(call)));
+            ComSupport.release(webview15);
+            if (hr < 0) call.complete(hr, MemorySegment.NULL);
+        } catch (Throwable t) {
+            log.error("faviconChangedInvoke: EXCEPTION", t);
+        }
+        return 0;
+    }
+
+    /** All bytes of an IStream from its start; the stream belongs to the caller. */
+    private static byte[] readStream(MemorySegment streamPointer) {
+        MemorySegment stream = streamPointer.reinterpret(IStream.layout().byteSize());
+        MemorySegment vtbl = stream.get(ValueLayout.ADDRESS, 0).reinterpret(IStreamVtbl.layout().byteSize());
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (Arena local = Arena.ofConfined()) {
+            MemorySegment start = local.allocate(_LARGE_INTEGER.layout());
+            _LARGE_INTEGER.QuadPart(start, 0L);
+            IStreamVtbl.Seek.invoke(IStreamVtbl.Seek(vtbl), stream, start, 0, MemorySegment.NULL);
+            MemorySegment buffer = local.allocate(8192);
+            MemorySegment read = local.allocate(ValueLayout.JAVA_INT);
+            while (true) {
+                int hr = IStreamVtbl.Read.invoke(IStreamVtbl.Read(vtbl), stream, buffer, (int) buffer.byteSize(), read);
+                int n = read.get(ValueLayout.JAVA_INT, 0);
+                if (n > 0) bytes.write(buffer.asSlice(0, n).toArray(ValueLayout.JAVA_BYTE), 0, n);
+                // S_FALSE (1) or a short read means the end of the stream.
+                if (hr != 0 || n < buffer.byteSize()) break;
+            }
+        }
+        return bytes.toByteArray();
     }
 
     // ========== Downloads and New Windows ==========

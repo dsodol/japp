@@ -30,7 +30,22 @@ public class WebBrowserFavorites implements DS_SingleRowCfg {
     @DS_ORM(elementClass = Favorite.class)
     protected List<Favorite> favorites = new ArrayList<>();
 
+    /** Menu - Show favorites bar; the bar also stays hidden while there are no favorites. */
+    @DS_ORM protected boolean barVisible = true;
+
     public List<Favorite> getFavorites() { return favorites; }
+
+    public boolean isBarVisible() { return barVisible; }
+
+    public void setBarVisible(boolean barVisible) { this.barVisible = barVisible; }
+
+    /** The favorite for exactly this URL, or null. */
+    public Favorite find(String url) {
+        for (Favorite favorite : favorites) {
+            if (favorite.getUrl().equals(url)) return favorite;
+        }
+        return null;
+    }
 
     public void add(String label, String url) { favorites.add(new Favorite(label, url)); }
 
