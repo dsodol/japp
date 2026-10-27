@@ -141,6 +141,15 @@ public class DS_WebView2 extends DS_CustomControl {
     private MemorySegment acceleratorKeyHandlerVtbl;
     private final AtomicInteger acceleratorKeyHandlerRefCount = new AtomicInteger(1);
 
+    // ========== Downloads and new windows (setDownloadHandler, setNewWindowHandler) ==========
+    // The events are subscribed on first use; the handler fields are read on each event.
+    private volatile DownloadHandler downloadHandler;
+    private boolean downloadStartingRegistered;
+    /** Downloads between DownloadStarting and their end; each holds a reference on its operation. */
+    private final List<PendingDownload> pendingDownloads = new ArrayList<>();
+    private volatile Consumer<String> newWindowHandler;
+    private boolean newWindowRequestedRegistered;
+
     /**
      * Filter for accelerator keys. By default, all keys pass through to the browser.
      * Set a filter to block specific keys the caller doesn't want the browser to handle.
@@ -812,7 +821,7 @@ public class DS_WebView2 extends DS_CustomControl {
         ExtensionCompletion completion = new ExtensionCompletion("AddBrowserExtension " + folder,
                 (errorCode, extension) -> deliver(onDone, errorCode, errorCode >= 0 ? readExtension(extension) : null));
         int hr = ComSupport.call(profile, SLOT_PROFILE7_ADD_BROWSER_EXTENSION, toWideString(folder),
-                createCompletedHandler(createExtensionInvokeStub(completion)));
+                createComHandler(createExtensionInvokeStub(completion)));
         ComSupport.release(profile);
         if (hr < 0) completion.complete(hr, MemorySegment.NULL);
     }
@@ -844,7 +853,7 @@ public class DS_WebView2 extends DS_CustomControl {
                 ExtensionCompletion removal = new ExtensionCompletion("Remove " + id,
                         (removeError, unused) -> deliver(onDone, removeError, null));
                 int hr = ComSupport.call(extension, SLOT_EXTENSION_REMOVE,
-                        createCompletedHandler(createRemoveInvokeStub(removal)));
+                        createComHandler(createRemoveInvokeStub(removal)));
                 if (hr < 0) removal.complete(hr, MemorySegment.NULL);
             });
             if (!found[0]) {
@@ -895,7 +904,7 @@ public class DS_WebView2 extends DS_CustomControl {
         }
         ExtensionCompletion completion = new ExtensionCompletion(operation, onList);
         int hr = ComSupport.call(profile, SLOT_PROFILE7_GET_BROWSER_EXTENSIONS,
-                createCompletedHandler(createExtensionInvokeStub(completion)));
+                createComHandler(createExtensionInvokeStub(completion)));
         ComSupport.release(profile);
         if (hr < 0) completion.complete(hr, MemorySegment.NULL);
     }
@@ -930,15 +939,16 @@ public class DS_WebView2 extends DS_CustomControl {
         MemorySegment enabled = arena.allocate(ValueLayout.JAVA_INT);
         int hr = ComSupport.call(extension, SLOT_EXTENSION_GET_IS_ENABLED, enabled);
         if (hr < 0) log.warn("browser extensions: get_IsEnabled hr=0x{}", Integer.toHexString(hr));
-        return new BrowserExtension(extensionString(extension, SLOT_EXTENSION_GET_ID),
-                extensionString(extension, SLOT_EXTENSION_GET_NAME), enabled.get(ValueLayout.JAVA_INT, 0) != 0);
+        return new BrowserExtension(comString(extension, SLOT_EXTENSION_GET_ID),
+                comString(extension, SLOT_EXTENSION_GET_NAME), enabled.get(ValueLayout.JAVA_INT, 0) != 0);
     }
 
-    private String extensionString(MemorySegment extension, int slot) {
+    /** A string property getter, get_X(LPWSTR*), by vtable slot; null when it fails or returns NULL. */
+    private String comString(MemorySegment comObject, int slot) {
         MemorySegment out = arena.allocate(ValueLayout.ADDRESS);
-        int hr = ComSupport.call(extension, slot, out);
+        int hr = ComSupport.call(comObject, slot, out);
         if (hr < 0) {
-            log.warn("browser extensions: string property in slot {} hr=0x{}", slot, Integer.toHexString(hr));
+            log.warn("string property in vtable slot {}: hr=0x{}", slot, Integer.toHexString(hr));
             return null;
         }
         return ComSupport.takeCoTaskMemString(out.get(ValueLayout.ADDRESS, 0));
@@ -980,8 +990,8 @@ public class DS_WebView2 extends DS_CustomControl {
         }
     }
 
-    /** A completion handler COM object (QueryInterface, AddRef, Release, Invoke) around {@code invokeStub}. */
-    private MemorySegment createCompletedHandler(MemorySegment invokeStub) {
+    /** A COM callback object (QueryInterface, AddRef, Release, Invoke) around {@code invokeStub}: completion and event handlers. */
+    private MemorySegment createComHandler(MemorySegment invokeStub) {
         MemorySegment vtbl = arena.allocate(ValueLayout.ADDRESS.byteSize() * 4, ValueLayout.ADDRESS.byteAlignment());
         AtomicInteger refCount = new AtomicInteger(1);
         vtbl.setAtIndex(ValueLayout.ADDRESS, 0, createQueryInterfaceStub());
@@ -1039,6 +1049,266 @@ public class DS_WebView2 extends DS_CustomControl {
             log.error("removeInvoke: EXCEPTION", t);
         }
         return 0;
+    }
+
+    // ========== Downloads and New Windows ==========
+    // ICoreWebView2_4 (DownloadStarting), its event args, ICoreWebView2DownloadOperation and the
+    // NewWindowRequested event args have no generated binding class: they are called by vtable slot.
+
+    /**
+     * A download WebView2 is done with. {@code completed} false means interrupted, and
+     * {@code interruptReason} names the COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON (empty when completed).
+     */
+    public record DownloadResult(String uri, String mimeType, Path file, boolean completed, String interruptReason) {}
+
+    /** Decides where this view's downloads go and hears how they end. Both run on the UI thread. */
+    public interface DownloadHandler {
+        /**
+         * @param suggestedPath where WebView2 would save it: the profile's download folder plus the server's file name
+         * @return the path to save to, or null to keep {@code suggestedPath}
+         */
+        Path downloadStarting(String uri, String mimeType, Path suggestedPath);
+
+        void downloadFinished(DownloadResult result);
+    }
+
+    // Vtable slots, from the <Interface>Vtbl structs of WebView2.h (SDK 1.0.2210.55).
+    private static final int SLOT_WEBVIEW4_ADD_DOWNLOAD_STARTING = 75;
+    private static final int SLOT_DOWNLOAD_ARGS_GET_DOWNLOAD_OPERATION = 3;
+    private static final int SLOT_DOWNLOAD_ARGS_GET_RESULT_FILE_PATH = 6;
+    private static final int SLOT_DOWNLOAD_ARGS_PUT_RESULT_FILE_PATH = 7;
+    private static final int SLOT_DOWNLOAD_ADD_STATE_CHANGED = 7;
+    private static final int SLOT_DOWNLOAD_REMOVE_STATE_CHANGED = 8;
+    private static final int SLOT_DOWNLOAD_GET_URI = 9;
+    private static final int SLOT_DOWNLOAD_GET_MIME_TYPE = 11;
+    private static final int SLOT_DOWNLOAD_GET_RESULT_FILE_PATH = 15;
+    private static final int SLOT_DOWNLOAD_GET_STATE = 16;
+    private static final int SLOT_DOWNLOAD_GET_INTERRUPT_REASON = 17;
+    private static final int SLOT_NEW_WINDOW_ARGS_GET_URI = 3;
+    private static final int SLOT_NEW_WINDOW_ARGS_PUT_HANDLED = 6;
+
+    // COREWEBVIEW2_DOWNLOAD_STATE
+    private static final int DOWNLOAD_STATE_IN_PROGRESS = 0;
+    private static final int DOWNLOAD_STATE_COMPLETED = 2;
+    /** COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_PAUSED: interrupted, but resumable. */
+    private static final int DOWNLOAD_INTERRUPT_USER_PAUSED = 28;
+    /** COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON values 0..29, without the common prefix. */
+    private static final String[] DOWNLOAD_INTERRUPT_REASONS = {
+            "NONE", "FILE_FAILED", "FILE_ACCESS_DENIED", "FILE_NO_SPACE", "FILE_NAME_TOO_LONG", "FILE_TOO_LARGE",
+            "FILE_MALICIOUS", "FILE_TRANSIENT_ERROR", "FILE_BLOCKED_BY_POLICY", "FILE_SECURITY_CHECK_FAILED",
+            "FILE_TOO_SHORT", "FILE_HASH_MISMATCH", "NETWORK_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED",
+            "NETWORK_SERVER_DOWN", "NETWORK_INVALID_REQUEST", "SERVER_FAILED", "SERVER_NO_RANGE",
+            "SERVER_BAD_CONTENT", "SERVER_UNAUTHORIZED", "SERVER_CERTIFICATE_PROBLEM", "SERVER_FORBIDDEN",
+            "SERVER_UNEXPECTED_RESPONSE", "SERVER_CONTENT_LENGTH_MISMATCH", "SERVER_CROSS_ORIGIN_REDIRECT",
+            "USER_CANCELED", "USER_SHUTDOWN", "USER_PAUSED", "DOWNLOAD_PROCESS_CRASHED"};
+
+    /**
+     * Take over this view's downloads; null gives them back to WebView2's defaults. Call once the view
+     * is ready. Downloads started in windows this view did not create do not reach the handler; see
+     * {@link #setNewWindowHandler}.
+     */
+    public void setDownloadHandler(DownloadHandler handler) {
+        this.downloadHandler = handler;
+        if (handler == null || downloadStartingRegistered) return;
+        long wvAddr = requireWebView("setDownloadHandler");
+        MemorySegment webview4 = ComSupport.queryInterface(MemorySegment.ofAddress(wvAddr),
+                ComSupport.IID_ICoreWebView2_4, arena);
+        if (webview4.address() == 0) {
+            throw new IllegalStateException("The WebView2 runtime has no ICoreWebView2_4 (downloads)");
+        }
+        MemorySegment token = arena.allocate(EventRegistrationToken.layout());
+        int hr = ComSupport.call(webview4, SLOT_WEBVIEW4_ADD_DOWNLOAD_STARTING,
+                createComHandler(createEventInvokeStub("downloadStartingInvoke")), token);
+        ComSupport.release(webview4);
+        if (hr < 0) throw new IllegalStateException("add_DownloadStarting failed: hr=0x" + Integer.toHexString(hr));
+        downloadStartingRegistered = true;
+        log.debug("setDownloadHandler: DownloadStarting subscribed");
+    }
+
+    /**
+     * When set, a new window this page asks for (window.open, target="_blank") is not opened; its URL
+     * goes to the handler, on the UI thread, which can open it in a view of its own. Null gives new
+     * windows back to WebView2, which opens them as separate top-level windows. Call once the view is ready.
+     */
+    public void setNewWindowHandler(Consumer<String> handler) {
+        this.newWindowHandler = handler;
+        if (handler == null || newWindowRequestedRegistered) return;
+        long wvAddr = requireWebView("setNewWindowHandler");
+        MemorySegment wv = MemorySegment.ofAddress(wvAddr).reinterpret(ICoreWebView2.layout().byteSize(), arena, null);
+        MemorySegment vtbl = wv.get(ValueLayout.ADDRESS, 0).reinterpret(ICoreWebView2Vtbl.layout().byteSize());
+        MemorySegment token = arena.allocate(EventRegistrationToken.layout());
+        int hr = ICoreWebView2Vtbl.add_NewWindowRequested.invoke(ICoreWebView2Vtbl.add_NewWindowRequested(vtbl), wv,
+                createComHandler(createEventInvokeStub("newWindowRequestedInvoke")), token);
+        if (hr < 0) throw new IllegalStateException("add_NewWindowRequested failed: hr=0x" + Integer.toHexString(hr));
+        newWindowRequestedRegistered = true;
+        log.debug("setNewWindowHandler: NewWindowRequested subscribed");
+    }
+
+    private long requireWebView(String operation) {
+        long wvAddr = this.webviewAddr;
+        if (wvAddr == 0) throw new IllegalStateException(operation + ": the WebView2 is not ready yet");
+        return wvAddr;
+    }
+
+    /** DownloadStarting: ask the handler for the path, then follow the operation until it ends. */
+    @SuppressWarnings("unused")
+    private int downloadStartingInvoke(MemorySegment self, MemorySegment sender, MemorySegment args) {
+        try {
+            DownloadHandler handler = this.downloadHandler;
+            if (handler == null || isDisposed()) return 0;
+            MemorySegment operationOut = arena.allocate(ValueLayout.ADDRESS);
+            int hr = ComSupport.call(args, SLOT_DOWNLOAD_ARGS_GET_DOWNLOAD_OPERATION, operationOut);
+            if (hr < 0) {
+                log.warn("DownloadStarting: get_DownloadOperation hr=0x{}", Integer.toHexString(hr));
+                return 0;
+            }
+            // The [out] reference is ours; PendingDownload releases it when the download ends.
+            MemorySegment operation = operationOut.get(ValueLayout.ADDRESS, 0);
+            String uri = comString(operation, SLOT_DOWNLOAD_GET_URI);
+            String mimeType = comString(operation, SLOT_DOWNLOAD_GET_MIME_TYPE);
+            String suggested = comString(args, SLOT_DOWNLOAD_ARGS_GET_RESULT_FILE_PATH);
+            log.info("Download starting: {} ({}) -> {}", uri, mimeType, suggested);
+
+            Path chosen = null;
+            try {
+                chosen = handler.downloadStarting(uri, mimeType, suggested == null ? null : Path.of(suggested));
+            } catch (RuntimeException e) {
+                log.error("Download handler failed; WebView2 keeps its own path for {}", uri, e);
+            }
+            if (chosen != null) {
+                hr = ComSupport.call(args, SLOT_DOWNLOAD_ARGS_PUT_RESULT_FILE_PATH, toWideString(chosen.toString()));
+                if (hr < 0) log.warn("DownloadStarting: put_ResultFilePath({}) hr=0x{}", chosen, Integer.toHexString(hr));
+                else log.info("Download of {} goes to {}", uri, chosen);
+            }
+
+            PendingDownload pending = new PendingDownload(operation, uri, mimeType);
+            hr = ComSupport.call(operation, SLOT_DOWNLOAD_ADD_STATE_CHANGED,
+                    createComHandler(pending.createStateChangedStub()), pending.token);
+            if (hr < 0) {
+                log.warn("DownloadStarting: add_StateChanged hr=0x{}; the end of {} will not be reported",
+                        Integer.toHexString(hr), uri);
+                ComSupport.release(operation);
+                return 0;
+            }
+            pendingDownloads.add(pending);
+        } catch (Throwable t) {
+            log.error("downloadStartingInvoke: EXCEPTION", t);
+        }
+        return 0;
+    }
+
+    /** NewWindowRequested: with a handler set, mark it handled (no window opens) and pass the URL on. */
+    @SuppressWarnings("unused")
+    private int newWindowRequestedInvoke(MemorySegment self, MemorySegment sender, MemorySegment args) {
+        try {
+            Consumer<String> handler = this.newWindowHandler;
+            if (handler == null || isDisposed()) return 0;
+            String uri = comString(args, SLOT_NEW_WINDOW_ARGS_GET_URI);
+            int hr = ComSupport.call(args, SLOT_NEW_WINDOW_ARGS_PUT_HANDLED, 1);
+            if (hr < 0) {
+                log.warn("NewWindowRequested: put_Handled hr=0x{}; WebView2 opens {} itself", Integer.toHexString(hr), uri);
+                return 0;
+            }
+            log.info("New window requested: {}", uri);
+            if (uri != null) {
+                getDisplay().asyncExec(() -> {
+                    if (!isDisposed()) handler.accept(uri);
+                });
+            }
+        } catch (Throwable t) {
+            log.error("newWindowRequestedInvoke: EXCEPTION", t);
+        }
+        return 0;
+    }
+
+    /** Upcall stub for an event handler's Invoke(this, sender, args): instance method {@code method}. */
+    private MemorySegment createEventInvokeStub(String method) {
+        try {
+            MethodHandle mh = MethodHandles.lookup()
+                    .findVirtual(DS_WebView2.class, method, MethodType.methodType(int.class,
+                            MemorySegment.class, MemorySegment.class, MemorySegment.class))
+                    .bindTo(this);
+            return Linker.nativeLinker().upcallStub(mh, FunctionDescriptor.of(ValueLayout.JAVA_INT,
+                    ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS), arena);
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /** One download from DownloadStarting to its end; holds a reference on the operation until then. */
+    private final class PendingDownload {
+        private final MemorySegment operation;
+        private final String uri;
+        private final String mimeType;
+        /** EventRegistrationToken of our StateChanged subscription, for removal at dispose. */
+        private final MemorySegment token = arena.allocate(EventRegistrationToken.layout());
+
+        PendingDownload(MemorySegment operation, String uri, String mimeType) {
+            this.operation = operation;
+            this.uri = uri;
+            this.mimeType = mimeType;
+        }
+
+        MemorySegment createStateChangedStub() {
+            try {
+                MethodHandle mh = MethodHandles.lookup()
+                        .findVirtual(PendingDownload.class, "stateChanged", MethodType.methodType(int.class,
+                                MemorySegment.class, MemorySegment.class, MemorySegment.class))
+                        .bindTo(this);
+                return Linker.nativeLinker().upcallStub(mh, FunctionDescriptor.of(ValueLayout.JAVA_INT,
+                        ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS), arena);
+            } catch (ReflectiveOperationException e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        /** StateChanged(sender = the operation, args = NULL): report completed or interrupted, once. */
+        @SuppressWarnings("unused")
+        private int stateChanged(MemorySegment self, MemorySegment sender, MemorySegment args) {
+            try {
+                if (!pendingDownloads.contains(this)) return 0;
+                MemorySegment value = arena.allocate(ValueLayout.JAVA_INT);
+                ComSupport.call(operation, SLOT_DOWNLOAD_GET_STATE, value);
+                int state = value.get(ValueLayout.JAVA_INT, 0);
+                if (state == DOWNLOAD_STATE_IN_PROGRESS) return 0;
+                String reason = "";
+                if (state != DOWNLOAD_STATE_COMPLETED) {
+                    ComSupport.call(operation, SLOT_DOWNLOAD_GET_INTERRUPT_REASON, value);
+                    int code = value.get(ValueLayout.JAVA_INT, 0);
+                    if (code == DOWNLOAD_INTERRUPT_USER_PAUSED) {
+                        log.info("Download paused: {}", uri);
+                        return 0;
+                    }
+                    reason = code >= 0 && code < DOWNLOAD_INTERRUPT_REASONS.length
+                            ? DOWNLOAD_INTERRUPT_REASONS[code] : String.valueOf(code);
+                }
+                String file = comString(operation, SLOT_DOWNLOAD_GET_RESULT_FILE_PATH);
+                pendingDownloads.remove(this);
+                ComSupport.release(operation);
+                DownloadResult result = new DownloadResult(uri, mimeType, file == null ? null : Path.of(file),
+                        state == DOWNLOAD_STATE_COMPLETED, reason);
+                log.info("Download {}: {} -> {}", result.completed() ? "completed" : "interrupted (" + reason + ")",
+                        uri, file);
+                DownloadHandler handler = downloadHandler;
+                if (handler != null && !isDisposed()) {
+                    getDisplay().asyncExec(() -> {
+                        if (!isDisposed()) handler.downloadFinished(result);
+                    });
+                }
+            } catch (Throwable t) {
+                log.error("download stateChanged: EXCEPTION", t);
+            }
+            return 0;
+        }
+
+        /** At dispose: the stubs die with the arena, so the operation must stop calling them first. */
+        void abandon() {
+            int hr = ComSupport.callWithToken(operation, SLOT_DOWNLOAD_REMOVE_STATE_CHANGED,
+                    token.get(ValueLayout.JAVA_LONG, 0));
+            if (hr < 0) log.warn("remove_StateChanged for {}: hr=0x{}", uri, Integer.toHexString(hr));
+            ComSupport.release(operation);
+            log.info("Download still running at dispose, no longer followed: {}", uri);
+        }
     }
 
     // ========== Internal: Initialization Callbacks ==========
@@ -1269,6 +1539,17 @@ public class DS_WebView2 extends DS_CustomControl {
 
     private void releaseComObjects() {
         // log.trace("releaseComObjects: releasing resources");
+
+        // A download can outlive its view, and its StateChanged stub lives in the arena closed below.
+        // Unsubscribe first, so closing the controller cannot call back into a control being disposed.
+        for (PendingDownload pending : new ArrayList<>(pendingDownloads)) {
+            try {
+                pending.abandon();
+            } catch (Throwable t) {
+                log.error("releaseComObjects: download EXCEPTION", t);
+            }
+        }
+        pendingDownloads.clear();
 
         // Release webview
         long wvAddr = this.webviewAddr;

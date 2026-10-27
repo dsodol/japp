@@ -32,6 +32,8 @@ final class ComSupport {
             guid(0x2FDE08A8L, 0x1E9A, 0x4766, 0x8C, 0x05, 0x95, 0xA9, 0xCE, 0xB9, 0xD1, 0xC5);
     static final MemorySegment IID_ICoreWebView2EnvironmentOptions6 =
             guid(0x57D29CC3L, 0xC84F, 0x42A0, 0xB0, 0xE2, 0xEF, 0xFB, 0xD5, 0xE1, 0x79, 0xDE);
+    static final MemorySegment IID_ICoreWebView2_4 =
+            guid(0x20D02D59L, 0x6DF2, 0x42DC, 0xBD, 0x06, 0xF9, 0x8A, 0x69, 0x4B, 0x13, 0x02);
     static final MemorySegment IID_ICoreWebView2_13 =
             guid(0xF75F09A8L, 0x667E, 0x4983, 0x88, 0xD6, 0xC8, 0x77, 0x3F, 0x31, 0x5E, 0x84);
     static final MemorySegment IID_ICoreWebView2Profile7 =
@@ -43,6 +45,8 @@ final class ComSupport {
     private static final MethodHandle CALL_P = LINKER.downcallHandle(FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
     private static final MethodHandle CALL_PP = LINKER.downcallHandle(FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS));
     private static final MethodHandle CALL_IP = LINKER.downcallHandle(FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS));
+    private static final MethodHandle CALL_I = LINKER.downcallHandle(FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT));
+    private static final MethodHandle CALL_L = LINKER.downcallHandle(FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG));
 
     private static final SymbolLookup OLE32 = SymbolLookup.libraryLookup("ole32.dll", Arena.global());
     private static final MethodHandle CO_TASK_MEM_ALLOC = LINKER.downcallHandle(
@@ -81,6 +85,27 @@ final class ComSupport {
     static int call(MemorySegment comObject, int slot, int arg1, MemorySegment arg2) {
         try {
             return (int) CALL_IP.invokeExact(slot(comObject, slot), comObject, arg1, arg2);
+        } catch (Throwable t) {
+            throw new IllegalStateException("COM call to vtable slot " + slot + " failed", t);
+        }
+    }
+
+    /** HRESULT method(this, BOOL or UINT). */
+    static int call(MemorySegment comObject, int slot, int arg) {
+        try {
+            return (int) CALL_I.invokeExact(slot(comObject, slot), comObject, arg);
+        } catch (Throwable t) {
+            throw new IllegalStateException("COM call to vtable slot " + slot + " failed", t);
+        }
+    }
+
+    /**
+     * HRESULT remove_X(this, EventRegistrationToken token). The token is a struct of one int64 passed by
+     * value, which the Windows x64 calling convention passes like a plain 64-bit integer.
+     */
+    static int callWithToken(MemorySegment comObject, int slot, long token) {
+        try {
+            return (int) CALL_L.invokeExact(slot(comObject, slot), comObject, token);
         } catch (Throwable t) {
             throw new IllegalStateException("COM call to vtable slot " + slot + " failed", t);
         }
