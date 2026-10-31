@@ -15,6 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.BiConsumer;
 
 /**
  * Configuration UI for Redaktor file roots.
@@ -27,6 +29,28 @@ public class FileRootsCfgUI extends CfgUI {
     private final Map<String, RedaktorFileRootRowCfg> sourceMap;
     private final List<RedaktorFileRootRowCfg> workingList;
     private final DSTable<RedaktorFileRootRowCfg> table;
+
+    /** Called after the table changes: (oldAlias, newAlias) for a rename, (null, null) otherwise. */
+    private BiConsumer<String, String> onRootsChanged;
+
+    public void setOnRootsChanged(BiConsumer<String, String> onRootsChanged) {
+        this.onRootsChanged = onRootsChanged;
+    }
+
+    /** Aliases currently in the table, including unapplied edits, sorted. */
+    public List<String> getAliases() {
+        TreeSet<String> aliases = new TreeSet<>();
+        for (RedaktorFileRootRowCfg row : workingList) {
+            aliases.add(row.getAlias());
+        }
+        return new ArrayList<>(aliases);
+    }
+
+    private void fireRootsChanged(String oldAlias, String newAlias) {
+        if (onRootsChanged != null) {
+            onRootsChanged.accept(oldAlias, newAlias);
+        }
+    }
 
     public FileRootsCfgUI(Composite parent, Map<String, RedaktorFileRootRowCfg> fileRoots) {
         super(createPanel(parent));
@@ -127,6 +151,7 @@ public class FileRootsCfgUI extends CfgUI {
             }
             workingList.add(result);
             table.refresh();
+            fireRootsChanged(null, null);
         }
     }
 
@@ -153,6 +178,7 @@ public class FileRootsCfgUI extends CfgUI {
             selected.setAlias(result.getAlias());
             selected.setPath(result.getPath());
             table.refresh();
+            fireRootsChanged(originalAlias, result.getAlias());
         }
     }
 
@@ -162,6 +188,7 @@ public class FileRootsCfgUI extends CfgUI {
 
         workingList.remove(selected);
         table.refresh();
+        fireRootsChanged(null, null);
     }
 
     @Override

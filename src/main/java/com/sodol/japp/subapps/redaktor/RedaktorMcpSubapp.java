@@ -12,7 +12,6 @@ import com.sodol.infra.SandboxRegistryVirtual;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.ui.HttpLogPanel_HttpExchange;
-import com.sodol.japp.ui.options.CfgEditUtils;
 import com.sodol.japp.ui.options.CfgUI;
 import com.sodol.japp.ui.options.McpServerCfgUI;
 import org.eclipse.swt.graphics.Color;
@@ -131,20 +130,24 @@ public class RedaktorMcpSubapp extends Subapp implements DS_SingleRowCfg {
      */
     protected SandboxRegistry buildRegistry() {
         if (pathsCfg.getPathMode() == RedaktorPathsCfg.PathMode.REAL) {
-            RedaktorFileRootRowCfg working = fileRoots.get(pathsCfg.getWorkingRoot());
-            if (working == null) {
-                throw new IllegalArgumentException("Real paths need a working directory: set 'Working directory' "
-                        + "to one of the file root aliases " + fileRoots.keySet());
+            // As an HR session: the default root (if any) first, then the other roots.
+            // No default root: absolute paths only.
+            String defaultAlias = pathsCfg.getDefaultRoot();
+            RedaktorFileRootRowCfg defaultRow = defaultAlias.isEmpty() ? null : fileRoots.get(defaultAlias);
+            if (!defaultAlias.isEmpty() && defaultRow == null) {
+                log.warn("Default root '{}' is not a file root; using none", defaultAlias);
             }
-            // As an HR session: the working directory first, then the other roots
             List<String> roots = new ArrayList<>();
-            roots.add(working.getPath());
+            if (defaultRow != null) {
+                roots.add(defaultRow.getPath());
+            }
             for (RedaktorFileRootRowCfg row : fileRoots.values()) {
                 if (!roots.contains(row.getPath())) {
                     roots.add(row.getPath());
                 }
             }
-            return new SandboxRegistryRealPaths(working.getPath(), roots.toArray(String[]::new));
+            String currentDirectory = defaultRow == null ? null : defaultRow.getPath();
+            return new SandboxRegistryRealPaths(currentDirectory, roots.toArray(String[]::new));
         }
 
         SandboxRegistryVirtual registry = new SandboxRegistryVirtual();
@@ -462,7 +465,7 @@ public class RedaktorMcpSubapp extends Subapp implements DS_SingleRowCfg {
     @Override
     public CfgUI createOptionsDlgCfgUI(Composite parent) {
         FileRootsCfgUI fileRootsUI = new FileRootsCfgUI(parent, fileRoots);
-        CfgUI pathsUI = CfgEditUtils.generateUIFromCfg(parent, "Paths", pathsCfg);
+        RedaktorPathsCfgUI pathsUI = new RedaktorPathsCfgUI(parent, pathsCfg, fileRootsUI);
         McpServerCfgUI serverUI = new McpServerCfgUI(parent, mcpSettingsCfg, server.isRunning(), autoStart,
                 this::startService, this::stopService);
         return new RedaktorOptionsCfgUI(fileRootsUI, pathsUI, serverUI);
@@ -470,10 +473,10 @@ public class RedaktorMcpSubapp extends Subapp implements DS_SingleRowCfg {
 
     private static class RedaktorOptionsCfgUI extends CfgUI {
         final FileRootsCfgUI fileRootsUI;
-        final CfgUI pathsUI;
+        final RedaktorPathsCfgUI pathsUI;
         final McpServerCfgUI serverUI;
 
-        RedaktorOptionsCfgUI(FileRootsCfgUI fileRootsUI, CfgUI pathsUI, McpServerCfgUI serverUI) {
+        RedaktorOptionsCfgUI(FileRootsCfgUI fileRootsUI, RedaktorPathsCfgUI pathsUI, McpServerCfgUI serverUI) {
             super(fileRootsUI, pathsUI, serverUI);
             this.fileRootsUI = fileRootsUI;
             this.pathsUI = pathsUI;
