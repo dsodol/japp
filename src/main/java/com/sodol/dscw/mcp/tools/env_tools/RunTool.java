@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.dscw.mcp.tools.McpTool;
 import com.sodol.dscw.mcp.tools.ToolResult;
 import com.sodol.dscw.mcp.tools.ToolSchema;
-import com.sodol.infra.SandboxRegistryRealPaths;
+import com.sodol.infra.SandboxRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,7 +41,7 @@ public class RunTool extends McpTool implements EnvTool {
 
         ObjectNode pathProp = props.putObject("path");
         pathProp.put("type", "string");
-        pathProp.put("description", "Project root path (required for remote connections)");
+        pathProp.put("description", EnvToolPaths.PATH_DESCRIPTION);
 
         ObjectNode appProp = props.putObject("app");
         appProp.put("type", "string");
@@ -71,12 +71,16 @@ public class RunTool extends McpTool implements EnvTool {
             inputSchema, new ToolSchema.Hints(false, true, false, false));
     }
 
-    private final SandboxRegistryRealPaths registry;
+    private final SandboxRegistry registry;
 
-    public RunTool(SandboxRegistryRealPaths registry, Consumer<McpTool> onExecuted) {
+    public RunTool(SandboxRegistry registry, Consumer<McpTool> onExecuted) {
         super(onExecuted);
         this.registry = registry;
     }
+
+    @JsonProperty
+    @JsonPropertyDescription("Project root path")
+    private String path;
 
     @JsonProperty
     @JsonPropertyDescription("App name from apps.json (default: ds_base_app)")
@@ -103,7 +107,7 @@ public class RunTool extends McpTool implements EnvTool {
         log.trace("run: app={}, debug={}, suspend={}, args={}", appName, enableDebug, suspendOnStart, args);
 
         try {
-            Path workingDir = registry.getCurrentDirectory();
+            Path workingDir = EnvToolPaths.projectDir(registry, path);
 
             String mainClass = readMainClass(workingDir, appName);
             if (mainClass == null) {
@@ -116,8 +120,8 @@ public class RunTool extends McpTool implements EnvTool {
             Path exePath = workingDir.resolve(exeName);
 
             if (!Files.exists(exePath)) {
-                return ToolResult.error("Launcher not found: " + exePath +
-                    "\nMake sure the app has been built with launcher_build/build.cmd");
+                return ToolResult.error(EnvToolPaths.forClient(registry, "Launcher not found: " + exePath +
+                    "\nMake sure the app has been built with launcher_build/build.cmd"));
             }
 
             // Build command
@@ -172,7 +176,7 @@ public class RunTool extends McpTool implements EnvTool {
 
         } catch (Exception e) {
             log.error("Run error: {}", e.getMessage(), e);
-            return ToolResult.error("Run error: " + e.getMessage());
+            return ToolResult.error(EnvToolPaths.forClient(registry, "Run error: " + e.getMessage()));
         }
     }
 

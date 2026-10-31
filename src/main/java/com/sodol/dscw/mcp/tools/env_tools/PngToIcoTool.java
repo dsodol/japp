@@ -7,7 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.dscw.mcp.tools.McpTool;
 import com.sodol.dscw.mcp.tools.ToolResult;
 import com.sodol.dscw.mcp.tools.ToolSchema;
-import com.sodol.infra.SandboxRegistryRealPaths;
+import com.sodol.infra.SandboxRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -36,6 +36,10 @@ public class PngToIcoTool extends McpTool implements EnvTool {
     public static ToolSchema schema() {
         ObjectNode props = JSON.createObjectNode();
 
+        ObjectNode pathProp = props.putObject("path");
+        pathProp.put("type", "string");
+        pathProp.put("description", EnvToolPaths.PATH_DESCRIPTION + ". Relative 'input'/'output' are resolved against it");
+
         ObjectNode inputProp = props.putObject("input");
         inputProp.put("type", "string");
         inputProp.put("description", "Input PNG file path");
@@ -54,12 +58,16 @@ public class PngToIcoTool extends McpTool implements EnvTool {
             inputSchema, new ToolSchema.Hints(false, false, true, false));
     }
 
-    private final SandboxRegistryRealPaths registry;
+    private final SandboxRegistry registry;
 
-    public PngToIcoTool(SandboxRegistryRealPaths registry, Consumer<McpTool> onExecuted) {
+    public PngToIcoTool(SandboxRegistry registry, Consumer<McpTool> onExecuted) {
         super(onExecuted);
         this.registry = registry;
     }
+
+    @JsonProperty
+    @JsonPropertyDescription("Project root path")
+    private String path;
 
     @JsonProperty(required = true)
     @JsonPropertyDescription("Input PNG file path")
@@ -74,8 +82,8 @@ public class PngToIcoTool extends McpTool implements EnvTool {
         log.trace("png_to_ico: input={}, output={}", input, output);
 
         try {
-            Path workingDir = registry.getCurrentDirectory();
-            Path pngPath = workingDir.resolve(input);
+            Path workingDir = EnvToolPaths.projectDir(registry, path);
+            Path pngPath = EnvToolPaths.file(registry, workingDir, input);
 
             if (!Files.exists(pngPath)) {
                 return ToolResult.error("Input file not found: " + input);
@@ -84,7 +92,7 @@ public class PngToIcoTool extends McpTool implements EnvTool {
             // Default output: same name with .ico extension
             Path icoPath;
             if (output != null) {
-                icoPath = workingDir.resolve(output);
+                icoPath = EnvToolPaths.file(registry, workingDir, output);
             } else {
                 String pngName = pngPath.getFileName().toString();
                 String icoName = pngName.replaceAll("(?i)\\.png$", ".ico");
@@ -100,7 +108,7 @@ public class PngToIcoTool extends McpTool implements EnvTool {
 
         } catch (Exception e) {
             log.error("png_to_ico error: {}", e.getMessage(), e);
-            return ToolResult.error("png_to_ico error: " + e.getMessage());
+            return ToolResult.error(EnvToolPaths.forClient(registry, "png_to_ico error: " + e.getMessage()));
         }
     }
 

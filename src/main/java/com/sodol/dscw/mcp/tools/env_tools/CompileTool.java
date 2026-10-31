@@ -3,17 +3,14 @@ package com.sodol.dscw.mcp.tools.env_tools;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.sodol.infra.SandboxViolationException;
 import com.sodol.dscw.mcp.tools.McpTool;
 import com.sodol.dscw.mcp.tools.ToolResult;
 import com.sodol.dscw.mcp.tools.ToolSchema;
-import com.sodol.infra.SandboxRegistryRealPaths;
+import com.sodol.infra.SandboxRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
 import java.lang.invoke.MethodHandles;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -21,9 +18,7 @@ import java.util.function.Consumer;
 /**
  * Compiles a project. Supports multiple build systems: ds_build (direct javac),
  * Ant (build.xml), and Gradle (build.gradle). Auto-detects by default.
- *
- * Uses SandboxRegistryRealPaths — designed for DevMcp where clients know real paths.
- * For virtual-path registries (Redaktor), see CompileToolVirtual.
+ * Works with either registry kind; see {@link EnvToolPaths}.
  */
 public class CompileTool extends McpTool implements EnvTool {
 
@@ -38,7 +33,7 @@ public class CompileTool extends McpTool implements EnvTool {
 
         ObjectNode pathProp = props.putObject("path");
         pathProp.put("type", "string");
-        pathProp.put("description", "Project root path (required for remote connections, e.g. /ds_claude_workstation)");
+        pathProp.put("description", EnvToolPaths.PATH_DESCRIPTION);
 
         ObjectNode modeProp = props.putObject("mode");
         modeProp.put("type", "string");
@@ -81,7 +76,7 @@ public class CompileTool extends McpTool implements EnvTool {
             inputSchema, new ToolSchema.Hints(false, false, true, false));
     }
 
-    private final SandboxRegistryRealPaths registry;
+    private final SandboxRegistry registry;
 
     @JsonProperty
     private String path;
@@ -95,7 +90,7 @@ public class CompileTool extends McpTool implements EnvTool {
     @JsonProperty
     private Map<String, String> props;
 
-    public CompileTool(SandboxRegistryRealPaths registry, Consumer<McpTool> onExecuted) {
+    public CompileTool(SandboxRegistry registry, Consumer<McpTool> onExecuted) {
         super(onExecuted);
         this.registry = registry;
     }
@@ -105,32 +100,17 @@ public class CompileTool extends McpTool implements EnvTool {
         log.trace("compile: starting");
 
         try {
-            Path workingDir = resolveWorkingDir();
+            Path workingDir = EnvToolPaths.projectDir(registry, path);
+            log.debug("compile: working dir {}", workingDir);
             ToolResult result = new ProjectBuilder().build(workingDir, mode, task, props);
             if (result.success()) {
                 notifyExecuted();
             }
-            return result;
+            return EnvToolPaths.forClient(registry, result);
 
         } catch (Exception e) {
             log.error("Compile error: {}", e.getMessage(), e);
-            return ToolResult.error("Compile error: " + e.getMessage());
+            return ToolResult.error(EnvToolPaths.forClient(registry, "Compile error: " + e.getMessage()));
         }
-    }
-
-    private Path resolveWorkingDir() throws IOException {
-        if (path != null && !path.isEmpty()) {
-            try {
-                Path workingDir = registry.resolve(path);
-                if (!Files.isDirectory(workingDir)) {
-                    throw new IOException("Path is not a directory: " + path);
-                }
-                log.debug("Using provided path: {}", workingDir);
-                return workingDir;
-            } catch (SandboxViolationException e) {
-                throw new IOException("Path not allowed: " + path + ". Must be under allowed roots.");
-            }
-        }
-        return registry.getCurrentDirectory();
     }
 }

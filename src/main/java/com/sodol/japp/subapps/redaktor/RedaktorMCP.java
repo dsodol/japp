@@ -2,14 +2,13 @@ package com.sodol.japp.subapps.redaktor;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodol.dscw.mcp.generic.FileTransferListener;
-import com.sodol.dscw.mcp.generic.McpServerBackend;
 import com.sodol.dscw.mcp.generic.McpBackendSettingsCfg;
+import com.sodol.dscw.mcp.generic.McpContext;
+import com.sodol.dscw.mcp.generic.McpServerBackend;
+import com.sodol.dscw.mcp.tools.AgentToolSet;
 import com.sodol.dscw.mcp.tools.McpTool;
-import com.sodol.dscw.mcp.tools.env_tools.CompileToolVirtual;
-import com.sodol.dscw.mcp.tools.file_tools.*;
-import com.sodol.dscw.mcp.tools.git_tools.GitTool;
-// Settings persistence removed - using hard-coded defaults
-import com.sodol.infra.SandboxRegistryVirtual;
+import com.sodol.dscw.mcp.tools.file_tools.ArchiveFileTool;
+import com.sodol.infra.SandboxRegistry;
 import com.sodol.japp.ui.HttpLogPanel_HttpExchange;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,14 +21,16 @@ import java.util.Map;
 /**
  * Headless RedaktorMCP server.
  * <p>
- * Provides sandboxed file access via MCP protocol. Extends McpServerBackend
- * and can run in standalone mode (direct access) or backend mode (via Mayak proxy).
+ * Offers the same tools HeadlessRider gives its agents ({@link AgentToolSet}), plus
+ * archive_file and file upload/download. Extends McpServerBackend and can run in
+ * standalone mode (direct access) or backend mode (via Mayak proxy).
  * <p>
- * Security model:
+ * The registry is built by the caller and fixed for the server's lifetime, because every
+ * tool keeps the registry it was registered with. To change roots or path mode, build a
+ * new server.
  * <ul>
- *   <li>All paths validated through SandboxRegistry</li>
- *   <li>Path traversal attacks blocked via toRealPath() + startsWith() check</li>
- *   <li>Real filesystem paths never appear in tool responses</li>
+ *   <li>Real paths: a SandboxRegistryRealPaths set up as for an HR session; behaves as HR</li>
+ *   <li>Virtual paths: a SandboxRegistryVirtual; clients see /alias paths, never real ones</li>
  * </ul>
  *
  * @see RedaktorMcpSubapp for UI-integrated version
@@ -41,16 +42,12 @@ public class RedaktorMCP extends McpServerBackend {
     protected static final ObjectMapper JSON = new ObjectMapper();
 
     // State
-    protected SandboxRegistryVirtual sandboxRegistry;
+    protected final SandboxRegistry sandboxRegistry;
     protected final List<HttpLogPanel_HttpExchange> exchangeHistory = new ArrayList<>();
 
-    public RedaktorMCP(String buildNumber) {
-        this(new McpBackendSettingsCfg(), buildNumber);
-    }
-
-    public RedaktorMCP(McpBackendSettingsCfg settings, String buildNumber) {
+    public RedaktorMCP(McpBackendSettingsCfg settings, String buildNumber, SandboxRegistry sandboxRegistry) {
         super(settings, "RedaktorMCP", buildNumber);
-        initSandboxRegistry();
+        this.sandboxRegistry = sandboxRegistry;
         registerTools();
         setHttpExchangeListener(this::onHttpExchange);
     }
@@ -71,30 +68,23 @@ public class RedaktorMCP extends McpServerBackend {
         // Default: no-op. Override in RedaktorMcpSubapp for UI updates.
     }
 
+    /** The context all tools live in; hosts add their own tools to it. */
+    public McpContext getToolContext() {
+        return getOrCreateContext("");
+    }
+
     /**
      * Register MCP tools with this server.
-     * Called from constructor after sandbox registry is initialized.
+     * Called from constructor after the sandbox registry is set.
      */
     protected void registerTools() {
-        SandboxRegistryVirtual reg = this.sandboxRegistry;
-        var ctx = getOrCreateContext("");
+        SandboxRegistry reg = this.sandboxRegistry;
+        McpContext ctx = getToolContext();
 
-        // File listing and operations
-        ctx.addTool(() -> new ListDirTool(reg, false, this::onToolExecuted), ListDirTool.schema(reg));
-        ctx.addTool(() -> new CopyFileTool(reg, this::onToolExecuted), CopyFileTool.schema());
-        ctx.addTool(() -> new MoveFileTool(reg, this::onToolExecuted), MoveFileTool.schema());
-        ctx.addTool(() -> new RenameFileTool(reg, this::onToolExecuted), RenameFileTool.schema());
+        AgentToolSet.registerTools(ctx, reg, this::onToolExecuted);
+
+        // Redaktor extras, not part of the HR tool set
         ctx.addTool(() -> new ArchiveFileTool(reg, this::onToolExecuted), ArchiveFileTool.schema());
-
-        // Search tools
-        ctx.addTool(() -> new GlobTool(reg, this::onToolExecuted), GlobTool.schema());
-        ctx.addTool(() -> new GrepTool(reg, this::onToolExecuted), GrepTool.schema());
-
-        // Build tool
-        ctx.addTool(() -> new CompileToolVirtual(reg, this::onToolExecuted), CompileToolVirtual.schema());
-
-        // Git
-        ctx.addTool(() -> new GitTool(reg, this::onToolExecuted), GitTool.schema());
 
         // Enable file transfer with sandbox validation
         enableFileTransfer(
@@ -118,22 +108,8 @@ public class RedaktorMCP extends McpServerBackend {
     // Sandbox Registry
     // =========================================================================
 
-    /**
-     * Initialize the sandbox registry.
-     * Base implementation creates an empty registry. Subclass overrides to load roots from settings.
-     */
-    protected void initSandboxRegistry() {
-        sandboxRegistry = new SandboxRegistryVirtual();
-        log.info("Initialized empty sandbox registry (base class)");
-    }
-
-    public SandboxRegistryVirtual getSandboxRegistry() {
+    public SandboxRegistry getSandboxRegistry() {
         return sandboxRegistry;
-    }
-
-    public void reloadSandboxRegistry() {
-        initSandboxRegistry();
-        log.info("Reloaded sandbox registry");
     }
 
     // =========================================================================

@@ -109,6 +109,30 @@ public class SandboxRegistryVirtual implements SandboxRegistry {
         return result;
     }
 
+    /**
+     * Real path as /alias/relative. Picks the longest matching root, so a root nested
+     * inside another maps to its own alias. Falls back to the file name alone if the
+     * path is under no root, so a real path never reaches the client.
+     */
+    @Override
+    public String toClientPath(Path realPath) {
+        String bestAlias = null;
+        Path bestRoot = null;
+        for (Map.Entry<String, Path> e : roots.entrySet()) {
+            Path root = e.getValue();
+            if (realPath.startsWith(root) && (bestRoot == null || root.getNameCount() > bestRoot.getNameCount())) {
+                bestAlias = e.getKey();
+                bestRoot = root;
+            }
+        }
+        if (bestRoot == null) {
+            Path name = realPath.getFileName();
+            return name == null ? "" : name.toString();
+        }
+        String relative = bestRoot.relativize(realPath).toString().replace("\\", "/");
+        return relative.isEmpty() ? "/" + bestAlias : "/" + bestAlias + "/" + relative;
+    }
+
     @Override
     public String getPathHelp() {
         if (roots.isEmpty()) {

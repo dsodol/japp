@@ -53,6 +53,17 @@ public interface SandboxRegistry {
     Map<String, Path> getRoots();
 
     /**
+     * A resolved real path written in this registry's own format, so a client can pass it
+     * straight back to any tool. Default: the real path with forward slashes.
+     *
+     * @param realPath Path inside one of the roots, as returned by {@link #resolve}
+     * @return Path in the format clients use with this registry
+     */
+    default String toClientPath(Path realPath) {
+        return realPath.toString().replace("\\", "/");
+    }
+
+    /**
      * Get path format help text for tool descriptions.
      * Includes format explanation and example.
      *

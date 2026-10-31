@@ -6,10 +6,13 @@ import com.sodol.dscw.mcp.generic.McpSettingsCfg;
 import com.sodol.dscw.mcp.tools.FileTool;
 import com.sodol.dscw.mcp.tools.McpTool;
 import com.sodol.japp.core.*;
+import com.sodol.infra.SandboxRegistry;
+import com.sodol.infra.SandboxRegistryRealPaths;
 import com.sodol.infra.SandboxRegistryVirtual;
 import com.sodol.japp.core.cfg.DS_ORM;
 import com.sodol.japp.core.cfg.DS_SingleRowCfg;
 import com.sodol.japp.ui.HttpLogPanel_HttpExchange;
+import com.sodol.japp.ui.options.CfgEditUtils;
 import com.sodol.japp.ui.options.CfgUI;
 import com.sodol.japp.ui.options.McpServerCfgUI;
 import org.eclipse.swt.graphics.Color;
@@ -22,6 +25,7 @@ import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -55,6 +59,12 @@ public class RedaktorMcpSubapp extends Subapp implements DS_SingleRowCfg {
     @DS_ORM(elementClass = RedaktorFileRootRowCfg.class)
     protected Map<String, RedaktorFileRootRowCfg> fileRoots = new TreeMap<>();
 
+    @DS_ORM
+    protected RedaktorPathsCfg pathsCfg = new RedaktorPathsCfg();
+
+    /** Why the current roots/path settings are unusable; null when they are fine. The server will not start while set. */
+    protected String configError;
+
     private RedaktorMcpMonitorFrame monitorFrame;
 
     public RedaktorMcpSubapp(App app) throws IOException {
@@ -71,15 +81,9 @@ public class RedaktorMcpSubapp extends Subapp implements DS_SingleRowCfg {
     public void initSubapp() {
 
         this.loadCfg();
-        this.server = new RedaktorMCP(mcpSettingsCfg, "1.01");
-
-        applyFileRootsToSandbox();
+        createServer();
 
         createMonitorFrame();
-        // Set up DSThread factory for thread tracking
-        AtomicInteger counter = new AtomicInteger(1);
-        ThreadFactory tf = r -> new DSThread(this, r, "Redaktor-" + counter.getAndIncrement());
-        server.setThreadFactory(tf);
 
         //initStatusBar();
 
@@ -90,12 +94,64 @@ public class RedaktorMcpSubapp extends Subapp implements DS_SingleRowCfg {
         log.debug("RedaktorMcpSubapp initialized");
     }
 
-    protected void applyFileRootsToSandbox() {
-        server.getSandboxRegistry().clear();
-        for (String alias:fileRoots.keySet()) {
-            RedaktorFileRootRowCfg redaktorFileRootRowCfg = fileRoots.get(alias);
-            server.getSandboxRegistry().addRoot(redaktorFileRootRowCfg.alias, Path.of(redaktorFileRootRowCfg.path));
+    /**
+     * Build a new server from the current settings. Tools keep the registry they were
+     * registered with, so any change to roots, path mode or server settings needs a new server.
+     * Settings that cannot be used leave an empty registry and {@link #configError} set,
+     * and {@link #startService()} refuses to start.
+     */
+    protected void createServer() {
+        SandboxRegistry registry;
+        try {
+            registry = buildRegistry();
+            configError = null;
+        } catch (IllegalArgumentException e) {
+            configError = e.getMessage();
+            log.error("Redaktor file roots unusable: {}", configError);
+            registry = new SandboxRegistryVirtual();  // empty: every path is refused
         }
+
+        server = new RedaktorMCP(mcpSettingsCfg, "1.01", registry);
+
+        // DSThread factory for thread tracking
+        AtomicInteger counter = new AtomicInteger(1);
+        ThreadFactory tf = r -> new DSThread(this, r, "Redaktor-" + counter.getAndIncrement());
+        server.setThreadFactory(tf);
+
+        // Tools other subapps add to every agent session, as HR does
+        for (McpToolContributor contributor : app.findSubapps(McpToolContributor.class)) {
+            contributor.registerMcpTools(server.getToolContext(), registry, "redaktor");
+        }
+    }
+
+    /**
+     * Registry for the configured path mode and file roots.
+     *
+     * @throws IllegalArgumentException with a readable message when the settings cannot be used
+     */
+    protected SandboxRegistry buildRegistry() {
+        if (pathsCfg.getPathMode() == RedaktorPathsCfg.PathMode.REAL) {
+            RedaktorFileRootRowCfg working = fileRoots.get(pathsCfg.getWorkingRoot());
+            if (working == null) {
+                throw new IllegalArgumentException("Real paths need a working directory: set 'Working directory' "
+                        + "to one of the file root aliases " + fileRoots.keySet());
+            }
+            // As an HR session: the working directory first, then the other roots
+            List<String> roots = new ArrayList<>();
+            roots.add(working.getPath());
+            for (RedaktorFileRootRowCfg row : fileRoots.values()) {
+                if (!roots.contains(row.getPath())) {
+                    roots.add(row.getPath());
+                }
+            }
+            return new SandboxRegistryRealPaths(working.getPath(), roots.toArray(String[]::new));
+        }
+
+        SandboxRegistryVirtual registry = new SandboxRegistryVirtual();
+        for (RedaktorFileRootRowCfg row : fileRoots.values()) {
+            registry.addRoot(row.getAlias(), Path.of(row.getPath()));
+        }
+        return registry;
     }
 
     @Override
@@ -406,23 +462,30 @@ public class RedaktorMcpSubapp extends Subapp implements DS_SingleRowCfg {
     @Override
     public CfgUI createOptionsDlgCfgUI(Composite parent) {
         FileRootsCfgUI fileRootsUI = new FileRootsCfgUI(parent, fileRoots);
+        CfgUI pathsUI = CfgEditUtils.generateUIFromCfg(parent, "Paths", pathsCfg);
         McpServerCfgUI serverUI = new McpServerCfgUI(parent, mcpSettingsCfg, server.isRunning(), autoStart,
                 this::startService, this::stopService);
-        return new RedaktorOptionsCfgUI(fileRootsUI, serverUI);
+        return new RedaktorOptionsCfgUI(fileRootsUI, pathsUI, serverUI);
     }
 
     private static class RedaktorOptionsCfgUI extends CfgUI {
         final FileRootsCfgUI fileRootsUI;
+        final CfgUI pathsUI;
         final McpServerCfgUI serverUI;
 
-        RedaktorOptionsCfgUI(FileRootsCfgUI fileRootsUI, McpServerCfgUI serverUI) {
-            super(fileRootsUI, serverUI);
+        RedaktorOptionsCfgUI(FileRootsCfgUI fileRootsUI, CfgUI pathsUI, McpServerCfgUI serverUI) {
+            super(fileRootsUI, pathsUI, serverUI);
             this.fileRootsUI = fileRootsUI;
+            this.pathsUI = pathsUI;
             this.serverUI = serverUI;
         }
     }
 
     public void startService() {
+        if (configError != null) {
+            log.error("Redaktor not started: {}", configError);
+            return;
+        }
         try {
             server.start();
         } catch (Exception e) {
@@ -442,10 +505,9 @@ public class RedaktorMcpSubapp extends Subapp implements DS_SingleRowCfg {
         stopService();
 
         cfgUI.apply();
-
-        applyFileRootsToSandbox();
-
         this.saveCfg();
+
+        createServer();
         if (shouldRestart) {
             startService();
         }

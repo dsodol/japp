@@ -7,7 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.dscw.mcp.tools.McpTool;
 import com.sodol.dscw.mcp.tools.ToolResult;
 import com.sodol.dscw.mcp.tools.ToolSchema;
-import com.sodol.infra.SandboxRegistryRealPaths;
+import com.sodol.infra.SandboxRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,6 +32,10 @@ public class GenerateIconTool extends McpTool implements EnvTool {
 
     public static ToolSchema schema() {
         ObjectNode props = JSON.createObjectNode();
+
+        ObjectNode pathProp = props.putObject("path");
+        pathProp.put("type", "string");
+        pathProp.put("description", EnvToolPaths.PATH_DESCRIPTION + ". A relative 'output' is resolved against it");
 
         ObjectNode textProp = props.putObject("text");
         textProp.put("type", "string");
@@ -63,12 +67,16 @@ public class GenerateIconTool extends McpTool implements EnvTool {
             inputSchema, new ToolSchema.Hints(false, false, true, false));
     }
 
-    private final SandboxRegistryRealPaths registry;
+    private final SandboxRegistry registry;
 
-    public GenerateIconTool(SandboxRegistryRealPaths registry, Consumer<McpTool> onExecuted) {
+    public GenerateIconTool(SandboxRegistry registry, Consumer<McpTool> onExecuted) {
         super(onExecuted);
         this.registry = registry;
     }
+
+    @JsonProperty
+    @JsonPropertyDescription("Project root path")
+    private String path;
 
     @JsonProperty(required = true)
     @JsonPropertyDescription("Text to render (1-4 characters)")
@@ -99,6 +107,9 @@ public class GenerateIconTool extends McpTool implements EnvTool {
         log.trace("generate_icon: text={}, output={}, size={}", text, output, iconSize);
 
         try {
+            Path workingDir = EnvToolPaths.projectDir(registry, path);
+            Path outPath = EnvToolPaths.file(registry, workingDir, output);
+
             Color bg = Color.decode(bgColor);
             Color fg = Color.decode(textColor);
 
@@ -136,8 +147,6 @@ public class GenerateIconTool extends McpTool implements EnvTool {
             g.dispose();
 
             // Write file
-            Path workingDir = registry.getCurrentDirectory();
-            Path outPath = workingDir.resolve(output);
             Files.createDirectories(outPath.getParent());
             ImageIO.write(image, "PNG", outPath.toFile());
 
@@ -149,7 +158,7 @@ public class GenerateIconTool extends McpTool implements EnvTool {
             return ToolResult.error("Invalid color format. Use hex like #4A90D9. Error: " + e.getMessage());
         } catch (Exception e) {
             log.error("generate_icon error: {}", e.getMessage(), e);
-            return ToolResult.error("generate_icon error: " + e.getMessage());
+            return ToolResult.error(EnvToolPaths.forClient(registry, "generate_icon error: " + e.getMessage()));
         }
     }
 }

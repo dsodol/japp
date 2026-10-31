@@ -164,7 +164,7 @@ public class GrepTool extends McpTool implements FileReadTool {
                         content = content.substring(0, MAX_CONTENT_LEN) + "...";
                     }
                     ObjectNode match = JSON.createObjectNode();
-                    match.put("file", file.toString().replace("\\", "/"));
+                    match.put("file", registry.toClientPath(file));
                     match.put("line", lineNum);
                     match.put("content", content);
 

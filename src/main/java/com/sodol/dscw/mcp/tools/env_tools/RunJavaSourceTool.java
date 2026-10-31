@@ -7,7 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sodol.dscw.mcp.tools.McpTool;
 import com.sodol.dscw.mcp.tools.ToolResult;
 import com.sodol.dscw.mcp.tools.ToolSchema;
-import com.sodol.infra.SandboxRegistryRealPaths;
+import com.sodol.infra.SandboxRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -38,6 +38,11 @@ public class RunJavaSourceTool extends McpTool implements EnvTool {
 
     public static ToolSchema schema() {
         ObjectNode props = JSON.createObjectNode();
+
+        ObjectNode pathProp = props.putObject("path");
+        pathProp.put("type", "string");
+        pathProp.put("description", EnvToolPaths.PATH_DESCRIPTION +
+            ". A relative 'source_file' is resolved against it; lib/ is taken from it");
 
         ObjectNode sourceFileProp = props.putObject("source_file");
         sourceFileProp.put("type", "string");
@@ -74,12 +79,16 @@ public class RunJavaSourceTool extends McpTool implements EnvTool {
             inputSchema, new ToolSchema.Hints(false, true, false, false));
     }
 
-    private final SandboxRegistryRealPaths registry;
+    private final SandboxRegistry registry;
 
-    public RunJavaSourceTool(SandboxRegistryRealPaths registry, Consumer<McpTool> onExecuted) {
+    public RunJavaSourceTool(SandboxRegistry registry, Consumer<McpTool> onExecuted) {
         super(onExecuted);
         this.registry = registry;
     }
+
+    @JsonProperty
+    @JsonPropertyDescription("Project root path")
+    private String path;
 
     @JsonProperty(required = true)
     @JsonPropertyDescription("Path to the .java file to run")
@@ -105,8 +114,8 @@ public class RunJavaSourceTool extends McpTool implements EnvTool {
         log.trace("runJavaSource: source_file={}, args={}, blocking={}, console={}", source_file, args, isBlocking, useConsole);
 
         try {
-            Path workingDir = registry.getCurrentDirectory();
-            Path sourcePath = workingDir.resolve(source_file);
+            Path workingDir = EnvToolPaths.projectDir(registry, path);
+            Path sourcePath = EnvToolPaths.file(registry, workingDir, source_file);
 
             if (!Files.exists(sourcePath)) {
                 return ToolResult.error("Source file not found: " + source_file);
@@ -145,7 +154,7 @@ public class RunJavaSourceTool extends McpTool implements EnvTool {
                 result.put("exitCode", exitCode);
                 result.put("output", useConsole
                         ? "(output was displayed in console window)"
-                        : entry.getOutputTail(BLOCKING_OUTPUT_CAP));
+                        : EnvToolPaths.forClient(registry, entry.getOutputTail(BLOCKING_OUTPUT_CAP)));
                 notifyExecuted();
                 return ToolResult.success(JSON.writeValueAsString(result));
             } else {
@@ -160,7 +169,7 @@ public class RunJavaSourceTool extends McpTool implements EnvTool {
 
         } catch (Exception e) {
             log.error("runJavaSource error: {}", e.getMessage(), e);
-            return ToolResult.error("runJavaSource error: " + e.getMessage());
+            return ToolResult.error(EnvToolPaths.forClient(registry, "runJavaSource error: " + e.getMessage()));
         }
     }
 

@@ -4,7 +4,7 @@ import com.sodol.japp.core.FrameStateTransition;
 import com.sodol.japp.core.PanelName;
 import com.sodol.japp.core.SingletonFrame;
 
-import com.sodol.infra.SandboxRegistryVirtual;
+import com.sodol.infra.SandboxRegistry;
 import com.sodol.japp.ui.HttpLogPanel;
 import com.sodol.japp.ui.HttpLogPanel_HttpExchange;
 import org.eclipse.swt.SWT;
@@ -159,10 +159,11 @@ public class RedaktorMcpMonitorFrame extends SingletonFrame {
         if (rootsList == null || rootsList.isDisposed()) return;
 
         rootsList.removeAll();
-        SandboxRegistryVirtual registry = subapp.server.getSandboxRegistry();
+        SandboxRegistry registry = subapp.server.getSandboxRegistry();
         if (registry != null) {
-            for (String alias : registry.getAliases()) {
-                rootsList.add("/" + alias);
+            // Virtual: /alias; real paths: the folder itself
+            for (String root : registry.getRoots().keySet()) {
+                rootsList.add(root);
             }
         }
         if (rootsList.getItemCount() == 0) {

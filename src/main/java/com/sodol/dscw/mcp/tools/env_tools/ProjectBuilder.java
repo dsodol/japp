@@ -25,7 +25,7 @@ import java.util.stream.Stream;
 /**
  * Builds a project given a resolved working directory.
  * Supports ds_build (direct javac), Ant, and Gradle.
- * Used by CompileTool and CompileToolVirtual.
+ * Used by CompileTool.
  */
 public class ProjectBuilder {
 
