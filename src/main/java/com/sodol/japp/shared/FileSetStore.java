@@ -17,9 +17,10 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The shared file-set library and each chat's selected set IDs.
+ * The shared file-set library and, per chat, the selected set IDs and the chat's own files.
  * Set contents live only in file_sets.json, including files migrated from old frame settings.
- * Selections live beside it in file_sets.json.selections.json and contain references only.
+ * Selections live beside it in file_sets.json.selections.json: set references, plus the paths
+ * a chat tracks without any set.
  */
 public class FileSetStore {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -111,19 +112,73 @@ public class FileSetStore {
         return null;
     }
 
-    /** Merge this chat's references with the latest selections of the other chats. */
+    /**
+     * Merge this chat's references with the latest selections of the other chats.
+     * The chat's own files are carried over: the row is rebuilt, and the sets dialog calls this.
+     */
     public void saveChosenIds(String frameKey, List<String> ids) {
         synchronized (FileSetStore.class) {
             List<Selection> selections = loadSelections();
+            Selection old = findSelection(selections, frameKey);
             selections.removeIf(s -> s.frameKey.equals(frameKey));
             Selection selection = new Selection();
             selection.frameKey = frameKey;
+            if (old != null) selection.localFiles = old.localFiles;
             for (String id : new LinkedHashSet<>(ids)) {
                 if (id != null && !id.isBlank()) selection.chosenSets.add(new FileSetRefCfg(id));
             }
             selections.add(selection);
             AppCfgJson.save(selections, Selection.class, selectionsFile);
         }
+    }
+
+    /** Files tracked by this chat alone, sorted; empty when there are none. */
+    public List<String> loadLocalFiles(String frameKey) {
+        Selection selection = findSelection(loadSelections(), frameKey);
+        List<String> paths = new ArrayList<>();
+        if (selection == null) return paths;
+        for (TrackedFileCfg file : selection.localFiles) {
+            if (file.getPath() != null && !file.getPath().isBlank()) paths.add(file.getPath());
+        }
+        return paths;
+    }
+
+    /** Add files to this chat alone, skipping ones it already has (Windows paths ignore case). */
+    public void addLocalFiles(String frameKey, List<String> paths) {
+        synchronized (FileSetStore.class) {
+            List<Selection> selections = loadSelections();
+            Selection selection = requireSelection(selections, frameKey);
+            for (String path : paths) {
+                if (path == null || path.isBlank()) continue;
+                if (selection.localFiles.stream().anyMatch(file -> path.equalsIgnoreCase(file.getPath()))) continue;
+                selection.localFiles.add(new TrackedFileCfg(path));
+            }
+            selection.localFiles.sort((a, b) -> PathOrder.comparePaths(a.getPath(), b.getPath()));
+            AppCfgJson.save(selections, Selection.class, selectionsFile);
+        }
+    }
+
+    public void removeLocalFiles(String frameKey, List<String> paths) {
+        synchronized (FileSetStore.class) {
+            List<Selection> selections = loadSelections();
+            Selection selection = requireSelection(selections, frameKey);
+            selection.localFiles.removeIf(file -> paths.stream().anyMatch(p -> p.equalsIgnoreCase(file.getPath())));
+            AppCfgJson.save(selections, Selection.class, selectionsFile);
+        }
+    }
+
+    private static Selection findSelection(List<Selection> selections, String frameKey) {
+        for (Selection selection : selections) {
+            if (selection.frameKey.equals(frameKey)) return selection;
+        }
+        return null;
+    }
+
+    /** A missing row means initializeSelection has not run; creating one here would skip the import. */
+    private static Selection requireSelection(List<Selection> selections, String frameKey) {
+        Selection selection = findSelection(selections, frameKey);
+        if (selection == null) throw new IllegalStateException("Tracked files not initialized for " + frameKey);
+        return selection;
     }
 
     private List<Selection> loadSelections() {
@@ -183,11 +238,16 @@ public class FileSetStore {
         }
     }
 
-    /** Persistence row: only a chat identity and references, never copies of set contents. */
+    /**
+     * Persistence row: a chat identity, references to shared sets (never copies of their contents)
+     * and the files tracked by this chat alone.
+     */
     public static class Selection implements DS_Cfg {
         @DS_ORM protected String frameKey = "";
         @DS_ORM(elementClass = FileSetRefCfg.class)
         protected List<FileSetRefCfg> chosenSets = new ArrayList<>();
+        @DS_ORM(elementClass = TrackedFileCfg.class)
+        protected List<TrackedFileCfg> localFiles = new ArrayList<>();
 
         public Selection() {
         }

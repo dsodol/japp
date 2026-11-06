@@ -31,6 +31,7 @@ public class FileSetChecks {
             checkWebMigration(directory.resolve("web.json"));
             checkInterruptedMigration(directory.resolve("retry.json"));
             checkFailedLibrarySave(directory.resolve("failure.json"));
+            checkChatFiles(directory.resolve("chat.json"));
             System.out.println("FileSetChecks: " + checks + " checks passed");
         } finally {
             try (var paths = Files.walk(directory)) {
@@ -87,7 +88,8 @@ public class FileSetChecks {
         JsonNode selections = mapper.readTree(
                 file.resolveSibling(file.getFileName() + ".selections.json").toFile());
         for (JsonNode row : selections) {
-            equal(2, row.size(), "A chat selection stores only identity and references");
+            equal(3, row.size(), "A chat selection stores only identity, references and its own files");
+            equal(0, row.path("localFiles").size(), "Choosing sets adds no files of the chat's own");
             for (JsonNode ref : row.path("chosenSets")) {
                 equal(1, ref.size(), "Each reference contains only its set ID");
                 check(ref.has("setId"), "Reference has setId");
@@ -245,6 +247,44 @@ public class FileSetChecks {
         check(failed, "Library save failure is reported");
         check(failing.loadChosenIds("cc:failure") == null, "Failed library write leaves import retryable");
         check(!Files.exists(file), "Failed import does not claim to have saved the set");
+    }
+
+    private static void checkChatFiles(Path file) {
+        FileSetStore store = new FileSetStore(file);
+        boolean refused = false;
+        try {
+            store.addLocalFiles("ucai:none", List.of("C:\\early.md"));
+        } catch (IllegalStateException expected) {
+            refused = true;
+        }
+        check(refused, "Chat files are refused before the chat is initialized, which would skip its import");
+        check(store.loadChosenIds("ucai:none") == null, "A refused add does not mark the chat initialized");
+
+        FileSet shared = example();
+        store.save(new ArrayList<>(List.of(shared)));
+        store.initializeSelection("ucai:one", "One files", null);
+        store.initializeSelection("ucai:two", "Two files", null);
+        equal(List.of(), store.loadLocalFiles("ucai:one"), "A new chat has no files of its own");
+        store.addLocalFiles("ucai:one", List.of("C:\\b\\Two.java", "C:\\a\\One.java", "c:\\a\\one.java", " "));
+        equal(List.of("C:\\a\\One.java", "C:\\b\\Two.java"), store.loadLocalFiles("ucai:one"),
+                "Chat files are sorted, deduplicated ignoring case and skip blanks");
+        store.addLocalFiles("ucai:one", List.of("C:\\B\\TWO.JAVA"));
+        equal(2, store.loadLocalFiles("ucai:one").size(), "Adding a file the chat already has changes nothing");
+        equal(List.of(), store.loadLocalFiles("ucai:two"), "One chat's files do not appear in another chat");
+        equal(1, store.load().size(), "Chat files never create a shared set");
+        equal(1, store.load().get(0).getFiles().size(), "Chat files never enter a shared set");
+
+        store.saveChosenIds("ucai:one", List.of(shared.getId()));
+        equal(List.of(shared.getId()), store.loadChosenIds("ucai:one"), "Sets can be chosen beside chat files");
+        equal(2, store.loadLocalFiles("ucai:one").size(), "Choosing sets keeps the chat's own files");
+        store.saveChosenIds("ucai:one", List.of());
+        equal(2, store.loadLocalFiles("ucai:one").size(), "Detaching every set keeps the chat's own files");
+        store.initializeSelection("ucai:one", "One files", null);
+        equal(2, store.loadLocalFiles("ucai:one").size(), "Reopening the chat keeps its own files");
+
+        store.removeLocalFiles("ucai:one", List.of("c:\\A\\one.JAVA"));
+        equal(List.of("C:\\b\\Two.java"), store.loadLocalFiles("ucai:one"), "Removal matches Windows paths ignoring case");
+        equal(List.of(), store.loadLocalFiles("ucai:two"), "Removal does not touch another chat");
     }
 
     private static FileSet find(List<FileSet> sets, String id) {

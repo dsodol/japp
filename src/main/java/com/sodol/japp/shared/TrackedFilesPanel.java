@@ -22,7 +22,7 @@ import java.util.function.Supplier;
 
 /**
  * Tracked-files tab shared by web chats and agent frames.
- * Owns the library, per-chat references, migration, editing and instruction insertion.
+ * Owns the library, per-chat references and per-chat files, migration, editing and instruction insertion.
  */
 public class TrackedFilesPanel extends Composite {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -36,7 +36,9 @@ public class TrackedFilesPanel extends Composite {
     private final Tree tree;
     private List<Path> trackedPaths = List.of();
 
+    /** A tree row: a set (path null) or one of its files. A null setId means this chat's own files. */
     private record Row(String setId, String path) {
+        boolean chatOnly() { return setId == null; }
     }
 
     public TrackedFilesPanel(CTabFolder folder, App app, String frameKey, String defaultSetName,
@@ -53,7 +55,7 @@ public class TrackedFilesPanel extends Composite {
         layout.marginHeight = 8;
         setLayout(layout);
         Label hint = new Label(this, SWT.WRAP);
-        hint.setText("Sets are shared. Choose sets for this chat with Sets...");
+        hint.setText("Add to chat... tracks files in this chat only. Sets are shared; choose them with Sets...");
         GridData hintData = new GridData(SWT.FILL, SWT.TOP, true, false);
         hintData.horizontalSpan = 2;
         hint.setLayoutData(hintData);
@@ -64,9 +66,11 @@ public class TrackedFilesPanel extends Composite {
         buttons.setLayout(new GridLayout(1, true));
         buttons.setLayoutData(new GridData(SWT.LEFT, SWT.TOP, false, false));
         button(buttons, "Sets...", "Choose and edit shared sets", this::openSets);
+        button(buttons, "Add to chat...", "Add files to this chat only, without any set", this::addChatFiles);
         button(buttons, "Add...", "Add files to the selected shared set", this::addFiles);
         button(buttons, "Remove",
-                "Remove files from shared sets, or detach selected sets from this chat", this::removeSelection);
+                "Remove files from this chat or from shared sets, or detach selected sets from this chat",
+                this::removeSelection);
         button(buttons, "Re-read selected", "Insert instructions for selected files or whole sets",
                 this::insertSelection);
 
@@ -115,7 +119,15 @@ public class TrackedFilesPanel extends Composite {
         }
         List<FileSet> library = store.load();
         List<String> ids = store.loadChosenIds(frameKey);
+        List<String> chatFiles = store.loadLocalFiles(frameKey);
         Set<Path> paths = new LinkedHashSet<>();
+        for (String file : chatFiles) {
+            try {
+                paths.add(Path.of(file));
+            } catch (java.nio.file.InvalidPathException ex) {
+                log.warn("Invalid tracked file path: {}", file, ex);
+            }
+        }
         if (ids != null) {
             for (FileSet set : library) {
                 if (!ids.contains(set.getId())) continue;
@@ -133,6 +145,20 @@ public class TrackedFilesPanel extends Composite {
         tree.setRedraw(false);
         try {
             tree.removeAll();
+            // Always shown, even when empty, so the chat's own files have a visible place.
+            TreeItem chatRoot = new TreeItem(tree, SWT.NONE);
+            Row chatRootRow = new Row(null, null);
+            chatRoot.setData(chatRootRow);
+            chatRoot.setText("This chat only  (" + chatFiles.size() + ")");
+            if (selected.contains(chatRootRow)) newSelection.add(chatRoot);
+            for (String file : chatFiles) {
+                TreeItem child = new TreeItem(chatRoot, SWT.NONE);
+                Row row = new Row(null, file);
+                child.setData(row);
+                child.setText(file);
+                if (selected.contains(row)) newSelection.add(child);
+            }
+            chatRoot.setExpanded(!collapsed.contains(null));
             if (ids == null) return;
             for (String id : ids) {
                 FileSet set = findSet(library, id);
@@ -158,7 +184,7 @@ public class TrackedFilesPanel extends Composite {
         }
     }
 
-    /** Local paths in all sets chosen for this chat, independent of the selected tree rows. */
+    /** This chat's own files and the paths in all sets chosen for it, independent of the selected rows. */
     public List<Path> getTrackedPaths() { return trackedPaths; }
 
     private void refreshSharedPanels() {
@@ -186,12 +212,28 @@ public class TrackedFilesPanel extends Composite {
         refreshSharedPanels();
     }
 
+    private void addChatFiles() {
+        FileDialog dialog = new FileDialog(getShell(), SWT.OPEN | SWT.MULTI);
+        dialog.setText("Add files to this chat only");
+        if (dialog.open() == null) return;
+        List<String> paths = new ArrayList<>();
+        for (String name : dialog.getFileNames()) paths.add(Path.of(dialog.getFilterPath(), name).toString());
+        store.addLocalFiles(frameKey, paths);
+        refresh();
+    }
+
     private void addFiles() {
         Set<String> selected = new LinkedHashSet<>();
-        for (Row row : selectedRows()) selected.add(row.setId());
-        if (selected.isEmpty() && tree.getItemCount() == 1) {
-            selected.add(((Row) tree.getItem(0).getData()).setId());
+        for (Row row : selectedRows()) {
+            if (!row.chatOnly()) selected.add(row.setId());
         }
+        // With nothing selected and a single chosen set, that set is the obvious target.
+        List<String> setIds = new ArrayList<>();
+        for (TreeItem item : tree.getItems()) {
+            Row row = (Row) item.getData();
+            if (!row.chatOnly()) setIds.add(row.setId());
+        }
+        if (tree.getSelectionCount() == 0 && setIds.size() == 1) selected.add(setIds.get(0));
         if (selected.size() != 1) {
             openSets();
             return;
@@ -216,13 +258,20 @@ public class TrackedFilesPanel extends Composite {
         List<Row> rows = selectedRows();
         if (rows.isEmpty()) return;
         Set<String> detached = new HashSet<>();
+        List<String> chatFiles = new ArrayList<>();
         for (Row row : rows) {
-            if (row.path() == null) detached.add(row.setId());
+            // The "This chat only" node itself is not a set and cannot be detached.
+            if (row.chatOnly()) {
+                if (row.path() != null) chatFiles.add(row.path());
+            } else if (row.path() == null) {
+                detached.add(row.setId());
+            }
         }
+        if (!chatFiles.isEmpty()) store.removeLocalFiles(frameKey, chatFiles);
         List<FileSet> library = store.load();
         boolean changed = false;
         for (Row row : rows) {
-            if (row.path() == null || detached.contains(row.setId())) continue;
+            if (row.chatOnly() || row.path() == null || detached.contains(row.setId())) continue;
             FileSet set = findSet(library, row.setId());
             if (set != null && set.containsPath(row.path())) {
                 set.removePath(row.path());
@@ -242,8 +291,18 @@ public class TrackedFilesPanel extends Composite {
 
     private void insertSelection() {
         List<FileSet> library = store.load();
+        List<String> chatFiles = store.loadLocalFiles(frameKey);
         Set<String> lines = new LinkedHashSet<>();
         for (Row row : selectedRows()) {
+            if (row.chatOnly()) {
+                // No set, so no custom wording or path rewrite: the plain default instruction.
+                for (String file : chatFiles) {
+                    if (row.path() == null || file.equalsIgnoreCase(row.path())) {
+                        lines.add(FileSet.DEFAULT_LINE_TEMPLATE.replace(FileSet.PATH_PLACEHOLDER, file));
+                    }
+                }
+                continue;
+            }
             FileSet set = findSet(library, row.setId());
             if (set == null) continue;
             set.sortFiles();
