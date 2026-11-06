@@ -15,12 +15,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * The shared file-set library and, per chat, the selected set IDs and the chat's own files.
  * Set contents live only in file_sets.json, including files migrated from old frame settings.
  * Selections live beside it in file_sets.json.selections.json: set references, plus the paths
- * a chat tracks without any set.
+ * a chat tracks without any set and its fast track list.
  */
 public class FileSetStore {
     private static final Logger log = LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
@@ -114,7 +115,7 @@ public class FileSetStore {
 
     /**
      * Merge this chat's references with the latest selections of the other chats.
-     * The chat's own files are carried over: the row is rebuilt, and the sets dialog calls this.
+     * The chat's own files and fast track are carried over: the row is rebuilt, and the sets dialog calls this.
      */
     public void saveChosenIds(String frameKey, List<String> ids) {
         synchronized (FileSetStore.class) {
@@ -123,7 +124,10 @@ public class FileSetStore {
             selections.removeIf(s -> s.frameKey.equals(frameKey));
             Selection selection = new Selection();
             selection.frameKey = frameKey;
-            if (old != null) selection.localFiles = old.localFiles;
+            if (old != null) {
+                selection.localFiles = old.localFiles;
+                selection.fastTrack = old.fastTrack;
+            }
             for (String id : new LinkedHashSet<>(ids)) {
                 if (id != null && !id.isBlank()) selection.chosenSets.add(new FileSetRefCfg(id));
             }
@@ -134,35 +138,66 @@ public class FileSetStore {
 
     /** Files tracked by this chat alone, sorted; empty when there are none. */
     public List<String> loadLocalFiles(String frameKey) {
+        return loadPaths(frameKey, LOCAL_FILES);
+    }
+
+    /** Add files to this chat alone, skipping ones it already has (Windows paths ignore case). */
+    public void addLocalFiles(String frameKey, List<String> paths) {
+        addPaths(frameKey, LOCAL_FILES, paths);
+    }
+
+    public void removeLocalFiles(String frameKey, List<String> paths) {
+        removePaths(frameKey, LOCAL_FILES, paths);
+    }
+
+    /**
+     * The chat's fast track list, sorted: files picked from its tracked files for quick re-reads.
+     * Kept apart from tracked membership, so untracking a file leaves it here until removed.
+     */
+    public List<String> loadFastTrack(String frameKey) {
+        return loadPaths(frameKey, FAST_TRACK);
+    }
+
+    public void addFastTrack(String frameKey, List<String> paths) {
+        addPaths(frameKey, FAST_TRACK, paths);
+    }
+
+    public void removeFastTrack(String frameKey, List<String> paths) {
+        removePaths(frameKey, FAST_TRACK, paths);
+    }
+
+    private static final Function<Selection, List<TrackedFileCfg>> LOCAL_FILES = s -> s.localFiles;
+    private static final Function<Selection, List<TrackedFileCfg>> FAST_TRACK = s -> s.fastTrack;
+
+    private List<String> loadPaths(String frameKey, Function<Selection, List<TrackedFileCfg>> list) {
         Selection selection = findSelection(loadSelections(), frameKey);
         List<String> paths = new ArrayList<>();
         if (selection == null) return paths;
-        for (TrackedFileCfg file : selection.localFiles) {
+        for (TrackedFileCfg file : list.apply(selection)) {
             if (file.getPath() != null && !file.getPath().isBlank()) paths.add(file.getPath());
         }
         return paths;
     }
 
-    /** Add files to this chat alone, skipping ones it already has (Windows paths ignore case). */
-    public void addLocalFiles(String frameKey, List<String> paths) {
+    private void addPaths(String frameKey, Function<Selection, List<TrackedFileCfg>> list, List<String> paths) {
         synchronized (FileSetStore.class) {
             List<Selection> selections = loadSelections();
-            Selection selection = requireSelection(selections, frameKey);
+            List<TrackedFileCfg> files = list.apply(requireSelection(selections, frameKey));
             for (String path : paths) {
                 if (path == null || path.isBlank()) continue;
-                if (selection.localFiles.stream().anyMatch(file -> path.equalsIgnoreCase(file.getPath()))) continue;
-                selection.localFiles.add(new TrackedFileCfg(path));
+                if (files.stream().anyMatch(file -> path.equalsIgnoreCase(file.getPath()))) continue;
+                files.add(new TrackedFileCfg(path));
             }
-            selection.localFiles.sort((a, b) -> PathOrder.comparePaths(a.getPath(), b.getPath()));
+            files.sort((a, b) -> PathOrder.comparePaths(a.getPath(), b.getPath()));
             AppCfgJson.save(selections, Selection.class, selectionsFile);
         }
     }
 
-    public void removeLocalFiles(String frameKey, List<String> paths) {
+    private void removePaths(String frameKey, Function<Selection, List<TrackedFileCfg>> list, List<String> paths) {
         synchronized (FileSetStore.class) {
             List<Selection> selections = loadSelections();
-            Selection selection = requireSelection(selections, frameKey);
-            selection.localFiles.removeIf(file -> paths.stream().anyMatch(p -> p.equalsIgnoreCase(file.getPath())));
+            list.apply(requireSelection(selections, frameKey))
+                    .removeIf(file -> paths.stream().anyMatch(p -> p.equalsIgnoreCase(file.getPath())));
             AppCfgJson.save(selections, Selection.class, selectionsFile);
         }
     }
@@ -240,7 +275,7 @@ public class FileSetStore {
 
     /**
      * Persistence row: a chat identity, references to shared sets (never copies of their contents)
-     * and the files tracked by this chat alone.
+     * the files tracked by this chat alone, and its fast track list.
      */
     public static class Selection implements DS_Cfg {
         @DS_ORM protected String frameKey = "";
@@ -248,6 +283,8 @@ public class FileSetStore {
         protected List<FileSetRefCfg> chosenSets = new ArrayList<>();
         @DS_ORM(elementClass = TrackedFileCfg.class)
         protected List<TrackedFileCfg> localFiles = new ArrayList<>();
+        @DS_ORM(elementClass = TrackedFileCfg.class)
+        protected List<TrackedFileCfg> fastTrack = new ArrayList<>();
 
         public Selection() {
         }

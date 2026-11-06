@@ -314,6 +314,40 @@ public class TrackedFilesPanel extends Composite {
                 lines.add(set.renderReReadLine(row.path(), applyTransform));
             }
         }
+        insertLines(lines);
+    }
+
+    /**
+     * Insert re-read instructions for these paths, worded as the tree would word them: the plain
+     * default for this chat's own files and for paths no longer tracked, else the first chosen
+     * set holding the path. Used by the fast track list so both stay identical.
+     */
+    public void insertReReadLines(List<String> paths) {
+        List<FileSet> library = store.load();
+        List<String> chatFiles = store.loadLocalFiles(frameKey);
+        List<String> ids = store.loadChosenIds(frameKey);
+        Set<String> lines = new LinkedHashSet<>();
+        for (String path : paths) {
+            FileSet wording = null;
+            if (chatFiles.stream().noneMatch(path::equalsIgnoreCase) && ids != null) {
+                for (String id : ids) {
+                    FileSet set = findSet(library, id);
+                    if (set != null && set.containsPath(path)) {
+                        wording = set;
+                        break;
+                    }
+                }
+            }
+            lines.add(wording == null ? FileSet.DEFAULT_LINE_TEMPLATE.replace(FileSet.PATH_PLACEHOLDER, path)
+                    : wording.renderReReadLine(path, applyTransform));
+        }
+        insertLines(lines);
+    }
+
+    FileSetStore store() { return store; }
+    String frameKey() { return frameKey; }
+
+    private void insertLines(Set<String> lines) {
         Text input = inputTarget.get();
         if (lines.isEmpty() || input == null || input.isDisposed()) return;
         int start = input.getSelection().x;

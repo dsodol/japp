@@ -32,6 +32,7 @@ public class FileSetChecks {
             checkInterruptedMigration(directory.resolve("retry.json"));
             checkFailedLibrarySave(directory.resolve("failure.json"));
             checkChatFiles(directory.resolve("chat.json"));
+            checkFastTrack(directory.resolve("fast.json"));
             System.out.println("FileSetChecks: " + checks + " checks passed");
         } finally {
             try (var paths = Files.walk(directory)) {
@@ -88,8 +89,9 @@ public class FileSetChecks {
         JsonNode selections = mapper.readTree(
                 file.resolveSibling(file.getFileName() + ".selections.json").toFile());
         for (JsonNode row : selections) {
-            equal(3, row.size(), "A chat selection stores only identity, references and its own files");
+            equal(4, row.size(), "A chat selection stores only identity, references, its own files and fast track");
             equal(0, row.path("localFiles").size(), "Choosing sets adds no files of the chat's own");
+            equal(0, row.path("fastTrack").size(), "Choosing sets adds nothing to fast track");
             for (JsonNode ref : row.path("chosenSets")) {
                 equal(1, ref.size(), "Each reference contains only its set ID");
                 check(ref.has("setId"), "Reference has setId");
@@ -285,6 +287,42 @@ public class FileSetChecks {
         store.removeLocalFiles("ucai:one", List.of("c:\\A\\one.JAVA"));
         equal(List.of("C:\\b\\Two.java"), store.loadLocalFiles("ucai:one"), "Removal matches Windows paths ignoring case");
         equal(List.of(), store.loadLocalFiles("ucai:two"), "Removal does not touch another chat");
+    }
+
+    private static void checkFastTrack(Path file) {
+        FileSetStore store = new FileSetStore(file);
+        boolean refused = false;
+        try {
+            store.addFastTrack("ucai:none", List.of("C:\\early.md"));
+        } catch (IllegalStateException expected) {
+            refused = true;
+        }
+        check(refused, "Fast track is refused before the chat is initialized");
+
+        FileSet shared = example();
+        store.save(new ArrayList<>(List.of(shared)));
+        store.initializeSelection("ucai:one", "One files", null);
+        store.initializeSelection("ucai:two", "Two files", null);
+        store.addLocalFiles("ucai:one", List.of("C:\\own.md"));
+        store.saveChosenIds("ucai:one", List.of(shared.getId()));
+        equal(List.of(), store.loadFastTrack("ucai:one"), "Fast track starts empty");
+        store.addFastTrack("ucai:one", List.of("C:\\work\\design\\spec.md", "C:\\own.md", "c:\\OWN.md"));
+        equal(List.of("C:\\own.md", "C:\\work\\design\\spec.md"), store.loadFastTrack("ucai:one"),
+                "Fast track is sorted and deduplicated ignoring case");
+        equal(List.of(), store.loadFastTrack("ucai:two"), "One chat's fast track does not appear in another");
+        equal(List.of("C:\\own.md"), store.loadLocalFiles("ucai:one"), "Fast track does not add chat files");
+        equal(1, store.load().get(0).getFiles().size(), "Fast track does not change a shared set");
+
+        store.saveChosenIds("ucai:one", List.of());
+        equal(2, store.loadFastTrack("ucai:one").size(), "Detaching sets keeps fast track");
+        store.removeLocalFiles("ucai:one", List.of("C:\\own.md"));
+        equal(2, store.loadFastTrack("ucai:one").size(), "Untracking a file leaves it on fast track");
+        store.addLocalFiles("ucai:one", List.of("C:\\again.md"));
+        equal(2, store.loadFastTrack("ucai:one").size(), "Adding chat files keeps fast track");
+
+        store.removeFastTrack("ucai:one", List.of("c:\\OWN.MD"));
+        equal(List.of("C:\\work\\design\\spec.md"), store.loadFastTrack("ucai:one"), "Fast track removal ignores case");
+        equal(List.of("C:\\again.md"), store.loadLocalFiles("ucai:one"), "Fast track removal leaves chat files alone");
     }
 
     private static FileSet find(List<FileSet> sets, String id) {
