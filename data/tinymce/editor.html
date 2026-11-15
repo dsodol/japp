@@ -36,9 +36,41 @@
             removed_menuitems: 'searchreplace',
             // Bridge sections first: 'spelling' (Windows spell checker suggestions
             // for the word under the pointer), then the default sections that are
-            // actually loaded (link image table), then the bridge's Sync TOC item.
-            // setupEditorBridge registers spelling and synctoc.
-            contextmenu: 'spelling elog link image table synctoc',
+            // actually loaded (lists link image table), then the bridge's Sync TOC
+            // item. setupEditorBridge registers spelling and synctoc. 'lists' is the
+            // lists plugin's "List properties..." (start number), shown only inside
+            // a numbered list.
+            contextmenu: 'spelling elog lists link image table synctoc',
+            // Typing shortcuts: TinyMCE's defaults (tinymce.js, registerOption
+            // 'text_patterns'), copied here because '1.' moves out of this always-on
+            // list into text_patterns_lookup below, which can skip a marked line.
+            // A TinyMCE upgrade that changes its defaults does not update this copy.
+            text_patterns: [
+                { start: '*', end: '*', format: 'italic' },
+                { start: '**', end: '**', format: 'bold' },
+                { start: '#', format: 'h1', trigger: 'space' },
+                { start: '##', format: 'h2', trigger: 'space' },
+                { start: '###', format: 'h3', trigger: 'space' },
+                { start: '####', format: 'h4', trigger: 'space' },
+                { start: '#####', format: 'h5', trigger: 'space' },
+                { start: '######', format: 'h6', trigger: 'space' },
+                { start: '*', cmd: 'InsertUnorderedList', trigger: 'space' },
+                { start: '-', cmd: 'InsertUnorderedList', trigger: 'space' },
+                { start: '>', cmd: 'mceBlockQuote', trigger: 'space' },
+                { start: '---', cmd: 'InsertHorizontalRule', trigger: 'space' }
+            ],
+            // "1. " starts a numbered list, except on a line marked no-numlist
+            // (Styles > "Not a numbered list"). TinyMCE calls this on every keystroke
+            // with the line's block. On Space, ctx.text is the text before the caret;
+            // on Enter it is the whole line, and patterns returned here skip the
+            // trigger check there. Returning the pattern only for exactly '1.' keeps
+            // it a Space-only shortcut, as the default was: an Enter on "1. text"
+            // never sees it, and an Enter on a bare "1." is a full match TinyMCE skips.
+            text_patterns_lookup: function (ctx) {
+                if (ctx.block.classList.contains('no-numlist')) return [];
+                if (ctx.text !== '1.') return [];
+                return [{ start: '1.', cmd: 'InsertOrderedList', trigger: 'space' }];
+            },
             statusbar: true,
             style_formats_merge: true,
             style_formats: [
@@ -56,6 +88,14 @@
                     classes: 'code-block',
                     attributes: { 'data-lang': 'elog' },
                     wrapper: true
+                },
+                {
+                    // Exempts the line from the "1. " shortcut (text_patterns_lookup).
+                    // Choosing it again removes the class. Enter copies the class to
+                    // the new line, because TinyMCE makes it by cloning the block.
+                    title: 'Not a numbered list',
+                    selector: 'p',
+                    classes: 'no-numlist'
                 }
             ],
             content_style: [
@@ -72,6 +112,12 @@
                    line-height rows (and code lines should stack tight anyway). */
                 'div.code-block p {',
                 '    margin: 0;',
+                '}',
+                /* A line exempt from the "1. " shortcut (Styles > Not a numbered list).
+                   Editor only: the saved file carries just the class. */
+                'p.no-numlist {',
+                '    border-left: 2px solid #d8d8d8;',
+                '    padding-left: 6px;',
                 '}',
                 /* Line-number gutter overlay, painted by editor_bridge.js as a
                    body-level absolute div over each block's padding band. Same
